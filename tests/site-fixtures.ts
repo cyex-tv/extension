@@ -55,12 +55,12 @@ export const KICK_FIXTURES: Record<string, string> = {
 export const TWITCH_CHAT =
   '<div data-test-selector="chat-scrollable-area__message-container">' +
   ['one', 'two'].map((t) => `<div class="chat-line__message" data-a-target="chat-line-message"><span class="chat-line__username-container"><span class="chat-line__username"><span class="chat-author__display-name">nora</span></span></span><span data-a-target="chat-line-message-body"><span class="text-fragment">${t}</span></span></div>`).join('') +
-  '</div><div><button data-a-target="emote-picker-button"></button></div><div data-a-target="chat-input" contenteditable="true"></div>';
+  '</div><div><button data-a-target="emote-picker-button"></button></div><div data-a-target="chat-input" contenteditable="true"></div><button data-a-target="chat-send-button">Chat</button>';
 
 export const KICK_CHAT =
   '<div id="chatroom-messages">' +
   ['one', 'two'].map((t, i) => `<div data-index="${i}"><div><span>02:06 AM</span><div><button title="nora">nora</button></div><span aria-hidden="true">:&nbsp;</span><span class="font-normal">${t}</span></div></div>`).join('') +
-  '</div><div><div data-testid="chat-input" contenteditable="true"></div></div><div id="slot"></div>';
+  '</div><div><div data-testid="chat-input" contenteditable="true"></div></div><div id="slot"></div><button id="send-message-button">Send</button>';
 
 /**
  * The top bar on twitch.tv, signed in: each item wrapped in a few divs as on the live site, the

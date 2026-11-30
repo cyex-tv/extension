@@ -5,6 +5,7 @@
 // points at a real setting.
 import { type HideOption, KICK_HIDE, TWITCH_HIDE } from '../hide';
 import type { HighlightRule, IgnoreRule, PersonRule } from '../settings';
+import { MODERATION_SECTIONS } from '../features/moderation/schema';
 
 export type RuleField = { key: string; label: string; kind: 'text' | 'bool' | 'color'; hint?: string; placeholder?: string };
 
@@ -48,6 +49,7 @@ const ICON = {
   users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
   writing: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   layout: 'M3 3h18v18H3zM9 3v18M14 9h4M14 13h4',
+  moderation: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
   channels: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   extension: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01',
 };
@@ -424,6 +426,14 @@ export const CATEGORIES: Category[] = [
         sections: [{ title: 'Nicknames and notes', hint: 'Kept on this device only; Twitch and Kick never see them.', items: [{ kind: 'notes' }] }],
       },
     ],
+  },
+  {
+    id: 'moderation',
+    group: 'Chat',
+    icon: ICON.moderation,
+    title: 'Moderation',
+    hint: 'Tools for channels you moderate. Every action is sent as a chat command from your own message box.',
+    pages: MODERATION_SECTIONS.map((section) => ({ id: section.title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), title: section.title, sections: [section] })),
   },
   {
     id: 'writing',

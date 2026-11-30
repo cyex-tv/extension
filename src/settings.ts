@@ -117,6 +117,52 @@ export type ChatSettings = {
   shortcuts: boolean;
 };
 
+/** A mod button at the start of a chat line. */
+export type ModButton = 'delete' | 'timeout' | 'ban' | 'warn' | 'unban';
+export const MOD_BUTTONS: readonly ModButton[] = ['delete', 'timeout', 'ban', 'warn', 'unban'];
+export type NukeAction = 'delete' | 'timeout' | 'ban';
+/** Lines only mods are told about: suspicious users (monitored, restricted), raiders, returning chatters. */
+export type ModFlag = 'monitored' | 'restricted' | 'raider' | 'returning';
+export const MOD_FLAGS: readonly ModFlag[] = ['monitored', 'restricted', 'raider', 'returning'];
+
+/** Moderation (cyex deck's mod tools). Nothing here shows unless you moderate the channel you watch. */
+export type ModSettings = {
+  /** Mod tools in channels where you are a mod, lead mod or the broadcaster. */
+  enabled: boolean;
+  /** Buttons at the start of each line, in this order; empty shows none. */
+  buttons: ModButton[];
+  /** Drag a line's handle right: further is a longer timeout, all the way is a ban. */
+  slider: boolean;
+  /** Timeout lengths in seconds, 1 to 8; the first is the line button's. */
+  timeouts: number[];
+  /** Timeouts, ban, unban, warn and delete on the site's user card. */
+  usercardBar: boolean;
+  /** Tint that person's lines while their card is open. */
+  cardHighlight: boolean;
+  /** A button by the message box for slow, followers-only, subscribers-only, emote-only, unique chat and clear. */
+  modesMenu: boolean;
+  /** Slow mode lengths in seconds. */
+  slowPresets: number[];
+  /** Followers-only: how long someone must have followed, in minutes (0: any follower). */
+  followerPresets: number[];
+  /** The /nuke command. */
+  nuke: boolean;
+  nukeAction: NukeAction;
+  /** Timeout length for /nuke, in seconds. */
+  nukeDuration: number;
+  /** How far back /nuke looks, in seconds. */
+  nukeLookback: number;
+  /** How long after confirming /nuke keeps acting on new matches, in seconds (0: not at all). */
+  nukeForward: number;
+  /** Keep the messages on screen when a mod clears chat (for everyone, not only mods). */
+  keepOnClear: boolean;
+  /** A short note on a person's lines after you time them out or ban them from here. */
+  reasonLines: boolean;
+  /** Mod-only highlights, where the site puts them in the page. */
+  flags: Record<ModFlag, boolean>;
+  flagColors: Record<ModFlag, string>;
+};
+
 export type Settings = {
   emotes: Record<ProviderId, boolean>;
   cosmetics: { cyextv: boolean; cyexdeck: boolean; '7tv': boolean; bttv: boolean; ffz: boolean };
@@ -132,6 +178,7 @@ export type Settings = {
   overrideOthers: boolean;
   theme: Theme;
   chat: ChatSettings;
+  mod: ModSettings;
 };
 
 /** Lists are capped so the settings stay inside synced storage's 8 KB per item. */
@@ -192,6 +239,109 @@ export const CHAT_DEFAULTS: ChatSettings = {
   shortcuts: true,
 };
 
+/** Twitch's longest timeout: 14 days. */
+export const MAX_TIMEOUT = 1_209_600;
+export const MAX_TIMEOUT_PRESETS = 8;
+export const MAX_MODE_PRESETS = 10;
+/** /nuke looks back and ahead at most this long (the messages kept for it cover 5 minutes). */
+export const MAX_NUKE_WINDOW = 300;
+/** Followers-only goes up to three months on Twitch (in minutes). */
+const MAX_FOLLOW_MINUTES = 129_600;
+
+export const MOD_DEFAULTS: ModSettings = {
+  enabled: true,
+  buttons: ['delete', 'timeout', 'ban'],
+  slider: true,
+  timeouts: [60, 600, 3600, 86400],
+  usercardBar: true,
+  cardHighlight: false,
+  modesMenu: true,
+  slowPresets: [3, 5, 10, 20, 30, 60, 120],
+  followerPresets: [0, 10, 30, 60, 1440, 10080],
+  nuke: false,
+  nukeAction: 'timeout',
+  nukeDuration: 60,
+  nukeLookback: 30,
+  nukeForward: 0,
+  keepOnClear: true,
+  reasonLines: true,
+  flags: { monitored: true, restricted: true, raider: true, returning: false },
+  flagColors: { monitored: '#d9822b', restricted: '#e5484d', raider: '#8e6cf0', returning: '#2f9e6e' },
+};
+
+const UNITS: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 };
+
+/** "90", "90s", "10m", "1h30m", "1d" in seconds; null for anything else (or 0). */
+export function parseDuration(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? Math.round(v) : null;
+  if (typeof v !== 'string') return null;
+  const t = v.trim().toLowerCase();
+  if (/^\d{1,9}$/.test(t)) return Number(t) || null;
+  if (!/^(?:\d{1,7}[smhdw]){1,5}$/.test(t)) return null;
+  let total = 0;
+  for (const [, n, u] of t.matchAll(/(\d+)([smhdw])/g)) total += Number(n) * UNITS[u!]!;
+  return total || null;
+}
+
+/** A list of whole numbers in [min, max] (numbers, or durations for seconds), unique, at most `cap`; the default when nothing is left. */
+function numberList(v: unknown, min: number, max: number, cap: number, d: number[], parse: (x: unknown) => number | null): number[] {
+  if (!Array.isArray(v)) return [...d];
+  const out: number[] = [];
+  for (const x of v) {
+    const n = parse(x);
+    if (n === null || n < min || n > max || out.includes(n)) continue;
+    out.push(n);
+    if (out.length >= cap) break;
+  }
+  return out.length ? out : [...d];
+}
+
+const wholeNumber = (x: unknown): number | null => {
+  const n = typeof x === 'string' && /^\s*\d{1,9}\s*$/.test(x) ? Number(x) : x;
+  return typeof n === 'number' && Number.isFinite(n) ? Math.round(n) : null;
+};
+
+/** Minutes for followers-only: a number, or a duration ("1d") turned into minutes; 0 means any follower. */
+const minutes = (x: unknown): number | null => {
+  const n = wholeNumber(x);
+  if (n !== null) return n;
+  const s = parseDuration(x);
+  return s === null ? null : Math.round(s / 60);
+};
+
+export function mergeMod(stored: unknown): ModSettings {
+  const m = isObj(stored) ? stored : {};
+  const d = MOD_DEFAULTS;
+  const b = (k: keyof ModSettings) => bool(m[k], d[k] as boolean);
+  const buttons = Array.isArray(m.buttons) ? [...new Set(m.buttons.filter((x): x is ModButton => MOD_BUTTONS.includes(x as ModButton)))] : [...d.buttons];
+  const secs = (v: unknown, min: number, max: number, def: number) => {
+    const n = parseDuration(v) ?? (v === 0 ? 0 : null);
+    return n === null ? def : Math.min(max, Math.max(min, n));
+  };
+  const flagsIn = isObj(m.flags) ? m.flags : {};
+  const colorsIn = isObj(m.flagColors) ? m.flagColors : {};
+  return {
+    enabled: b('enabled'),
+    buttons,
+    slider: b('slider'),
+    timeouts: numberList(m.timeouts, 1, MAX_TIMEOUT, MAX_TIMEOUT_PRESETS, d.timeouts, parseDuration),
+    usercardBar: b('usercardBar'),
+    cardHighlight: b('cardHighlight'),
+    modesMenu: b('modesMenu'),
+    slowPresets: numberList(m.slowPresets, 1, 1800, MAX_MODE_PRESETS, d.slowPresets, parseDuration),
+    followerPresets: numberList(m.followerPresets, 0, MAX_FOLLOW_MINUTES, MAX_MODE_PRESETS, d.followerPresets, minutes),
+    nuke: b('nuke'),
+    nukeAction: oneOf(m.nukeAction, ['delete', 'timeout', 'ban'] as const, d.nukeAction),
+    nukeDuration: secs(m.nukeDuration, 1, MAX_TIMEOUT, d.nukeDuration),
+    nukeLookback: secs(m.nukeLookback, 1, MAX_NUKE_WINDOW, d.nukeLookback),
+    nukeForward: secs(m.nukeForward, 0, MAX_NUKE_WINDOW, d.nukeForward),
+    keepOnClear: b('keepOnClear'),
+    reasonLines: b('reasonLines'),
+    flags: Object.fromEntries(MOD_FLAGS.map((k) => [k, bool(flagsIn[k], d.flags[k])])) as Record<ModFlag, boolean>,
+    flagColors: Object.fromEntries(MOD_FLAGS.map((k) => [k, color(colorsIn[k]) || d.flagColors[k]])) as Record<ModFlag, string>,
+  };
+}
+
 export const DEFAULTS: Settings = {
   emotes: { cyextv: true, '7tv': true, bttv: true, ffz: true },
   cosmetics: { cyextv: true, cyexdeck: true, '7tv': true, bttv: true, ffz: true },
@@ -203,6 +353,7 @@ export const DEFAULTS: Settings = {
   overrideOthers: false,
   theme: 'system',
   chat: CHAT_DEFAULTS,
+  mod: MOD_DEFAULTS,
 };
 
 const KEY = 'settings';
@@ -344,6 +495,7 @@ export function merge(stored: unknown): Settings {
     overrideOthers: typeof s.overrideOthers === 'boolean' ? s.overrideOthers : DEFAULTS.overrideOthers,
     theme: oneOf(s.theme, ['dark', 'light', 'system'] as const, DEFAULTS.theme),
     chat: mergeChat(s.chat),
+    mod: mergeMod(s.mod),
   };
 }
 

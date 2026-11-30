@@ -1,0 +1,903 @@
+// Mod tools: buttons and a slider at the start of each chat line, a mod bar on the site's user
+// card, a chat mode menu by the message box, /nuke, and mod-only highlights. Every action is a
+// chat command typed into the site's own message box (commands.ts, send.ts); there is no token
+// and no API call. Nothing shows until the viewer is known to moderate this chat (roles.ts).
+import type { ModButton, ModSettings } from '../../settings';
+import { ownNames } from '../highlights/match';
+import type { Feature, FeatureContext, MessageInfo } from '../types';
+import { type ChatMode, type ModAction, MODE_LABEL, command, describe, formatDuration, supports, validLogin } from './commands';
+import { type NukeCommand, SeenLog, type Seen, nukeMatcher, nukeTargets, parseNuke } from './nuke';
+import { CommandQueue, type Progress } from './queue';
+import { RoleWatch, type Role, isProtected } from './roles';
+import { boxText, chatSender, setBox } from './send';
+import { type SliderPick, sliderPick, sliderSteps, stepOffset } from './slider';
+import { ICONS, modCss, svg } from './style';
+import type { Matcher } from '../highlights/match';
+
+export { keepOnClear } from './keep';
+
+const MOD = 'data-cyextv-mod';
+const ACT = 'data-cyextv-mod-act';
+const BAR = 'data-cyextv-modbar';
+const CARDED = 'data-cyextv-carded';
+const FLAG = 'data-cyextv-modflag';
+const NOTE = 'cyextv-mod-note';
+const TOAST = 'cyextv-mod-toast';
+const CHECK_MS = 1000;
+const TOAST_MS = 5000;
+
+const BUTTON_LABEL: Record<ModButton, string> = { delete: 'Delete message', timeout: 'Timeout', ban: 'Ban', warn: 'Warn', unban: 'Unban' };
+
+const pickLabel = (p: SliderPick) => (p.kind === 'ban' ? 'Ban' : p.kind === 'timeout' ? `Timeout ${formatDuration(p.seconds)}` : 'Cancel');
+
+export type ModerationDeps = {
+  /** How commands reach the site; the message box by default. Tests pass their own. */
+  sender?: (ctx: FeatureContext) => (text: string) => boolean;
+  timers?: ConstructorParameters<typeof CommandQueue>[2];
+};
+
+export function moderation(deps: ModerationDeps = {}): Feature {
+  let ctx: FeatureContext | null = null;
+  let m: ModSettings;
+  let roles: RoleWatch;
+  let queue: CommandQueue;
+  const seen = new SeenLog();
+  let style: HTMLStyleElement | null = null;
+  let template: HTMLElement | null = null;
+  let htmlObserver: MutationObserver | null = null;
+  let cardObserver: MutationObserver | null = null;
+  let checkTimer: ReturnType<typeof setInterval> | null = null;
+  let frame = 0;
+  let on = false;
+  let channelLogin: string | null = null;
+  let own: Set<string> = new Set();
+  let cardLogin: string | null = null;
+  let modesButton: HTMLButtonElement | null = null;
+  let panel: { el: HTMLElement; close: () => void } | null = null;
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastNuke: { logins: string[]; action: 'delete' | 'timeout' | 'ban' } | null = null;
+  let live: { match: Matcher; until: number; hit: Set<string>; action: ModAction['kind']; seconds: number; group: string } | null = null;
+  let drag: { message: Element; grip: HTMLElement; x: number; width: number; pick: SliderPick; overlay: HTMLElement; id: number } | null = null;
+
+  const platform = () => ctx!.site.platform;
+  const doc = () => ctx!.doc;
+
+  // --- Who ------------------------------------------------------------------------------------
+
+  /** Never acted on: the viewer, the broadcaster, and anyone wearing a mod (or staff) badge. */
+  function protectedLogin(login: string, badges: readonly string[] = []): boolean {
+    if (own.has(login) || login === channelLogin) return true;
+    return isProtected(badges) || isProtected(seen.badgesOf(login) ?? []);
+  }
+
+  function refreshChannel() {
+    const ch = ctx?.channel() ?? null;
+    const login = ch?.login ?? null;
+    if (login !== channelLogin) {
+      channelLogin = login;
+      seen.clear();
+      lastNuke = null;
+      live = null;
+    }
+    roles.setChannel(login);
+  }
+
+  const role = (): Role | null => roles.role();
+
+  /** Turns the tools on or off as the role becomes known (or the channel changes). */
+  function updateActive() {
+    if (!ctx) return;
+    refreshChannel();
+    const now = m.enabled && role() !== null;
+    if (now === on) return;
+    on = now;
+    if (on) {
+      const list = ctx.site.chatList(ctx.doc);
+      if (list) for (const msg of ctx.site.messages(list)) decorate(msg);
+      ensureModesButton();
+      scheduleCard();
+    } else removeAll();
+  }
+
+  function removeAll() {
+    const d = ctx?.doc;
+    if (!d) return;
+    d.querySelectorAll(`[${MOD}], [${BAR}], .cyextv-mod-flag, .cyextv-mod-slide, .${NOTE}`).forEach((n) => n.remove());
+    d.querySelectorAll(`[${CARDED}], [${FLAG}], [data-cyextv-sliding]`).forEach((n) => {
+      n.removeAttribute(CARDED);
+      n.removeAttribute(FLAG);
+      n.removeAttribute('data-cyextv-sliding');
+    });
+    modesButton?.remove();
+    closePanel();
+    cardLogin = null;
+  }
+
+  // --- Sending --------------------------------------------------------------------------------
+
+  function toast(text: string, undo?: { label: string; run: () => void }) {
+    if (!ctx) return;
+    let t = ctx.doc.getElementById(TOAST);
+    if (!t) {
+      t = ctx.doc.createElement('div');
+      t.id = TOAST;
+      t.setAttribute('role', 'status');
+      t.setAttribute('aria-live', 'polite');
+      ctx.doc.body.append(t);
+    }
+    const span = ctx.doc.createElement('span');
+    span.textContent = text;
+    t.replaceChildren(span);
+    if (undo) {
+      const b = ctx.doc.createElement('button');
+      b.type = 'button';
+      b.textContent = undo.label;
+      b.addEventListener('click', () => {
+        undo.run();
+        ctx?.doc.getElementById(TOAST)?.remove();
+      });
+      t.append(b);
+    }
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => ctx?.doc.getElementById(TOAST)?.remove(), TOAST_MS);
+  }
+
+  /** Notes on a person's lines what was done ("timed out 10m", "banned"). */
+  function noteLines(login: string, text: string) {
+    if (!ctx || !m.reasonLines) return;
+    const list = ctx.site.chatList(ctx.doc);
+    if (!list) return;
+    for (const msg of ctx.site.messages(list)) {
+      if (ctx.site.login(msg) !== login) continue;
+      const body = ctx.site.body(msg);
+      if (!body) continue;
+      let note = msg.querySelector<HTMLElement>(`.${NOTE}`);
+      if (!note) {
+        note = ctx.doc.createElement('span');
+        note.className = NOTE;
+        body.after(note);
+      }
+      note.textContent = `(${text})`;
+    }
+  }
+
+  /** Sends one action now (through the queue); says so, with an undo for timeouts and bans. */
+  function run(action: ModAction, quiet = false): boolean {
+    if (!ctx || !on) return false;
+    const text = command(platform(), action);
+    if (!text) {
+      toast(`${describe(action)} isn’t possible here.`);
+      return false;
+    }
+    queue.push([text]);
+    if (quiet) return true;
+    if (action.kind === 'timeout' || action.kind === 'ban') {
+      const login = action.login;
+      noteLines(login, action.kind === 'ban' ? 'banned' : `timed out ${formatDuration(action.seconds)}`);
+      const undo: ModAction = action.kind === 'ban' ? { kind: 'unban', login } : { kind: 'untimeout', login };
+      toast(`${describe(action)}: ${login}`, { label: 'Undo', run: () => run(undo) });
+    } else if (action.kind === 'warn' || action.kind === 'unban' || action.kind === 'untimeout') toast(`${describe(action)}: ${action.login}`);
+    else toast(`Sent: ${describe(action)}`);
+    return true;
+  }
+
+  // --- Line buttons and slider ----------------------------------------------------------------
+
+  function buildTemplate(): HTMLElement | null {
+    const d = doc();
+    const buttons = m.buttons.filter((b) => supports(platform(), b));
+    if (!buttons.length && !m.slider) return null;
+    const wrap = d.createElement('span');
+    wrap.className = 'cyextv-mod';
+    wrap.setAttribute(MOD, '');
+    if (m.slider) {
+      const grip = d.createElement('span');
+      grip.className = 'cyextv-mod-grip';
+      grip.tabIndex = 0;
+      grip.setAttribute('role', 'slider');
+      grip.setAttribute('aria-label', 'Mod slider: drag right to time out, all the way to ban');
+      grip.setAttribute('aria-valuetext', 'Nothing');
+      grip.title = 'Drag right: longer timeout, all the way bans. Esc cancels.';
+      grip.append(svg(d, ICONS.grip));
+      wrap.append(grip);
+    }
+    for (const b of buttons) {
+      const btn = d.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cyextv-mod-btn';
+      btn.setAttribute(ACT, b);
+      const label = b === 'timeout' ? `Timeout ${formatDuration(m.timeouts[0] ?? 600)}` : BUTTON_LABEL[b];
+      btn.setAttribute('aria-label', label);
+      // The tooltip goes on the button's face, not the button: Kick's adapter finds the sender's
+      // name as the line's first `button[title]`.
+      const face = d.createElement('span');
+      face.className = 'cyextv-mod-face';
+      face.title = label;
+      face.append(svg(d, ICONS[b]));
+      btn.append(face);
+      wrap.append(btn);
+    }
+    return wrap;
+  }
+
+  function decorate(msg: Element) {
+    if (!ctx || !on || !template || msg.querySelector(`[${MOD}]`)) return;
+    const login = ctx.site.login(msg);
+    if (!login || !validLogin(platform(), login) || protectedLogin(login, ctx.site.badges(msg))) return;
+    const slot = ctx.site.timeSlot(msg);
+    if (!slot) return;
+    // Ahead of our own timestamp, when there is one.
+    const before = slot.previousElementSibling?.classList.contains('cyextv-time') ? slot.previousElementSibling : slot;
+    before.before(template.cloneNode(true));
+  }
+
+  function lineAct(msg: Element, act: ModButton, anchor: HTMLElement) {
+    if (!ctx) return;
+    const login = ctx.site.login(msg);
+    if (!login) return;
+    switch (act) {
+      case 'delete': {
+        const id = ctx.site.messageId(msg);
+        if (!id) return toast('This line has no message id yet, so it can’t be deleted from here.');
+        run({ kind: 'delete', id });
+        return;
+      }
+      case 'timeout':
+        run({ kind: 'timeout', login, seconds: m.timeouts[0] ?? 600 });
+        return;
+      case 'ban':
+        run({ kind: 'ban', login });
+        return;
+      case 'unban':
+        run({ kind: 'unban', login });
+        return;
+      case 'warn':
+        warnPrompt(login, anchor);
+        return;
+    }
+  }
+
+  function slidePick(p: SliderPick, msg: Element) {
+    const login = ctx?.site.login(msg);
+    if (!login || p.kind === 'none') return;
+    if (p.kind === 'ban') run({ kind: 'ban', login });
+    else run({ kind: 'timeout', login, seconds: p.seconds });
+  }
+
+  function showSlide(msg: Element, x: number, p: SliderPick): HTMLElement {
+    let overlay = msg.querySelector<HTMLElement>('.cyextv-mod-slide');
+    if (!overlay) {
+      msg.setAttribute('data-cyextv-sliding', '');
+      overlay = doc().createElement('div');
+      overlay.className = 'cyextv-mod-slide';
+      overlay.setAttribute('aria-hidden', 'true');
+      msg.append(overlay);
+    }
+    overlay.style.width = `${Math.max(0, Math.round(x))}px`;
+    overlay.dataset.pick = p.kind;
+    overlay.textContent = pickLabel(p);
+    return overlay;
+  }
+
+  function hideSlide(msg: Element) {
+    msg.querySelector('.cyextv-mod-slide')?.remove();
+    msg.removeAttribute('data-cyextv-sliding');
+  }
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (!ctx || !on || e.button !== 0) return;
+    const grip = e.target instanceof Element ? e.target.closest<HTMLElement>('.cyextv-mod-grip') : null;
+    const msg = grip?.closest(ctx.site.messageSelector);
+    if (!grip || !msg) return;
+    e.preventDefault();
+    const width = msg.getBoundingClientRect().width || 300;
+    drag = { message: msg, grip, x: e.clientX, width, pick: { kind: 'none' }, overlay: showSlide(msg, 0, { kind: 'none' }), id: e.pointerId };
+    grip.setPointerCapture?.(e.pointerId);
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    drag.pick = sliderPick(dx, drag.width, m.timeouts);
+    showSlide(drag.message, dx, drag.pick);
+    drag.grip.setAttribute('aria-valuetext', pickLabel(drag.pick));
+  };
+
+  const endDrag = (send: boolean) => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    hideSlide(d.message);
+    d.grip.setAttribute('aria-valuetext', 'Nothing');
+    if (send) slidePick(d.pick, d.message);
+  };
+
+  const onPointerUp = (e: PointerEvent) => {
+    if (drag && e.pointerId === drag.id) endDrag(true);
+  };
+  const onPointerCancel = () => endDrag(false);
+
+  /** Keyboard use of a focused handle: arrows step, Enter sends, Escape cancels. */
+  const keySteps = new WeakMap<Element, number>();
+  function gripKey(e: KeyboardEvent, grip: HTMLElement) {
+    const msg = grip.closest(ctx!.site.messageSelector);
+    if (!msg) return;
+    const steps = sliderSteps(m.timeouts);
+    let i = keySteps.get(grip) ?? 0;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') i = Math.min(steps.length - 1, i + 1);
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') i = Math.max(0, i - 1);
+    else if (e.key === 'Home') i = 0;
+    else if (e.key === 'End') i = steps.length - 1;
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      keySteps.delete(grip);
+      hideSlide(msg);
+      grip.setAttribute('aria-valuetext', 'Nothing');
+      slidePick(steps[i]!, msg);
+      return;
+    } else if (e.key === 'Escape') {
+      keySteps.delete(grip);
+      hideSlide(msg);
+      grip.setAttribute('aria-valuetext', 'Nothing');
+      e.stopPropagation();
+      return;
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+    keySteps.set(grip, i);
+    const pick = steps[i]!;
+    grip.setAttribute('aria-valuetext', pickLabel(pick));
+    if (i === 0) hideSlide(msg);
+    else showSlide(msg, stepOffset(i, steps.length, msg.getBoundingClientRect().width || 300), pick);
+  }
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!ctx) return;
+    if (e.key === 'Escape' && drag) {
+      e.stopPropagation();
+      endDrag(false);
+      return;
+    }
+    const t = e.target instanceof Element ? e.target : null;
+    const grip = t?.closest<HTMLElement>('.cyextv-mod-grip');
+    if (grip && on) return gripKey(e, grip);
+    if (e.key === 'Escape' && panel) {
+      e.stopPropagation();
+      closePanel(true);
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !(e as KeyboardEvent & { cyextv?: boolean }).cyextv) catchNuke(e);
+  };
+
+  const onFocusOut = (e: FocusEvent) => {
+    const grip = e.target instanceof Element ? e.target.closest<HTMLElement>('.cyextv-mod-grip') : null;
+    if (!grip || !keySteps.has(grip)) return;
+    keySteps.delete(grip);
+    const msg = grip.closest(ctx!.site.messageSelector);
+    if (msg) hideSlide(msg);
+    grip.setAttribute('aria-valuetext', 'Nothing');
+  };
+
+  const onClick = (e: MouseEvent) => {
+    if (!ctx) return;
+    const t = e.target instanceof Element ? e.target : null;
+    if (panel && t && !panel.el.contains(t) && t !== modesButton && !modesButton?.contains(t)) closePanel();
+    if (!on) return;
+    const btn = t?.closest<HTMLElement>(`[${ACT}]`);
+    const msg = btn?.closest(ctx.site.messageSelector);
+    if (!btn || !msg) return;
+    e.preventDefault();
+    e.stopPropagation();
+    lineAct(msg, btn.getAttribute(ACT) as ModButton, btn);
+  };
+
+  // --- Floating panels (warn reason, modes, nuke) ---------------------------------------------
+
+  function closePanel(refocus = false) {
+    if (!panel) return;
+    const p = panel;
+    panel = null;
+    p.close();
+    p.el.remove();
+    if (refocus) modesButton?.setAttribute('aria-expanded', 'false');
+  }
+
+  /** A floating card above `anchor` (or the message box), kept inside the window. */
+  function openPanel(el: HTMLElement, anchor: Element | null, close: () => void = () => {}) {
+    closePanel();
+    const d = doc();
+    el.classList.add('cyextv-mp');
+    el.setAttribute('data-cyextv', '');
+    // The site's own shortcuts stay out of our fields.
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') e.stopPropagation();
+    });
+    d.body.append(el);
+    panel = { el, close };
+    const win = d.defaultView;
+    const rect = (anchor ?? ctx!.site.chatInput(d))?.getBoundingClientRect();
+    const vw = win?.innerWidth ?? 1024;
+    const vh = win?.innerHeight ?? 768;
+    const w = el.offsetWidth || 320;
+    const left = rect ? Math.min(Math.max(8, rect.left), vw - w - 8) : 8;
+    el.style.left = `${left}px`;
+    el.style.bottom = `${Math.max(8, vh - (rect?.top ?? vh) + 6)}px`;
+  }
+
+  function button(text: string, onclick: () => void, cls = '', label?: string): HTMLButtonElement {
+    const b = doc().createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    if (cls) b.className = cls;
+    if (label) {
+      b.title = label;
+      b.setAttribute('aria-label', label);
+    }
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onclick();
+    });
+    return b;
+  }
+
+  function div(cls: string, text?: string): HTMLDivElement {
+    const el = doc().createElement('div');
+    el.className = cls;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function warnPrompt(login: string, anchor: Element | null) {
+    if (!supports(platform(), 'warn')) return toast('Warnings aren’t possible here.');
+    const card = div('');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', `Warn ${login}`);
+    const title = div('cyextv-mp-title', `Warn ${login}`);
+    const input = doc().createElement('input');
+    input.type = 'text';
+    input.maxLength = 200;
+    input.placeholder = 'Reason (they must accept it to chat again)';
+    input.setAttribute('aria-label', 'Reason');
+    const send = () => {
+      const reason = input.value.trim();
+      if (!reason) return void input.focus();
+      run({ kind: 'warn', login, reason });
+      closePanel();
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        send();
+      }
+    });
+    const row = div('cyextv-mp-row');
+    row.append(button('Warn', send, 'cyextv-mp-primary'), button('Cancel', () => closePanel()));
+    card.append(title, input, row);
+    openPanel(card, anchor);
+    input.focus();
+  }
+
+  // --- Chat modes -----------------------------------------------------------------------------
+
+  function ensureModesButton() {
+    if (!ctx || !on || !m.modesMenu) return;
+    const slot = ctx.site.inputButtonSlot(ctx.doc);
+    if (!slot?.parentNode) return;
+    if (slot === modesButton || (modesButton?.isConnected && modesButton.nextElementSibling === slot)) return;
+    if (!modesButton) {
+      const b = ctx.doc.createElement('button');
+      b.type = 'button';
+      b.className = 'cyextv-modes-btn';
+      b.title = 'Chat modes';
+      b.setAttribute('aria-label', 'Chat modes');
+      b.setAttribute('aria-haspopup', 'dialog');
+      b.setAttribute('aria-expanded', 'false');
+      b.setAttribute('data-cyextv', '');
+      b.append(svg(ctx.doc, ICONS.shield));
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (panel?.el.dataset.kind === 'modes') closePanel();
+        else openModes();
+      });
+      modesButton = b;
+    }
+    slot.parentNode.insertBefore(modesButton, slot);
+  }
+
+  function modeAction(mode: ChatMode, on: boolean, value?: number) {
+    run({ kind: 'mode', mode, on, value }, true);
+    toast(`Sent: ${MODE_LABEL[mode]} ${on ? (value !== undefined ? (mode === 'slow' ? formatDuration(value) : value === 0 ? 'any follower' : formatDuration(value * 60)) : 'on') : 'off'}`);
+  }
+
+  function openModes() {
+    if (!ctx || !modesButton) return;
+    const card = div('');
+    card.dataset.kind = 'modes';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', 'Chat modes');
+    const grid = div('cyextv-mp-modes');
+    const line = (mode: ChatMode, chips: HTMLButtonElement[]) => {
+      if (!supports(platform(), mode)) return;
+      const row = div('cyextv-mp-row');
+      row.append(...chips, button('Off', () => modeAction(mode, false), '', `${MODE_LABEL[mode]} off`));
+      grid.append(div('cyextv-mp-label', MODE_LABEL[mode]), row);
+    };
+    line('slow', m.slowPresets.map((s) => button(formatDuration(s), () => modeAction('slow', true, s), '', `Slow mode, ${formatDuration(s)}`)));
+    line(
+      'followers',
+      m.followerPresets.map((min) => button(min === 0 ? 'Any' : formatDuration(min * 60), () => modeAction('followers', true, min), '', min === 0 ? 'Followers-only, any follower' : `Followers-only, followed ${formatDuration(min * 60)}`)),
+    );
+    line('subscribers', [button('On', () => modeAction('subscribers', true), '', 'Subscribers-only on')]);
+    line('emoteonly', [button('On', () => modeAction('emoteonly', true), '', 'Emote-only on')]);
+    line('uniquechat', [button('On', () => modeAction('uniquechat', true), '', 'Unique chat on')]);
+    const clear = button('Clear chat', () => {
+      if (!clear.hasAttribute('data-armed')) {
+        clear.setAttribute('data-armed', '');
+        clear.textContent = 'Click again to clear';
+        return;
+      }
+      run({ kind: 'clear' }, true);
+      toast('Sent: Clear chat');
+      closePanel();
+    });
+    const foot = div('cyextv-mp-row');
+    foot.append(clear);
+    card.append(div('cyextv-mp-title', 'Chat modes'), grid, foot, div('cyextv-mp-hint', 'Each one is sent as its chat command.'));
+    modesButton.setAttribute('aria-expanded', 'true');
+    const b = modesButton;
+    openPanel(card, b, () => b.setAttribute('aria-expanded', 'false'));
+    card.querySelector<HTMLButtonElement>('button')?.focus();
+  }
+
+  // --- /nuke ----------------------------------------------------------------------------------
+
+  function catchNuke(e: KeyboardEvent) {
+    if (!ctx || !on || !m.nuke) return;
+    const box = ctx.site.chatInput(ctx.doc);
+    if (!box || !(e.target instanceof Node) || !box.contains(e.target)) return;
+    const text = boxText(box).trim();
+    if (!/^\/nuke(?:\s|$)/i.test(text)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    setBox(ctx.doc, box, '');
+    nuke(parseNuke(text, m));
+  }
+
+  function nuke(c: NukeCommand | null) {
+    if (!ctx || !c) return;
+    if (c.kind === 'error') return toast(c.message);
+    if (c.kind === 'undo') return undoNuke();
+    if (c.action === 'delete' && !supports(platform(), 'delete')) return toast('Deleting messages isn’t possible here; use timeout or ban.');
+    const match = nukeMatcher(c);
+    if (!match) return toast('That pattern can’t be used.');
+    const now = ctx.now();
+    const targets = nukeTargets(seen.since(now - c.lookback * 1000), match, (s: Seen) => !!s.backlog || protectedLogin(s.login, s.badges));
+    if (!targets.length && !c.ahead) return toast(`Nobody said that in the last ${formatDuration(c.lookback)}.`);
+
+    const what = c.action === 'ban' ? 'Ban' : c.action === 'delete' ? 'Delete the messages of' : `Timeout ${formatDuration(c.seconds)} for`;
+    const card = div('');
+    card.dataset.kind = 'nuke';
+    card.setAttribute('role', 'alertdialog');
+    card.setAttribute('aria-label', 'Confirm nuke');
+    const title = div('cyextv-mp-title', 'Nuke');
+    const chip = doc().createElement('span');
+    chip.className = 'cyextv-mp-chip';
+    chip.textContent = 'Powerful';
+    title.append(chip);
+    const people = targets.length === 1 ? '1 person' : `${targets.length} people`;
+    const ahead = c.ahead ? `, and anyone who says it in the next ${formatDuration(c.ahead)}` : '';
+    const summary = div('', `${what} ${people} who said “${c.pattern}” in the last ${formatDuration(c.lookback)}${ahead}.`);
+    const names = div('cyextv-mp-names', targets.slice(0, 12).map((t) => t.login).join(', ') + (targets.length > 12 ? ` and ${targets.length - 12} more` : ''));
+    const hint = div('cyextv-mp-hint', 'Never the broadcaster, mods or you. Sent a few a second; /nuke undo takes it back.');
+    const row = div('cyextv-mp-row');
+    const go = button(c.action === 'ban' ? `Ban ${targets.length}` : c.action === 'delete' ? 'Delete' : `Timeout ${targets.length}`, () => confirmNuke(c, match, targets.map((t) => t.login), targets.flatMap((t) => t.ids)), 'cyextv-mp-danger');
+    const cancel = button('Cancel', () => closePanel());
+    row.append(go, cancel);
+    card.append(title, summary);
+    if (targets.length) card.append(names);
+    card.append(hint, row);
+    openPanel(card, ctx.site.chatInput(ctx.doc));
+    // Cancel has focus: Enter right after typing /nuke never confirms by accident.
+    cancel.focus();
+  }
+
+  function nukeCommands(action: ModAction['kind'], logins: string[], ids: string[], seconds: number): string[] {
+    const p = platform();
+    if (action === 'delete') return ids.flatMap((id) => command(p, { kind: 'delete', id }) ?? []);
+    return logins.flatMap((login) => command(p, action === 'ban' ? { kind: 'ban', login, reason: 'nuked' } : { kind: 'timeout', login, seconds, reason: 'nuked' }) ?? []);
+  }
+
+  function progressCard(group: string, label: string) {
+    const card = div('');
+    card.dataset.kind = 'progress';
+    card.setAttribute('role', 'status');
+    const text = div('', `${label}: starting`);
+    const bar = div('cyextv-mp-bar');
+    const fill = doc().createElement('span');
+    fill.style.width = '0%';
+    bar.append(fill);
+    const row = div('cyextv-mp-row');
+    const stop = button('Stop', () => {
+      queue.cancel(group);
+      live = null;
+      closePanel();
+      toast(`${label} stopped.`);
+    });
+    row.append(stop);
+    card.append(text, bar, row);
+    openPanel(card, ctx!.site.chatInput(doc()));
+    return { card, text, fill };
+  }
+
+  let progressView: { group: string; label: string; card: HTMLElement; text: HTMLElement; fill: HTMLElement } | null = null;
+
+  function onProgress(p: Progress) {
+    if (!progressView || progressView.group !== p.group || !progressView.card.isConnected) return;
+    const sent = p.done + p.failed;
+    progressView.text.textContent = `${progressView.label}: ${sent} of ${p.total} sent${p.failed ? ` (${p.failed} failed)` : ''}`;
+    progressView.fill.style.width = `${p.total ? Math.round((sent / p.total) * 100) : 100}%`;
+    if (p.waiting === 0 && !(live && live.group === p.group)) {
+      const done = progressView;
+      setTimeout(() => {
+        if (panel?.el === done.card) closePanel();
+      }, 2500);
+    }
+  }
+
+  let nukeCount = 0;
+  function confirmNuke(c: Extract<NukeCommand, { kind: 'nuke' }>, match: Matcher, logins: string[], ids: string[]) {
+    if (!ctx) return;
+    closePanel();
+    const group = `nuke-${++nukeCount}`;
+    lastNuke = { logins: [...logins], action: c.action };
+    const label = 'Nuke';
+    const view = progressCard(group, label);
+    progressView = { group, label, ...view };
+    if (c.ahead) {
+      live = { match, until: ctx.now() + c.ahead * 1000, hit: new Set(logins), action: c.action, seconds: c.seconds, group };
+      setTimeout(() => {
+        if (live?.group !== group) return;
+        live = null;
+        if (progressView?.group === group && !queue.waiting) onProgress({ group, done: 0, failed: 0, total: 0, waiting: 0 });
+      }, c.ahead * 1000 + 50);
+    }
+    const texts = nukeCommands(c.action, logins, ids, c.seconds);
+    if (texts.length) queue.push(texts, group);
+    else onProgress({ group, done: 0, failed: 0, total: 0, waiting: 0 });
+    if (c.action !== 'delete') for (const l of logins) noteLines(l, c.action === 'ban' ? 'banned' : `timed out ${formatDuration(c.seconds)}`);
+  }
+
+  function undoNuke() {
+    if (!lastNuke) return toast('No nuke to undo in this chat.');
+    if (lastNuke.action === 'delete') return toast('Deleted messages can’t be brought back.');
+    const n = lastNuke;
+    lastNuke = null;
+    live = null;
+    const texts = n.logins.flatMap((login) => command(platform(), n.action === 'ban' ? { kind: 'unban', login } : { kind: 'untimeout', login }) ?? []);
+    if (!texts.length) return toast('Nothing to undo.');
+    const group = `undo-${++nukeCount}`;
+    const view = progressCard(group, 'Undo nuke');
+    progressView = { group, label: 'Undo nuke', ...view };
+    queue.push(texts, group);
+    for (const l of n.logins) noteLines(l, n.action === 'ban' ? 'unbanned' : 'timeout removed');
+  }
+
+  /** While a nuke keeps watching: new matches go into the same group. */
+  function nukeLive(info: MessageInfo, msg: Element, badges: readonly string[]) {
+    if (!live || !ctx || !info.login) return;
+    if (ctx.now() > live.until) {
+      const g = live.group;
+      live = null;
+      if (progressView?.group === g && !queue.waiting) onProgress({ group: g, done: 0, failed: 0, total: 0, waiting: 0 });
+      return;
+    }
+    if (protectedLogin(info.login, badges) || live.match.ranges(info.text).length === 0) return;
+    if (live.action === 'delete') {
+      const id = ctx.site.messageId(msg);
+      if (id) queue.push(nukeCommands('delete', [], [id], 0), live.group);
+      return;
+    }
+    if (live.hit.has(info.login)) return;
+    live.hit.add(info.login);
+    lastNuke?.logins.push(info.login);
+    queue.push(nukeCommands(live.action, [info.login], [], live.seconds), live.group);
+  }
+
+  // --- User card ------------------------------------------------------------------------------
+
+  function setCarded(login: string | null) {
+    if (!ctx) return;
+    const want = m.cardHighlight && on ? login : null;
+    if (want === cardLogin) return;
+    cardLogin = want;
+    ctx.doc.querySelectorAll(`[${CARDED}]`).forEach((n) => n.removeAttribute(CARDED));
+    if (!want) return;
+    const list = ctx.site.chatList(ctx.doc);
+    if (list) for (const msg of ctx.site.messages(list)) if (ctx.site.login(msg) === want) msg.setAttribute(CARDED, '');
+  }
+
+  function buildBar(login: string): HTMLElement {
+    const d = doc();
+    const bar = d.createElement('div');
+    bar.setAttribute(BAR, login);
+    bar.setAttribute('data-cyextv', '');
+    const label = div('cyextv-mb-label', 'Moderation');
+    const reason = d.createElement('input');
+    reason.type = 'text';
+    reason.maxLength = 200;
+    reason.placeholder = 'Reason (needed to warn)';
+    reason.setAttribute('aria-label', 'Reason');
+    reason.addEventListener('keydown', (e) => e.stopPropagation());
+    const why = () => reason.value.trim() || undefined;
+
+    const presets = div('cyextv-mb-row');
+    for (const s of m.timeouts) presets.append(button(formatDuration(s), () => run({ kind: 'timeout', login, seconds: s, reason: why() }), '', `Timeout ${formatDuration(s)}`));
+    presets.append(
+      button('Ban', () => run({ kind: 'ban', login, reason: why() }), 'cyextv-mb-danger', `Ban ${login}`),
+      button('Unban', () => run({ kind: 'unban', login }), '', `Unban ${login} (also ends a timeout)`),
+    );
+
+    const row = div('cyextv-mb-row');
+    row.append(reason);
+    if (supports(platform(), 'warn'))
+      row.append(
+        button('Warn', () => {
+          const r = why();
+          if (!r) {
+            reason.focus();
+            return toast('A warning needs a reason.');
+          }
+          run({ kind: 'warn', login, reason: r });
+        }, '', `Warn ${login}`),
+      );
+    bar.append(label, presets, row);
+    if (supports(platform(), 'delete')) {
+      const last = seen.lastOf(login);
+      const del = button('Delete last message', () => {
+        const now = seen.lastOf(login);
+        if (now?.id) run({ kind: 'delete', id: now.id });
+      }, '', last ? `Delete: ${last.text.slice(0, 80)}` : 'No message from them seen here');
+      if (!last) del.disabled = true;
+      const r2 = div('cyextv-mb-row');
+      r2.append(del);
+      bar.append(r2);
+    }
+    return bar;
+  }
+
+  function syncCard() {
+    frame = 0;
+    if (!ctx) return;
+    const found = on && m.usercardBar ? ctx.site.userCard(ctx.doc) : null;
+    const existing = ctx.doc.querySelector<HTMLElement>(`[${BAR}]`);
+    if (!found || protectedLogin(found.login) || !validLogin(platform(), found.login)) {
+      existing?.remove();
+      setCarded(on && found ? found.login : null);
+      return;
+    }
+    setCarded(found.login);
+    if (existing && existing.getAttribute(BAR) === found.login && found.card.contains(existing)) {
+      // The last message may have arrived since: keep the delete button's state current.
+      const del = existing.querySelector<HTMLButtonElement>('.cyextv-mb-row:last-child button');
+      if (del && del.textContent === 'Delete last message') del.disabled = !seen.lastOf(found.login);
+      return;
+    }
+    existing?.remove();
+    const bar = buildBar(found.login);
+    const first = found.card.querySelector('[data-cyextv-usercard-notes], [data-cyextv-usercard]');
+    if (first) first.before(bar);
+    else found.card.append(bar);
+  }
+
+  function scheduleCard() {
+    if (frame || !ctx) return;
+    const win = ctx.doc.defaultView;
+    if (win) frame = win.requestAnimationFrame(syncCard);
+    else syncCard();
+  }
+
+  // --- Feature --------------------------------------------------------------------------------
+
+  return {
+    id: 'moderation',
+    enabled: (s) => s.mod.enabled,
+    start(c) {
+      ctx = c;
+      m = c.settings.mod;
+      own = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
+      roles = new RoleWatch(c.doc, () => own);
+      const send = deps.sender ? deps.sender(c) : chatSender(c.doc, c.site);
+      queue = new CommandQueue(send, onProgress, deps.timers);
+      seen.clear();
+      on = false;
+      channelLogin = null;
+      template = buildTemplate();
+      style = c.doc.createElement('style');
+      style.id = 'cyextv-moderation';
+      style.textContent = modCss(m);
+      c.doc.head.append(style);
+      htmlObserver = new MutationObserver(() => updateActive());
+      htmlObserver.observe(c.doc.documentElement, { attributes: true, attributeFilter: ['data-cyextv-role'] });
+      cardObserver = new MutationObserver((records) => {
+        if (!on) return;
+        const list = c.site.chatList(c.doc);
+        for (const r of records) {
+          if (list && list.contains(r.target)) continue;
+          if (r.target instanceof Element && r.target.closest(`[${BAR}], .cyextv-mp, #${TOAST}`)) continue;
+          if (r.addedNodes.length || r.removedNodes.length) return scheduleCard();
+        }
+      });
+      cardObserver.observe(c.doc.body, { childList: true, subtree: true });
+      c.doc.addEventListener('click', onClick, true);
+      c.doc.addEventListener('keydown', onKeyDown, true);
+      c.doc.addEventListener('pointerdown', onPointerDown);
+      c.doc.addEventListener('pointermove', onPointerMove);
+      c.doc.addEventListener('pointerup', onPointerUp);
+      c.doc.addEventListener('pointercancel', onPointerCancel);
+      c.doc.addEventListener('focusout', onFocusOut);
+      checkTimer = setInterval(() => {
+        updateActive();
+        ensureModesButton();
+      }, CHECK_MS);
+      updateActive();
+    },
+    message(msg: Element, info: MessageInfo) {
+      if (!ctx || !info.login) return;
+      refreshChannel();
+      const badges = ctx.site.badges(msg);
+      // Lines already on the page at load (at 0) are kept for the card, but no nuke reaches them.
+      seen.add({ login: info.login, text: info.text, at: info.at || ctx.now(), id: ctx.site.messageId(msg), badges, backlog: info.at === 0 });
+      if (own.has(info.login) && roles.sawOwnLine(badges)) updateActive();
+      if (!on) return;
+      decorate(msg);
+      if (cardLogin && info.login === cardLogin) msg.setAttribute(CARDED, '');
+      const flags = ctx.site.modFlags(msg).filter((f) => m.flags[f as keyof ModSettings['flags']]);
+      if (flags.length && !msg.hasAttribute(FLAG)) {
+        msg.setAttribute(FLAG, flags[0]!);
+        const body = ctx.site.body(msg);
+        const chip = ctx.doc.createElement('span');
+        chip.className = 'cyextv-mod-flag';
+        chip.textContent = FLAG_LABEL[flags[0] as keyof typeof FLAG_LABEL] ?? flags[0]!;
+        chip.title = 'Only mods see this';
+        body?.before(chip);
+      }
+      nukeLive(info, msg, badges);
+    },
+    stop() {
+      if (!ctx) return;
+      const d = ctx.doc;
+      d.removeEventListener('click', onClick, true);
+      d.removeEventListener('keydown', onKeyDown, true);
+      d.removeEventListener('pointerdown', onPointerDown);
+      d.removeEventListener('pointermove', onPointerMove);
+      d.removeEventListener('pointerup', onPointerUp);
+      d.removeEventListener('pointercancel', onPointerCancel);
+      d.removeEventListener('focusout', onFocusOut);
+      htmlObserver?.disconnect();
+      cardObserver?.disconnect();
+      htmlObserver = cardObserver = null;
+      if (checkTimer) clearInterval(checkTimer);
+      checkTimer = null;
+      if (frame) d.defaultView?.cancelAnimationFrame(frame);
+      frame = 0;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = null;
+      queue.stop();
+      drag = null;
+      removeAll();
+      d.getElementById(TOAST)?.remove();
+      modesButton = null;
+      style?.remove();
+      style = null;
+      seen.clear();
+      on = false;
+      live = null;
+      lastNuke = null;
+      ctx = null;
+    },
+  };
+}
+
+const FLAG_LABEL = { monitored: 'Monitored', restricted: 'Restricted', raider: 'Raider', returning: 'Returning' } as const;

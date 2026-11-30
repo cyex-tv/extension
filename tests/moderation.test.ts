@@ -1,0 +1,842 @@
+// @vitest-environment jsdom
+// Mod tools: command building, /nuke parsing and targets, the send queue's limit, who counts as a
+// mod, the slider's thresholds, the line buttons, the user card bar, the modes menu, and that
+// nothing shows for someone who doesn't moderate the chat.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanReason, command, formatDuration, supports } from '../src/features/moderation/commands';
+import { keepOnClear, moderation } from '../src/features/moderation/index';
+import { SeenLog, nukeMatcher, nukeTargets, parseNuke } from '../src/features/moderation/nuke';
+import { CommandQueue, type Timers } from '../src/features/moderation/queue';
+import { RoleWatch, isProtected, pageRole, roleFromBadges } from '../src/features/moderation/roles';
+import { MODERATION_SECTIONS } from '../src/features/moderation/schema';
+import { boxText, chatSender } from '../src/features/moderation/send';
+import { BAN_FROM, DEAD_ZONE, sliderPick, sliderSteps } from '../src/features/moderation/slider';
+import type { Feature, FeatureContext, MessageInfo } from '../src/features/types';
+import { getPath } from '../src/options/schema';
+import { DEFAULTS, MOD_DEFAULTS, type Settings, merge, mergeMod, parseDuration } from '../src/settings';
+import { kick } from '../src/sites/kick';
+import { twitch } from '../src/sites/twitch';
+import type { Site } from '../src/sites/index';
+
+const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+describe('commands', () => {
+  it('builds Twitch commands', () => {
+    expect(command('twitch', { kind: 'timeout', login: 'nora', seconds: 600 })).toBe('/timeout nora 600');
+    expect(command('twitch', { kind: 'timeout', login: 'nora', seconds: 600, reason: 'spam\nlinks' })).toBe('/timeout nora 600 spam links');
+    expect(command('twitch', { kind: 'timeout', login: 'nora', seconds: 99_999_999 })).toBe('/timeout nora 1209600');
+    expect(command('twitch', { kind: 'ban', login: 'nora', reason: 'bot' })).toBe('/ban nora bot');
+    expect(command('twitch', { kind: 'unban', login: 'nora' })).toBe('/unban nora');
+    expect(command('twitch', { kind: 'untimeout', login: 'nora' })).toBe('/untimeout nora');
+    expect(command('twitch', { kind: 'warn', login: 'nora', reason: 'be kind' })).toBe('/warn nora be kind');
+    expect(command('twitch', { kind: 'delete', id: ID(1) })).toBe(`/delete ${ID(1)}`);
+    expect(command('twitch', { kind: 'clear' })).toBe('/clear');
+  });
+  it('builds Twitch chat modes', () => {
+    expect(command('twitch', { kind: 'mode', mode: 'slow', on: true, value: 30 })).toBe('/slow 30');
+    expect(command('twitch', { kind: 'mode', mode: 'slow', on: false })).toBe('/slowoff');
+    expect(command('twitch', { kind: 'mode', mode: 'followers', on: true, value: 0 })).toBe('/followers 0m');
+    expect(command('twitch', { kind: 'mode', mode: 'followers', on: true, value: 30 })).toBe('/followers 30m');
+    expect(command('twitch', { kind: 'mode', mode: 'followers', on: true, value: 1440 })).toBe('/followers 1d');
+    expect(command('twitch', { kind: 'mode', mode: 'followers', on: true, value: 10080 })).toBe('/followers 1w');
+    expect(command('twitch', { kind: 'mode', mode: 'followers', on: false })).toBe('/followersoff');
+    expect(command('twitch', { kind: 'mode', mode: 'subscribers', on: true })).toBe('/subscribers');
+    expect(command('twitch', { kind: 'mode', mode: 'emoteonly', on: false })).toBe('/emoteonlyoff');
+    expect(command('twitch', { kind: 'mode', mode: 'uniquechat', on: true })).toBe('/uniquechat');
+  });
+  it('builds Kick commands, in minutes, and refuses what Kick lacks', () => {
+    expect(command('kick', { kind: 'timeout', login: 'no-ra', seconds: 600, reason: 'spam' })).toBe('/timeout no-ra 10 spam');
+    expect(command('kick', { kind: 'timeout', login: 'nora', seconds: 30 })).toBe('/timeout nora 1');
+    expect(command('kick', { kind: 'ban', login: 'nora' })).toBe('/ban nora');
+    expect(command('kick', { kind: 'untimeout', login: 'nora' })).toBe('/unban nora');
+    expect(command('kick', { kind: 'mode', mode: 'slow', on: true, value: 10 })).toBe('/slow on 10');
+    expect(command('kick', { kind: 'mode', mode: 'followers', on: false })).toBe('/followonly off');
+    expect(command('kick', { kind: 'mode', mode: 'subscribers', on: true })).toBe('/subonly on');
+    expect(command('kick', { kind: 'warn', login: 'nora', reason: 'x' })).toBeNull();
+    expect(command('kick', { kind: 'delete', id: ID(1) })).toBeNull();
+    expect(command('kick', { kind: 'mode', mode: 'uniquechat', on: true })).toBeNull();
+    expect(supports('kick', 'warn')).toBe(false);
+    expect(supports('kick', 'ban')).toBe(true);
+  });
+  it('never builds a command from odd input', () => {
+    expect(command('twitch', { kind: 'ban', login: 'nora /ban everyone' })).toBeNull();
+    expect(command('twitch', { kind: 'ban', login: '' })).toBeNull();
+    expect(command('twitch', { kind: 'timeout', login: 'no-ra', seconds: 60 })).toBeNull();
+    expect(command('twitch', { kind: 'timeout', login: 'nora', seconds: Number.NaN })).toBeNull();
+    expect(command('twitch', { kind: 'delete', id: 'abc' })).toBeNull();
+    expect(command('twitch', { kind: 'warn', login: 'nora', reason: '   ' })).toBeNull();
+    // A reason can't smuggle a second command.
+    expect(cleanReason('/ban other')).toBe('ban other');
+    expect(cleanReason('a b\u0007c')).toBe('a b c');
+    expect(cleanReason('x'.repeat(300))).toHaveLength(200);
+  });
+  it('formats lengths', () => {
+    expect(formatDuration(45)).toBe('45s');
+    expect(formatDuration(600)).toBe('10m');
+    expect(formatDuration(5400)).toBe('1h 30m');
+    expect(formatDuration(86400)).toBe('1d');
+  });
+});
+
+describe('mod settings', () => {
+  it('defaults: tools on, slider on, nuke off', () => {
+    expect(DEFAULTS.mod.enabled).toBe(true);
+    expect(DEFAULTS.mod.slider).toBe(true);
+    expect(DEFAULTS.mod.nuke).toBe(false);
+    expect(DEFAULTS.mod.timeouts).toEqual([60, 600, 3600, 86400]);
+    expect(merge(undefined).mod).toEqual(MOD_DEFAULTS);
+  });
+  it('validates strictly', () => {
+    const m = mergeMod({
+      enabled: 'yes',
+      buttons: ['ban', 'ban', 'nuke', 'delete', 3],
+      timeouts: ['10m', 30, '1h30m', 'later', -5, 0, 2_000_000, '30s', 30, 1, 2, 3, 4, 5, 6],
+      slowPresets: 'fast',
+      followerPresets: ['1d', 0, '10'],
+      nukeAction: 'explode',
+      nukeDuration: '5m',
+      nukeLookback: 9999,
+      nukeForward: 0,
+      flags: { monitored: false, raider: 'no' },
+      flagColors: { monitored: '#ABCDEF', raider: 'red' },
+    });
+    expect(m.enabled).toBe(true);
+    expect(m.buttons).toEqual(['ban', 'delete']);
+    expect(m.timeouts).toEqual([600, 30, 5400, 1, 2, 3, 4, 5]);
+    expect(m.slowPresets).toEqual(MOD_DEFAULTS.slowPresets);
+    expect(m.followerPresets).toEqual([1440, 0, 10]);
+    expect(m.nukeAction).toBe('timeout');
+    expect(m.nukeDuration).toBe(300);
+    expect(m.nukeLookback).toBe(300);
+    expect(m.nukeForward).toBe(0);
+    expect(m.flags.monitored).toBe(false);
+    expect(m.flags.raider).toBe(true);
+    expect(m.flagColors.monitored).toBe('#abcdef');
+    expect(m.flagColors.raider).toBe(MOD_DEFAULTS.flagColors.raider);
+    expect(mergeMod({ buttons: [] }).buttons).toEqual([]);
+    expect(mergeMod({ timeouts: [] }).timeouts).toEqual(MOD_DEFAULTS.timeouts);
+  });
+  it('reads durations', () => {
+    expect(parseDuration('90')).toBe(90);
+    expect(parseDuration('10m')).toBe(600);
+    expect(parseDuration('1h30m')).toBe(5400);
+    expect(parseDuration('1w')).toBe(604800);
+    expect(parseDuration('10 m')).toBeNull();
+    expect(parseDuration('0')).toBeNull();
+    expect(parseDuration('-1')).toBeNull();
+  });
+  it('the settings page items all point at real settings', () => {
+    for (const s of MODERATION_SECTIONS)
+      for (const i of s.items) {
+        if ('key' in i) expect(getPath(DEFAULTS, i.key), i.key).not.toBeUndefined();
+        if ('hint' in i && i.hint) expect(i.hint.length, i.hint).toBeLessThan(160);
+      }
+  });
+});
+
+describe('/nuke parsing', () => {
+  const d = MOD_DEFAULTS;
+  it('reads words with the defaults', () => {
+    expect(parseNuke('/nuke buy followers', d)).toEqual({ kind: 'nuke', pattern: 'buy followers', regex: false, matchCase: false, action: 'timeout', seconds: 60, lookback: 30, ahead: 0 });
+  });
+  it('reads an action, a length and a window', () => {
+    expect(parseNuke('/nuke spam timeout 10m 2m', d)).toMatchObject({ pattern: 'spam', action: 'timeout', seconds: 600, lookback: 120, ahead: 0 });
+    expect(parseNuke('/nuke spam timeout 10m', d)).toMatchObject({ seconds: 600, lookback: 30 });
+    expect(parseNuke('/nuke spam ban 60s+30s', d)).toMatchObject({ action: 'ban', lookback: 60, ahead: 30 });
+    expect(parseNuke('/nuke spam delete', d)).toMatchObject({ action: 'delete' });
+    expect(parseNuke('/nuke spam ban 1h', d)).toMatchObject({ action: 'ban', lookback: 300 });
+  });
+  it('lets a phrase contain an action word', () => {
+    expect(parseNuke('/nuke please ban me', d)).toMatchObject({ pattern: 'please ban me', action: 'timeout' });
+    expect(parseNuke('/nuke ban this timeout 5m', d)).toMatchObject({ pattern: 'ban this', action: 'timeout', seconds: 300 });
+  });
+  it('reads a /regex/', () => {
+    expect(parseNuke('/nuke /fr[e3]{2} v-?bucks/i ban', d)).toMatchObject({ pattern: 'fr[e3]{2} v-?bucks', regex: true, matchCase: false, action: 'ban' });
+    expect(parseNuke('/nuke /Spam/', d)).toMatchObject({ regex: true, matchCase: true });
+    expect(parseNuke('/nuke /a(?=b)/', d)).toMatchObject({ kind: 'error' });
+    expect(parseNuke('/nuke /a/g', d)).toMatchObject({ kind: 'error' });
+  });
+  it('knows undo and refuses nonsense', () => {
+    expect(parseNuke('/nuke undo', d)).toEqual({ kind: 'undo' });
+    expect(parseNuke('/nuke', d)).toMatchObject({ kind: 'error' });
+    expect(parseNuke('/nuke a', d)).toMatchObject({ kind: 'error' });
+    expect(parseNuke('/nuke ban', d)).toMatchObject({ kind: 'error' });
+    expect(parseNuke('/nuker x', d)).toBeNull();
+    expect(parseNuke('hello', d)).toBeNull();
+  });
+  it('finds targets, never protected people, once each', () => {
+    const log = new SeenLog();
+    const say = (login: string, text: string, at: number, badges: string[] = [], id: string | null = null) => log.add({ login, text, at, id, badges });
+    say('a', 'BUY FOLLOWERS now', 1000, [], ID(1));
+    say('a', 'buy followers again', 2000, [], ID(2));
+    say('b', 'hello', 3000);
+    say('modguy', 'buy followers', 4000, ['moderator']);
+    say('chan', 'buy followers', 5000, ['broadcaster']);
+    say('me', 'buy followers', 6000);
+    say('c', 'cheap buy followers', 7000);
+    const c = parseNuke('/nuke buy followers', MOD_DEFAULTS);
+    if (c?.kind !== 'nuke') throw new Error('parse');
+    const skip = (s: { login: string; badges: readonly string[] }) => s.login === 'me' || isProtected(s.badges);
+    const t = nukeTargets(log.since(0), nukeMatcher(c)!, skip);
+    expect(t).toEqual([
+      { login: 'a', ids: [ID(1), ID(2)] },
+      { login: 'c', ids: [] },
+    ]);
+    expect(nukeTargets(log.since(6500), nukeMatcher(c)!, skip).map((x) => x.login)).toEqual(['c']);
+  });
+  it('keeps five minutes of messages', () => {
+    const log = new SeenLog();
+    log.add({ login: 'a', text: 'x', at: 0, id: null, badges: [] });
+    log.add({ login: 'b', text: 'x', at: 301_000, id: null, badges: [] });
+    expect(log.size).toBe(1);
+  });
+});
+
+describe('send queue', () => {
+  function fakeTimers() {
+    let now = 0;
+    let tasks: { at: number; fn: () => void; id: number }[] = [];
+    let next = 1;
+    const t: Timers & { advance(ms: number): void } = {
+      now: () => now,
+      set: (fn, ms) => {
+        const id = next++;
+        tasks.push({ at: now + ms, fn, id });
+        return id;
+      },
+      clear: (id) => {
+        tasks = tasks.filter((x) => x.id !== id);
+      },
+      advance(ms) {
+        const end = now + ms;
+        for (;;) {
+          tasks.sort((a, b) => a.at - b.at);
+          const due = tasks[0];
+          if (!due || due.at > end) break;
+          tasks.shift();
+          now = due.at;
+          due.fn();
+        }
+        now = end;
+      },
+    };
+    return t;
+  }
+
+  it('sends one at a time, at least 350 ms apart, at most 40 in 30 seconds', () => {
+    const timers = fakeTimers();
+    const sent: [number, string][] = [];
+    const progress: number[] = [];
+    const q = new CommandQueue((text) => (sent.push([timers.now(), text]), true), (p) => progress.push(p.done), timers);
+    q.push(Array.from({ length: 50 }, (_, i) => `/ban u${i}`), 'nuke');
+    expect(sent).toHaveLength(1);
+    timers.advance(349);
+    expect(sent).toHaveLength(1);
+    timers.advance(1);
+    expect(sent).toHaveLength(2);
+    timers.advance(20_000);
+    expect(sent).toHaveLength(40);
+    expect(q.waiting).toBe(10);
+    // The 41st waits until the first leaves the 30 second window.
+    timers.advance(9_000);
+    expect(sent).toHaveLength(40);
+    timers.advance(700);
+    expect(sent).toHaveLength(41);
+    timers.advance(60_000);
+    expect(sent).toHaveLength(50);
+    for (let i = 1; i < sent.length; i++) expect(sent[i]![0] - sent[i - 1]![0]).toBeGreaterThanOrEqual(350);
+    for (const [t] of sent) expect(sent.filter(([u]) => u > t - 30_000 && u <= t).length).toBeLessThanOrEqual(40);
+    expect(progress.at(-1)).toBe(50);
+  });
+
+  it('cancels what is waiting', () => {
+    const timers = fakeTimers();
+    const sent: string[] = [];
+    let last = { done: 0, total: 0 };
+    const q = new CommandQueue((t) => (sent.push(t), true), (p) => (last = p), timers);
+    q.push(['/a', '/b', '/c'], 'g');
+    expect(q.cancel('g')).toBe(2);
+    timers.advance(10_000);
+    expect(sent).toEqual(['/a']);
+    expect(last).toMatchObject({ done: 1, total: 1 });
+  });
+
+  it('counts a send that found no message box as failed', () => {
+    const timers = fakeTimers();
+    let last = { failed: 0 };
+    const q = new CommandQueue(() => false, (p) => (last = p), timers);
+    q.push(['/a']);
+    expect(last.failed).toBe(1);
+  });
+});
+
+describe('mod detection', () => {
+  afterEach(() => delete document.documentElement.dataset.cyextvRole);
+  it('reads the page script, the broadcaster, and the viewer’s own badges', () => {
+    const own = new Set(['me']);
+    const w = new RoleWatch(document, () => own);
+    w.setChannel('chan');
+    expect(w.role()).toBeNull();
+    document.documentElement.dataset.cyextvRole = 'none';
+    expect(pageRole(document)).toBeNull();
+    expect(w.role()).toBeNull();
+    expect(w.sawOwnLine(['subscriber'])).toBe(false);
+    expect(w.role()).toBeNull();
+    expect(w.sawOwnLine(['lead_moderator', 'subscriber'])).toBe(true);
+    expect(w.role()).toBe('lead');
+    w.setChannel('other');
+    expect(w.role()).toBeNull();
+    document.documentElement.dataset.cyextvRole = 'mod';
+    expect(w.role()).toBe('mod');
+    w.setChannel('me');
+    expect(w.role()).toBe('broadcaster');
+    expect(roleFromBadges(['vip'])).toBeNull();
+    expect(roleFromBadges(['moderator'])).toBe('mod');
+  });
+  it('reads badges from the page script, or Twitch’s badge pictures', () => {
+    document.body.innerHTML =
+      '<div data-a-target="chat-line-message" data-cyextv-badges="moderator,Sub scriber,vip"></div>' +
+      '<div data-a-target="chat-line-message"><span class="chat-line__username-container"><img class="chat-badge" alt="Lead Moderator"></span></div>';
+    const [a, b] = twitch.messages(document);
+    expect(twitch.badges(a!)).toEqual(['moderator', 'vip']);
+    expect(twitch.badges(b!)).toEqual(['lead_moderator']);
+  });
+});
+
+describe('slider', () => {
+  const t = [60, 600, 3600, 86400];
+  it('does nothing in the first 16 px', () => {
+    expect(sliderPick(0, 400, t)).toEqual({ kind: 'none' });
+    expect(sliderPick(DEAD_ZONE, 400, t)).toEqual({ kind: 'none' });
+    expect(sliderPick(-50, 400, t)).toEqual({ kind: 'none' });
+  });
+  it('goes from the shortest timeout to a ban', () => {
+    const track = 400 - DEAD_ZONE;
+    const at = (share: number) => DEAD_ZONE + share * track;
+    expect(sliderPick(at(0.01), 400, t)).toEqual({ kind: 'timeout', seconds: 60 });
+    expect(sliderPick(at(0.3), 400, t)).toEqual({ kind: 'timeout', seconds: 600 });
+    expect(sliderPick(at(0.5), 400, t)).toEqual({ kind: 'timeout', seconds: 3600 });
+    expect(sliderPick(at(0.89), 400, t)).toEqual({ kind: 'timeout', seconds: 86400 });
+    expect(sliderPick(at(BAN_FROM), 400, t)).toEqual({ kind: 'ban' });
+    expect(sliderPick(2000, 400, t)).toEqual({ kind: 'ban' });
+    // Unsorted lengths still go shortest first.
+    expect(sliderPick(at(0.01), 400, [600, 60])).toEqual({ kind: 'timeout', seconds: 60 });
+  });
+  it('has the same steps for the keyboard', () => {
+    expect(sliderSteps([600, 60]).map((s) => (s.kind === 'timeout' ? s.seconds : s.kind))).toEqual(['none', 60, 600, 'ban']);
+  });
+});
+
+// --- The feature on a page -------------------------------------------------------------------
+
+const line = (login: string, text: string, n: number, badges = '') =>
+  `<div class="chat-line__message" data-a-target="chat-line-message" data-a-user="${login}" data-cyextv-msgid="${ID(n)}"${badges ? ` data-cyextv-badges="${badges}"` : ''}><span class="chat-line__username-container"><span class="chat-line__username"><span class="chat-author__display-name" data-a-user="${login}">${login}</span></span></span><span aria-hidden="true">: </span><span data-a-target="chat-line-message-body"><span class="text-fragment">${text}</span></span></div>`;
+
+const PAGE = (lines: string) =>
+  `<div data-test-selector="chat-scrollable-area__message-container">${lines}</div><div><button data-a-target="emote-picker-button"></button></div><div data-a-target="chat-input" contenteditable="true"></div><button data-a-target="chat-send-button">Chat</button>`;
+
+let now = 100_000;
+let sent: string[] = [];
+let feature: Feature | null = null;
+
+function settingsWith(over: Partial<Settings['mod']> = {}): Settings {
+  return { ...DEFAULTS, chat: { ...DEFAULTS.chat, myNames: ['me'] }, mod: { ...DEFAULTS.mod, ...over } };
+}
+
+function ctx(settings: Settings, site: Site = twitch): FeatureContext {
+  return { doc: document, site, settings, index: undefined as never, now: () => now, channel: () => ({ platform: site.platform, id: '1', login: 'chan' }), others: () => [], local: null };
+}
+
+function start(settings = settingsWith(), site: Site = twitch): Feature {
+  // Time moves on by itself, so the queue's spacing doesn't hold the next send back.
+  let clock = 0;
+  const timers = { now: () => clock, set: (fn: () => void, ms: number) => ((clock += ms), fn(), null), clear: () => {} };
+  feature = moderation({ sender: () => (t) => (sent.push(t), true), timers });
+  feature.start!(ctx(settings, site));
+  return feature;
+}
+
+/** Feeds every line on the page to the feature, as the app does. */
+function feed(f: Feature, site: Site = twitch) {
+  for (const m of site.messages(document)) {
+    const info: MessageInfo = { sender: null, login: site.login(m), text: site.body(m)?.textContent ?? '', at: now };
+    f.message!(m, info);
+  }
+}
+
+const raf = async () => {
+  await Promise.resolve();
+  await new Promise((r) => requestAnimationFrame(() => r(null)));
+};
+
+beforeEach(() => {
+  document.head.innerHTML = '';
+  document.body.innerHTML = '';
+  delete document.documentElement.dataset.cyextvRole;
+  sent = [];
+  now = 100_000;
+});
+afterEach(() => {
+  feature?.stop?.();
+  feature = null;
+  delete document.documentElement.dataset.cyextvRole;
+});
+
+describe('for someone who isn’t a mod', () => {
+  it('shows nothing at all: no line buttons, no card bar, no modes button, no /nuke', async () => {
+    document.documentElement.dataset.cyextvRole = 'none';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1)) + '<div data-a-target="viewer-card"><h4><a href="/nora">nora</a></h4></div>';
+    const f = start(settingsWith({ nuke: true }));
+    feed(f);
+    await raf();
+    expect(document.querySelector('[data-cyextv-mod]')).toBeNull();
+    expect(document.querySelector('[data-cyextv-modbar]')).toBeNull();
+    expect(document.querySelector('.cyextv-modes-btn')).toBeNull();
+    const box = twitch.chatInput(document)!;
+    box.textContent = '/nuke hi';
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    box.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(document.querySelector('.cyextv-mp')).toBeNull();
+    expect(sent).toEqual([]);
+  });
+  it('shows nothing when mod tools are off, even for a mod', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    const f = moderation({ sender: () => () => true });
+    expect(f.enabled(settingsWith({ enabled: false }))).toBe(false);
+  });
+});
+
+describe('line buttons', () => {
+  it('appear for mods, in the order set, and send their command', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1) + line('modguy', 'hey', 2, 'moderator') + line('me', 'yo', 3) + line('chan', 'sup', 4));
+    const f = start(settingsWith({ buttons: ['ban', 'delete', 'timeout'], timeouts: [600, 60] }));
+    feed(f);
+    const lines = twitch.messages(document);
+    const acts = (i: number) => [...lines[i]!.querySelectorAll('[data-cyextv-mod-act]')].map((b) => b.getAttribute('data-cyextv-mod-act'));
+    expect(acts(0)).toEqual(['ban', 'delete', 'timeout']);
+    // Never on a mod's, your own, or the broadcaster's lines.
+    expect(lines[1]!.querySelector('[data-cyextv-mod]')).toBeNull();
+    expect(lines[2]!.querySelector('[data-cyextv-mod]')).toBeNull();
+    expect(lines[3]!.querySelector('[data-cyextv-mod]')).toBeNull();
+    const btn = (act: string) => lines[0]!.querySelector<HTMLButtonElement>(`[data-cyextv-mod-act="${act}"]`)!;
+    expect(btn('timeout').getAttribute('aria-label')).toBe('Timeout 10m');
+    // The tooltip sits on the button's face: Kick finds names by `button[title]`.
+    expect(btn('timeout').hasAttribute('title')).toBe(false);
+    expect(btn('timeout').firstElementChild!.getAttribute('title')).toBe('Timeout 10m');
+    btn('timeout').click();
+    btn('delete').click();
+    btn('ban').click();
+    expect(sent).toEqual(['/timeout nora 600', `/delete ${ID(1)}`, '/ban nora']);
+    // The site's own nodes are only added to: the line still has its name and body.
+    expect(lines[0]!.querySelector('.chat-author__display-name')!.textContent).toBe('nora');
+    expect(document.querySelector('#cyextv-mod-toast')!.textContent).toContain('Ban: nora');
+  });
+  it('appear on lines already there once the role is known, and leave when it goes', async () => {
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    const f = start();
+    feed(f);
+    expect(document.querySelector('[data-cyextv-mod]')).toBeNull();
+    document.documentElement.dataset.cyextvRole = 'mod';
+    await Promise.resolve();
+    expect(document.querySelectorAll('[data-cyextv-mod]')).toHaveLength(1);
+    document.documentElement.dataset.cyextvRole = 'none';
+    await Promise.resolve();
+    expect(document.querySelector('[data-cyextv-mod]')).toBeNull();
+  });
+  it('a mod badge on your own line is enough', () => {
+    document.body.innerHTML = PAGE(line('me', 'hi', 1, 'moderator') + line('nora', 'hi', 2));
+    const f = start();
+    feed(f);
+    expect(document.querySelectorAll('[data-cyextv-mod]')).toHaveLength(1);
+  });
+  it('warn asks for a reason first', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    const f = start(settingsWith({ buttons: ['warn'] }));
+    feed(f);
+    document.querySelector<HTMLButtonElement>('[data-cyextv-mod-act="warn"]')!.click();
+    const input = document.querySelector<HTMLInputElement>('.cyextv-mp input')!;
+    expect(document.activeElement).toBe(input);
+    const warn = [...document.querySelectorAll<HTMLButtonElement>('.cyextv-mp button')].find((b) => b.textContent === 'Warn')!;
+    warn.click();
+    expect(sent).toEqual([]);
+    input.value = 'no spam';
+    warn.click();
+    expect(sent).toEqual(['/warn nora no spam']);
+    expect(document.querySelector('.cyextv-mp')).toBeNull();
+  });
+  it('on Kick: no delete or warn buttons, commands in Kick’s form', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML =
+      '<div id="chatroom-messages"><div data-index="0"><div><div><button title="nora">nora</button></div><span aria-hidden="true">:&nbsp;</span><span>hi</span></div></div></div><div><div data-testid="chat-input" contenteditable="true"></div></div>';
+    const f = start(settingsWith({ buttons: ['delete', 'timeout', 'warn', 'ban'] }), kick);
+    feed(f, kick);
+    const acts = [...document.querySelectorAll('[data-cyextv-mod-act]')].map((b) => b.getAttribute('data-cyextv-mod-act'));
+    expect(acts).toEqual(['timeout', 'ban']);
+    document.querySelector<HTMLButtonElement>('[data-cyextv-mod-act="timeout"]')!.click();
+    expect(sent).toEqual(['/timeout nora 1']);
+  });
+});
+
+describe('mod slider', () => {
+  function pointer(type: string, target: Element, x: number) {
+    const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, button: 0 }) as MouseEvent & { pointerId: number };
+    Object.defineProperty(e, 'pointerId', { value: 1 });
+    target.dispatchEvent(e);
+  }
+  it('shows what it will do while dragging and sends it on release', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    const f = start();
+    feed(f);
+    const msg = twitch.messages(document)[0]!;
+    msg.getBoundingClientRect = () => ({ width: 316, height: 20, left: 0, top: 0, right: 316, bottom: 20, x: 0, y: 0, toJSON: () => ({}) });
+    const grip = msg.querySelector('.cyextv-mod-grip')!;
+    pointer('pointerdown', grip, 0);
+    pointer('pointermove', grip, 30);
+    expect(msg.querySelector('.cyextv-mod-slide')!.textContent).toBe('Timeout 1m');
+    pointer('pointermove', grip, 310);
+    expect(msg.querySelector('.cyextv-mod-slide')!.textContent).toBe('Ban');
+    pointer('pointermove', grip, 5);
+    expect(msg.querySelector('.cyextv-mod-slide')!.textContent).toBe('Cancel');
+    pointer('pointerup', grip, 5);
+    expect(sent).toEqual([]);
+    expect(msg.querySelector('.cyextv-mod-slide')).toBeNull();
+    pointer('pointerdown', grip, 0);
+    pointer('pointermove', grip, 170);
+    pointer('pointerup', grip, 170);
+    expect(sent).toEqual(['/timeout nora 3600']);
+  });
+  it('Escape cancels a drag', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    const f = start();
+    feed(f);
+    const grip = document.querySelector('.cyextv-mod-grip')!;
+    pointer('pointerdown', grip, 0);
+    pointer('pointermove', grip, 900);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    pointer('pointerup', grip, 900);
+    expect(sent).toEqual([]);
+  });
+  it('works from the keyboard', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    const f = start();
+    feed(f);
+    const grip = document.querySelector<HTMLElement>('.cyextv-mod-grip')!;
+    expect(grip.tabIndex).toBe(0);
+    const key = (k: string) => grip.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    key('ArrowRight');
+    key('ArrowRight');
+    expect(grip.getAttribute('aria-valuetext')).toBe('Timeout 10m');
+    key('End');
+    expect(grip.getAttribute('aria-valuetext')).toBe('Ban');
+    key('Escape');
+    expect(sent).toEqual([]);
+    key('ArrowRight');
+    key('Enter');
+    expect(sent).toEqual(['/timeout nora 60']);
+  });
+});
+
+describe('user card mod bar', () => {
+  const card = (login: string) => `<div data-a-target="viewer-card"><h4><a href="/${login}">${login}</a></h4></div>`;
+  it('has the presets, ban, unban, warn with a reason and delete-last', async () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'first', 1) + line('nora', 'second', 2) + line('bob', 'x', 3));
+    const f = start(settingsWith({ cardHighlight: true }));
+    feed(f);
+    document.body.insertAdjacentHTML('beforeend', card('nora'));
+    await raf();
+    const bar = document.querySelector('[data-cyextv-modbar="nora"]')!;
+    expect(bar).not.toBeNull();
+    const buttons = [...bar.querySelectorAll('button')].map((b) => b.textContent);
+    expect(buttons).toEqual(['1m', '10m', '1h', '1d', 'Ban', 'Unban', 'Warn', 'Delete last message']);
+    const click = (text: string) => [...bar.querySelectorAll('button')].find((b) => b.textContent === text)!.click();
+    click('Warn');
+    expect(sent).toEqual([]);
+    bar.querySelector('input')!.value = 'calm down';
+    click('10m');
+    click('Warn');
+    click('Delete last message');
+    click('Unban');
+    expect(sent).toEqual(['/timeout nora 600 calm down', '/warn nora calm down', `/delete ${ID(2)}`, '/unban nora']);
+    // Their lines are tinted while the card is open, and not anyone else's.
+    const tinted = twitch.messages(document).map((m) => m.hasAttribute('data-cyextv-carded'));
+    expect(tinted).toEqual([true, true, false]);
+    document.querySelector('[data-a-target="viewer-card"]')!.remove();
+    await raf();
+    expect(document.querySelector('[data-cyextv-carded]')).toBeNull();
+  });
+  it('is not on the card of a mod, the broadcaster or yourself', async () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('modguy', 'x', 1, 'moderator'));
+    const f = start();
+    feed(f);
+    for (const who of ['modguy', 'chan', 'me']) {
+      document.querySelector('[data-a-target="viewer-card"]')?.remove();
+      document.body.insertAdjacentHTML('beforeend', card(who));
+      await raf();
+      expect(document.querySelector('[data-cyextv-modbar]'), who).toBeNull();
+    }
+  });
+  it('sits above our notes and messages sections', async () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE('');
+    const f = start();
+    document.body.insertAdjacentHTML('beforeend', '<div data-a-target="viewer-card"><h4><a href="/nora">nora</a></h4><div data-cyextv-usercard-notes></div><div data-cyextv-usercard></div></div>');
+    feed(f);
+    await raf();
+    const kids = [...document.querySelector('[data-a-target="viewer-card"]')!.children].map((c) => c.getAttributeNames().find((a) => a.startsWith('data-cyextv')) ?? c.tagName);
+    expect(kids).toEqual(['H4', 'data-cyextv-modbar', 'data-cyextv-usercard-notes', 'data-cyextv-usercard']);
+    const del = [...document.querySelectorAll<HTMLButtonElement>('[data-cyextv-modbar] button')].find((b) => b.textContent === 'Delete last message')!;
+    expect(del.disabled).toBe(true);
+  });
+});
+
+describe('chat mode menu', () => {
+  it('sends each mode as its command; clear asks twice', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE('');
+    start();
+    const b = document.querySelector<HTMLButtonElement>('.cyextv-modes-btn')!;
+    expect(b.getAttribute('aria-label')).toBe('Chat modes');
+    b.click();
+    expect(b.getAttribute('aria-expanded')).toBe('true');
+    const panel = document.querySelector('.cyextv-mp')!;
+    const press = (label: string) => panel.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
+    press('Slow mode, 30s');
+    press('Slow mode off');
+    press('Followers-only, any follower');
+    press('Followers-only, followed 1d');
+    press('Subscribers-only on');
+    press('Emote-only on');
+    press('Unique chat off');
+    const clear = [...panel.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent === 'Clear chat')!;
+    clear.click();
+    expect(sent).not.toContain('/clear');
+    clear.click();
+    expect(sent).toEqual(['/slow 30', '/slowoff', '/followers 0m', '/followers 1d', '/subscribers', '/emoteonly', '/uniquechatoff', '/clear']);
+    expect(document.querySelector('.cyextv-mp')).toBeNull();
+  });
+  it('Escape closes it', () => {
+    document.documentElement.dataset.cyextvRole = 'broadcaster';
+    document.body.innerHTML = PAGE('');
+    start();
+    document.querySelector<HTMLButtonElement>('.cyextv-modes-btn')!.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.querySelector('.cyextv-mp')).toBeNull();
+  });
+});
+
+describe('/nuke in the message box', () => {
+  function type(text: string) {
+    const box = twitch.chatInput(document)!;
+    box.textContent = text;
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    box.dispatchEvent(e);
+    return e;
+  }
+  it('is caught, shows how many people, skips mods, you and the broadcaster, and can be undone', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('a', 'buy followers', 1) + line('b', 'BUY FOLLOWERS', 2) + line('modguy', 'buy followers', 3, 'moderator') + line('me', 'buy followers', 4) + line('chan', 'buy followers', 5) + line('c', 'hello', 6));
+    const f = start(settingsWith({ nuke: true }));
+    feed(f);
+    const e = type('/nuke buy followers ban');
+    expect(e.defaultPrevented).toBe(true);
+    expect(boxText(twitch.chatInput(document)!)).toBe('');
+    const panel = document.querySelector('.cyextv-mp')!;
+    expect(panel.textContent).toContain('Ban 2 people');
+    expect(panel.textContent).toContain('Powerful');
+    expect(panel.querySelector('.cyextv-mp-names')!.textContent).toBe('a, b');
+    // Cancel has focus, so a second Enter doesn't confirm.
+    expect(document.activeElement?.textContent).toBe('Cancel');
+    expect(sent).toEqual([]);
+    [...panel.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Ban 2')!.click();
+    expect(sent).toEqual(['/ban a nuked', '/ban b nuked']);
+    expect(document.querySelector('.cyextv-mp')!.textContent).toContain('Nuke: 2 of 2 sent');
+    type('/nuke undo');
+    expect(sent.slice(2)).toEqual(['/unban a', '/unban b']);
+    type('/nuke undo');
+    expect(document.querySelector('#cyextv-mod-toast')!.textContent).toContain('No nuke to undo');
+  });
+  it('says so when nobody matched, and leaves other commands to the site', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('a', 'hello', 1));
+    const f = start(settingsWith({ nuke: true }));
+    feed(f);
+    type('/nuke buy followers');
+    expect(document.querySelector('#cyextv-mod-toast')!.textContent).toContain('Nobody said that');
+    expect(type('/ban someone').defaultPrevented).toBe(false);
+  });
+  it('is left to the site while the setting is off', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('a', 'buy followers', 1));
+    const f = start();
+    feed(f);
+    expect(type('/nuke buy').defaultPrevented).toBe(false);
+    expect(document.querySelector('.cyextv-mp')).toBeNull();
+  });
+  it('looks back only as far as asked', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('old', 'spam spam', 1));
+    const f = start(settingsWith({ nuke: true }));
+    feed(f);
+    now += 60_000;
+    document.querySelector('[data-test-selector="chat-scrollable-area__message-container"]')!.insertAdjacentHTML('beforeend', line('new', 'spam spam', 2));
+    f.message!(twitch.messages(document)[1]!, { sender: null, login: 'new', text: 'spam spam', at: now });
+    type('/nuke spam timeout 5m 30s');
+    expect(document.querySelector('.cyextv-mp')!.textContent).toContain('Timeout 5m for 1 person');
+    expect(document.querySelector('.cyextv-mp-names')!.textContent).toBe('new');
+  });
+});
+
+describe('mod-only highlights', () => {
+  it('tints flagged lines for mods, per setting', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('a', 'x', 1) + line('b', 'y', 2) + line('c', 'z', 3));
+    const [a, b, c] = twitch.messages(document);
+    a!.setAttribute('data-cyextv-flags', 'monitored');
+    b!.setAttribute('data-cyextv-flags', 'returning');
+    c!.setAttribute('data-cyextv-flags', 'nonsense');
+    const f = start();
+    feed(f);
+    expect(a!.getAttribute('data-cyextv-modflag')).toBe('monitored');
+    expect(a!.querySelector('.cyextv-mod-flag')!.textContent).toBe('Monitored');
+    // Returning chatters are off by default.
+    expect(b!.hasAttribute('data-cyextv-modflag')).toBe(false);
+    expect(c!.hasAttribute('data-cyextv-modflag')).toBe(false);
+    expect(document.querySelector('#cyextv-moderation')!.textContent).toContain('[data-cyextv-modflag="monitored"]');
+  });
+});
+
+describe('sending through the message box', () => {
+  it('types the command, presses Enter, then puts the draft back', () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = PAGE('');
+      const box = twitch.chatInput(document)!;
+      box.textContent = 'my draft';
+      const seenText: string[] = [];
+      box.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        seenText.push(boxText(box));
+        e.preventDefault();
+        box.textContent = '';
+      });
+      const clicked = vi.fn();
+      twitch.sendButton(document)!.addEventListener('click', clicked);
+      const send = chatSender(document, twitch);
+      expect(send('/ban nora')).toBe(true);
+      expect(boxText(box)).toBe('/ban nora');
+      vi.advanceTimersByTime(30);
+      expect(seenText).toEqual(['/ban nora']);
+      expect(clicked).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(120);
+      expect(boxText(box)).toBe('my draft');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('clicks the send button when the box ignores Enter', () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = PAGE('');
+      const clicked = vi.fn();
+      twitch.sendButton(document)!.addEventListener('click', clicked);
+      chatSender(document, twitch)('/slow 30');
+      vi.advanceTimersByTime(30);
+      expect(clicked).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('fails without a message box', () => {
+    document.body.innerHTML = '';
+    expect(chatSender(document, twitch)('/ban x')).toBe(false);
+  });
+});
+
+describe('keep messages on clear chat', () => {
+  it('keeps copies when every line goes at once, not when old lines are pruned', async () => {
+    document.body.innerHTML = PAGE(line('a', 'one', 1) + line('b', 'two', 2) + line('c', 'three', 3) + line('d', 'four', 4));
+    const f = keepOnClear();
+    feature = f;
+    f.start!(ctx(settingsWith()));
+    const list = twitch.chatList(document)!;
+    list.firstElementChild!.remove();
+    await Promise.resolve();
+    expect(document.querySelector('[data-cyextv-cleared]')).toBeNull();
+    list.replaceChildren();
+    await Promise.resolve();
+    const kept = document.querySelector('[data-cyextv-cleared]')!;
+    expect(kept).not.toBeNull();
+    expect(kept.nextElementSibling).toBe(list);
+    expect(kept.textContent).toContain('two');
+    expect(kept.textContent).toContain('four');
+    // The copies don't count as chat lines.
+    expect(twitch.messages(document)).toHaveLength(0);
+  });
+  it('is on by default', () => {
+    expect(keepOnClear().enabled(DEFAULTS)).toBe(true);
+  });
+});
+
+describe('/nuke keeps going', () => {
+  it('acts on new matches for the asked time, once per person', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('a', 'spam', 1));
+    const f = start(settingsWith({ nuke: true }));
+    feed(f);
+    const box = twitch.chatInput(document)!;
+    box.textContent = '/nuke spam timeout 1m 30s+10s';
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(document.querySelector('.cyextv-mp')!.textContent).toContain('and anyone who says it in the next 10s');
+    [...document.querySelectorAll<HTMLButtonElement>('.cyextv-mp button')].find((b) => b.textContent === 'Timeout 1')!.click();
+    expect(sent).toEqual(['/timeout a 60 nuked']);
+    const list = twitch.chatList(document)!;
+    const say = (login: string, text: string, n: number, badges = '') => {
+      list.insertAdjacentHTML('beforeend', line(login, text, n, badges));
+      const m = twitch.messages(document).at(-1)!;
+      f.message!(m, { sender: null, login, text, at: now });
+    };
+    now += 2000;
+    say('z', 'more spam', 2);
+    say('z', 'spam again', 3);
+    say('modguy', 'spam', 4, 'moderator');
+    say('y', 'hello', 5);
+    now += 20_000;
+    say('x', 'spam', 6);
+    expect(sent).toEqual(['/timeout a 60 nuked', '/timeout z 60 nuked']);
+  });
+});
+
+describe('page script readers', () => {
+  const withFiber = (el: Element, chain: Record<string, unknown>[]) => {
+    let fiber: { memoizedProps: unknown; return: unknown } | null = null;
+    for (const props of [...chain].reverse()) fiber = { memoizedProps: props, return: fiber };
+    (el as unknown as Record<string, unknown>)['__reactFiber$test'] = fiber;
+  };
+  it('reads a Twitch line’s id, badges and flags, loosely and safely', async () => {
+    const { twitchLine, twitchViewerRole } = await import('../src/main/react');
+    const el = document.createElement('div');
+    withFiber(el, [{}, { message: { id: ID(7), user: { userID: '1' }, badges: { moderator: '1', 'bad name!': '1', vip: '1' }, lowTrustUserTreatment: { treatment: 'ACTIVE_MONITORING' }, isReturningChatter: true } }]);
+    expect(twitchLine(el)).toEqual({ id: ID(7), badges: 'moderator,vip', flags: 'monitored,returning' });
+    const odd = document.createElement('div');
+    withFiber(odd, [{ message: { id: '<img>', user: {}, badges: 'x' } }]);
+    expect(twitchLine(odd)).toEqual({ id: null, badges: '', flags: '' });
+    const room = document.createElement('div');
+    withFiber(room, [{}, { isCurrentUserModerator: false, currentUserLogin: 'Chan', channelLogin: 'chan' }]);
+    expect(twitchViewerRole(room)).toBe('broadcaster');
+    withFiber(room, [{ isCurrentUserModerator: true, currentUserLogin: 'me', channelLogin: 'chan' }]);
+    expect(twitchViewerRole(room)).toBe('mod');
+    withFiber(room, [{ isCurrentUserModerator: false }]);
+    expect(twitchViewerRole(room)).toBe('none');
+    withFiber(room, [{ somethingElse: 1 }]);
+    expect(twitchViewerRole(room)).toBeNull();
+  });
+});

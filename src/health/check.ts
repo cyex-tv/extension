@@ -65,6 +65,7 @@ const HOOKS: HookDef[] = [
   },
   { key: 'chatInput', label: 'Message box', hint: 'Needs the chat box on the page (signed in).', run: (s, d) => ({ count: one(s.chatInput(d)) }) },
   { key: 'inputButtonSlot', label: 'Button slot by the message box', hint: 'Where the cyex.tv emote button goes.', run: (s, d) => ({ count: one(s.inputButtonSlot(d)) }) },
+  { key: 'sendButton', label: 'Send button', hint: 'The mod tools send their commands through the message box; this is the fallback.', run: (s, d) => ({ count: one(s.sendButton(d)) }) },
   { key: 'deletedNotice', label: 'Deleted message notice', hint: 'Only on a message a mod removed.', run: (s, d, m) => perMessage((x) => s.deletedNotice(x))(s, d, m) },
   { key: 'claimButton', label: 'Bonus points claim button', hint: 'Only while a bonus is ready to claim.', run: (s, d) => (s.platform === 'kick' ? { count: 0, unused: true } : { count: one(s.claimButton(d)) }) },
   { key: 'userCard', label: 'User card', hint: 'Only while a chatter’s card is open.', run: (s, d) => ({ count: one(s.userCard(d)) }) },
