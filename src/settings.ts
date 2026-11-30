@@ -40,6 +40,9 @@ export type Repeats = 'off' | 'count' | 'dim';
 export type HiddenEmoteStyle = 'text' | 'none';
 export type Sound = 'chime' | 'ping' | 'pop';
 export type UsercardLogs = 'twitch-logs' | 'twitch' | 'off';
+/** A key that stops chat while it is held (cyex deck's "Pause while holding"). */
+export type PauseKey = 'none' | 'ctrl' | 'alt' | 'shift';
+export const PAUSE_KEYS: readonly PauseKey[] = ['none', 'ctrl', 'alt', 'shift'];
 
 /** A word rule (cyex deck's Highlights → Words). */
 export type HighlightRule = {
@@ -145,6 +148,12 @@ export type ChatSettings = {
   usercardNotes: boolean;
   // Keyboard
   shortcuts: boolean;
+  // Scrolling (cyex deck's pause)
+  /** Chat stops moving while the pointer is over it. */
+  pauseOnHover: boolean;
+  /** Once the pointer rests over chat this long (seconds), chat moves on; 0: only when it leaves. */
+  pauseStill: number;
+  pauseKey: PauseKey;
 };
 
 /** Recent chat history when a Twitch chat opens (recent-messages.zneix.eu, as cyex deck). */
@@ -294,6 +303,8 @@ export const MAX_RULES = 40;
 export const MAX_NAMES = 100;
 /** Channels the extension can be switched off in. */
 export const MAX_CHANNELS = 200;
+/** The longest "pause lasts" after the pointer rests, in seconds (cyex deck: 60 s, in tenths). */
+export const MAX_PAUSE_STILL = 60;
 /** Earlier chat lines asked for at most; the service keeps 800 per channel. */
 export const HISTORY_MAX = 800;
 /** Languages the Translate action can translate into (Google Translate codes). Empty: the browser's. */
@@ -382,6 +393,9 @@ export const CHAT_DEFAULTS: ChatSettings = {
   nicknames: true,
   usercardNotes: true,
   shortcuts: true,
+  pauseOnHover: true,
+  pauseStill: 0,
+  pauseKey: 'alt',
 };
 
 /** Twitch's longest timeout: 14 days. */
@@ -628,6 +642,9 @@ export function mergeChat(stored: unknown): ChatSettings {
     nicknames: b('nicknames'),
     usercardNotes: b('usercardNotes'),
     shortcuts: b('shortcuts'),
+    pauseOnHover: b('pauseOnHover'),
+    pauseStill: typeof c.pauseStill === 'number' && Number.isFinite(c.pauseStill) ? Math.min(MAX_PAUSE_STILL, Math.max(0, Math.round(c.pauseStill))) : d.pauseStill,
+    pauseKey: oneOf(c.pauseKey, PAUSE_KEYS, d.pauseKey),
   };
 }
 

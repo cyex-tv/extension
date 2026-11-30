@@ -26,6 +26,8 @@ import { playerStats, skipMature, videoClick } from './page/player';
 import { sideExpand, sidePreview } from './page/sidebar';
 import { streamerMode } from './streamer/index';
 import type { Feature } from './types';
+// Deck parity, chat part: pause, built-in highlights, emote changes, plain names, own colours, hotkeys.
+import { chatPause } from './scroll/pause';
 // Chat parity (names, lines, similar messages, badge highlights, message box, emote looks).
 import { badgeHighlights, highlightLook } from './highlights/badges';
 import { nameClicks } from './names/clicks';
@@ -93,4 +95,6 @@ export const FEATURES: FeatureFactory[] = [
   claimDrops,
   // Only places its block; the app processes those lines like any other.
   history,
+  // Deck parity, chat part. Pause counts the lines that came in, after everything else drew them.
+  chatPause,
 ];

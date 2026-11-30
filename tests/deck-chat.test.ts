@@ -97,3 +97,130 @@ describe('page script readers', () => {
     expect(twitchNotice(fiber(document.createElement('div'), { type: 'raid' }))).toBeNull();
   });
 });
+
+// --- Shared helpers for the feature tests below -------------------------------------------------
+import { EmoteIndex } from '../src/chat/index';
+import type { FeatureContext } from '../src/features/types';
+import { DEFAULT_ORDER } from '../src/providers';
+import { type Settings, compact, merge } from '../src/settings';
+import type { Site } from '../src/sites/index';
+
+let clock = 1_000_000;
+const withS = (over: Record<string, unknown>): Settings => merge({ ...compact(DEFAULTS), ...JSON.parse(JSON.stringify(over)) });
+function fctx(settings: Settings = DEFAULTS, site: Site = twitch, extra: Partial<FeatureContext> = {}): FeatureContext {
+  return { doc: document, site, settings, index: new EmoteIndex(DEFAULT_ORDER), now: () => clock, channel: () => ({ platform: site.platform, id: '1', login: 'chan' }), others: () => [], local: null, ...extra };
+}
+const chatList = () => document.querySelector('[data-test-selector="chat-scrollable-area__message-container"]')!;
+function say(f: Feature, text: string, login = 'nora', over: Partial<MessageInfo> = {}, attrs = ''): HTMLElement {
+  chatList().insertAdjacentHTML('beforeend', line(text, login).replace('data-a-target="chat-line-message"', `data-a-target="chat-line-message" ${attrs}`));
+  const m = chatList().lastElementChild as HTMLElement;
+  f.prepare?.(m, { sender: null, login, text, at: clock, ...over });
+  f.message?.(m, { sender: null, login, text, at: clock, ...over });
+  return m;
+}
+
+// --- Pause ---------------------------------------------------------------------------------------
+import { chatPause, holdChat, pausedText } from '../src/features/scroll/pause';
+
+describe('pause chat', () => {
+  let box: HTMLElement;
+  let top = 0;
+  beforeEach(() => {
+    document.body.innerHTML = `<div class="simplebar-scroll-content"><div class="wrap"><div data-test-selector="chat-scrollable-area__message-container">${line('one')}</div></div></div>`;
+    box = document.querySelector('.simplebar-scroll-content')!;
+    top = 500;
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => 1000 });
+    Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => 500 });
+    Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => void (top = Math.min(500, Math.max(0, v))) });
+  });
+  const over = (t: Element) => t.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  const leave = () => document.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: null }));
+
+  it('holds the view while the pointer is over chat, counts new lines, and goes back to live chat', () => {
+    const f = chatPause();
+    f.start!(fctx());
+    over(chatList().firstElementChild!);
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(true);
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe('Chat paused');
+    // Twitch scrolls to the bottom for a new line; the view goes back.
+    top = 400;
+    box.dispatchEvent(new Event('scroll'));
+    expect(top).toBe(500);
+    say(f, 'two');
+    say(f, 'three');
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe('2 new messages');
+    // Only the chat's own list gets the pill, right after it.
+    expect(document.querySelector('.cyextv-paused')!.previousElementSibling).toBe(chatList());
+    top = 300;
+    leave();
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
+    expect(document.querySelector('.cyextv-paused')).toBeNull();
+    expect(top).toBe(500);
+    f.stop!();
+  });
+
+  it('leaves your own scrolling alone, and doesn’t jump back after it', () => {
+    clock = 1_000_000;
+    const f = chatPause();
+    f.start!(fctx());
+    over(chatList().firstElementChild!);
+    box.dispatchEvent(new WheelEvent('wheel'));
+    top = 200;
+    box.dispatchEvent(new Event('scroll'));
+    expect(top).toBe(200);
+    leave();
+    expect(top).toBe(200);
+    f.stop!();
+  });
+
+  it('doesn’t pin when you had scrolled up already (the site holds chat then)', () => {
+    top = 100;
+    const f = chatPause();
+    f.start!(fctx());
+    over(chatList().firstElementChild!);
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
+    f.stop!();
+  });
+
+  it('holds chat while the key is held, and for other features', () => {
+    const f = chatPause();
+    f.start!(fctx(withS({ chat: { pauseOnHover: false, pauseKey: 'ctrl' } })));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control' }));
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control' }));
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
+    holdChat('select', true);
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(true);
+    holdChat('select', false);
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
+    // Hover is off here.
+    over(chatList().firstElementChild!);
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
+    f.stop!();
+    holdChat('select', true);
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
+  });
+
+  it('moves on once the pointer rests for the set time, and the pill takes you back', () => {
+    vi.useFakeTimers();
+    const f = chatPause();
+    f.start!(fctx(withS({ chat: { pauseStill: 2 } })));
+    chatList().firstElementChild!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(true);
+    vi.advanceTimersByTime(2100);
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
+    over(chatList().firstElementChild!);
+    (document.querySelector('.cyextv-paused button') as HTMLButtonElement).click();
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
+    // Still over chat: no pause again until the pointer leaves and comes back.
+    over(chatList().firstElementChild!);
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
+    f.stop!();
+  });
+
+  it('words the pill', () => {
+    expect(pausedText(0)).toBe('Chat paused');
+    expect(pausedText(1)).toBe('1 new message');
+    expect(pausedText(5000)).toBe('999+ new messages');
+  });
+});

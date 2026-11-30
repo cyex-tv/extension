@@ -12,6 +12,8 @@ import { LINKS_SECTION } from '../features/links/schema';
 import { MODERATION_SECTIONS } from '../features/moderation/schema';
 import { NOTIFY_SECTIONS } from '../features/notify/schema';
 import { TRANSLATE_SECTION } from '../features/translate/schema';
+// Deck parity, chat part.
+import { SCROLL_SECTION } from '../features/scroll/schema';
 
 export type RuleField = { key: string; label: string; kind: 'text' | 'bool' | 'color'; hint?: string; placeholder?: string };
 
@@ -199,6 +201,7 @@ export const CATEGORIES: Category[] = [
             ],
           },
           PARITY.lines,
+          SCROLL_SECTION,
           {
             title: 'Timestamps',
             hint: 'Twitch and Kick have their own timestamps too; use one or the other.',
