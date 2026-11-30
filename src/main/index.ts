@@ -9,7 +9,7 @@
 //   (Twitch's mod-only flags: monitored, restricted, raider, returning);
 // - <html>: `data-cyextv-channel` (Twitch's channel ID), `data-cyextv-others` (other emote
 //   extensions found: 7tv, bttv, ffz), `data-cyextv-role` (Twitch: broadcaster, mod or none in this chat).
-import { kickBadges, kickSender, twitchChannelId, twitchFirst, twitchLine, twitchSender, twitchViewerRole } from './react';
+import { kickBadges, kickSender, twitchChannelId, twitchFirst, twitchKinds, twitchLine, twitchSender, twitchViewerRole } from './react';
 
 const TWITCH_MESSAGE = '[data-a-target="chat-line-message"]';
 const KICK_MESSAGE = '#chatroom-messages [data-index]';
@@ -29,6 +29,10 @@ function tag(el: Element) {
     if (line.id) el.setAttribute('data-cyextv-msgid', line.id);
     if (line.badges) el.setAttribute('data-cyextv-badges', line.badges);
     if (line.flags) el.setAttribute('data-cyextv-flags', line.flags);
+    // Chat features: /me lines (`data-cyextv-action`), shared chat lines from other channels (`data-cyextv-shared`).
+    const kinds = twitchKinds(el, html.dataset.cyextvChannel ?? null);
+    if (kinds.action) el.setAttribute('data-cyextv-action', '');
+    if (kinds.shared) el.setAttribute('data-cyextv-shared', '');
   }
   if (id) el.setAttribute('data-cyextv-uid', id);
 }
