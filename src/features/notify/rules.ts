@@ -13,7 +13,9 @@ export const TEXT_MAX = 200;
 
 export type NotifyRequest =
   | { kind: 'mention'; platform: 'twitch' | 'kick'; channel: string; login: string; text: string }
-  | { kind: 'live'; platform: 'twitch'; channel: string; text: string };
+  | { kind: 'live'; platform: 'twitch'; channel: string; text: string }
+  /** New items under Twitch's notification bell: only their count is on the page. */
+  | { kind: 'bell'; count: number };
 
 const clean = (s: string, max: number) => {
   // eslint-disable-next-line no-control-regex
@@ -26,6 +28,7 @@ const clean = (s: string, max: number) => {
 export function readNotifyRequest(raw: unknown): NotifyRequest | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const o = raw as Record<string, unknown>;
+  if (o.kind === 'bell') return typeof o.count === 'number' && Number.isInteger(o.count) && o.count > 0 && o.count < 1000 ? { kind: 'bell', count: o.count } : null;
   const channel = typeof o.channel === 'string' ? o.channel.toLowerCase() : '';
   const text = typeof o.text === 'string' ? clean(o.text, TEXT_MAX) : '';
   if (!CHANNEL_LOGIN.test(channel)) return null;
