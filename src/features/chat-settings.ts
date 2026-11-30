@@ -18,8 +18,8 @@ const color = (v: unknown): string => (typeof v === 'string' && /^#[0-9a-f]{6}$/
 export type NameDisplay = 'display' | 'both' | 'login' | 'loginDisplay';
 export const NAME_DISPLAYS: readonly NameDisplay[] = ['display', 'both', 'login', 'loginDisplay'];
 /** What a click on a chatter's name does. `card` is the site's own user card. */
-export type NameClick = 'card' | 'reply' | 'mention' | 'copy' | 'timeout' | 'logs' | 'none';
-export const NAME_CLICKS: readonly NameClick[] = ['card', 'reply', 'mention', 'copy', 'timeout', 'logs', 'none'];
+export type NameClick = 'card' | 'reply' | 'mention' | 'copy' | 'timeout' | 'logs' | 'none' | 'ban';
+export const NAME_CLICKS: readonly NameClick[] = ['card', 'reply', 'mention', 'copy', 'timeout', 'logs', 'none', 'ban'];
 export type ClickKey = 'plain' | 'ctrl' | 'shift' | 'middle';
 export const CLICK_KEYS: readonly ClickKey[] = ['plain', 'ctrl', 'shift', 'middle'];
 

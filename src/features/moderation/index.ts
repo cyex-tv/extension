@@ -13,6 +13,9 @@ import { boxText, chatSender, setBox } from './send';
 import { type SliderPick, sliderPick, sliderSteps, stepOffset } from './slider';
 import { ICONS, modCss, svg } from './style';
 import type { Matcher } from '../highlights/match';
+import { pinFromMenu } from './pin';
+import { type Settings, merge, trySave } from '../../settings';
+import { ext } from '../../ext';
 
 export { keepOnClear } from './keep';
 
@@ -26,7 +29,7 @@ const TOAST = 'cyextv-mod-toast';
 const CHECK_MS = 1000;
 const TOAST_MS = 5000;
 
-const BUTTON_LABEL: Record<ModButton, string> = { delete: 'Delete message', timeout: 'Timeout', ban: 'Ban', warn: 'Warn', unban: 'Unban' };
+const BUTTON_LABEL: Record<ModButton, string> = { delete: 'Delete message', timeout: 'Timeout', ban: 'Ban', warn: 'Warn', unban: 'Unban', pin: 'Pin message' };
 
 const pickLabel = (p: SliderPick) => (p.kind === 'ban' ? 'Ban' : p.kind === 'timeout' ? `Timeout ${formatDuration(p.seconds)}` : 'Cancel');
 
@@ -34,7 +37,23 @@ export type ModerationDeps = {
   /** How commands reach the site; the message box by default. Tests pass their own. */
   sender?: (ctx: FeatureContext) => (text: string) => boolean;
   timers?: ConstructorParameters<typeof CommandQueue>[2];
+  /** Saves a settings change made from chat (mod tools off in a channel); synced storage by default. */
+  save?: (change: (s: Settings) => Settings) => Promise<boolean>;
+  /** Pins a line through the site's own menu; Twitch's by default. */
+  pin?: (doc: Document, msg: Element) => Promise<boolean>;
 };
+
+/** Reads the stored settings fresh, changes them and saves them (the content script restarts on the change). */
+async function saveSynced(change: (s: Settings) => Settings): Promise<boolean> {
+  try {
+    const area = ext().storage.sync;
+    const key = 'settings';
+    const stored = merge((await area.get(key))[key]);
+    return (await trySave(area, change(stored))).ok;
+  } catch {
+    return false;
+  }
+}
 
 export function moderation(deps: ModerationDeps = {}): Feature {
   let ctx: FeatureContext | null = null;
@@ -84,11 +103,17 @@ export function moderation(deps: ModerationDeps = {}): Feature {
 
   const role = (): Role | null => roles.role();
 
+  /** Mod tools switched off for this channel (deck's mod mode, per chat); the mode menu still offers them back. */
+  const offHere = () => !!channelLogin && !!ctx?.settings.modPlus.offIn.includes(channelLogin);
+  /** You moderate here and mod tools are on: the mode menu shows even where the rest is off. */
+  const moderates = () => !!ctx && m.enabled && role() !== null;
+
   /** Turns the tools on or off as the role becomes known (or the channel changes). */
   function updateActive() {
     if (!ctx) return;
     refreshChannel();
-    const now = m.enabled && role() !== null;
+    if (offHere()) ensureModesButton();
+    const now = moderates() && !offHere();
     if (now === on) return;
     on = now;
     if (on) {
@@ -108,7 +133,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       n.removeAttribute(FLAG);
       n.removeAttribute('data-cyextv-sliding');
     });
-    modesButton?.remove();
+    if (!(ctx && moderates() && offHere())) modesButton?.remove();
     closePanel();
     cardLogin = null;
   }
@@ -254,6 +279,11 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       case 'warn':
         warnPrompt(login, anchor);
         return;
+      case 'pin': {
+        const pin = deps.pin ?? pinFromMenu;
+        void pin(ctx.doc, msg).then((ok) => toast(ok ? `Pinned: ${login}’s message` : 'Twitch’s pin isn’t reachable on this line. Use its own menu.'));
+        return;
+      }
     }
   }
 
@@ -481,7 +511,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   // --- Chat modes -----------------------------------------------------------------------------
 
   function ensureModesButton() {
-    if (!ctx || !on || !m.modesMenu) return;
+    if (!ctx || !(on || (moderates() && offHere())) || !m.modesMenu) return;
     const slot = ctx.site.inputButtonSlot(ctx.doc);
     if (!slot?.parentNode) return;
     if (slot === modesButton || (modesButton?.isConnected && modesButton.nextElementSibling === slot)) return;
@@ -511,12 +541,34 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     toast(`Sent: ${MODE_LABEL[mode]} ${on ? (value !== undefined ? (mode === 'slow' ? formatDuration(value) : value === 0 ? 'any follower' : formatDuration(value * 60)) : 'on') : 'off'}`);
   }
 
+  /** Mod tools off (or back on) in this channel, saved with the settings. */
+  function setOffHere(off: boolean) {
+    const login = channelLogin;
+    if (!login) return;
+    const save = deps.save ?? saveSynced;
+    void save((s) => ({ ...s, modPlus: { ...s.modPlus, offIn: off ? [...new Set([...s.modPlus.offIn, login])] : s.modPlus.offIn.filter((c) => c !== login) } })).then((ok) => {
+      toast(!ok ? 'Couldn’t save that. Try again in a moment.' : off ? `Mod tools off in ${login}` : `Mod tools on in ${login}`);
+    });
+    closePanel();
+  }
+
   function openModes() {
     if (!ctx || !modesButton) return;
     const card = div('');
     card.dataset.kind = 'modes';
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-label', 'Chat modes');
+    if (offHere()) {
+      card.append(div('cyextv-mp-title', 'Mod tools are off here'), div('cyextv-mp-hint', 'Line buttons, the slider and the card’s mod bar stay hidden in this channel.'));
+      const row = div('cyextv-mp-row');
+      row.append(button('Turn them on here', () => setOffHere(false), 'cyextv-mp-primary'));
+      card.append(row);
+      modesButton.setAttribute('aria-expanded', 'true');
+      const b0 = modesButton;
+      openPanel(card, b0, () => b0.setAttribute('aria-expanded', 'false'));
+      card.querySelector<HTMLButtonElement>('button')?.focus();
+      return;
+    }
     const grid = div('cyextv-mp-modes');
     const line = (mode: ChatMode, chips: HTMLButtonElement[]) => {
       if (!supports(platform(), mode)) return;
@@ -532,6 +584,19 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     line('subscribers', [button('On', () => modeAction('subscribers', true), '', 'Subscribers-only on')]);
     line('emoteonly', [button('On', () => modeAction('emoteonly', true), '', 'Emote-only on')]);
     line('uniquechat', [button('On', () => modeAction('uniquechat', true), '', 'Unique chat on')]);
+    // Ad breaks: the broadcaster only (Twitch's /commercial).
+    const plus = ctx.settings.modPlus;
+    if (plus.commercial && role() === 'broadcaster' && supports(platform(), 'commercial')) {
+      const row = div('cyextv-mp-row');
+      for (const secs of plus.adPresets)
+        row.append(
+          button(formatDuration(secs), () => {
+            run({ kind: 'commercial', seconds: secs }, true);
+            toast(`Sent: Ad break ${formatDuration(secs)}`);
+          }, '', `Run a ${formatDuration(secs)} ad break`),
+        );
+      grid.append(div('cyextv-mp-label', 'Ad break'), row);
+    }
     const clear = button('Clear chat', () => {
       if (!clear.hasAttribute('data-armed')) {
         clear.setAttribute('data-armed', '');
@@ -543,7 +608,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       closePanel();
     });
     const foot = div('cyextv-mp-row');
-    foot.append(clear);
+    foot.append(clear, button('Mod tools off here', () => setOffHere(true), '', 'Hide line buttons, the slider and the card’s mod bar in this channel'));
     card.append(div('cyextv-mp-title', 'Chat modes'), grid, foot, div('cyextv-mp-hint', 'Each one is sent as its chat command.'));
     modesButton.setAttribute('aria-expanded', 'true');
     const b = modesButton;
@@ -753,6 +818,18 @@ export function moderation(deps: ModerationDeps = {}): Feature {
         }, '', `Warn ${login}`),
       );
     bar.append(label, presets, row);
+    // Mod and VIP: the broadcaster and lead mods (Twitch refuses what their role can't do).
+    const r = role();
+    if (ctx!.settings.modPlus.roleButtons && (r === 'broadcaster' || r === 'lead') && supports(platform(), 'mod')) {
+      const roles = div('cyextv-mb-row');
+      roles.append(
+        button('Mod', () => run({ kind: 'mod', login }), '', `Make ${login} a mod`),
+        button('Unmod', () => run({ kind: 'unmod', login }), '', `Take ${login}’s mod away`),
+        button('VIP', () => run({ kind: 'vip', login }), '', `Make ${login} a VIP`),
+        button('Un-VIP', () => run({ kind: 'unvip', login }), '', `Take ${login}’s VIP away`),
+      );
+      bar.append(roles);
+    }
     if (supports(platform(), 'delete')) {
       const last = seen.lastOf(login);
       const del = button('Delete last message', () => {

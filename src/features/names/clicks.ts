@@ -31,6 +31,13 @@ export function clickKey(e: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 
   return 'plain';
 }
 
+const BAN_STYLE = 'cyextv-ban-ask-style';
+// The mod panels' look (moderation/style.ts): dark card, 3px corners, the danger red only on the button that bans.
+const BAN_CSS = `.cyextv-ban-ask{position:fixed;z-index:2147483000;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:3px;background:#1e1f23;color:#e8e8ea;border:1px solid #43454d;font:12px/1.3 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.cyextv-ban-ask button{font:inherit;color:inherit;background:transparent;border:1px solid #43454d;border-radius:3px;padding:2px 8px;cursor:pointer}
+.cyextv-ban-ask button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.cyextv-ban-ask .cyextv-ban-yes{background:#e5484d;border-color:#e5484d;color:#fff}`;
+
 /** Events we send ourselves (opening the card for "logs"): our own handler lets them through. */
 const ours = new WeakSet<Event>();
 
@@ -53,7 +60,7 @@ export function nameClicks(): Feature {
   const can = (action: NameClick, message: Element): boolean => {
     if (!ctx) return false;
     if (action === 'card') return false;
-    if (action === 'timeout') {
+    if (action === 'timeout' || action === 'ban') {
       if (!ctx.settings.mod.enabled || !roles?.role()) return false;
       return !isProtected(ctx.site.badges(message));
     }
@@ -92,6 +99,9 @@ export function nameClicks(): Feature {
         if (text) chatSender(doc, site)(text);
         return;
       }
+      case 'ban':
+        if (validLogin(site.platform, hit.login)) confirmBan(hit.login, hit.name);
+        return;
       case 'logs': {
         // The site's card first (a click of our own, which this handler lets through), then the logs.
         const Ev = doc.defaultView?.MouseEvent ?? MouseEvent;
@@ -105,6 +115,58 @@ export function nameClicks(): Feature {
       case 'card':
         return;
     }
+  };
+
+  /** "Ban name?" next to the name: Ban sends /ban, anything else (Cancel, Esc, a click away) drops it. */
+  const confirmBan = (login: string, anchor: HTMLElement) => {
+    if (!ctx) return;
+    const { doc, site } = ctx;
+    closeConfirm();
+    const card = doc.createElement('div');
+    card.className = 'cyextv-ban-ask';
+    card.setAttribute('data-cyextv', '');
+    card.setAttribute('role', 'alertdialog');
+    card.setAttribute('aria-label', `Ban ${login}?`);
+    const q = doc.createElement('span');
+    q.textContent = `Ban ${login}?`;
+    const mk = (text: string, fn: () => void, primary = false) => {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      if (primary) b.className = 'cyextv-ban-yes';
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        fn();
+      });
+      return b;
+    };
+    const yes = mk('Ban', () => {
+      closeConfirm();
+      const text = command(site.platform, { kind: 'ban', login });
+      if (text) chatSender(doc, site)(text);
+    }, true);
+    const no = mk('Cancel', () => closeConfirm());
+    card.append(q, yes, no);
+    card.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') closeConfirm();
+    });
+    const r = anchor.getBoundingClientRect();
+    const vw = doc.defaultView?.innerWidth ?? 1024;
+    card.style.left = `${Math.max(8, Math.min(r.left, vw - 240))}px`;
+    card.style.top = `${Math.max(8, r.bottom + 4)}px`;
+    doc.body.append(card);
+    confirm = card;
+    no.focus();
+  };
+  let confirm: HTMLElement | null = null;
+  const closeConfirm = () => {
+    confirm?.remove();
+    confirm = null;
+  };
+  const onAway = (e: Event) => {
+    if (confirm && e.target instanceof Node && !confirm.contains(e.target)) closeConfirm();
   };
 
   const onClick = (e: MouseEvent) => {
@@ -137,6 +199,13 @@ export function nameClicks(): Feature {
       c.doc.addEventListener('click', onClick, true);
       c.doc.addEventListener('auxclick', onClick, true);
       c.doc.addEventListener('mousedown', onDown, true);
+      c.doc.addEventListener('pointerdown', onAway, true);
+      if (!c.doc.getElementById(BAN_STYLE)) {
+        const st = c.doc.createElement('style');
+        st.id = BAN_STYLE;
+        st.textContent = BAN_CSS;
+        c.doc.head.append(st);
+      }
     },
     message(message, info) {
       if (!ctx || !roles) return;
@@ -147,6 +216,9 @@ export function nameClicks(): Feature {
       ctx?.doc.removeEventListener('click', onClick, true);
       ctx?.doc.removeEventListener('auxclick', onClick, true);
       ctx?.doc.removeEventListener('mousedown', onDown, true);
+      ctx?.doc.removeEventListener('pointerdown', onAway, true);
+      ctx?.doc.getElementById(BAN_STYLE)?.remove();
+      closeConfirm();
       roles = null;
       ctx = null;
     },
