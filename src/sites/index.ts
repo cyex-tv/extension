@@ -48,6 +48,30 @@ export interface Site {
   claimButton(doc: Document): HTMLElement | null;
   /** The site's user card, when open, and the login it shows. */
   userCard(doc: Document): { card: Element; login: string } | null;
+  /** The message's own id (Twitch: a UUID, for `/delete`), once the page script tagged it. */
+  messageId(message: Element): string | null;
+  /** The sender's badge names (lower case: `moderator`, `broadcaster`, `vip`, ...). */
+  badges(message: Element): string[];
+  /** Mod-only flags the page script found on the line (`monitored`, `restricted`, `raider`, `returning`). */
+  modFlags(message: Element): string[];
+  /** The message box's send button, when there is one. */
+  sendButton(doc: Document): HTMLElement | null;
+}
+
+const BADGE = /^[a-z0-9_-]{1,40}$/;
+const FLAGS = ['monitored', 'restricted', 'raider', 'returning'];
+
+/** Badge names the page script wrote (`data-cyextv-badges="moderator,subscriber"`); the page can write it too, so only plain names count. */
+export function taggedBadges(message: Element): string[] {
+  const raw = message.getAttribute('data-cyextv-badges');
+  if (!raw) return [];
+  return raw.split(',').map((b) => b.trim().toLowerCase()).filter((b) => BADGE.test(b)).slice(0, 12);
+}
+
+/** Mod-only flags the page script wrote (`data-cyextv-flags`), known ones only. */
+export function taggedFlags(message: Element): string[] {
+  const raw = message.getAttribute('data-cyextv-flags');
+  return raw ? raw.split(',').filter((f) => FLAGS.includes(f)) : [];
 }
 
 /** The login in the address: `/name`, `/popout/name/chat`, `/moderator/name`. */
@@ -92,6 +116,9 @@ function safePath(url: string): string {
     return '';
   }
 }
+
+/** A Twitch message id (a UUID); the page can write the attribute, so nothing else counts. */
+export const MESSAGE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A Twitch or Kick channel (user) ID: digits only. */
 export const CHANNEL_ID = /^\d{1,20}$/;

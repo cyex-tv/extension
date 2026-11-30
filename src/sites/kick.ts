@@ -3,7 +3,7 @@
 // comes from Kick's public channel endpoint (same origin): cyex.tv and 7TV key Kick channels by
 // the broadcaster's user ID.
 import type { HideSelectors, KickHide } from '../hide';
-import { CHANNEL_ID, type Channel, type Site, cardLogin, loginFromPath } from './index';
+import { CHANNEL_ID, type Channel, type Site, cardLogin, loginFromPath, taggedBadges } from './index';
 
 // Every Kick selector the extension uses is in this file.
 
@@ -123,5 +123,20 @@ export const kick: Site = {
       if (login) return { card, login };
     }
     return null;
+  },
+  // Kick has no delete-by-id command, so its message ids aren't needed.
+  messageId() {
+    return null;
+  },
+  // Only what the page script read from Kick's props (`sender.identity.badges[].type`); Kick's badge
+  // pictures carry no names we can rely on.
+  badges(message) {
+    return taggedBadges(message);
+  },
+  modFlags() {
+    return [];
+  },
+  sendButton(doc) {
+    return doc.querySelector<HTMLElement>('#send-message-button, [data-testid="send-message-button"], button[aria-label="Send message" i]');
   },
 };

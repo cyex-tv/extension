@@ -4,10 +4,12 @@
 // else: no network, no changes to the page's behaviour.
 //
 // - each chat message: `data-cyextv-uid` (the sender's platform user ID), `data-cyextv-first`
-//   (Twitch: the sender's first message in the channel);
+//   (Twitch: the sender's first message in the channel), and for the mod tools `data-cyextv-msgid`
+//   (Twitch's message id), `data-cyextv-badges` (the sender's badge names) and `data-cyextv-flags`
+//   (Twitch's mod-only flags: monitored, restricted, raider, returning);
 // - <html>: `data-cyextv-channel` (Twitch's channel ID), `data-cyextv-others` (other emote
-//   extensions found: 7tv, bttv, ffz).
-import { kickSender, twitchChannelId, twitchFirst, twitchSender } from './react';
+//   extensions found: 7tv, bttv, ffz), `data-cyextv-role` (Twitch: broadcaster, mod or none in this chat).
+import { kickBadges, kickSender, twitchChannelId, twitchFirst, twitchLine, twitchSender, twitchViewerRole } from './react';
 
 const TWITCH_MESSAGE = '[data-a-target="chat-line-message"]';
 const KICK_MESSAGE = '#chatroom-messages [data-index]';
@@ -19,6 +21,15 @@ function tag(el: Element) {
   if (el.hasAttribute('data-cyextv-uid')) return;
   const id = kick ? kickSender(el) : twitchSender(el);
   if (!kick && twitchFirst(el)) el.setAttribute('data-cyextv-first', '');
+  if (kick) {
+    const badges = kickBadges(el);
+    if (badges) el.setAttribute('data-cyextv-badges', badges);
+  } else {
+    const line = twitchLine(el);
+    if (line.id) el.setAttribute('data-cyextv-msgid', line.id);
+    if (line.badges) el.setAttribute('data-cyextv-badges', line.badges);
+    if (line.flags) el.setAttribute('data-cyextv-flags', line.flags);
+  }
   if (id) el.setAttribute('data-cyextv-uid', id);
 }
 
@@ -28,6 +39,8 @@ function scan(root: ParentNode) {
     const container = document.querySelector('[data-test-selector="chat-scrollable-area__message-container"]');
     const channel = container ? twitchChannelId(container) : null;
     if (channel && html.dataset.cyextvChannel !== channel) html.dataset.cyextvChannel = channel;
+    const role = container ? twitchViewerRole(container) : null;
+    if (role && html.dataset.cyextvRole !== role) html.dataset.cyextvRole = role;
   }
 }
 

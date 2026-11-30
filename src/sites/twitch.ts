@@ -3,7 +3,7 @@
 // tags each message with its sender and <html> with the channel ID. Every Twitch selector the
 // extension uses is in this file, so a Twitch redesign is a fix here.
 import type { HideSelectors, TwitchHide } from '../hide';
-import { CHANNEL_ID, type Channel, type Site, cardLogin, cookie, loginFromPath } from './index';
+import { CHANNEL_ID, type Channel, MESSAGE_UUID, type Site, cardLogin, cookie, loginFromPath, taggedBadges, taggedFlags } from './index';
 
 // What "Hide on Twitch" hides. Several selectors per part, most stable first (data attributes,
 // then aria labels, then class names; `[class*=]` for Twitch's hashed CSS-module names). Hiding is
@@ -125,5 +125,26 @@ export const twitch: Site = {
     const header = '.viewer-card-header__display-name a[href], [data-a-target="viewer-card-header"] a[href], h4 a[href], a[href^="/"], a[href*="twitch.tv/"]';
     const login = cardLogin(card, header);
     return login ? { card, login } : null;
+  },
+  messageId(message) {
+    const id = message.getAttribute('data-cyextv-msgid');
+    return id && MESSAGE_UUID.test(id) ? id : null;
+  },
+  badges(message) {
+    const tagged = taggedBadges(message);
+    if (tagged.length) return tagged;
+    // Before the page script tagged the line: the badge pictures' names ("Moderator", "Lead Moderator").
+    const out: string[] = [];
+    for (const img of message.querySelectorAll('.chat-line__username-container img.chat-badge[alt], [data-a-target="chat-badge"] img[alt]')) {
+      const name = (img.getAttribute('alt') ?? '').trim().toLowerCase().replace(/\s+/g, '_');
+      if (/^[a-z0-9_-]{1,40}$/.test(name) && !out.includes(name)) out.push(name);
+    }
+    return out;
+  },
+  modFlags(message) {
+    return taggedFlags(message);
+  },
+  sendButton(doc) {
+    return doc.querySelector<HTMLElement>('[data-a-target="chat-send-button"]');
   },
 };

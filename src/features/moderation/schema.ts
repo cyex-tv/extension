@@ -1,0 +1,93 @@
+// The settings page's "Moderation" category, as data in the settings page's own item types. It is
+// wired into the page by src/options/schema.ts; every key points at `mod.*` in src/settings.ts.
+import type { Item, Section } from '../../options/schema';
+
+const COLORS: [string, string][] = [
+  ['#d9822b', 'Amber'],
+  ['#e5484d', 'Red'],
+  ['#8e6cf0', 'Violet'],
+  ['#2f9e6e', 'Green'],
+  ['#3b82f6', 'Blue'],
+];
+
+const flagItems = (key: string, label: string, hint: string): Item[] => [
+  { kind: 'toggle', key: `mod.flags.${key}`, label, hint },
+  { kind: 'choice', key: `mod.flagColors.${key}`, label: `${label} colour`, options: COLORS },
+];
+
+export const MODERATION_SECTIONS: Section[] = [
+  {
+    title: 'Mod tools',
+    hint: 'Only in channels where you are a mod, lead mod or the broadcaster. Every action is sent as a chat command from your own message box.',
+    items: [
+      { kind: 'toggle', key: 'mod.enabled', label: 'Mod tools', hint: 'Shown once the page says you moderate this chat.' },
+      {
+        kind: 'names',
+        key: 'mod.buttons',
+        label: 'Line buttons',
+        hint: 'At the start of each line, in this order: delete, timeout, ban, warn, unban. Remove them all to show none.',
+        placeholder: 'Add delete, timeout, ban, warn or unban',
+        raw: true,
+      },
+      { kind: 'toggle', key: 'mod.slider', label: 'Mod slider', hint: 'Drag a line’s handle right: further is a longer timeout, all the way bans. Esc cancels.' },
+      {
+        kind: 'names',
+        key: 'mod.timeouts',
+        label: 'Timeout lengths',
+        hint: 'In seconds, or like 10m, 1h, 1d. Up to 8; the first is the line button’s.',
+        placeholder: 'Add a length, like 10m',
+        raw: true,
+      },
+      { kind: 'toggle', key: 'mod.reasonLines', label: 'Note what you did', hint: 'Adds “(timed out 10m)” or “(banned)” to their lines after you act from here.' },
+    ],
+  },
+  {
+    title: 'User card',
+    items: [
+      { kind: 'toggle', key: 'mod.usercardBar', label: 'Mod bar on the user card', hint: 'Timeouts, ban, unban, warn with a reason, and delete their last message.' },
+      { kind: 'toggle', key: 'mod.cardHighlight', label: 'Highlight their lines', hint: 'Tints the lines of whoever’s card is open.' },
+    ],
+  },
+  {
+    title: 'Chat modes',
+    items: [
+      { kind: 'toggle', key: 'mod.modesMenu', label: 'Chat mode menu', hint: 'A button by the message box: slow, followers-only, subscribers-only, emote-only, unique chat, clear.' },
+      { kind: 'names', key: 'mod.slowPresets', label: 'Slow mode lengths', hint: 'In seconds, or like 2m.', placeholder: 'Add a length, like 30', raw: true },
+      { kind: 'names', key: 'mod.followerPresets', label: 'Followers-only lengths', hint: 'How long they must have followed, in minutes (0 is any follower), or like 1d.', placeholder: 'Add minutes, like 30', raw: true },
+    ],
+  },
+  {
+    title: '/nuke',
+    hint: 'Powerful: acts on everyone who said something. Off until you switch it on.',
+    items: [
+      { kind: 'toggle', key: 'mod.nuke', label: '/nuke command', hint: '/nuke <words or /regex/> [delete | timeout 10m | ban] [30s]. Asks first; /nuke undo takes it back.' },
+      {
+        kind: 'choice',
+        key: 'mod.nukeAction',
+        label: 'Default action',
+        options: [
+          ['timeout', 'Timeout'],
+          ['delete', 'Delete'],
+          ['ban', 'Ban'],
+        ],
+      },
+      { kind: 'number', key: 'mod.nukeDuration', label: 'Timeout length', min: 1, max: 1209600, unit: 's' },
+      { kind: 'number', key: 'mod.nukeLookback', label: 'Look back', hint: 'Messages seen here in this many seconds before.', min: 1, max: 300, unit: 's' },
+      { kind: 'number', key: 'mod.nukeForward', label: 'Keep going', hint: 'Also act on new matches for this long after you confirm.', min: 0, max: 300, unit: 's', zero: 'Off' },
+    ],
+  },
+  {
+    title: 'Clear and deleted',
+    items: [{ kind: 'toggle', key: 'mod.keepOnClear', label: 'Keep messages on clear chat', hint: 'For everyone: a copy of what was on screen stays, faded, above the cleared chat.' }],
+  },
+  {
+    title: 'Mod-only highlights',
+    hint: 'Where Twitch puts them in the page; Kick shows none.',
+    items: [
+      ...flagItems('monitored', 'Monitored suspicious users', 'Lines from someone Twitch marked to watch.'),
+      ...flagItems('restricted', 'Restricted suspicious users', 'Lines only mods see.'),
+      ...flagItems('raider', 'Raiders', 'Lines from people who came in with a raid.'),
+      ...flagItems('returning', 'Returning chatters', 'Lines from people back after a while away.'),
+    ],
+  },
+];
