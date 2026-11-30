@@ -5,6 +5,7 @@ import { textNodes } from '../../chat/render';
 import type { Feature, FeatureContext } from '../types';
 import { CHIME_WARMUP_MS, Chime } from './chime';
 import { Inbox } from './inbox';
+import { MentionNotifier } from '../notify/mentions';
 import { type Matcher, type Rules, compileRules, ranges } from './match';
 
 const STYLE_ID = 'cyextv-highlights';
@@ -30,6 +31,7 @@ export function highlights(): Feature {
   let chime: Chime | null = null;
   let startedAt = 0;
   let inbox: Inbox | null = null;
+  let notifier: MentionNotifier | null = null;
 
   return {
     id: 'highlights',
@@ -42,6 +44,7 @@ export function highlights(): Feature {
       rules = compileRules(c.settings.chat, c.site.self(c.doc));
       startedAt = c.now();
       inbox = c.settings.chat.mentionsInbox && c.local ? new Inbox(c.local) : null;
+      notifier = c.settings.notify.mentions && c.send ? new MentionNotifier(c.doc, c.settings.notify, c.send, c.now) : null;
       chime = new Chime(c.doc, c.now, c.settings.chat.sound, c.settings.chat.volume);
       const style = c.doc.createElement('style');
       style.id = STYLE_ID;
@@ -70,13 +73,15 @@ export function highlights(): Feature {
           if (splits.length > 500) splits = splits.filter((x) => x.pieces[0]?.isConnected);
         }
       }
-      if (v.sound && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
+      // History lines and the backlog (at 0) never chime.
+      if (v.sound && info.at > 0 && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
       // Only live mentions, not the backlog already on the page at load.
       const channel = ctx.channel();
       if (v.kind === 'mention' && inbox && info.at > 0 && info.login && channel && !inboxed.has(message)) {
         inboxed.add(message);
         inbox.add({ platform: channel.platform, channel: channel.login, login: info.login, text: info.text, at: info.at });
       }
+      if (v.kind === 'mention' && notifier && info.login && channel) notifier.mention(channel, info, info.login === ctx.site.self(ctx.doc));
     },
     stop() {
       const doc = ctx?.doc;
@@ -100,6 +105,7 @@ export function highlights(): Feature {
       chime = null;
       inbox?.close();
       inbox = null;
+      notifier = null;
       rules = null;
       ctx = null;
     },

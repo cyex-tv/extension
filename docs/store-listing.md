@@ -32,6 +32,7 @@ Your choices:
 Privacy:
 - No account, no sign-in, no tracking, no analytics.
 - It asks the providers' public APIs (api.cyex.tv, 7tv.io, api.betterttv.net, api.frankerfacez.com, and api.cyex.app for cyex deck badges) for emote and badge lists, without cookies.
+- Recent history, link previews, translation and desktop notifications are off until you switch them on; each says in its setting what it sends where.
 - Your settings stay in your browser's own storage.
 
 Free and open source (AGPL-3.0): https://github.com/cyex-tv/extension
@@ -47,6 +48,13 @@ Chrome: Social & Communication. Firefox: Social & Communication.
 - `storage`: keeps your settings.
 - `activeTab`: lets the popup see which channel is open when you click the toolbar button, to switch the extension off there.
 - Host access to the providers' APIs: to load emote and badge lists from them.
+
+Optional, asked for only when you switch the feature on in the settings (nothing at install):
+- `recent-messages.zneix.eu`: Recent history. Gets the last messages of the Twitch chat you open (the channel's name is sent).
+- `logs.cyex.app`: Recent history's "Fill gaps from logs.cyex.app". Gets a channel's recent public chat lines when the history service has none.
+- `embed.cyex.app` and `braize.pajlada.com`: Link previews. The link you hover in chat is sent to the preview source you picked (cyex's resolver, with Chatterino's for other sites, or Chatterino's alone), which answers with its title and picture. The extension never opens the link itself.
+- `translate.googleapis.com`: the Translate button. Sends the one message you pressed it on to Google Translate.
+- `notifications`: desktop notifications when someone mentions you, or (if you switch it on) when a channel you follow on Twitch goes live. Shown by your system; nothing is sent anywhere.
 - Content scripts on twitch.tv and kick.com: to draw emotes and badges in chat. One small script reads the sender's and the channel's IDs from the page, because the sites keep them only there; it sends nothing anywhere.
 
 ## Single purpose (Chrome)

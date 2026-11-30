@@ -117,6 +117,31 @@ export type ChatSettings = {
   shortcuts: boolean;
 };
 
+/** Recent chat history when a Twitch chat opens (recent-messages.zneix.eu, as cyex deck). */
+export type HistorySettings = {
+  enabled: boolean;
+  /** How many earlier lines, 1 to HISTORY_MAX. */
+  lines: number;
+  /** When the history service has nothing, logs.cyex.app stands in (cyex deck's default: on). */
+  fromLogs: boolean;
+};
+export type Thumbnails = 'small' | 'medium' | 'large';
+/** Who builds link previews: cyex's own resolver (Chatterino's for the rest), or Chatterino's alone. */
+export type Resolver = 'cyex' | 'chatterino';
+/** Link previews on hover (asked of a link resolver in the background). */
+export type LinkSettings = { enabled: boolean; thumbnails: Thumbnails; resolver: Resolver };
+/** Desktop notifications. */
+export type NotifySettings = {
+  /** A message that mentions you. */
+  mentions: boolean;
+  /** Only while the tab isn't the one in use. */
+  onlyUnfocused: boolean;
+  /** A followed channel went live (read from Twitch's side bar). */
+  live: boolean;
+};
+/** The "Translate" action on a chat line (translate.googleapis.com). */
+export type TranslateSettings = { enabled: boolean; /** Target language; empty means the browser's. */ to: string };
+
 export type Settings = {
   emotes: Record<ProviderId, boolean>;
   cosmetics: { cyextv: boolean; cyexdeck: boolean; '7tv': boolean; bttv: boolean; ffz: boolean };
@@ -132,6 +157,10 @@ export type Settings = {
   overrideOthers: boolean;
   theme: Theme;
   chat: ChatSettings;
+  history: HistorySettings;
+  links: LinkSettings;
+  notify: NotifySettings;
+  translate: TranslateSettings;
 };
 
 /** Lists are capped so the settings stay inside synced storage's 8 KB per item. */
@@ -139,6 +168,41 @@ export const MAX_RULES = 40;
 export const MAX_NAMES = 100;
 /** Channels the extension can be switched off in. */
 export const MAX_CHANNELS = 200;
+/** Earlier chat lines asked for at most; the service keeps 800 per channel. */
+export const HISTORY_MAX = 800;
+/** Languages the Translate action can translate into (Google Translate codes). Empty: the browser's. */
+export const TRANSLATE_LANGUAGES: readonly [string, string][] = [
+  ['', 'Like the browser'],
+  ['ar', 'Arabic'],
+  ['zh-CN', 'Chinese (simplified)'],
+  ['zh-TW', 'Chinese (traditional)'],
+  ['cs', 'Czech'],
+  ['da', 'Danish'],
+  ['nl', 'Dutch'],
+  ['en', 'English'],
+  ['fi', 'Finnish'],
+  ['fr', 'French'],
+  ['de', 'German'],
+  ['el', 'Greek'],
+  ['he', 'Hebrew'],
+  ['hi', 'Hindi'],
+  ['hu', 'Hungarian'],
+  ['id', 'Indonesian'],
+  ['it', 'Italian'],
+  ['ja', 'Japanese'],
+  ['ko', 'Korean'],
+  ['no', 'Norwegian'],
+  ['pl', 'Polish'],
+  ['pt', 'Portuguese'],
+  ['ro', 'Romanian'],
+  ['ru', 'Russian'],
+  ['es', 'Spanish'],
+  ['sv', 'Swedish'],
+  ['th', 'Thai'],
+  ['tr', 'Turkish'],
+  ['uk', 'Ukrainian'],
+  ['vi', 'Vietnamese'],
+];
 /** Synced storage keeps 8 KB per item (the key and the JSON of the value, in bytes). */
 export const SYNC_QUOTA_BYTES = 8192;
 
@@ -203,6 +267,11 @@ export const DEFAULTS: Settings = {
   overrideOthers: false,
   theme: 'system',
   chat: CHAT_DEFAULTS,
+  // Everything below needs a permission the user grants when switching it on, so it starts off.
+  history: { enabled: false, lines: 100, fromLogs: true },
+  links: { enabled: false, thumbnails: 'medium', resolver: 'cyex' },
+  notify: { mentions: false, onlyUnfocused: true, live: false },
+  translate: { enabled: false, to: '' },
 };
 
 const KEY = 'settings';
@@ -318,6 +387,31 @@ export function mergeChat(stored: unknown): ChatSettings {
   };
 }
 
+export function mergeHistory(v: unknown): HistorySettings {
+  const o = isObj(v) ? v : {};
+  const d = DEFAULTS.history;
+  const lines = typeof o.lines === 'number' && Number.isFinite(o.lines) ? Math.min(HISTORY_MAX, Math.max(1, Math.round(o.lines))) : d.lines;
+  return { enabled: bool(o.enabled, d.enabled), lines, fromLogs: bool(o.fromLogs, d.fromLogs) };
+}
+
+export function mergeLinks(v: unknown): LinkSettings {
+  const o = isObj(v) ? v : {};
+  const d = DEFAULTS.links;
+  return { enabled: bool(o.enabled, d.enabled), thumbnails: oneOf(o.thumbnails, ['small', 'medium', 'large'] as const, d.thumbnails), resolver: oneOf(o.resolver, ['cyex', 'chatterino'] as const, d.resolver) };
+}
+
+export function mergeNotify(v: unknown): NotifySettings {
+  const o = isObj(v) ? v : {};
+  const d = DEFAULTS.notify;
+  return { mentions: bool(o.mentions, d.mentions), onlyUnfocused: bool(o.onlyUnfocused, d.onlyUnfocused), live: bool(o.live, d.live) };
+}
+
+export function mergeTranslate(v: unknown): TranslateSettings {
+  const o = isObj(v) ? v : {};
+  const d = DEFAULTS.translate;
+  return { enabled: bool(o.enabled, d.enabled), to: oneOf(o.to, TRANSLATE_LANGUAGES.map(([code]) => code), d.to) };
+}
+
 /** Stored settings over the defaults; anything missing or of the wrong type falls back. */
 export function merge(stored: unknown): Settings {
   const s = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<Settings>;
@@ -344,6 +438,10 @@ export function merge(stored: unknown): Settings {
     overrideOthers: typeof s.overrideOthers === 'boolean' ? s.overrideOthers : DEFAULTS.overrideOthers,
     theme: oneOf(s.theme, ['dark', 'light', 'system'] as const, DEFAULTS.theme),
     chat: mergeChat(s.chat),
+    history: mergeHistory(s.history),
+    links: mergeLinks(s.links),
+    notify: mergeNotify(s.notify),
+    translate: mergeTranslate(s.translate),
   };
 }
 

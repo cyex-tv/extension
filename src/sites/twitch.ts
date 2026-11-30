@@ -118,6 +118,22 @@ export const twitch: Site = {
   claimButton(doc) {
     return doc.querySelector<HTMLElement>('.community-points-summary .claimable-bonus__icon')?.closest('button') ?? null;
   },
+  followedLive(doc) {
+    const section = doc.querySelector('.side-nav-section[aria-label*="ollowed"], [aria-label="Followed Channels"]');
+    if (!section) return null;
+    const out: { login: string; game: string }[] = [];
+    for (const card of section.querySelectorAll<HTMLAnchorElement>('a[href^="/"]')) {
+      const login = loginFromPath(card.getAttribute('href') ?? '');
+      if (!login || !/^[a-z0-9_]{2,25}$/.test(login)) continue;
+      // Live cards carry a viewer count; offline ones say "Offline" or have no status at all.
+      const status = card.querySelector('[data-a-target="side-nav-live-status"]');
+      const text = status?.textContent?.trim() ?? '';
+      if (!status || !/\d/.test(text) || card.querySelector('.side-nav-card__avatar--offline')) continue;
+      const game = card.querySelector('[data-a-target="side-nav-game-title"]')?.textContent?.trim() ?? '';
+      out.push({ login, game: game.slice(0, 80) });
+    }
+    return out;
+  },
   userCard(doc) {
     // Twitch has renamed the card's parts before: try the target, then the label, then the class.
     const card = doc.querySelector('[data-a-target="viewer-card"], [data-test-selector="viewer-card"], .viewer-card');

@@ -48,6 +48,11 @@ export interface Site {
   claimButton(doc: Document): HTMLElement | null;
   /** The site's user card, when open, and the login it shows. */
   userCard(doc: Document): { card: Element; login: string } | null;
+  /**
+   * Followed channels the site's side bar shows as live, with their category; null while the
+   * list isn't on the page (signed out, still loading). Twitch only.
+   */
+  followedLive?(doc: Document): { login: string; game: string }[] | null;
 }
 
 /** The login in the address: `/name`, `/popout/name/chat`, `/moderator/name`. */

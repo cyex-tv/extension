@@ -52,6 +52,8 @@ export type AppDeps = {
   local?: ExtStorageArea | null;
   /** The chat features to run; the full list by default. */
   features?: Feature[];
+  /** Messages to the background (link previews, notifications); none in tests. */
+  send?: (message: unknown) => Promise<unknown>;
 };
 
 export class App {
@@ -113,6 +115,8 @@ export class App {
       channel: () => this.channel,
       others: () => this.others(),
       local: this.deps.local ?? null,
+      fetch: this.deps.fetch,
+      ...(this.deps.send ? { send: this.deps.send } : {}),
     };
   }
 
@@ -441,7 +445,8 @@ export class App {
     // Features see each message once (a message is processed again when its sender's personal
     // emotes or looks arrive).
     const fresh = !this.seen.has(message);
-    if (!arrived.has(message)) arrived.set(message, this.now());
+    // Earlier lines we drew from the chat history count like the backlog at load: never news.
+    if (!arrived.has(message)) arrived.set(message, message.hasAttribute('data-cyextv-history') ? 0 : this.now());
     const info = { sender: sender ?? null, login: this.deps.site.login(message), text: body ? textOf(body) : '', at: arrived.get(message)! };
     if (fresh) {
       this.seen.add(message);

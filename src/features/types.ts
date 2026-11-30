@@ -2,7 +2,7 @@
 // switched on its own. The app gives every feature the same context and calls it for each chat
 // message it sees; a feature never queries the page directly, only through the site adapter.
 import type { EmoteIndex } from '../chat/index';
-import type { ProviderId } from '../providers/types';
+import type { FetchJson, ProviderId } from '../providers/types';
 import type { Settings } from '../settings';
 import type { Channel, Site } from '../sites/index';
 
@@ -21,6 +21,10 @@ export type FeatureContext = {
   others: () => Other[];
   /** Per-device storage (favourites, usage counts), or null outside the extension (tests). */
   local: ExtStorageArea | null;
+  /** The background's fetch (allowed hosts only, with timeouts); absent in tests that don't need it. */
+  fetch?: FetchJson;
+  /** A message to the background (previews, notifications); absent outside the extension. */
+  send?: (message: unknown) => Promise<unknown>;
 };
 
 /** What the app knows about a message before features see it. */

@@ -4,6 +4,7 @@
 // so a busy chat doesn't hit the APIs again for every channel switch.
 import { API_HOSTS } from '../providers';
 import { onLocalApi } from '../env';
+import { HISTORY_ORIGIN, LOGS_ORIGIN, TRANSLATE_ORIGIN } from '../permissions';
 
 /** `fresh`: ask the API again now (revalidating with the ETag) instead of using a fresh-enough answer. */
 export type Request = { url: string; method?: 'GET' | 'POST'; body?: unknown; fresh?: boolean };
@@ -17,24 +18,52 @@ const MAX_ENTRIES = 500;
 /** A provider that hasn't answered (headers and body) by then counts as down, so chat never waits on it. */
 export const FETCH_TIMEOUT_MS = 5000;
 
+/**
+ * Hosts reached only once the user switched their feature on (optional host permissions), each
+ * on the one path the feature uses: chat history, its gap fill from logs.cyex.app, translation.
+ */
+const OPTIONAL: { host: string; path: string; origin: string }[] = [
+  { host: 'recent-messages.zneix.eu', path: '/api/v2/recent-messages/', origin: HISTORY_ORIGIN },
+  { host: 'logs.cyex.app', path: '/channel/', origin: LOGS_ORIGIN },
+  { host: 'translate.googleapis.com', path: '/translate_a/single', origin: TRANSLATE_ORIGIN },
+];
+
+/** The optional permission an address needs, or null when it needs none (or isn't allowed at all). */
+export function optionalOrigin(raw: string): string | null {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
+    return OPTIONAL.find((o) => o.host === url.hostname && url.pathname.startsWith(o.path))?.origin ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function allowed(raw: string): boolean {
   try {
     const url = new URL(raw);
     if (onLocalApi(url)) return true;
     if (url.protocol !== 'https:' || url.username || url.password) return false;
-    // cyex.app: only its public badge API (AGENTS.md: the one contact with cyex.app).
+    // cyex.app: its public badge API, and (switched on by the user) chat history from logs.cyex.app.
     if (url.hostname === 'api.cyex.app') return url.pathname.startsWith('/badges/v1/');
+    if (optionalOrigin(raw)) return true;
     return API_HOSTS.includes(url.hostname);
   } catch {
     return false;
   }
 }
 
-export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number = Date.now, timeoutMs = FETCH_TIMEOUT_MS) {
+/**
+ * `granted`: whether the user granted an optional host (see src/permissions.ts); without it those
+ * hosts are refused (`no_permission`) before anything is sent.
+ */
+export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number = Date.now, timeoutMs = FETCH_TIMEOUT_MS, granted?: (origin: string) => Promise<boolean>) {
   const cache = new Map<string, Cached>();
 
   return async function handle(req: Request): Promise<Answer> {
     if (!allowed(req.url)) return { ok: false, status: 0, error: 'not_allowed' };
+    const optional = optionalOrigin(req.url);
+    if (optional && !(granted && (await granted(optional).catch(() => false)))) return { ok: false, status: 0, error: 'no_permission' };
     const method = req.method ?? 'GET';
     const key = method === 'GET' ? req.url : `${req.url} ${JSON.stringify(req.body ?? null)}`;
     const hit = method === 'GET' ? cache.get(key) : undefined;

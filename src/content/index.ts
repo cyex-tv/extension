@@ -33,7 +33,7 @@ async function start() {
   const settings = await load(ext().storage.sync);
   if (mine !== generation) return;
   theme = settings.theme;
-  const next = new App({ site, fetch: fetchJson, settings, local: ext().storage.local });
+  const next = new App({ site, fetch: fetchJson, settings, local: ext().storage.local, send: (m) => ext().runtime.sendMessage(m) });
   app?.stop();
   app = next;
   // Fail open: hidden people, ignores and highlights work at once; emotes and badges are drawn
