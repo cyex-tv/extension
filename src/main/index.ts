@@ -7,7 +7,10 @@
 // - each chat message: `data-cyextv-uid` (the sender's platform user ID), `data-cyextv-first`
 //   (Twitch: the sender's first message in the channel), and for the mod tools `data-cyextv-msgid`
 //   (Twitch's message id), `data-cyextv-badges` (the sender's badge names) and `data-cyextv-flags`
-//   (Twitch's mod-only flags: monitored, restricted, raider, returning);
+//   (Twitch's mod-only flags: monitored, restricted, raider, returning), for the built-in
+//   highlights `data-cyextv-reply` (the login it replies to) and `data-cyextv-redeemed`
+//   (highlighted with channel points);
+// - Twitch notice rows: `data-cyextv-notice` (sub, announcement, streak, or empty);
 // - <html>: `data-cyextv-channel` (Twitch's channel ID), `data-cyextv-others` (other emote
 //   extensions found: 7tv, bttv, ffz), `data-cyextv-role` (Twitch: broadcaster, mod or none in this chat);
 // - chat replay lines (past broadcasts, clips): `data-cyextv-uid`, and on <html> the video owner's
@@ -19,9 +22,11 @@ import {
   kickSender,
   statsText,
   twitchChannelId,
+  twitchExtras,
   twitchFirst,
   twitchKinds,
   twitchLine,
+  twitchNotice,
   twitchPlayerStats,
   twitchReplayChannel,
   twitchReplaySender,
@@ -54,12 +59,55 @@ function tag(el: Element) {
     const kinds = twitchKinds(el, html.dataset.cyextvChannel ?? null);
     if (kinds.action) el.setAttribute('data-cyextv-action', '');
     if (kinds.shared) el.setAttribute('data-cyextv-shared', '');
+    // Built-in highlights: who the line replies to, and channel-point highlights.
+    const extras = twitchExtras(el);
+    if (extras.reply) el.setAttribute('data-cyextv-reply', extras.reply);
+    if (extras.redeemed) el.setAttribute('data-cyextv-redeemed', '');
   }
   if (id) el.setAttribute('data-cyextv-uid', id);
+  // Props not there yet (a line drawn before React filled it in): try again on the next look.
+  else if (retry.size < RETRY_MAX && (tries.get(el) ?? 0) < RETRY_TRIES) {
+    tries.set(el, (tries.get(el) ?? 0) + 1);
+    retry.add(el);
+  }
 }
 
-function scan(root: ParentNode) {
-  root.querySelectorAll(kick ? KICK_MESSAGE : TWITCH_MESSAGE).forEach(tag);
+const TWITCH_NOTICE = '[data-test-selector="user-notice-line"], .user-notice-line, [data-test-selector*="announcement" i], [class*="announcement-line"]';
+/** Lines without a sender yet, looked at again (at most this many). */
+const RETRY_MAX = 200;
+const retry = new Set<Element>();
+/** Each line is looked at again a few times only (system lines never get a sender). */
+const RETRY_TRIES = 4;
+const tries = new WeakMap<Element, number>();
+
+function tagNotice(el: Element) {
+  if (el.hasAttribute('data-cyextv-notice')) return;
+  el.setAttribute('data-cyextv-notice', twitchNotice(el) ?? '');
+}
+
+/** Tags the chat lines (and notice rows, replay lines) in or at `root`. */
+function tagIn(root: Element | Document) {
+  const each = (sel: string, fn: (el: Element) => void) => {
+    if (root instanceof Element && root.matches(sel)) fn(root);
+    root.querySelectorAll(sel).forEach(fn);
+  };
+  each(kick ? KICK_MESSAGE : TWITCH_MESSAGE, tag);
+  if (kick) return;
+  each(TWITCH_NOTICE, tagNotice);
+  if (!document.querySelector(TWITCH_REPLAY_LIST)) return;
+  each(TWITCH_REPLAY, (el) => {
+    if (el.hasAttribute('data-cyextv-uid')) return;
+    const id = twitchReplaySender(el);
+    if (id) el.setAttribute('data-cyextv-uid', id);
+  });
+}
+
+/** The channel, your role and a replay's owner, read from the page's props above the lists. */
+function meta() {
+  for (const el of [...retry]) {
+    retry.delete(el);
+    if (el.isConnected) tag(el);
+  }
   if (!kick) {
     const container = document.querySelector('[data-test-selector="chat-scrollable-area__message-container"]');
     const channel = container ? twitchChannelId(container) : null;
@@ -68,11 +116,6 @@ function scan(root: ParentNode) {
     if (role && html.dataset.cyextvRole !== role) html.dataset.cyextvRole = role;
     const replay = document.querySelector(TWITCH_REPLAY_LIST);
     if (replay) {
-      root.querySelectorAll(TWITCH_REPLAY).forEach((el) => {
-        if (el.hasAttribute('data-cyextv-uid')) return;
-        const id = twitchReplaySender(el);
-        if (id) el.setAttribute('data-cyextv-uid', id);
-      });
       // A live chat on the same page names the channel already.
       const owner = container ? null : twitchReplayChannel(replay);
       if (owner && html.dataset.cyextvChannel !== owner.id) html.dataset.cyextvChannel = owner.id;
@@ -111,16 +154,35 @@ function others(): string {
   return found.join(',');
 }
 
+// Only what was added is looked at (Twitch changes far more of its page every second than chat);
+// the props above the lists are read at most every META_MS.
+const META_MS = 250;
+let added: Element[] = [];
 let queued = false;
-new MutationObserver(() => {
-  if (queued) return;
+let metaTimer: ReturnType<typeof setTimeout> | null = null;
+let metaAt = 0;
+function soonMeta() {
+  if (metaTimer) return;
+  metaTimer = setTimeout(() => {
+    metaTimer = null;
+    metaAt = Date.now();
+    meta();
+  }, Math.max(0, META_MS - (Date.now() - metaAt)));
+}
+new MutationObserver((records) => {
+  for (const r of records) for (const n of r.addedNodes) if (n instanceof Element) added.push(n);
+  if (queued || !added.length) return;
   queued = true;
   queueMicrotask(() => {
     queued = false;
-    scan(document);
+    const batch = added;
+    added = [];
+    for (const n of batch) if (n.isConnected) tagIn(n);
+    soonMeta();
   });
 }).observe(html, { childList: true, subtree: true });
-scan(document);
+tagIn(document);
+meta();
 
 // Other extensions load at their own pace; look for them for the first minute.
 let checks = 0;

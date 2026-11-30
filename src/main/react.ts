@@ -212,3 +212,50 @@ export function statsText(s: PlayerStats): string {
     .map(([k, v]) => `${k}:${Math.round((v as number) * 100) / 100}`)
     .join(';');
 }
+
+// Built-in highlights (deck parity): replies, channel-point highlights and the kind of a notice
+// row. None of these fields is documented, so each is looked for under the names Twitch's own
+// chat (and the IRC tags behind it) uses, and anything else is ignored. Needs a live check.
+const LOGIN_LIKE = /^[a-z0-9_]{2,25}$/;
+const loginOf = (v: unknown): string | null => (typeof v === 'string' && LOGIN_LIKE.test(v.toLowerCase()) ? v.toLowerCase() : null);
+
+/** Who a Twitch line replies to (`message.reply.parentUserLogin`), and whether it was highlighted with channel points. */
+export function twitchExtras(el: Element): { reply: string | null; redeemed: boolean } {
+  const m = twitchMessage(el);
+  if (!m) return { reply: null, redeemed: false };
+  const r = isProps(m.reply) ? m.reply : null;
+  const reply = r ? (loginOf(r.parentUserLogin) ?? loginOf(r.parentLogin) ?? loginOf(r.parentDisplayName)) : loginOf(m.replyParentUserLogin);
+  const tags = isProps(m.tags) ? m.tags : {};
+  const ids = [m.msgId, m.msgID, m.messageMsgId, tags['msg-id']];
+  const redeemed = m.isHighlighted === true || m.highlighted === true || ids.includes('highlighted-message');
+  return { reply, redeemed };
+}
+
+/** IRC notice ids (`msg-id`) and the built-in highlight they belong to. */
+const NOTICE_IDS: Record<string, 'sub' | 'announcement' | 'streak'> = {
+  sub: 'sub',
+  resub: 'sub',
+  subgift: 'sub',
+  submysterygift: 'sub',
+  anonsubgift: 'sub',
+  anonsubmysterygift: 'sub',
+  giftpaidupgrade: 'sub',
+  anongiftpaidupgrade: 'sub',
+  primepaidupgrade: 'sub',
+  announcement: 'announcement',
+  viewermilestone: 'streak',
+};
+
+/** What a Twitch notice row is, from its props: a `msgId`-like string with a known IRC notice id. */
+export function twitchNotice(el: Element): 'sub' | 'announcement' | 'streak' | null {
+  return climb(el, 10, (p) => {
+    for (const o of [p, p.message, p.notice, p.event]) {
+      if (!isProps(o)) continue;
+      const tags = isProps(o.tags) ? o.tags : {};
+      for (const v of [o.msgId, o.msgID, o.noticeType, o.type, tags['msg-id']]) {
+        if (typeof v === 'string' && Object.hasOwn(NOTICE_IDS, v.toLowerCase())) return NOTICE_IDS[v.toLowerCase()]!;
+      }
+    }
+    return null;
+  });
+}

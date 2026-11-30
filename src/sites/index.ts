@@ -77,7 +77,31 @@ export interface Site {
   page?: Readonly<Record<PagePart, HideSelectors>>;
   /** Whether a message is a line of a past broadcast's or clip's chat replay (Twitch only). */
   replay?(message: Element): boolean;
+  // Lighter chat and deck parity (optional: a site without them falls back or skips the feature).
+  /**
+   * The parts of the page that hold chat lines (the live list with what sits around it, a replay
+   * list). The app watches only these; with none found it watches the whole page as before.
+   */
+  chatRoots?(doc: Document): Element[];
+  /** The element that scrolls chat (for the pause), or null. */
+  chatScroller?(doc: Document): HTMLElement | null;
+  /** The login the line replies to, when it is a reply (the page script's tag). */
+  replyTo?(message: Element): string | null;
+  /** Whether the line was highlighted with channel points ("Highlight my message"). */
+  isRedeemed?(message: Element): boolean;
+  /** What a site notice row is (`sub`, `announcement`, `streak`), or null for other rows. */
+  noticeKind?(row: Element): NoticeKind | null;
+  /** Site notice rows (subs, announcements, watch streaks) under `root`. */
+  notices?(root: ParentNode): Element[];
+  /** Whether the channel is live: true, false, or null where the page doesn't tell. */
+  isLive?(doc: Document): boolean | null;
+  /** The line's own buttons that act on it (reply, pin), found in its hover row or menu. */
+  lineButton?(message: Element, action: 'reply' | 'pin'): HTMLElement | null;
 }
+
+/** Site notice rows the built-in highlights know. */
+export type NoticeKind = 'sub' | 'announcement' | 'streak';
+export const NOTICE_KINDS: readonly NoticeKind[] = ['sub', 'announcement', 'streak'];
 
 /** The page parts a site can name for the page features (see `Site.page`). */
 export const PAGE_PARTS = [
@@ -213,6 +237,29 @@ export function allOf(scope: ParentNode, selectors: readonly string[]): Element[
     if (e) found.add(e);
   }
   return [...found].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+}
+
+/**
+ * The nearest element that scrolls `el`: a known scroller class first (`hint`), else the first
+ * ancestor whose overflow scrolls. Null when nothing above it scrolls.
+ */
+export function scrollerOf(el: Element | null, hint = ''): HTMLElement | null {
+  if (!el) return null;
+  if (hint) {
+    const known = el.closest<HTMLElement>(hint);
+    if (known) return known;
+  }
+  for (let n = el.parentElement; n; n = n.parentElement) {
+    const o = n.ownerDocument.defaultView?.getComputedStyle(n).overflowY;
+    if (o === 'auto' || o === 'scroll') return n;
+  }
+  return null;
+}
+
+/** Notice kinds from the page script's tag (`data-cyextv-notice`), known ones only. */
+export function taggedNotice(row: Element): NoticeKind | null {
+  const v = row.getAttribute('data-cyextv-notice');
+  return v && (NOTICE_KINDS as readonly string[]).includes(v) ? (v as NoticeKind) : null;
 }
 
 /** A Twitch or Kick channel (user) ID: digits only. */

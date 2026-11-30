@@ -35,6 +35,8 @@ const LOOKS_BATCH_MS = 250;
 const LOOKS_TTL_MS = 10 * 60_000;
 /** The catalog is revalidated (ETag) this often as well as on events. */
 export const CATALOG_REFRESH_MS = 30 * 60_000;
+/** How often the app checks that it still watches the chat list the site shows. */
+export const ROOT_CHECK_MS = 1000;
 const PAINT_PROPS = ['background-image', 'background-clip', '-webkit-background-clip', '-webkit-text-fill-color', 'color', 'filter', 'background-size', 'background-repeat'];
 
 /** When each message first reached us (0: it was already on the page at load); shared across Apps so a restart keeps the times. */
@@ -636,7 +638,7 @@ export class App {
     this.doc.addEventListener('visibilitychange', visibility);
     this.pendingSize = () => pending.size;
     this.unwatchVisibility = () => this.doc.removeEventListener('visibilitychange', visibility);
-    this.observer = new MutationObserver((records) => {
+    const handle = (records: MutationRecord[]) => {
       for (const r of records) {
         if (r.type === 'attributes') {
           // The page script tagged a sender, or the channel changed.
@@ -648,14 +650,19 @@ export class App {
           if (n instanceof Element) this.deps.site.messages(n).forEach(add);
         });
       }
+    };
+    this.observer = new MutationObserver((records) => {
+      handle(records);
+      // Watching the whole page (no chat found yet): look for chat once per batch, then narrow.
+      if (this.broad && this.deps.site.chatRoots?.(this.doc).length) this.attach((m) => add(m), handle);
       schedule();
     });
-    this.observer.observe(this.doc.documentElement, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['data-cyextv-uid', 'data-cyextv-channel', 'data-cyextv-others'],
-    });
+    this.attach((m) => add(m), handle);
+    // The site can swap its chat list (a channel change inside the page, theatre mode): follow it.
+    this.rootTimer = setInterval(() => {
+      if (this.stopped) return;
+      if (this.attach((m) => add(m), handle)) schedule();
+    }, ROOT_CHECK_MS);
     this.deps.site.messages(this.doc).forEach((m) => {
       // Already on the page: no real arrival time (a restart keeps the one it has).
       if (!arrived.has(m)) arrived.set(m, 0);
@@ -663,6 +670,47 @@ export class App {
     });
     scheduled = true;
     later(this.doc, flush);
+  }
+
+  /** What the observer watches now: the site's chat parts, or (none found) the whole page. */
+  private roots: Element[] = [];
+  private broad = false;
+  private rootTimer: ReturnType<typeof setInterval> | null = null;
+
+  /** The chat parts the observer watches, for tests and the health panel. */
+  watching(): { roots: number; broad: boolean } {
+    return { roots: this.roots.length, broad: this.broad };
+  }
+
+  /**
+   * Points the observer at the site's chat parts (the live list and what sits next to it, a
+   * replay list) instead of the whole page: Twitch changes far more of its page every second than
+   * chat. With none found it watches the whole page as before, and narrows as soon as chat shows.
+   * True when it (re)attached; lines in a new chat part are queued with `add`.
+   */
+  private attach(add: (m: Element) => void, handle: (r: MutationRecord[]) => void): boolean {
+    const obs = this.observer;
+    if (!obs || this.stopped) return false;
+    const roots = this.deps.site.chatRoots?.(this.doc) ?? [];
+    const same = roots.length === this.roots.length && roots.every((r, i) => r === this.roots[i]);
+    if (same && (roots.length > 0 || this.broad)) return false;
+    // Nothing waiting in the old observation is lost.
+    handle(obs.takeRecords());
+    obs.disconnect();
+    this.roots = roots;
+    this.broad = roots.length === 0;
+    const meta = ['data-cyextv-channel', 'data-cyextv-others'];
+    if (this.broad) {
+      obs.observe(this.doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-cyextv-uid', ...meta] });
+      return true;
+    }
+    obs.observe(this.doc.documentElement, { attributes: true, attributeFilter: meta });
+    for (const r of roots) {
+      obs.observe(r, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-cyextv-uid'] });
+      // Lines the new list already has (it was drawn before we looked).
+      for (const m of this.deps.site.messages(r)) if (!this.seen.has(m)) add(m);
+    }
+    return true;
   }
 
   private unwatchVisibility: (() => void) | null = null;
@@ -742,6 +790,11 @@ export class App {
     this.doc.querySelectorAll<HTMLElement>('[data-cyextv-paint]').forEach((n) => this.clearPaint(n));
     this.live?.stop();
     this.observer?.disconnect();
+    this.observer = null;
+    if (this.rootTimer) clearInterval(this.rootTimer);
+    this.rootTimer = null;
+    this.roots = [];
+    this.broad = false;
     this.unwatchVisibility?.();
     this.unwatchVisibility = null;
     if (this.badgeTimer) clearInterval(this.badgeTimer);
