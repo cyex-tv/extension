@@ -5,6 +5,10 @@ import type { Feature, FeatureContext } from '../types';
 import { type Caret, SPACE, caretOf, replaceBefore } from './editor';
 import { type Cand, complete } from './rank';
 import { type Store, emoteKey, storeFor } from './store';
+import { commandNames } from './commands';
+import { localLists } from './lists';
+import { RoleWatch } from '../moderation/roles';
+import { ownNames } from '../highlights/match';
 
 export const MAX_CHATTERS = 500;
 
@@ -22,7 +26,7 @@ type Cycle = {
 
 /** What goes into the box for a pick. */
 export function insertion(name: string, kind: Cand['kind'], opts: { at: boolean; first: boolean; comma: boolean }): string {
-  if (kind === 'emote') return `${name} `;
+  if (kind === 'emote' || kind === 'command') return `${name} `;
   const comma = opts.comma && opts.first;
   return `${opts.at || comma ? '@' : ''}${name}${comma ? ',' : ''} `;
 }
@@ -36,6 +40,8 @@ export function tabComplete(): Feature {
   const chatters = new Map<string, string>();
   let cycle: Cycle | null = null;
   let channelId: string | null = null;
+  let roles: RoleWatch | null = null;
+  let mine = new Set<string>();
 
   const endCycle = () => {
     const c = cycle;
@@ -44,12 +50,28 @@ export function tabComplete(): Feature {
     if (pick?.key) store?.bump(pick.key);
   };
 
-  const candidates = (query: string, mention: boolean): Item[] => {
+  const candidates = (query: string, mention: boolean, first: boolean): Item[] => {
     if (!ctx) return [];
+    // "/" at the start: the site's commands (mod ones for mods) and your own.
+    if (query.startsWith('/')) {
+      if (!first || !ctx.settings.composer.commandCompletion) return [];
+      const names = commandNames(ctx.site.platform, !!roles?.role(), ctx.settings.composer.commands ? localLists.commands.list() : []);
+      return complete(query, names.map((name) => ({ name, kind: 'command' as const })), ctx.settings.order).filter((c) => c.name.toLowerCase().startsWith(query.toLowerCase()));
+    }
     const items: Item[] = [];
+    const aliased: Item[] = [];
+    // Your aliases for emotes find the emote; its real name goes in.
+    if (!mention && ctx.settings.emoteFx.aliases) {
+      const byKey = new Map(ctx.index.all().map((e) => [emoteKey(e), e]));
+      for (const a of localLists.aliases.list()) {
+        const e = byKey.get(`${a.provider}:${a.id}`);
+        if (e && a.alias.toLowerCase().startsWith(query.toLowerCase()) && !aliased.some((x) => x.name === e.name)) aliased.push({ name: e.name, kind: 'emote', provider: e.provider, key: emoteKey(e) });
+      }
+    }
     if (!mention) for (const e of ctx.index.all()) items.push({ name: e.name, kind: 'emote', provider: e.provider, key: emoteKey(e) });
     for (const name of chatters.values()) items.push({ name, kind: 'chatter' });
-    return complete(query, items, ctx.settings.order);
+    const ranked = complete(query, items, ctx.settings.order);
+    return aliased.length ? [...aliased, ...ranked.filter((r) => !aliased.some((a) => a.name === r.name))] : ranked;
   };
 
   const apply = (c: Cycle, caret: Caret, length: number) => {
@@ -88,10 +110,10 @@ export function tabComplete(): Feature {
     const mention = word.startsWith('@');
     const query = mention ? word.slice(1) : word;
     if (!query) return;
-    const list = candidates(query, mention);
-    if (list.length === 0) return;
     const text = caret.all();
     const first = text.slice(0, text.length - word.length).trim() === '';
+    const list = candidates(query, mention, first);
+    if (list.length === 0) return;
     cycle = { field, list, i: 0, inserted: '', at: mention, first };
     apply(cycle, caret, word.length);
     e.preventDefault();
@@ -105,10 +127,14 @@ export function tabComplete(): Feature {
     start(c) {
       ctx = c;
       store = storeFor(c.local);
+      mine = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
+      roles = new RoleWatch(c.doc, () => mine);
       c.doc.addEventListener('keydown', onKey, true);
     },
     message(message, info) {
       if (!ctx || !info.login) return;
+      roles?.setChannel(ctx.channel()?.login ?? null);
+      if (mine.has(info.login)) roles?.sawOwnLine(ctx.site.badges(message));
       // Another channel: its chatters, not the last one's.
       const id = ctx.channel()?.id ?? null;
       if (id && id !== channelId) {

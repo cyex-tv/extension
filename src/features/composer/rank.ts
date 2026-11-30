@@ -4,7 +4,7 @@
 // peepoHappy), 1 letters in order (search only). Accents are folded: "cafe" finds "café".
 import type { ProviderId } from '../../providers/types';
 
-export type Cand = { name: string; kind: 'emote' | 'chatter'; provider?: ProviderId };
+export type Cand = { name: string; kind: 'emote' | 'chatter' | 'command'; provider?: ProviderId };
 
 /** Without accents, case kept. */
 export function fold(s: string): string {

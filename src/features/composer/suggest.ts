@@ -1,0 +1,182 @@
+// Emote suggestions while typing (cyex deck and 7TV have them): after ":" and two letters (the
+// default), or for any word of three letters ("always"), a short list of matching emotes from
+// every provider, your aliases for them, and emoji when asked. Up and Down choose, Tab or Enter
+// put it in, Esc closes; the pointer works too. The message box keeps the focus throughout.
+// Matching is "starts with" (default) or "includes"; names that start with it come first.
+import type { Emote } from '../../providers/types';
+import { cdnUrl } from '../../providers/cdn';
+import { PROVIDER_LABEL } from '../../popup/model';
+import type { ColonMode, MatchMode } from '../chat-settings';
+import type { Feature, FeatureContext } from '../types';
+import { SPACE, caretOf, replaceBefore } from './editor';
+import { EMOJI } from './emoji';
+import { type EmoteAlias, type LocalLists, localLists } from './lists';
+import { type Popover, openPopover, place } from './popover';
+
+export const SUGGEST_MAX = 8;
+const HOST_ID = 'cyextv-suggest';
+
+export type Suggestion = { label: string; insert: string; emote?: Emote; glyph?: string; note: string };
+
+/** The word being typed, as a query: null when nothing should be suggested. */
+export function queryOf(word: string, mode: ColonMode): { query: string; colon: boolean } | null {
+  if (mode === 'off' || !word) return null;
+  if (word.startsWith(':')) return word.length >= 3 ? { query: word.slice(1), colon: true } : null;
+  if (mode === 'always' && word.length >= 3 && !/^[@/]/.test(word)) return { query: word, colon: false };
+  return null;
+}
+
+const matches = (name: string, q: string, match: MatchMode) => (match === 'includes' ? name.toLowerCase().includes(q) : name.toLowerCase().startsWith(q));
+
+/** Suggestions for `query`: names starting with it first, then shorter ones, then A to Z; at most SUGGEST_MAX. */
+export function suggestions(
+  query: string,
+  o: { emotes: readonly Emote[]; aliases: readonly EmoteAlias[]; emoji: boolean; match: MatchMode; colon: boolean },
+): Suggestion[] {
+  const q = query.toLowerCase();
+  if (!q) return [];
+  const out: Suggestion[] = [];
+  const byKey = new Map(o.emotes.map((e) => [`${e.provider}:${e.id}`, e]));
+  for (const a of o.aliases) {
+    const e = byKey.get(`${a.provider}:${a.id}`);
+    if (e && matches(a.alias, q, o.match)) out.push({ label: a.alias, insert: e.name, emote: e, note: `${e.name}, your alias` });
+  }
+  for (const e of o.emotes) if (matches(e.name, q, o.match)) out.push({ label: e.name, insert: e.name, emote: e, note: PROVIDER_LABEL[e.provider] });
+  // Emoji only after a colon: in "always" mode plain words would fill the list with them.
+  if (o.emoji && o.colon) for (const [code, glyph] of EMOJI) if (matches(code, q, o.match)) out.push({ label: `:${code}:`, insert: glyph, glyph, note: 'Emoji' });
+  const starts = (s: Suggestion) => (s.label.replace(/^:/, '').toLowerCase().startsWith(q) ? 0 : 1);
+  // Stable sort: within a tie the provider order of the index stays.
+  return out
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => starts(a.s) - starts(b.s) || a.s.label.length - b.s.label.length || a.i - b.i)
+    .slice(0, SUGGEST_MAX)
+    .map((x) => x.s);
+}
+
+export function emoteSuggest(lists: LocalLists = localLists): Feature {
+  let ctx: FeatureContext | null = null;
+  let pop: Popover | null = null;
+  let shown: Suggestion[] = [];
+  let pickIndex = 0;
+  let wordLength = 0;
+
+  const close = () => {
+    pop?.close();
+    pop = null;
+    shown = [];
+  };
+
+  const apply = (s: Suggestion) => {
+    if (!ctx) return;
+    const box = ctx.site.chatInput(ctx.doc);
+    const caret = box ? caretOf(ctx.doc, box) : null;
+    close();
+    if (!box || !caret) return;
+    replaceBefore(ctx.doc, box, caret, wordLength, `${s.insert} `);
+  };
+
+  const draw = (box: HTMLElement) => {
+    if (!ctx) return;
+    const doc = ctx.doc;
+    pop ??= openPopover(doc, HOST_ID, ctx.settings.theme, 'Emote suggestions');
+    const list = doc.createElement('ul');
+    list.className = 'list';
+    list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', 'Emote suggestions');
+    shown.forEach((s, i) => {
+      const li = doc.createElement('li');
+      li.className = 'item';
+      li.id = `cyextv-suggest-${i}`;
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', String(i === pickIndex));
+      if (s.emote) {
+        const img = doc.createElement('img');
+        const still = s.emote.animated && ctx!.settings.animations !== 'on' && s.emote.stills?.length ? s.emote.stills : s.emote.images;
+        img.src = cdnUrl(still[0]!.url);
+        img.alt = '';
+        img.loading = 'lazy';
+        li.append(img);
+      } else if (s.glyph) {
+        const g = doc.createElement('span');
+        g.className = 'glyph';
+        g.textContent = s.glyph;
+        li.append(g);
+      }
+      const name = doc.createElement('span');
+      name.textContent = s.label;
+      const note = doc.createElement('span');
+      note.className = 'note';
+      note.textContent = s.note;
+      li.append(name, note);
+      // Keep the box focused: the pick happens on click.
+      li.addEventListener('mousedown', (e) => e.preventDefault());
+      li.addEventListener('click', () => apply(s));
+      list.append(li);
+    });
+    pop.panel.replaceChildren(list);
+    place(pop, box);
+  };
+
+  const update = () => {
+    if (!ctx) return;
+    const box = ctx.site.chatInput(ctx.doc);
+    const caret = box ? caretOf(ctx.doc, box) : null;
+    if (!box || !caret) return close();
+    const word = caret.before.split(SPACE).pop() ?? '';
+    const c = ctx.settings.composer;
+    const q = queryOf(word, c.colon);
+    if (!q) return close();
+    shown = suggestions(q.query, { emotes: ctx.index.all(), aliases: ctx.settings.emoteFx.aliases ? lists.aliases.list() : [], emoji: c.emoji, match: c.match, colon: q.colon });
+    if (!shown.length) return close();
+    wordLength = word.length;
+    pickIndex = 0;
+    draw(box);
+  };
+
+  const onInput = (e: Event) => {
+    if (!ctx) return;
+    const box = ctx.site.chatInput(ctx.doc);
+    if (box && e.target instanceof Node && box.contains(e.target)) update();
+  };
+
+  // On the window, before the document's handlers (Tab completion, sending on Enter).
+  const onKey = (e: KeyboardEvent) => {
+    if (!pop || !shown.length || !ctx) return;
+    const box = ctx.site.chatInput(ctx.doc);
+    if (!box || !(e.target instanceof Node) || !box.contains(e.target)) return;
+    if (e.key === 'Escape') {
+      close();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      pickIndex = (pickIndex + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
+      draw(box);
+    } else if ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey)) {
+      apply(shown[pickIndex]!);
+    } else return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+
+  const onBlur = (e: FocusEvent) => {
+    const box = ctx?.site.chatInput(ctx.doc);
+    if (box && e.target instanceof Node && box.contains(e.target)) close();
+  };
+
+  return {
+    id: 'emoteSuggest',
+    providedBy: ['7tv'],
+    enabled: (s) => s.composer.colon !== 'off',
+    start(c) {
+      ctx = c;
+      c.doc.addEventListener('input', onInput, true);
+      c.doc.addEventListener('focusout', onBlur, true);
+      c.doc.defaultView?.addEventListener('keydown', onKey, true);
+    },
+    stop() {
+      close();
+      ctx?.doc.removeEventListener('input', onInput, true);
+      ctx?.doc.removeEventListener('focusout', onBlur, true);
+      ctx?.doc.defaultView?.removeEventListener('keydown', onKey, true);
+      ctx = null;
+    },
+  };
+}
