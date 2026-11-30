@@ -139,30 +139,50 @@ export function twitchKinds(el: Element, channelId: string | null): { action: bo
   return { action, shared: !!room && !!channelId && room !== channelId };
 }
 
+const REPLAY_ID = /^\d{1,20}$/;
+const replayId = (v: unknown): string | null => (typeof v === 'string' && REPLAY_ID.test(v) ? v : typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? String(v) : null);
+/** A commenter as Twitch keeps it: an ID string, or an object with `id`. */
+const commenterId = (v: unknown): string | null => replayId(v) ?? (isProps(v) ? replayId(v.id) : null);
+
 /**
- * A chat replay line's author (past broadcasts and clips): Twitch's video comment keeps them as
- * `commenter` (`props.comment.commenter.id`, or under `message`), a numeric ID as a string.
+ * A chat replay line's author (past broadcasts and clips). Twitch's line component (two fibers
+ * above `.vod-message`, checked on twitch.tv in November 2026) has `messageContext.author.id` and
+ * `messageContext.comment.commenter` (the ID as a string). Older shapes are kept as fallbacks:
+ * `comment.commenter.id`, the same under `message`, and `commenter.id`. Digits only.
  */
 export function twitchReplaySender(el: Element): string | null {
   return climb(el, 10, (p) => {
+    const ctx = isProps(p.messageContext) ? p.messageContext : null;
+    if (ctx) {
+      const id = (isProps(ctx.author) ? replayId(ctx.author.id) : null) ?? (isProps(ctx.comment) ? commenterId(ctx.comment.commenter) : null);
+      if (id) return id;
+    }
     for (const k of ['comment', 'message']) {
       const c = p[k];
-      if (isProps(c) && isProps(c.commenter)) return idText(c.commenter.id);
+      if (isProps(c) && 'commenter' in c) {
+        const id = commenterId(c.commenter);
+        if (id) return id;
+      }
     }
-    return isProps(p.commenter) ? idText(p.commenter.id) : null;
+    return 'commenter' in p ? commenterId(p.commenter) : null;
   });
 }
 
-const LOGIN = /^[a-z0-9_]{2,25}$/;
+const LOGIN = /^[a-z0-9_]{1,25}$/;
+const replayLogin = (v: unknown): string | null => (typeof v === 'string' && LOGIN.test(v.toLowerCase()) ? v.toLowerCase() : null);
 
-/** The channel a chat replay belongs to: the video's or clip's owner (`video.owner`, `clip.broadcaster`), else `channelID` + `channelLogin`. */
+/**
+ * The channel a chat replay belongs to: the video's or clip's owner (`video.owner`,
+ * `clip.broadcaster`), else a component with both `channelID` and `channelLogin`. On twitch.tv
+ * (November 2026) that is the chat panel (`Loadable(ChatVideo)`) about 50 fibers above the replay
+ * list; the components nearer the list have `channelID` alone and are passed over.
+ */
 export function twitchReplayChannel(el: Element): { id: string; login: string } | null {
-  return climb(el, 40, (p) => {
+  return climb(el, 100, (p) => {
     const owner = (isProps(p.video) && isProps(p.video.owner) ? p.video.owner : null) ?? (isProps(p.clip) && isProps(p.clip.broadcaster) ? p.clip.broadcaster : null);
-    const id = owner ? idText(owner.id) : idText(p.channelID);
-    const raw = owner ? owner.login : p.channelLogin;
-    const login = typeof raw === 'string' ? raw.toLowerCase() : null;
-    return id && login && LOGIN.test(login) ? { id, login } : null;
+    const id = owner ? replayId(owner.id) : (replayId(p.channelID) ?? replayId(p.channelId));
+    const login = replayLogin(owner ? owner.login : p.channelLogin);
+    return id && login ? { id, login } : null;
   });
 }
 

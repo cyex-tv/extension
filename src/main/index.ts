@@ -95,11 +95,13 @@ function tagIn(root: Element | Document, replay = !!document.querySelector(TWITC
   if (kick) return;
   each(TWITCH_NOTICE, tagNotice);
   if (!replay) return;
-  each(TWITCH_REPLAY, (el) => {
-    if (el.hasAttribute('data-cyextv-uid')) return;
-    const id = twitchReplaySender(el);
-    if (id) el.setAttribute('data-cyextv-uid', id);
-  });
+  each(TWITCH_REPLAY, tagReplay);
+}
+
+function tagReplay(el: Element) {
+  if (el.hasAttribute('data-cyextv-uid')) return;
+  const id = twitchReplaySender(el);
+  if (id) el.setAttribute('data-cyextv-uid', id);
 }
 
 /** The channel, your role and a replay's owner, read from the page's props above the lists. */
@@ -116,6 +118,8 @@ function meta() {
     if (role && html.dataset.cyextvRole !== role) html.dataset.cyextvRole = role;
     const replay = document.querySelector(TWITCH_REPLAY_LIST);
     if (replay) {
+      // Lines drawn before React filled in their props: the list is short, so look again here.
+      replay.querySelectorAll(`${TWITCH_REPLAY}:not([data-cyextv-uid])`).forEach(tagReplay);
       // A live chat on the same page names the channel already.
       const owner = container ? null : twitchReplayChannel(replay);
       if (owner && html.dataset.cyextvChannel !== owner.id) html.dataset.cyextvChannel = owner.id;
