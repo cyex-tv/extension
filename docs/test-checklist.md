@@ -32,6 +32,9 @@ Run in Chrome and in Firefox, each on Twitch and on Kick, before a release. Load
 
 - [ ] A chatter with a personal set sees their personal emotes in their own messages only.
 - [ ] In a channel that turned personal emotes off, they don't show.
+- [ ] Event sets (needs the platform with event sets deployed): a chatter who earned an event set shows its emotes in their messages after their personal ones; the tooltip says "Event: <set name>". With two event sets holding the same name the newer one wins; with a personal emote of that name the personal one wins. In a channel with personal emotes off they don't show.
+- [ ] Granting, claiming or revoking an event set for a chatter in chat changes their next messages within a few seconds, without a reload; staff adding an emote to the event set shows it on the next lines.
+- [ ] Switching the global set in the admin (now, or by schedule) changes the global emotes in an open chat within a few seconds, without a reload.
 
 ## Settings
 
