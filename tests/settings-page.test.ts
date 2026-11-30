@@ -29,7 +29,7 @@ describe('categories', () => {
       expect(new Set(c.pages.map((p) => p.id)).size, c.id).toBe(c.pages.length);
       for (const p of c.pages) expect(p.sections.length, `${c.id}/${p.id}`).toBeGreaterThan(0);
     }
-    expect(CATEGORIES.filter((c) => c.group === 'Chat').map((c) => c.id)).toEqual(['chat', 'emotes', 'highlights', 'filters', 'users', 'moderation', 'writing']);
+    expect(CATEGORIES.filter((c) => c.group === 'Chat').map((c) => c.id)).toEqual(['chat', 'emotes', 'highlights', 'filters', 'users', 'moderation', 'notifications', 'writing']);
     expect(findCategory('twitch')!.pages.map((p) => p.title)).toEqual(['Navigation', 'Sidebar', 'Channel and chat', 'Player']);
   });
 
@@ -40,10 +40,12 @@ describe('categories', () => {
   it('keeps every key and drawn item the settings page had, each once', () => {
     const items = CATEGORIES.flatMap(sectionsOf).flatMap((s) => s.items);
     const all = items.flatMap(itemKeys);
-    const keys = all.filter((k) => !k.startsWith('chat.hide.') && !k.startsWith('chat.hideKick.') && !k.startsWith('mod.'));
+    const since = ['mod.', 'history.', 'links.', 'notify.', 'translate.'];
+    const isNew = (k: string) => since.some((p) => k.startsWith(p));
+    const keys = all.filter((k) => !k.startsWith('chat.hide.') && !k.startsWith('chat.hideKick.') && !isNew(k));
     expect([...keys].sort()).toEqual([...KEYS_BEFORE].sort());
-    // Settings added since (Moderation) are each drawn once too.
-    const added = all.filter((k) => k.startsWith('mod.'));
+    // Settings added since (Moderation, history, link previews, notifications, translation) are each drawn once too.
+    const added = all.filter(isNew);
     expect(new Set(added).size).toBe(added.length);
     for (const kind of DRAWN_BEFORE) expect(items.filter((i) => i.kind === kind), kind).toHaveLength(1);
   });

@@ -16,7 +16,7 @@ import { el, icon, input as inputEl, toggle } from '../ui/dom';
 import { type Patch, type Saver, createSaver } from '../ui/saver';
 import { toast } from '../ui/toast';
 import { CHANGELOG } from './changelog';
-import { type ItemCtx, type RuleError, button, field, itemNode, pageLink, providers } from './items';
+import { type ItemCtx, type PermissionNote, type RuleError, button, field, itemNode, pageLink, providers } from './items';
 import { hollowMark } from './mark';
 
 export type Route = { view: 'home' } | { view: 'changelog' } | { view: 'category'; id: string; page?: string };
@@ -86,6 +86,7 @@ export class Menu {
   private query = '';
   private collapsed: boolean;
   private ruleError: RuleError | null = null;
+  private permissionNote: PermissionNote | null = null;
   private ready = false;
   /** The sub-page the rail marks (scroll-spy). */
   private inView: string | null = null;
@@ -226,6 +227,7 @@ export class Menu {
       settings: () => this.settings,
       update: async (next) => {
         this.ruleError = null;
+        this.permissionNote = null;
         // Through `merge`, so the menu can only ever store what the content scripts accept.
         return (await this.saver.update(merge(next))).ok;
       },
@@ -239,12 +241,19 @@ export class Menu {
         this.render();
       },
       openPage: this.env.mode === 'dialog' ? (href) => this.env.openPage(href) : null,
+      permissions: this.env.mode === 'page' ? 'request' : 'elsewhere',
+      permissionNote: this.permissionNote,
+      notePermission: (n) => {
+        this.permissionNote = n;
+        this.render();
+      },
       doc: this.env.doc,
     };
   }
 
   private async applyPatch(patch: Patch): Promise<boolean> {
     this.ruleError = null;
+    this.permissionNote = null;
     return (await this.saver.apply(patch)).ok;
   }
 

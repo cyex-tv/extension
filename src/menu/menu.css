@@ -127,6 +127,11 @@
 kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); color: var(--text); font: 600 .74rem/18px var(--font-ui); text-align: center; }
 .empty { margin: 8px 0; color: var(--dim); }
 .field-error { margin: 0; padding: 6px 12px 8px; border: 1px solid var(--border); border-top: 0; background: var(--surface); color: var(--red); font-size: .78rem; }
+/* A change held back for a browser permission: a note under its row, in the same panel. */
+.perm { border-bottom: 1px solid var(--border); }
+.perm:last-child { border-bottom: 0; }
+.perm > .row { border-bottom: 0; }
+.perm-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 0 12px 8px; color: var(--muted); font-size: .78rem; }
 .content > .fine { padding: 16px 0 0; border-top: 0; }
 
 /* The dialog on Twitch and Kick: fixed in the middle of the window, shrinking to fit it. */

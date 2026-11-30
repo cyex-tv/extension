@@ -5,7 +5,8 @@ import type { HiddenEmotesStore } from '../features/cleanup/hide-emote';
 import { regexProblem } from '../features/highlights/match';
 import { NICK_MAX, NOTE_MAX, type NotesStore, splitNoteKey } from '../features/people/notes';
 import { type Imported, backupFile, readBackup, regexNotice } from '../options/model';
-import { type Item, type RuleField, getPath, setPath } from '../options/schema';
+import { type Item, type RuleField, getPath, pageOf, setPath } from '../options/schema';
+import { needsFor, needsPermission, releaseUnused, requestFor } from '../permissions';
 import { COSMETIC_LABEL, PROVIDER_LABEL, move, setCosmetics, setEmotes } from '../popup/model';
 import type { ProviderId } from '../providers/types';
 import { DEFAULTS, type Settings, merge } from '../settings';
@@ -13,6 +14,8 @@ import type { Patch } from '../ui/saver';
 import { ICON, el, icon, input as inputEl, segmented, toggle } from '../ui/dom';
 
 export type RuleError = { key: string; index: number; text: string };
+/** A change held back for a browser permission, shown under its row until the next change. */
+export type PermissionNote = { key: string; text: string; /** The options page's address for that setting (`chat/history`). */ open?: string };
 
 export type ItemCtx = {
   settings(): Settings;
@@ -29,11 +32,56 @@ export type ItemCtx = {
   refuse(e: RuleError): void;
   /** Opens one of the extension's own pages (`onboarding.html`); null: a plain link works here. */
   openPage: ((href: string) => void) | null;
+  /**
+   * Whether this menu can ask the browser for an optional permission: `request` on the options
+   * page (an extension page), `elsewhere` over a site's page (a content script can't).
+   */
+  permissions: 'request' | 'elsewhere';
+  permissionNote: PermissionNote | null;
+  /** Shows a change held back for a permission (redraws, so the control shows what is stored). */
+  notePermission(n: PermissionNote): void;
   /** Where a download link is put for a moment (the page's body). */
   doc: Document;
 };
 
 const set = (ctx: ItemCtx, key: string, value: unknown) => ctx.update(setPath(ctx.settings(), key, value));
+
+export const PERMISSION_ELSEWHERE = 'Needs your OK in the browser.';
+export const PERMISSION_DENIED = 'The browser didn’t allow it, so nothing changed.';
+
+/**
+ * A switch or choice whose change can need an optional permission (src/permissions.ts). On the
+ * options page the browser is asked straight from the click, before any await (it only prompts
+ * for a user gesture), and the change is saved only once granted; then whatever nothing uses any
+ * more is given back. Over a site's page nothing can be asked: the change waits, with a way to
+ * the options page. A change that needs nothing (switching off) saves as usual.
+ */
+function setGuarded(ctx: ItemCtx, key: string, value: unknown): void {
+  if (!needsPermission(key)) return void set(ctx, key, value);
+  const next = setPath(ctx.settings(), key, value);
+  if (ctx.permissions === 'elsewhere') {
+    const want = needsFor(key, next);
+    if (want.permissions.length || want.origins.length) return ctx.notePermission({ key, text: PERMISSION_ELSEWHERE, open: pageOf(key) ?? undefined });
+    return void set(ctx, key, value);
+  }
+  const asked = requestFor(key, next);
+  void asked.then(async (granted) => {
+    if (!granted) return ctx.notePermission({ key, text: PERMISSION_DENIED });
+    if (await ctx.update(next)) await releaseUnused(ctx.settings());
+  });
+}
+
+/** The held-back change's note under its row, with the way to the options page when there is one. */
+function withPermissionNote(ctx: ItemCtx, key: string, node: HTMLElement): HTMLElement {
+  const n = ctx.permissionNote;
+  if (n?.key !== key) return node;
+  const note = el('p', { className: 'perm-note', role: 'status' }, el('span', {}, n.text));
+  if (n.open && ctx.openPage) {
+    const open = ctx.openPage;
+    note.append(button('Open settings', 'link', () => open(`options.html#${n.open}`)));
+  }
+  return el('div', { className: 'perm' }, node, note);
+}
 
 /** Adds an entry to a list setting; says so when the list is full or already has it. */
 function addTo(ctx: ItemCtx, key: string, current: unknown[], entry: unknown, what: string) {
@@ -338,9 +386,9 @@ export function itemNode(ctx: ItemCtx, item: Item): HTMLElement {
   const s = ctx.settings();
   switch (item.kind) {
     case 'toggle':
-      return toggle(item.label, getPath(s, item.key) === true, (on) => set(ctx, item.key, on), item.hint);
+      return withPermissionNote(ctx, item.key, toggle(item.label, getPath(s, item.key) === true, (on) => setGuarded(ctx, item.key, on), item.hint));
     case 'choice':
-      return field(item.label, item.hint, segmented(item.label, item.options, String(getPath(s, item.key)), (v) => set(ctx, item.key, v)));
+      return withPermissionNote(ctx, item.key, field(item.label, item.hint, segmented(item.label, item.options, String(getPath(s, item.key)), (v) => setGuarded(ctx, item.key, v))));
     case 'number': {
       const value = Number(getPath(s, item.key)) || 0;
       const input = inputEl({ type: 'number', min: String(item.min), max: String(item.max), value: value || !item.zero ? String(value) : '', placeholder: item.zero ?? '', className: 'input num' });
