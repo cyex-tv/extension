@@ -10,6 +10,7 @@ import { NOTES_KEY, notes } from '../features/people/notes';
 import { listsChanged, loadLists, localLists } from '../features/composer/lists';
 import { migrateEmoteIds } from '../migrate-ids';
 import { startHealth } from '../health/index';
+import { streamer } from '../features/streamer/state';
 import { OPEN_PAGE_MESSAGE, startMenuButton } from '../menu/button';
 import { STORAGE_KEY, type Theme, load } from '../settings';
 import { kick } from '../sites/kick';
@@ -35,6 +36,8 @@ async function start() {
   const settings = await load(ext().storage.sync);
   if (mine !== generation) return;
   theme = settings.theme;
+  // Streamer mode's state outlives the App; the feature only runs when it can switch on.
+  streamer.configure(settings.streamer);
   const next = new App({ site, fetch: fetchJson, settings, local: ext().storage.local, send: (m) => ext().runtime.sendMessage(m) });
   app?.stop();
   app = next;

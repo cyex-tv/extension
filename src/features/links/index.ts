@@ -7,6 +7,7 @@ import type { Thumbnails } from '../../settings';
 import type { Feature, FeatureContext } from '../types';
 import type { Piece } from './parse';
 import { isShortener, refusal } from './url';
+import { streamer } from '../streamer/state';
 
 export const PREVIEW_MESSAGE = 'preview';
 /** How long the pointer rests on a link before the card is asked for. */
@@ -134,7 +135,7 @@ export function linkPreviews(): Feature {
   };
 
   const show = async (a: HTMLAnchorElement) => {
-    if (!ctx?.send) return;
+    if (!ctx?.send || streamer.hides('links')) return;
     const c = ctx;
     const mine = ++ask;
     let answer: unknown;
@@ -194,7 +195,7 @@ export function linkPreviews(): Feature {
 
   return {
     id: 'linkPreviews',
-    // TODO(streamer-mode): no previews while streamer mode is on, once that setting exists.
+    // Streamer mode: no cards while it is on (checked on each hover, see show).
     enabled: (s) => s.links.enabled,
     start(c) {
       ctx = c;

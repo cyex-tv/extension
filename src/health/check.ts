@@ -2,7 +2,7 @@
 // it reads and draws in chat) and which "Hide on ..." parts can be found, and how many elements
 // each matches. Counts and names of our own selectors only: never a chatter's name or a message.
 import { type HideOption, KICK_HIDE, TWITCH_HIDE } from '../hide';
-import { type Site, loginFromPath } from '../sites/index';
+import { PAGE_PARTS, type PagePart, type Site, loginFromPath } from '../sites/index';
 
 /** The message that opens the panel on the open tab (from the popup, or the keyboard command). */
 export const HEALTH_MESSAGE = 'cyextv:health';
@@ -70,6 +70,47 @@ const HOOKS: HookDef[] = [
   { key: 'claimButton', label: 'Bonus points claim button', hint: 'Only while a bonus is ready to claim.', run: (s, d) => (s.platform === 'kick' ? { count: 0, unused: true } : { count: one(s.claimButton(d)) }) },
   { key: 'userCard', label: 'User card', hint: 'Only while a chatter’s card is open.', run: (s, d) => ({ count: one(s.userCard(d)) }) },
 ];
+
+/** The page features' parts (player, side bar, drops, streamer mode, chat replay): label and why it can be missing. */
+export const PAGE_HOOKS: Record<PagePart, { label: string; hint: string }> = {
+  player: { label: 'Player', hint: 'Only on a page with a stream or video.' },
+  video: { label: 'Video', hint: 'The video inside the player.' },
+  clickArea: { label: 'Video click area', hint: 'Where a click on the video lands.' },
+  matureButton: { label: 'Mature warning button', hint: 'Only while Twitch shows the mature-content warning.' },
+  playPause: { label: 'Play button', hint: 'In the player controls.' },
+  muteButton: { label: 'Mute button', hint: 'In the player controls.' },
+  sideCard: { label: 'Side bar channels', hint: 'Needs the side bar on the page.' },
+  sideCollapsed: { label: 'Collapsed side bar', hint: 'Only while the side bar is collapsed.' },
+  sideToggle: { label: 'Side bar arrow', hint: 'Opens and collapses the side bar.' },
+  liveNow: { label: 'Live indicator', hint: 'Only on a channel that is live.' },
+  dropClaim: { label: 'Drop claim button', hint: 'Only while a finished drop waits to be claimed.' },
+  whispers: { label: 'Whispers', hint: 'The whisper button (signed in) and open whisper windows.' },
+  avatars: { label: 'Avatars', hint: 'In the side bar, and on an open user card.' },
+  replayList: { label: 'Chat replay', hint: 'Only beside a past broadcast or a clip.' },
+};
+
+const count = (doc: Document, list: readonly string[]) => {
+  const all = new Set<Element>();
+  for (const s of list) {
+    try {
+      doc.querySelectorAll(s).forEach((e) => all.add(e));
+    } catch {
+      /* not this browser's syntax */
+    }
+  }
+  return all.size;
+};
+
+for (const key of PAGE_PARTS) {
+  const meta = PAGE_HOOKS[key];
+  HOOKS.push({ key: `page.${key}`, label: meta.label, hint: meta.hint, run: (s, d) => (s.page ? { count: count(d, s.page[key]) } : { count: 0, unused: true }) });
+}
+HOOKS.push({
+  key: 'replayLines',
+  label: 'Chat replay lines',
+  hint: 'Only beside a past broadcast or a clip; counted with the messages too.',
+  run: (s, _d, m) => (s.replay ? { count: m.filter((x) => s.replay!(x)).length } : { count: 0, unused: true }),
+});
 
 /** Every hook's result for this page. */
 export function checkHooks(site: Site, doc: Document): HookResult[] {

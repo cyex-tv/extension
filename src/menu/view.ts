@@ -11,6 +11,7 @@ import { listsChanged, loadLists, makeLists } from '../features/composer/lists';
 import { NOTES_KEY, NotesStore } from '../features/people/notes';
 import { groupHits, isDefault, resetSection, restoreSection, search } from '../options/model';
 import { CATEGORIES, type Category, GROUPS, type Item, type Section, type SubPage, findCategory } from '../options/schema';
+import type { PermissionKey } from '../permissions';
 import { setChannel } from '../popup/model';
 import { MAX_CHANNELS, STORAGE_KEY, type Settings, type Theme, load, merge } from '../settings';
 import { el, icon, input as inputEl, toggle } from '../ui/dom';
@@ -19,6 +20,8 @@ import { toast } from '../ui/toast';
 import { CHANGELOG } from './changelog';
 import { type ItemCtx, type PermissionNote, type RuleError, button, field, itemNode, pageLink, providers } from './items';
 import { hollowMark } from './mark';
+import { compatSummary } from './compat';
+import type { Other } from '../features/types';
 
 export type Route = { view: 'home' } | { view: 'changelog' } | { view: 'category'; id: string; page?: string };
 
@@ -34,11 +37,17 @@ export type MenuEnv = {
   channel(): string | null;
   /** Opens one of the extension's pages from a site's page (through the background). */
   openPage(href: string): void;
+  /** Over a site: whether what `next` needs for `key` is granted (the background knows). */
+  hasPermission?(key: PermissionKey, next: Settings): Promise<boolean>;
+  /** Over a site: the background gives back what the saved settings don't use. */
+  releaseUnused?(): void;
   close?(): void;
   /** The open view changed (the options page keeps it in the address). */
   onRoute?(route: Route): void;
   /** Draw the menu in this theme. */
   onTheme(theme: Theme): void;
+  /** Other emote extensions on the page the menu is over (absent on the options page). */
+  others?(): Other[];
 };
 
 export const WEBSITE = 'https://cyex.tv';
@@ -250,6 +259,9 @@ export class Menu {
       openPage: this.env.mode === 'dialog' ? (href) => this.env.openPage(href) : null,
       permissions: this.env.mode === 'page' ? 'request' : 'elsewhere',
       permissionNote: this.permissionNote,
+      ...(this.env.others ? { others: () => this.env.others!() } : {}),
+      ...(this.env.mode === 'dialog' && this.env.hasPermission ? { hasPermission: (key: PermissionKey, next: Settings) => this.env.hasPermission!(key, next) } : {}),
+      ...(this.env.mode === 'dialog' && this.env.releaseUnused ? { releaseUnused: () => this.env.releaseUnused!() } : {}),
       notePermission: (n) => {
         this.permissionNote = n;
         this.render();
@@ -534,7 +546,13 @@ export class Menu {
       );
     }
 
-    const setup = el('div', { className: 'panel' }, field('Run setup again', 'The short steps from the first install: emotes and a starting look.', pageLink(ctx, 'onboarding.html', 'Run setup')));
+    const compat = el(
+      'div',
+      { className: 'panel' },
+      field('Other extensions', compatSummary(this.env.others ? this.env.others() : null, s), button('Compatibility', 'btn', () => this.go({ view: 'category', id: 'extension', page: 'compat' }))),
+    );
+
+    const setup = el('div', { className: 'panel' }, field('Run setup again', 'The short steps from the first install: your roles and the switches that matter most for them.', pageLink(ctx, 'onboarding.html', 'Run setup')));
 
     const part = (title: string, hint: string | null, ...body: HTMLElement[]) => {
       const sec = el('section', { className: 'section' }, el('div', { className: 'section-head' }, el('h3', { className: 'label' }, title)));
@@ -545,6 +563,7 @@ export class Menu {
     const parts = [
       part('This channel', null, channel),
       part('Emote providers', 'Order and badges are under Emotes and badges.', providers(ctx, false)),
+      part('Compatibility', null, compat),
       part('Links', null, links),
       part('What’s new', null, news),
       part('Setup', null, setup),

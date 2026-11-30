@@ -70,7 +70,33 @@ export interface Site {
   isShared?(message: Element): boolean;
   /** The @mention elements the site drew in the line's text. */
   mentions?(message: Element): Element[];
+  /**
+   * Page parts outside chat that the page features (player, side bar, streamer mode, drops) use,
+   * several selectors each, most stable first. Every one is in the selector check. Twitch only.
+   */
+  page?: Readonly<Record<PagePart, HideSelectors>>;
+  /** Whether a message is a line of a past broadcast's or clip's chat replay (Twitch only). */
+  replay?(message: Element): boolean;
 }
+
+/** The page parts a site can name for the page features (see `Site.page`). */
+export const PAGE_PARTS = [
+  'player',
+  'video',
+  'clickArea',
+  'matureButton',
+  'playPause',
+  'muteButton',
+  'sideCard',
+  'sideCollapsed',
+  'sideToggle',
+  'liveNow',
+  'dropClaim',
+  'whispers',
+  'avatars',
+  'replayList',
+] as const;
+export type PagePart = (typeof PAGE_PARTS)[number];
 
 /** A place to insert a node: into `parent`, before `before` (null: at the end). */
 export type Slot = { parent: Element; before: Node | null };

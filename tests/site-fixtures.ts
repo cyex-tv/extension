@@ -36,7 +36,38 @@ export const TWITCH_FIXTURES: Record<string, string> = {
   celebrations: '<div class="celebration__overlay" data-fixture></div>',
   playerTopBar: '<div class="video-player"><div class="top-bar" data-fixture></div></div>',
   clipButton: '<div class="player-controls"><button data-a-target="player-clip-button" data-fixture></button></div>',
+  // Page features (phase 5b): shaped from what Twitch draws; most need a live check.
+  sidebarViewers: '<div id="side-nav"><a class="side-nav-card__link" href="/nora"><div data-a-target="side-nav-live-status" data-fixture>1.2K</div></a></div>',
+  sidebarAvatars: '<div id="side-nav"><a class="side-nav-card__link" href="/nora"><div class="side-nav-card__avatar" data-fixture></div></a></div>',
+  subDiscount: '<div data-test-selector="gift-sub-discount-banner" data-fixture></div>',
+  campaigns: '<div class="community-highlight-stack__card" data-fixture><div data-test-selector="drops-campaign-header"></div></div>',
+  goals: '<div data-test-selector="channel-goal-card" data-fixture></div>',
+  shoutouts: '<div class="community-highlight-stack__card" data-fixture><div data-test-selector="shoutout-highlight"></div></div>',
+  combos: '<button data-test-selector="combos-button" data-fixture></button>',
+  chatButtons: '<div class="chat-input__buttons-container" data-fixture></div>',
+  pointsBits: '<div class="community-points-summary" data-test-selector="community-points-summary"><div data-test-selector="bits-balance" data-fixture></div></div>',
+  playerControls: '<div class="video-player"><div class="player-controls" data-fixture></div></div>',
+  replayTimes: '<div class="vod-message"><div class="vod-message__header" data-fixture><button>1:02:03</button></div></div>',
 };
+
+/** A channel page with the player, side bar and the rest the page features use, as on twitch.tv. */
+export const TWITCH_PAGE_FIXTURE =
+  '<div id="side-nav" data-a-target="side-nav-bar-collapsed"><button data-a-target="side-nav-arrow" aria-label="Expand Side Nav"></button>' +
+  '<a class="side-nav-card__link" href="/nora"><div class="side-nav-card__avatar"></div><div data-a-target="side-nav-live-status">1.2K</div></a>' +
+  '<a class="side-nav-card__link" href="/olga"><div class="side-nav-card__avatar side-nav-card__avatar--offline"></div><div data-a-target="side-nav-live-status">Offline</div></a></div>' +
+  '<nav><button data-a-target="whisper-box-button" aria-label="Whispers"></button></nav><div class="whispers-open-threads"></div>' +
+  '<div class="video-player"><video></video><div data-a-target="player-overlay-click-handler"></div>' +
+  '<div class="player-controls"><button data-a-target="player-play-pause-button"></button><button data-a-target="player-mute-unmute-button"></button></div>' +
+  '<button data-a-target="content-classification-gate-overlay-start-watching-button">Start watching</button></div>' +
+  '<div class="channel-info-content"><span class="live-time">1:02:03</span></div>' +
+  '<div data-test-selector="drops-reward"><button data-a-target="drops-claim-button">Claim</button></div>' +
+  '<div class="video-chat__message-list-wrapper"><ul><li><div class="vod-message"></div></li></ul></div>';
+
+/** Two lines of a past broadcast's chat replay, as Twitch draws them. Needs a live check. */
+export const TWITCH_REPLAY =
+  '<div class="video-chat__message-list-wrapper"><ul>' +
+  ['one KEKW', 'two'].map((t, i) => `<li><div class="vod-message" data-cyextv-uid="${100 + i}"><div class="vod-message__header"><button>0:0${i}:10</button></div><div class="vod-message__content"><div class="video-chat__message"><a class="video-chat__message-author" href="/nora"><span class="chat-author__display-name">Nora</span></a><div class="video-chat__message"><span>: </span><span class="message"><span class="text-fragment" data-a-target="chat-message-text">${t}</span></span></div></div></div></div></li>`).join('') +
+  '</ul></div>';
 
 export const KICK_FIXTURES: Record<string, string> = {
   sidebar: '<div id="sidebar-wrapper" data-fixture></div>',

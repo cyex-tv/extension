@@ -3,7 +3,7 @@
 // tags each message with its sender and <html> with the channel ID. Every Twitch selector the
 // extension uses is in this file, so a Twitch redesign is a fix here.
 import type { HideSelectors, TwitchHide } from '../hide';
-import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type Site, taggedBadges, taggedFlags } from './index';
+import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type PagePart, type Site, taggedBadges, taggedFlags } from './index';
 
 // What "Hide on Twitch" hides. Several selectors per part, most stable first (data attributes,
 // then aria labels, then class names; `[class*=]` for Twitch's hashed CSS-module names). Hiding is
@@ -58,7 +58,64 @@ export const TWITCH_HIDE_SELECTORS: Record<TwitchHide, HideSelectors> = {
   celebrations: ['.celebration__overlay', '[class*="celebration__overlay"]'],
   playerTopBar: ['.video-player .top-bar', '[data-a-target="player-overlay-top-bar"]'],
   clipButton: ['[data-a-target="player-clip-button"]', '.player-controls button[aria-label^="Clip" i]'],
+  // Page features (phase 5b). Twitch gives few of these a stable target, so most need a live check.
+  sidebarViewers: [`${SIDE} [data-a-target="side-nav-live-status"]`, `${SIDE} .side-nav-card__live-status`],
+  sidebarAvatars: [`${SIDE} .side-nav-card__avatar`, `${SIDE} [class*="side-nav-card__avatar"]`],
+  subDiscount: ['[data-test-selector*="sub-discount" i]', '[data-test-selector*="gift-discount" i]', '[class*="subDiscount"]', '[class*="sub-discount"]'],
+  campaigns: [
+    '[data-test-selector*="community-challenge" i]',
+    '.community-highlight-stack__card:has([data-test-selector*="drop" i])',
+    '.community-highlight-stack__card:has([class*="community-challenge" i])',
+    '[class*="drops-campaign-banner" i]',
+  ],
+  goals: ['[data-test-selector*="channel-goal" i]', '[data-test-selector*="creator-goal" i]', '.community-highlight-stack__card:has([class*="goal" i])'],
+  shoutouts: ['.community-highlight-stack__card:has([data-test-selector*="shoutout" i])', '[data-test-selector*="shoutout" i]', '.community-highlight-stack__card:has(button[aria-label*="shoutout" i])'],
+  combos: ['[data-test-selector*="combo" i]', '[data-a-target*="combo" i]', 'button[aria-label*="combo" i]'],
+  chatButtons: ['.chat-input__buttons-container', '[data-test-selector="chat-input-buttons-container"]'],
+  pointsBits: [
+    '[data-test-selector="community-points-summary"] [data-test-selector*="bits" i]',
+    '.community-points-summary [data-a-target*="bits" i]',
+    '.community-points-summary [class*="bits-balance" i]',
+  ],
+  playerControls: ['.video-player .player-controls', '[data-a-target="player-controls"]'],
+  replayTimes: ['.vod-message__header', '.vod-message [data-test-selector*="timestamp" i]', '.vod-message [data-a-target*="timestamp" i]'],
 };
+
+/**
+ * The parts the page features use (src/features/page): the player, the side bar, the live
+ * indicator, drops, and what streamer mode hides. Most stable first; all in the selector check.
+ */
+export const TWITCH_PAGE: Record<PagePart, readonly string[]> = {
+  player: ['.video-player', '[data-a-target="video-player"]'],
+  video: ['.video-player video', '[data-a-target="video-player"] video'],
+  // The layer over the video that takes clicks (Twitch's own), else the video itself.
+  clickArea: ['[data-a-target="player-overlay-click-handler"]', '.video-player video'],
+  matureButton: ['[data-a-target="content-classification-gate-overlay-start-watching-button"]', '[data-a-target="player-overlay-mature-accept"]'],
+  playPause: ['[data-a-target="player-play-pause-button"]'],
+  muteButton: ['[data-a-target="player-mute-unmute-button"]'],
+  sideCard: [`${SIDE} a.side-nav-card__link`, `${SIDE} a[data-a-target="side-nav-card"]`, `${SIDE} a.side-nav-card`],
+  sideCollapsed: ['[data-a-target="side-nav-bar-collapsed"]', '.side-nav--collapsed'],
+  sideToggle: ['[data-a-target="side-nav-arrow"]', 'button[aria-label="Expand Side Nav" i]', 'button[aria-label="Collapse Side Nav" i]'],
+  // Only drawn while the channel is live: the uptime and the live viewer count under the stream.
+  liveNow: ['.channel-info-content .live-time', '[data-a-target="animated-channel-viewers-count"]', '.channel-info-content [data-a-target="channel-viewers-count"]'],
+  // Twitch's own "claim" for a finished drop: on the inventory page, and in a drop card over chat.
+  dropClaim: [
+    '[data-test-selector="DropsCampaignInProgressRewardPresentation-claim-button"]',
+    '[data-test-selector*="drops" i] button[data-a-target*="claim" i]',
+    '.community-highlight-stack__card:has([data-test-selector*="drop" i]) button[data-a-target*="claim" i]',
+  ],
+  whispers: [...(TWITCH_HIDE_SELECTORS.whispers ?? []), '[data-a-target="whisper-box-button"]', '[data-a-target="top-nav__whisper-button"]'],
+  avatars: [`${SIDE} .side-nav-card__avatar`, '.viewer-card-header__avatar', '[data-a-target="viewer-card"] .tw-image-avatar'],
+  replayList: ['.video-chat__message-list-wrapper', '[data-test-selector="video-chat-message-list-wrapper"]'],
+};
+
+// Chat replay of a past broadcast or a clip ("VOD chat"): its own line markup. The author sits in
+// `.video-chat__message-author`, the words in `.message` (`.text-fragment`s). Needs a live check.
+const REPLAY = '.vod-message';
+const REPLAY_BODY = ['.video-chat__message .message', '[data-test-selector="comment-message-selector"]'];
+const REPLAY_NAME = '.video-chat__message-author .chat-author__display-name, .video-chat__message-author [data-a-target="chat-message-username"], .chat-author__display-name';
+const isReplay = (message: Element) => message.matches(REPLAY);
+const LOGIN = /^[a-z0-9_]{2,25}$/;
 
 const MESSAGE = '[data-a-target="chat-line-message"]';
 
@@ -78,34 +135,55 @@ export const twitch: Site = {
   platform: 'twitch',
   messageSelector: MESSAGE,
   timeSlot(message) {
+    // A replay line has the video time already; a clock time there would mean nothing.
+    if (isReplay(message)) return null;
     return message.querySelector('.chat-line__username-container, .chat-line__username');
   },
   messages(root) {
-    const out = root instanceof Element && root.matches(MESSAGE) ? [root] : [];
-    return out.concat([...root.querySelectorAll(MESSAGE)]);
+    const both = `${MESSAGE}, ${REPLAY}`;
+    const out = root instanceof Element && root.matches(both) ? [root] : [];
+    return out.concat([...root.querySelectorAll(both)]);
   },
   body(message) {
+    if (isReplay(message)) {
+      const body = firstOf(message, REPLAY_BODY);
+      return body ?? message.querySelector('.text-fragment, [data-a-target="chat-message-text"]')?.parentElement ?? null;
+    }
     return message.querySelector('[data-a-target="chat-line-message-body"]');
   },
+  replay: isReplay,
+  page: TWITCH_PAGE,
   sender(message) {
     // The page can write this attribute: only a numeric platform ID counts.
     const id = message.getAttribute('data-cyextv-uid');
     return id && CHANNEL_ID.test(id) ? id : null;
   },
   login(message) {
-    return (message.getAttribute('data-a-user') ?? message.querySelector('.chat-author__display-name')?.getAttribute('data-a-user'))?.toLowerCase() ?? null;
+    const tagged = (message.getAttribute('data-a-user') ?? message.querySelector('.chat-author__display-name')?.getAttribute('data-a-user'))?.toLowerCase();
+    if (tagged || !isReplay(message)) return tagged ?? null;
+    // Replay lines: the author's profile link, else a name that is a login as written.
+    const href = message.querySelector('a.video-chat__message-author[href], .video-chat__message-author a[href]')?.getAttribute('href') ?? '';
+    const fromLink = loginFromPath(href.split(/[?#]/)[0] ?? '');
+    if (fromLink && LOGIN.test(fromLink)) return fromLink;
+    const text = message.querySelector(REPLAY_NAME)?.textContent?.trim().toLowerCase() ?? '';
+    return LOGIN.test(text) ? text : null;
   },
   async channel(): Promise<Channel | null> {
     // Anything on <html> can be written by the page: only a Twitch user ID (digits) is used, in topics and URLs.
-    const id = document.documentElement.dataset.cyextvChannel;
-    const login = loginFromPath(location.pathname);
+    const html = document.documentElement;
+    const id = html.dataset.cyextvChannel;
+    // A past broadcast (/videos/123) has no login in the address: the page script reads the owner's.
+    const tagged = html.dataset.cyextvChannelLogin?.toLowerCase();
+    const login = loginFromPath(location.pathname) ?? (tagged && LOGIN.test(tagged) ? tagged : null);
     return id && CHANNEL_ID.test(id) && login ? { platform: 'twitch', id, login } : null;
   },
   skip: '[data-a-target="emote-name"], .mention-fragment, .link-fragment, a, img, button',
   badgeSlot(message) {
+    if (isReplay(message)) return message.querySelector('.video-chat__message-author') ?? message.querySelector(REPLAY_NAME);
     return message.querySelector('.chat-line__username');
   },
   nameElement(message) {
+    if (isReplay(message)) return message.querySelector<HTMLElement>(REPLAY_NAME);
     return message.querySelector<HTMLElement>('.chat-author__display-name');
   },
   self(doc) {

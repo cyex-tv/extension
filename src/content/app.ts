@@ -401,6 +401,7 @@ export class App {
     for (const id of userIds) {
       if (!/^\d+$/.test(id)) continue;
       this.doc.querySelectorAll(`[data-cyextv-uid="${id}"]`).forEach((m) => {
+        if (this.settings.page?.replay === false && this.deps.site.replay?.(m)) return;
         m.querySelector('.cyextv-badges')?.remove();
         this.placeBadges(m, id);
         // A cyex.tv paint can change under the same ID, so it is drawn again from scratch.
@@ -440,6 +441,10 @@ export class App {
   /** Rewrites one message's emotes and adds its sender's badges; queues the sender for a personal-set lookup. */
   process(message: Element) {
     if (this.stopped || this.disabledHere()) return;
+    // Chat replay (past broadcasts, clips): our emotes, badges and paints only, and only when
+    // switched on. Chat features (highlights, sounds, notifications, mod tools) are for live chat.
+    const replay = this.deps.site.replay?.(message) ?? false;
+    if (replay && this.settings.page?.replay === false) return;
     const sender = this.deps.site.sender(message) ?? undefined;
     const body = this.deps.site.body(message);
     // Features see each message once (a message is processed again when its sender's personal
@@ -448,7 +453,8 @@ export class App {
     // Earlier lines we drew from the chat history count like the backlog at load: never news.
     if (!arrived.has(message)) arrived.set(message, message.hasAttribute('data-cyextv-history') ? 0 : this.now());
     const info = { sender: sender ?? null, login: this.deps.site.login(message), text: body ? textOf(body) : '', at: arrived.get(message)! };
-    if (fresh) {
+    if (fresh && replay) this.seen.add(message);
+    else if (fresh) {
       this.seen.add(message);
       let changed = false;
       for (const f of this.running) {
@@ -465,7 +471,7 @@ export class App {
       this.applyPaint(message, sender);
     }
     if (body) renderEmotes(body, (w) => this.index.find(w, sender), this.deps.site.skip, this.renderOptions());
-    if (fresh) for (const f of this.running) if (f.message) guard(f, () => f.message!(message, info));
+    if (fresh && !replay) for (const f of this.running) if (f.message) guard(f, () => f.message!(message, info));
     if (sender && this.allowPersonal) this.wantPersonal(sender);
     if (sender && this.cyexLooks) this.wantLooks(sender);
   }

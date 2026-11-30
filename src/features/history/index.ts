@@ -110,7 +110,7 @@ export function history(): Feature {
 
   return {
     id: 'history',
-    // TODO(streamer-mode): history stays, it's the channel's own public chat.
+    // Streamer mode leaves history on: it is the channel's own public chat.
     enabled: (s) => s.history.enabled,
     start(ctx) {
       stopped = false;

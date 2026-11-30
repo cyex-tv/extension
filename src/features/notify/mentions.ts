@@ -4,6 +4,7 @@
 import type { NotifySettings } from '../../settings';
 import type { Channel } from '../../sites/index';
 import type { MessageInfo } from '../types';
+import { streamer } from '../streamer/state';
 import { isFocused, shouldNotifyMention } from './rules';
 
 export const NOTIFY_MESSAGE = 'notify';
@@ -22,7 +23,7 @@ export class MentionNotifier {
   mention(channel: Channel, info: MessageInfo, own: boolean): boolean {
     const key = `${channel.platform}:${channel.login}`;
     const now = this.now();
-    if (!shouldNotifyMention({ settings: this.settings, at: info.at, own, focused: isFocused(this.doc), now, last: this.last.get(key) ?? -Infinity })) return false;
+    if (!shouldNotifyMention({ settings: this.settings, at: info.at, own, focused: isFocused(this.doc), now, last: this.last.get(key) ?? -Infinity, streamerMode: streamer.hides('notifications') })) return false;
     this.last.set(key, now);
     void this.send({ type: NOTIFY_MESSAGE, request: { kind: 'mention', platform: channel.platform, channel: channel.login, login: info.login, text: info.text } }).catch(() => {});
     return true;

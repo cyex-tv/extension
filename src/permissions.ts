@@ -17,12 +17,27 @@ export const OPTIONAL_ORIGINS = [HISTORY_ORIGIN, LOGS_ORIGIN, CYEX_RESOLVER_ORIG
 export const OPTIONAL_PERMISSIONS = ['notifications'] as const;
 
 /** The settings whose change can need a permission (the settings UI calls `requestFor` on these). */
-export const PERMISSION_KEYS = ['history.enabled', 'history.fromLogs', 'links.enabled', 'links.resolver', 'notify.mentions', 'notify.live', 'translate.enabled'] as const;
+export const PERMISSION_KEYS = [
+  'history.enabled',
+  'history.fromLogs',
+  'links.enabled',
+  'links.resolver',
+  'notify.mentions',
+  'notify.live',
+  'translate.enabled',
+  'chat.usercardMessages',
+  'chat.usercardLogs',
+  'chat.usercardNames',
+] as const;
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 export const needsPermission = (key: string): key is PermissionKey => (PERMISSION_KEYS as readonly string[]).includes(key);
 
-type Group = 'history' | 'links' | 'notify' | 'translate';
-const groupOf = (key: PermissionKey) => key.split('.')[0] as Group;
+/** The menu over a site asks the background (content scripts have no permissions API). */
+export const HAS_PERMISSION_MESSAGE = 'has-permission';
+export const RELEASE_UNUSED_MESSAGE = 'release-unused';
+
+type Group = 'history' | 'links' | 'notify' | 'translate' | 'usercard';
+const groupOf = (key: PermissionKey): Group => (key.startsWith('chat.usercard') ? 'usercard' : (key.split('.')[0] as Group));
 
 /** What one feature needs under `s` (nothing while it is off). */
 export function groupNeeds(group: Group, s: Settings): Required<ExtPermissions> {
@@ -37,18 +52,28 @@ export function groupNeeds(group: Group, s: Settings): Required<ExtPermissions> 
       return s.notify.mentions || s.notify.live ? { permissions: ['notifications'], origins: [] } : none;
     case 'translate':
       return s.translate.enabled ? { permissions: [], origins: [TRANSLATE_ORIGIN] } : none;
+    case 'usercard':
+      // Earlier messages (logs.cyex.app after Twitch) or earlier names on the card.
+      return s.chat.usercardMessages && (s.chat.usercardLogs === 'twitch-logs' || s.chat.usercardNames) ? { permissions: [], origins: [LOGS_ORIGIN] } : none;
   }
 }
 
 /** Everything `s` needs, all features together. */
 export function allNeeds(s: Settings): Required<ExtPermissions> {
-  const groups: Group[] = ['history', 'links', 'notify', 'translate'];
+  const groups: Group[] = ['history', 'links', 'notify', 'translate', 'usercard'];
   const parts = groups.map((g) => groupNeeds(g, s));
   return { permissions: [...new Set(parts.flatMap((p) => p.permissions))], origins: [...new Set(parts.flatMap((p) => p.origins))] };
 }
 
 /** What the change of `key` to the settings `next` needs (that feature's whole set). */
 export const needsFor = (key: PermissionKey, next: Settings) => groupNeeds(groupOf(key), next);
+
+/** What `next` needs for `key`'s feature that `before` didn't: nothing when a change only takes away. */
+export function addedFor(key: PermissionKey, before: Settings, next: Settings): Required<ExtPermissions> {
+  const was = needsFor(key, before);
+  const now = needsFor(key, next);
+  return { permissions: now.permissions.filter((p) => !was.permissions.includes(p)), origins: now.origins.filter((o) => !was.origins.includes(o)) };
+}
 
 /**
  * Asks the browser for what `next` (the settings after the change of `key`) needs for that

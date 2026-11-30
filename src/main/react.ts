@@ -3,7 +3,7 @@
 
 type Fiber = { memoizedProps?: unknown; return?: Fiber | null };
 
-function fiberOf(el: Element): Fiber | null {
+export function fiberOf(el: Element): Fiber | null {
   const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
   return key ? ((el as unknown as Record<string, Fiber>)[key] ?? null) : null;
 }
@@ -137,4 +137,78 @@ export function twitchKinds(el: Element, channelId: string | null): { action: bo
   const source = isProps(m.source) ? m.source : isProps(m.sourceData) ? m.sourceData : null;
   const room = idText(m.sourceRoomID) ?? idText(m.sourceChannelID) ?? (source ? (idText(source.roomID) ?? idText(source.channelID) ?? idText(source.sourceRoomID)) : null);
   return { action, shared: !!room && !!channelId && room !== channelId };
+}
+
+/**
+ * A chat replay line's author (past broadcasts and clips): Twitch's video comment keeps them as
+ * `commenter` (`props.comment.commenter.id`, or under `message`), a numeric ID as a string.
+ */
+export function twitchReplaySender(el: Element): string | null {
+  return climb(el, 10, (p) => {
+    for (const k of ['comment', 'message']) {
+      const c = p[k];
+      if (isProps(c) && isProps(c.commenter)) return idText(c.commenter.id);
+    }
+    return isProps(p.commenter) ? idText(p.commenter.id) : null;
+  });
+}
+
+const LOGIN = /^[a-z0-9_]{2,25}$/;
+
+/** The channel a chat replay belongs to: the video's or clip's owner (`video.owner`, `clip.broadcaster`), else `channelID` + `channelLogin`. */
+export function twitchReplayChannel(el: Element): { id: string; login: string } | null {
+  return climb(el, 40, (p) => {
+    const owner = (isProps(p.video) && isProps(p.video.owner) ? p.video.owner : null) ?? (isProps(p.clip) && isProps(p.clip.broadcaster) ? p.clip.broadcaster : null);
+    const id = owner ? idText(owner.id) : idText(p.channelID);
+    const raw = owner ? owner.login : p.channelLogin;
+    const login = typeof raw === 'string' ? raw.toLowerCase() : null;
+    return id && login && LOGIN.test(login) ? { id, login } : null;
+  });
+}
+
+/** What the stats overlay shows, read from Twitch's player. Numbers only; anything else is left out. */
+export type PlayerStats = { latency?: number; buffer?: number; fps?: number; bitrate?: number; dropped?: number; width?: number; height?: number };
+
+type Callable = Record<string, unknown>;
+const call = (o: Callable, name: string): unknown => {
+  const f = o[name];
+  if (typeof f !== 'function') return undefined;
+  try {
+    return (f as () => unknown).call(o);
+  } catch {
+    return undefined;
+  }
+};
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
+
+/**
+ * Twitch's media player above the video (`props.mediaPlayerInstance`, the object its own
+ * "Advanced video stats" reads), asked for its numbers through its own getters. Read only:
+ * nothing is set. Null when no player is found.
+ */
+export function twitchPlayerStats(el: Element): PlayerStats | null {
+  const player = climb(el, 30, (p) => (isProps(p.mediaPlayerInstance) ? (p.mediaPlayerInstance as Callable) : null));
+  if (!player) return null;
+  const core = isProps(player.core) ? (player.core as Callable) : null;
+  const ask = (name: string) => num(call(player, name)) ?? (core ? num(call(core, name)) : undefined);
+  const quality = call(player, 'getQuality');
+  const q = isProps(quality) ? quality : {};
+  const out: PlayerStats = {
+    latency: ask('getLiveLatency'),
+    buffer: ask('getBufferDuration'),
+    fps: ask('getVideoFrameRate') ?? num(q.framerate),
+    bitrate: ask('getVideoBitRate') ?? num(q.bitrate),
+    dropped: ask('getDroppedFrames'),
+    width: num(q.width),
+    height: num(q.height),
+  };
+  return Object.values(out).some((v) => v !== undefined) ? out : null;
+}
+
+/** The stats as the attribute's text: `latency:1.23;fps:60`, numbers only. */
+export function statsText(s: PlayerStats): string {
+  return Object.entries(s)
+    .filter(([, v]) => v !== undefined)
+    .map(([k, v]) => `${k}:${Math.round((v as number) * 100) / 100}`)
+    .join(';');
 }

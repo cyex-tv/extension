@@ -469,11 +469,13 @@ describe('optional permissions', () => {
     expect(needsFor('history.enabled', settings({ history: { enabled: true, fromLogs: false } })).origins).toEqual(['https://recent-messages.zneix.eu/*']);
     expect(needsFor('history.fromLogs', settings({ history: { enabled: true, fromLogs: true } })).origins).toContain('https://logs.cyex.app/*');
     expect(needsFor('notify.live', settings({ notify: { live: true } })).permissions).toEqual(['notifications']);
-    expect(allNeeds(DEFAULTS)).toEqual({ permissions: [], origins: [] });
+    // The user card's earlier messages and names (on by default) need logs.cyex.app; nothing else does.
+    expect(allNeeds(DEFAULTS)).toEqual({ permissions: [], origins: ['https://logs.cyex.app/*'] });
+    expect(allNeeds(settings({ chat: { usercardLogs: 'twitch', usercardNames: false } }))).toEqual({ permissions: [], origins: [] });
   });
 
   it('gives back what nothing switched on needs', () => {
-    const s = settings({ notify: { live: true }, links: { enabled: true, resolver: 'chatterino' } });
+    const s = settings({ notify: { live: true }, links: { enabled: true, resolver: 'chatterino' }, chat: { usercardLogs: 'off', usercardNames: false } });
     expect(unused(s)).toEqual({ origins: ['https://recent-messages.zneix.eu/*', 'https://logs.cyex.app/*', 'https://embed.cyex.app/*', 'https://translate.googleapis.com/*'] });
     expect(unused(settings({ notify: { mentions: true } })).permissions).toBeUndefined();
   });
