@@ -54,7 +54,10 @@ Optional, asked for only when you switch the feature on in the settings (nothing
 - `logs.cyex.app`: Recent history's "Fill gaps from logs.cyex.app". Gets a channel's recent public chat lines when the history service has none.
 - `embed.cyex.app` and `braize.pajlada.com`: Link previews. The link you hover in chat is sent to the preview source you picked (cyex's resolver, with Chatterino's for other sites, or Chatterino's alone), which answers with its title and picture. The extension never opens the link itself.
 - `translate.googleapis.com`: the Translate button. Sends the one message you pressed it on to Google Translate.
-- `notifications`: desktop notifications when someone mentions you, or (if you switch it on) when a channel you follow on Twitch goes live. Shown by your system; nothing is sent anywhere.
+- `notifications`: desktop notifications when someone mentions you, or (if you switch it on) when a channel you follow on Twitch goes live or new items show under Twitch's notification bell. Shown by your system; nothing is sent anywhere.
+- `api.ivr.fi`: the user card's "Look people up on api.ivr.fi". Gets public facts about the person whose card you opened (account age, followers, Partner or Affiliate, verified bot, last stream, sub status and follow age in that channel). Their login and the channel's login are sent; nothing about you.
+- `roles.tv`: the user card's "Roles in other channels". Gets where the person whose card you opened is mod, VIP, founder or artist. Their numeric Twitch ID is sent.
+- `api.ffzap.com`, `raw.githubusercontent.com`, `flxrs.com`, `chatterinohomies.com` and `itzalex.github.io`: the extra badge sets (FFZ:AP, Chatsen, DankChat, Chatterino Homies), one switch each. Downloads that set's public list of badges and who wears them; nothing is sent. On raw.githubusercontent.com only Chatsen's one data file is ever fetched.
 - Content scripts on twitch.tv and kick.com: to draw emotes and badges in chat. One small script reads the sender's and the channel's IDs from the page, because the sites keep them only there; it sends nothing anywhere.
 
 ## Single purpose (Chrome)

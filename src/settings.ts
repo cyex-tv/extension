@@ -27,6 +27,24 @@ import {
   mergeNames,
   mergeSimilar,
 } from './features/chat-settings';
+// Deck tools groups (user card, extra badge sets, more mod tools, message box helpers, live alerts).
+import {
+  ALERT_DEFAULTS,
+  type AlertSettings,
+  BADGE_SET_DEFAULTS,
+  type BadgeSetSettings,
+  BOX_DEFAULTS,
+  type BoxSettings,
+  CARD_DEFAULTS,
+  type CardSettings,
+  MOD_PLUS_DEFAULTS,
+  type ModPlusSettings,
+  mergeAlerts,
+  mergeBadgeSets,
+  mergeBox,
+  mergeCard,
+  mergeModPlus,
+} from './features/tools-settings';
 
 export type Animations = 'on' | 'off' | 'hover';
 /** The extension's own pages (popup, settings, welcome); the sites keep theirs. */
@@ -211,8 +229,8 @@ export type NotifySettings = {
 export type TranslateSettings = { enabled: boolean; /** Target language; empty means the browser's. */ to: string };
 
 /** A mod button at the start of a chat line. */
-export type ModButton = 'delete' | 'timeout' | 'ban' | 'warn' | 'unban';
-export const MOD_BUTTONS: readonly ModButton[] = ['delete', 'timeout', 'ban', 'warn', 'unban'];
+export type ModButton = 'delete' | 'timeout' | 'ban' | 'warn' | 'unban' | 'pin';
+export const MOD_BUTTONS: readonly ModButton[] = ['delete', 'timeout', 'ban', 'warn', 'unban', 'pin'];
 export type NukeAction = 'delete' | 'timeout' | 'ban';
 /** Lines only mods are told about: suspicious users (monitored, restricted), raiders, returning chatters. */
 export type ModFlag = 'monitored' | 'restricted' | 'raider' | 'returning';
@@ -325,6 +343,12 @@ export type Settings = {
   emoteFx: EmoteFxSettings;
   page: PageSettings;
   streamer: StreamerSettings;
+  // Deck tools (src/features/tools-settings.ts).
+  card: CardSettings;
+  badgeSets: BadgeSetSettings;
+  modPlus: ModPlusSettings;
+  box: BoxSettings;
+  alerts: AlertSettings;
 };
 
 /** Lists are capped so the settings stay inside synced storage's 8 KB per item. */
@@ -570,6 +594,12 @@ export const DEFAULTS: Settings = {
   // Page features change how Twitch's own page behaves, so they start off; chat replay draws what chat does.
   page: { skipMature: false, stats: false, videoClick: 'none', sidePreview: false, sideExpand: false, replay: true, whispers: 'never', claimDrops: false },
   streamer: { when: 'auto', shortcut: true, links: true, avatars: true, modNotes: true, whispers: true, sounds: true, notifications: true },
+  // Deck tools (src/features/tools-settings.ts): lookups and badge lists need a permission, so they start off.
+  card: CARD_DEFAULTS,
+  badgeSets: BADGE_SET_DEFAULTS,
+  modPlus: MOD_PLUS_DEFAULTS,
+  box: BOX_DEFAULTS,
+  alerts: ALERT_DEFAULTS,
 };
 
 const KEY = 'settings';
@@ -814,6 +844,12 @@ export function merge(stored: unknown): Settings {
     emoteFx: mergeEmoteFx(s.emoteFx),
     page: mergePage(s.page),
     streamer: mergeStreamer(s.streamer),
+    // Deck tools (src/features/tools-settings.ts).
+    card: mergeCard(s.card),
+    badgeSets: mergeBadgeSets(s.badgeSets),
+    modPlus: mergeModPlus(s.modPlus),
+    box: mergeBox(s.box),
+    alerts: mergeAlerts(s.alerts),
   };
 }
 

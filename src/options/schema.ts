@@ -15,6 +15,9 @@ import { TRANSLATE_SECTION } from '../features/translate/schema';
 // Deck parity, chat part.
 import { CHAT_EXTRAS_SECTION, SCROLL_SECTION } from '../features/scroll/schema';
 import { ALERT_FIELDS, BUILTIN_SECTION, HIDDEN_IN_SECTION, LOOKALIKE_SECTION, SILENT_SECTION, WHEN_FIELDS } from '../features/highlights/schema';
+// Deck tools (user card, extra badge sets, message box helpers).
+import { BADGE_SETS_SECTION, BOX_SECTION, USERCARD_SECTIONS } from '../features/tools-schema';
+import type { CardButton } from '../features/tools-settings';
 
 export type RuleField = {
   /** The field in the rule; dotted for nested ones (`when.channels`). */
@@ -34,7 +37,7 @@ export type Item =
   | { kind: 'choice'; key: string; label: string; hint?: string; options: [string, string][] }
   | { kind: 'number'; key: string; label: string; hint?: string; min: number; max: number; unit: string; zero?: string }
   | { kind: 'names'; key: string; label: string; hint?: string; placeholder: string; raw?: boolean }
-  | { kind: 'rules'; key: string; label: string; hint?: string; fields: RuleField[]; blank: HighlightRule | PersonRule | IgnoreRule | BadgeRule | HiddenIn }
+  | { kind: 'rules'; key: string; label: string; hint?: string; fields: RuleField[]; blank: HighlightRule | PersonRule | IgnoreRule | BadgeRule | HiddenIn | CardButton }
   /** One fixed object's fields in a row (a built-in highlight: on, colour, sound, list, notify). */
   | { kind: 'flags'; key: string; label: string; hint?: string; fields: RuleField[] }
   /** Drawn by the menu itself: the provider order and switches. */
@@ -371,6 +374,7 @@ export const CATEGORIES: Category[] = [
         sections: [
           { title: 'Which wins', hint: 'First wins when two have an emote with the same name.', items: [{ kind: 'providers' }] },
           { title: 'Badges and paints', hint: 'Shown with chatters’ names. The tooltip names the provider.', items: [{ kind: 'cosmetics' }] },
+          BADGE_SETS_SECTION,
           {
             title: 'Other extensions',
             items: [
@@ -568,6 +572,7 @@ export const CATEGORIES: Category[] = [
               { kind: 'toggle', key: 'chat.nicknames', label: 'Show nicknames in chat', hint: 'Instead of their display name. Hover the name for the real one and your note.' },
             ],
           },
+          ...USERCARD_SECTIONS,
         ],
       },
       { id: 'names', title: 'Names', sections: PARITY.names },
@@ -613,6 +618,7 @@ export const CATEGORIES: Category[] = [
             ],
           },
           ...PARITY.composer,
+          BOX_SECTION,
         ],
       },
       { id: 'quick-replies', title: 'Quick replies', sections: [PARITY.quickReplies] },

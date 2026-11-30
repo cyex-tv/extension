@@ -5,6 +5,7 @@
 import { API_HOSTS } from '../providers';
 import { onLocalApi } from '../env';
 import { HISTORY_ORIGIN, LOGS_ORIGIN, TRANSLATE_ORIGIN } from '../permissions';
+import { CHATSEN_ORIGIN, DANKCHAT_ORIGIN, FFZAP_ORIGIN, HOMIES_ORIGIN, HOMIES_TEAM_ORIGIN, IVR_ORIGIN, ROLES_ORIGIN } from '../permissions';
 
 /** `fresh`: ask the API again now (revalidating with the ETag) instead of using a fresh-enough answer. */
 export type Request = { url: string; method?: 'GET' | 'POST'; body?: unknown; fresh?: boolean };
@@ -28,6 +29,17 @@ const OPTIONAL: { host: string; path: string; origin: string }[] = [
   { host: 'logs.cyex.app', path: '/channel/', origin: LOGS_ORIGIN },
   { host: 'logs.cyex.app', path: '/namehistory/', origin: LOGS_ORIGIN },
   { host: 'translate.googleapis.com', path: '/translate_a/single', origin: TRANSLATE_ORIGIN },
+  // Deck tools: the user card's lookups (api.ivr.fi user and sub age, roles.tv) and the extra
+  // badge sets' lists, each on exactly the paths cyex deck reads.
+  { host: 'api.ivr.fi', path: '/v2/twitch/user', origin: IVR_ORIGIN },
+  { host: 'api.ivr.fi', path: '/v2/twitch/subage/', origin: IVR_ORIGIN },
+  { host: 'roles.tv', path: '/api/user/id/', origin: ROLES_ORIGIN },
+  { host: 'roles.tv', path: '/api/stats/user/', origin: ROLES_ORIGIN },
+  { host: 'api.ffzap.com', path: '/v1/supporters', origin: FFZAP_ORIGIN },
+  { host: 'raw.githubusercontent.com', path: '/chatsen/resources/master/assets/data.json', origin: CHATSEN_ORIGIN },
+  { host: 'flxrs.com', path: '/api/badges', origin: DANKCHAT_ORIGIN },
+  { host: 'chatterinohomies.com', path: '/api/badges/list', origin: HOMIES_ORIGIN },
+  { host: 'itzalex.github.io', path: '/badges', origin: HOMIES_TEAM_ORIGIN },
 ];
 
 /** The optional permission an address needs, or null when it needs none (or isn't allowed at all). */

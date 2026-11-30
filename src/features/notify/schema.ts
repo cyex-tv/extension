@@ -23,4 +23,32 @@ export const NOTIFY_SECTIONS: Section[] = [
       },
     ],
   },
+  {
+    title: 'Live alerts',
+    hint: 'For “When a followed channel goes live”, and the sound on its own.',
+    items: [
+      { kind: 'toggle', key: 'alerts.liveSound', label: 'Sound', hint: 'Plays the mention sound in the Twitch tab. Works without notifications.' },
+      {
+        kind: 'choice',
+        key: 'alerts.liveScope',
+        label: 'Which channels',
+        options: [
+          ['all', 'Every followed channel'],
+          ['listed', 'Only the channels listed'],
+        ],
+      },
+      { kind: 'names', key: 'alerts.liveChannels', label: 'Channels', hint: 'Used with “Only the channels listed”.', placeholder: 'Channel name' },
+    ],
+  },
+  {
+    title: 'Twitch’s bell',
+    items: [
+      {
+        kind: 'toggle',
+        key: 'alerts.bell',
+        label: 'New items under the bell',
+        hint: 'How many are new, as a notification. Twitch only draws the items themselves while its menu is open, so the count is all the page shows.',
+      },
+    ],
+  },
 ];

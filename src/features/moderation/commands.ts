@@ -22,7 +22,13 @@ export type ModAction =
   | { kind: 'delete'; id: string }
   /** `value`: seconds for slow mode, minutes for followers-only. */
   | { kind: 'mode'; mode: ChatMode; on: boolean; value?: number }
-  | { kind: 'clear' };
+  | { kind: 'clear' }
+  // Deck tools: roles (broadcaster, and lead mods for what Twitch lets them) and ad breaks (broadcaster).
+  | { kind: 'mod' | 'unmod' | 'vip' | 'unvip'; login: string }
+  | { kind: 'commercial'; seconds: number };
+
+/** Ad break lengths Twitch's /commercial takes. */
+export const COMMERCIAL_LENGTHS = [30, 60, 90, 120, 150, 180];
 
 /** One line, no control characters, no leading command marks, at most 200 characters. */
 export function cleanReason(reason: string | undefined): string {
@@ -94,6 +100,13 @@ function twitch(a: ModAction): string | null {
       return MESSAGE_ID.test(a.id) ? `/delete ${a.id}` : null;
     case 'clear':
       return '/clear';
+    case 'mod':
+    case 'unmod':
+    case 'vip':
+    case 'unvip':
+      return validLogin('twitch', a.login) ? `/${a.kind} ${a.login}` : null;
+    case 'commercial':
+      return COMMERCIAL_LENGTHS.includes(a.seconds) ? `/commercial ${a.seconds}` : null;
     case 'mode':
       switch (a.mode) {
         case 'slow':
@@ -142,6 +155,11 @@ function kick(a: ModAction): string | null {
       return null;
     case 'warn':
     case 'delete':
+    case 'mod':
+    case 'unmod':
+    case 'vip':
+    case 'unvip':
+    case 'commercial':
       return null;
   }
 }
@@ -152,9 +170,9 @@ export function command(platform: Platform, action: ModAction): string | null {
 }
 
 /** Whether a site has the command at all (for which buttons to draw). */
-export function supports(platform: Platform, kind: ModAction['kind'] | ChatMode): boolean {
+export function supports(platform: Platform, kind: ModAction['kind'] | ChatMode | 'pin'): boolean {
   if (platform === 'twitch') return true;
-  return kind !== 'warn' && kind !== 'delete' && kind !== 'uniquechat';
+  return !['warn', 'delete', 'uniquechat', 'pin', 'mod', 'unmod', 'vip', 'unvip', 'commercial'].includes(kind);
 }
 
 /** What an action does, in a few words ("Timeout 10m", "Ban"), for tooltips and notes. */
@@ -176,6 +194,16 @@ export function describe(a: ModAction): string {
       return 'Clear chat';
     case 'mode':
       return `${MODE_LABEL[a.mode]} ${a.on ? 'on' : 'off'}`;
+    case 'mod':
+      return 'Mod';
+    case 'unmod':
+      return 'Unmod';
+    case 'vip':
+      return 'VIP';
+    case 'unvip':
+      return 'Remove VIP';
+    case 'commercial':
+      return `Ad break ${formatDuration(a.seconds)}`;
   }
 }
 

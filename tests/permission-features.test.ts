@@ -476,7 +476,22 @@ describe('optional permissions', () => {
 
   it('gives back what nothing switched on needs', () => {
     const s = settings({ notify: { live: true }, links: { enabled: true, resolver: 'chatterino' }, chat: { usercardLogs: 'off', usercardNames: false } });
-    expect(unused(s)).toEqual({ origins: ['https://recent-messages.zneix.eu/*', 'https://logs.cyex.app/*', 'https://embed.cyex.app/*', 'https://translate.googleapis.com/*'] });
+    expect(unused(s)).toEqual({
+      origins: [
+        'https://recent-messages.zneix.eu/*',
+        'https://logs.cyex.app/*',
+        'https://embed.cyex.app/*',
+        'https://translate.googleapis.com/*',
+        // Deck tools, all off by default.
+        'https://api.ivr.fi/*',
+        'https://roles.tv/*',
+        'https://api.ffzap.com/*',
+        'https://raw.githubusercontent.com/*',
+        'https://flxrs.com/*',
+        'https://chatterinohomies.com/*',
+        'https://itzalex.github.io/*',
+      ],
+    });
     expect(unused(settings({ notify: { mentions: true } })).permissions).toBeUndefined();
   });
 

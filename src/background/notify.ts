@@ -5,6 +5,8 @@
 import { CHANNEL_LOGIN, type NotifyRequest, readNotifyRequest } from '../features/notify/rules';
 
 export const DEDUPE_MS = 30 * 60_000;
+/** Tabs reading the same bell count within this long notify once. */
+export const BELL_DEDUPE_MS = 60_000;
 const KEEP_MAX = 300;
 
 type Target = { tabId?: number; windowId?: number; open?: string };
@@ -51,18 +53,26 @@ export function createNotifier({ api, now = Date.now }: NotifyDeps) {
       if (!req || !n) return false;
       const granted = await api().permissions?.contains({ permissions: ['notifications'] }).catch(() => false);
       if (granted === false) return false;
-      const key = req.kind === 'live' ? `live:${req.channel}` : `${req.kind}:${req.platform}:${req.channel}:${req.login}:${req.text}`;
+      const key = req.kind === 'bell' ? `bell:${req.count}` : req.kind === 'live' ? `live:${req.channel}` : `${req.kind}:${req.platform}:${req.channel}:${req.login}:${req.text}`;
       const at = now();
       const last = shown.get(key);
-      if (last !== undefined && at - last < DEDUPE_MS) return false;
+      // The bell's count from several tabs at once shows once; a later rise to the same count shows again.
+      if (last !== undefined && at - last < (req.kind === 'bell' ? BELL_DEDUPE_MS : DEDUPE_MS)) return false;
       shown.set(key, at);
       if (shown.size > KEEP_MAX) shown.delete(shown.keys().next().value as string);
       listen();
       const id = `cyextv-${at}-${++seq}`;
       // Firefox refuses contextMessage, so the site goes in the title.
-      const where = req.kind === 'live' ? '' : `${req.channel}${req.platform === 'kick' ? ' on Kick' : ''}`;
-      const title = req.kind === 'live' ? `${req.channel} is live` : req.kind === 'highlight' ? `${req.login} in ${where}` : `${req.login} mentioned you in ${where}`;
-      const message = req.kind === 'live' ? req.text || 'Live on Twitch now.' : req.text;
+      const where = req.kind === 'bell' || req.kind === 'live' ? '' : `${req.channel}${req.platform === 'kick' ? ' on Kick' : ''}`;
+      const title =
+        req.kind === 'bell'
+          ? `${req.count} new on Twitch`
+          : req.kind === 'live'
+            ? `${req.channel} is live`
+            : req.kind === 'highlight'
+              ? `${req.login} in ${where}`
+              : `${req.login} mentioned you in ${where}`;
+      const message = req.kind === 'bell' ? 'Under the bell in Twitch’s top bar.' : req.kind === 'live' ? req.text || 'Live on Twitch now.' : req.text;
       const target: Target =
         req.kind === 'live' && CHANNEL_LOGIN.test(req.channel) ? { open: `https://www.twitch.tv/${req.channel}` } : { tabId: sender.tab?.id, windowId: sender.tab?.windowId };
       targets.set(id, target);

@@ -40,7 +40,7 @@ describe('categories', () => {
   it('keeps every key and drawn item the settings page had, each once', () => {
     const items = CATEGORIES.flatMap(sectionsOf).flatMap((s) => s.items);
     const all = items.flatMap(itemKeys);
-    const since = ['mod.', 'history.', 'links.', 'notify.', 'translate.', 'chat.usercardLogs', 'chat.usercardNames', 'page.', 'streamer.', 'names.', 'lines.', 'similar.', 'highlight.', 'composer.', 'emoteFx.',
+    const since = ['mod.', 'history.', 'links.', 'notify.', 'translate.', 'chat.usercardLogs', 'chat.usercardNames', 'page.', 'streamer.', 'names.', 'lines.', 'similar.', 'highlight.', 'composer.', 'emoteFx.', 'card.', 'badgeSets.', 'modPlus.', 'box.', 'alerts.',
       // Deck parity, chat part.
       'chat.pause', 'chat.scrollback', 'chat.hiddenIn', 'chat.emoteChanges', 'chat.plainNames'];
     const isNew = (k: string) => since.some((p) => k.startsWith(p));

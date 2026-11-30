@@ -41,6 +41,13 @@ describe('optional permissions', () => {
         'https://embed.cyex.app/*',
         'https://braize.pajlada.com/*',
         'https://translate.googleapis.com/*',
+        'https://api.ivr.fi/*',
+        'https://roles.tv/*',
+        'https://api.ffzap.com/*',
+        'https://raw.githubusercontent.com/*',
+        'https://flxrs.com/*',
+        'https://chatterinohomies.com/*',
+        'https://itzalex.github.io/*',
       ]);
       // Narrow: one https host each, no wildcards.
       for (const h of m.optional_host_permissions) expect(h).toMatch(/^https:\/\/[a-z0-9.-]+\/\*$/);

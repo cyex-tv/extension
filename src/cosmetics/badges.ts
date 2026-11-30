@@ -3,7 +3,9 @@
 // sources can sit side by side). All three are keyed by Twitch user ID.
 import { type FetchJson, arr, https, isObject, num, str } from '../providers/types';
 
-export type BadgeProvider = 'cyextv' | 'cyexdeck' | '7tv' | 'bttv' | 'ffz';
+export type BadgeProvider = 'cyextv' | 'cyexdeck' | '7tv' | 'bttv' | 'ffz' | ExtraBadgeSet;
+/** The extra badge sets (src/cosmetics/extra-badges.ts), each its own switch. */
+export type ExtraBadgeSet = 'ffzap' | 'chatsen' | 'dankchat' | 'homies';
 
 export type Badge = {
   provider: BadgeProvider;
@@ -21,7 +23,17 @@ export type Badge = {
 /** Each provider's badges, by Twitch user ID, in the order they show. */
 export type BadgeMap = Map<string, Badge[]>;
 
-const PROVIDER_NAME: Record<BadgeProvider, string> = { cyextv: 'cyex.tv', cyexdeck: 'cyex deck', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
+const PROVIDER_NAME: Record<BadgeProvider, string> = {
+  cyextv: 'cyex.tv',
+  cyexdeck: 'cyex deck',
+  '7tv': '7TV',
+  bttv: 'BTTV',
+  ffz: 'FFZ',
+  ffzap: 'FFZ:AP',
+  chatsen: 'Chatsen',
+  dankchat: 'DankChat',
+  homies: 'Chatterino Homies',
+};
 
 export function badgeTooltip(b: Badge): string {
   return `${b.title}\n${PROVIDER_NAME[b.provider]}`;

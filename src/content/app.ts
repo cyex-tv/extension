@@ -8,6 +8,8 @@ import { ChannelLive } from '../live/sources';
 import type { SocketFactory } from '../live/socket';
 import { type BadgeMap, type BadgeProvider, badgeTooltip, bttvBadges, cyexDeck, ffzBadges } from '../cosmetics/badges';
 import { SeventvCosmetics } from '../cosmetics/seventv';
+import { chatsenBadges, dankchatBadges, ffzapBadges, homiesBadges } from '../cosmetics/extra-badges';
+import { BADGE_SETS } from '../features/tools-settings';
 import { CyexCosmetics, type PaintCss, USERS_MAX, loadCatalog, lookupUsers, paintCss } from '../cosmetics/cyextv';
 import { CosmeticsLive } from '../live/cosmetics';
 import { isActive, placeMotion, setPaused } from '../chat/motion';
@@ -29,7 +31,16 @@ export const SEEN_MAX = 5000;
 /** cyex deck's badge spec asks for every 30 minutes; BTTV's and FFZ's lists change as rarely. */
 export const BADGE_REFRESH_MS = 30 * 60_000;
 /** Badge lists fetched on a timer; 7TV's arrive over its socket instead. */
-const BADGE_SOURCES: Partial<Record<BadgeProvider, (f: FetchJson) => Promise<BadgeMap>>> = { cyexdeck: cyexDeck, bttv: bttvBadges, ffz: ffzBadges };
+const BADGE_SOURCES: Partial<Record<BadgeProvider, (f: FetchJson) => Promise<BadgeMap>>> = {
+  cyexdeck: cyexDeck,
+  bttv: bttvBadges,
+  ffz: ffzBadges,
+  // Extra badge sets (Twitch only), each behind its switch and optional host permission.
+  ffzap: ffzapBadges,
+  chatsen: chatsenBadges,
+  dankchat: dankchatBadges,
+  homies: homiesBadges,
+};
 const PERSONAL_TTL_MS = 10 * 60_000;
 /** cyex.tv cosmetics: chatters are asked about in one batch after this quiet time, and an answer stands this long. */
 const LOOKS_BATCH_MS = 250;
@@ -323,7 +334,9 @@ export class App {
   badgeProviders(): BadgeProvider[] {
     const all = (['cyextv', 'cyexdeck', '7tv', 'bttv', 'ffz'] as const).filter((p) => (p === '7tv' ? this.seventvCosmeticsOn() : this.settings.cosmetics[p]));
     // cyex.tv cosmetics are keyed by platform and user ID, so they work on Kick too.
-    return this.deps.site.platform === 'twitch' ? all : all.filter((p) => p === 'cyextv');
+    if (this.deps.site.platform !== 'twitch') return all.filter((p) => p === 'cyextv');
+    // Then the extra badge sets switched on (Twitch IDs only).
+    return [...all, ...BADGE_SETS.filter((b) => this.settings.badgeSets?.[b])];
   }
 
   /** Loads every enabled badge provider's list; a failing one keeps what it had. */
@@ -373,6 +386,7 @@ export class App {
   private clearPaint(name: HTMLElement) {
     for (const p of PAINT_PROPS) name.style.removeProperty(p);
     delete name.dataset.cyextvPaint;
+    delete name.dataset.cyextvPaintName;
   }
 
   /** A paint (cyex.tv's or 7TV's) on the chatter's name, or none (taking back one that was there). */
@@ -386,6 +400,8 @@ export class App {
     // The paint owns the colour now; the readable-colours feature must not put an old one back.
     delete name.dataset.cyextvReadable;
     name.dataset.cyextvPaint = paint.id;
+    // The paint's name, for the user card (deck tools).
+    name.dataset.cyextvPaintName = `${paint.name.slice(0, 60)} (${paint.source})`;
     const css = paint.css;
     if (css.backgroundImage) {
       name.style.backgroundImage = css.backgroundImage;

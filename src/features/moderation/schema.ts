@@ -25,8 +25,8 @@ export const MODERATION_SECTIONS: Section[] = [
         kind: 'names',
         key: 'mod.buttons',
         label: 'Line buttons',
-        hint: 'At the start of each line, in this order: delete, timeout, ban, warn, unban. Remove them all to show none.',
-        placeholder: 'Add delete, timeout, ban, warn or unban',
+        hint: 'At the start of each line, in this order: delete, timeout, ban, warn, unban, pin. Remove them all to show none. Pin uses Twitch’s own line menu.',
+        placeholder: 'Add delete, timeout, ban, warn, unban or pin',
         raw: true,
       },
       { kind: 'toggle', key: 'mod.slider', label: 'Mod slider', hint: 'Drag a line’s handle right: further is a longer timeout, all the way bans. Esc cancels.' },
@@ -39,6 +39,13 @@ export const MODERATION_SECTIONS: Section[] = [
         raw: true,
       },
       { kind: 'toggle', key: 'mod.reasonLines', label: 'Note what you did', hint: 'Adds “(timed out 10m)” or “(banned)” to their lines after you act from here.' },
+      {
+        kind: 'names',
+        key: 'modPlus.offIn',
+        label: 'Off in these channels',
+        hint: 'Mod tools stay hidden there; the chat mode menu still shows, to turn them back on.',
+        placeholder: 'Channel name',
+      },
     ],
   },
   {
@@ -46,6 +53,7 @@ export const MODERATION_SECTIONS: Section[] = [
     items: [
       { kind: 'toggle', key: 'mod.usercardBar', label: 'Mod bar on the user card', hint: 'Timeouts, ban, unban, warn with a reason, and delete their last message.' },
       { kind: 'toggle', key: 'mod.cardHighlight', label: 'Highlight their lines', hint: 'Tints the lines of whoever’s card is open.' },
+      { kind: 'toggle', key: 'modPlus.roleButtons', label: 'Mod and VIP buttons', hint: 'Mod, unmod, VIP and un-VIP on the mod bar. For the broadcaster and lead mods.' },
     ],
   },
   {
@@ -53,6 +61,8 @@ export const MODERATION_SECTIONS: Section[] = [
     items: [
       { kind: 'toggle', key: 'mod.modesMenu', label: 'Chat mode menu', hint: 'A button by the message box: slow, followers-only, subscribers-only, emote-only, unique chat, clear.' },
       { kind: 'names', key: 'mod.slowPresets', label: 'Slow mode lengths', hint: 'In seconds, or like 2m.', placeholder: 'Add a length, like 30', raw: true },
+      { kind: 'toggle', key: 'modPlus.commercial', label: 'Ad breaks', hint: 'Ad break buttons in the chat mode menu, sent as /commercial. For the broadcaster.' },
+      { kind: 'names', key: 'modPlus.adPresets', label: 'Ad break lengths', hint: 'In seconds: 30, 60, 90, 120, 150 or 180.', placeholder: 'Add a length, like 90', raw: true },
       { kind: 'names', key: 'mod.followerPresets', label: 'Followers-only lengths', hint: 'How long they must have followed, in minutes (0 is any follower), or like 1d.', placeholder: 'Add minutes, like 30', raw: true },
     ],
   },

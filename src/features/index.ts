@@ -45,6 +45,10 @@ import { quickReplies } from './composer/quick';
 import { emoteSuggest } from './composer/suggest';
 import { emoteAliases } from './emotes/aliases';
 import { emoteLooks } from './emotes/looks';
+// Deck tools (user card facts, message box helpers, the notification bell).
+import { cardFacts } from './people/card-facts';
+import { chatBox } from './composer/box';
+import { bellAlerts } from './notify/bell';
 
 export type FeatureFactory = () => Feature;
 
@@ -68,6 +72,8 @@ export const FEATURES: FeatureFactory[] = [
   nicknames,
   usercardNotes,
   usercardMessages,
+  // Deck tools: ahead of our other parts of the card.
+  () => cardFacts(),
   // After the nicknames and paints: names and mentions read the final look.
   nameDisplay,
   nameClicks,
@@ -83,12 +89,16 @@ export const FEATURES: FeatureFactory[] = [
   emoteMenu,
   emoteClick,
   () => emoteSuggest(),
+  // Deck tools: before the send handler, so a big cheer is asked about first.
+  () => chatBox(),
   () => composerSend(),
   () => quickReplies(),
   linkPreviews,
   translate,
   copyButton,
   liveAlerts,
+  // Deck tools.
+  bellAlerts,
   // Page features: nothing per message, only the page around chat.
   streamerMode,
   skipMature,

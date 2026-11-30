@@ -247,6 +247,15 @@ export const twitch: Site = {
     const login = cardLogin(card, header);
     return login ? { card, login } : null;
   },
+  bellCount(doc) {
+    // The top bar's bell; its unread count is a pill in it, or said in its label. Needs a live check.
+    const bell = firstOf(doc, ['[data-a-target="top-nav-container"] button[aria-label*="otification" i]', 'nav button[aria-label*="otification" i]', '[data-a-target="onsite-notifications-toggle"]']);
+    if (!bell) return null;
+    const label = /(\d{1,3})\+?\s*(?:unread|new)/i.exec(bell.getAttribute('aria-label') ?? '');
+    const pill = bell.querySelector('[class*="pill" i], [data-a-target*="count" i], [class*="badge" i]')?.textContent?.trim() ?? '';
+    const n = label ? Number(label[1]) : /^\d{1,3}\+?$/.test(pill) ? parseInt(pill, 10) : 0;
+    return Number.isFinite(n) ? n : null;
+  },
   messageId(message) {
     const id = message.getAttribute('data-cyextv-msgid');
     return id && MESSAGE_UUID.test(id) ? id : null;
