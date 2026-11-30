@@ -1,0 +1,401 @@
+// @vitest-environment jsdom
+// Earned event sets in chat (ADR 0044) and the switchable global set (ADR 0045): the lookup's new
+// fields are read strictly, merged after each chatter's personal set, and kept up to date over
+// cyex.tv's events socket.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tooltip } from '../src/chat/render';
+import { App } from '../src/content/app';
+import type { SocketLike } from '../src/live/socket';
+import { CYEXTV_EVENTS } from '../src/live/sources';
+import { EVENT_PER_CHATTER_MAX, EVENT_SETS_MAX, chatterSets, eventSet, eventSetsById } from '../src/providers/cyextv';
+import { DEFAULTS } from '../src/settings';
+import { twitch } from '../src/sites/twitch';
+import * as F from './fixtures';
+
+const API = 'https://api.cyex.tv/v1';
+
+/** A set member with files, the shape the API sends. */
+const member = (id: string, name: string) => ({
+  name,
+  zero_width: false,
+  emote: {
+    id,
+    name,
+    animated: false,
+    host: `https://cdn.cyex.tv/emotes/${id}`,
+    files: [{ name: '1x.webp', format: 'webp', width: 32, height: 32, is_static: false }],
+  },
+});
+const evSet = (id: string, name: string, version: number, ...emotes: string[]) => ({
+  id,
+  name,
+  kind: 'event',
+  version,
+  emotes: emotes.map((n) => member(`${id}-${n}`, n)),
+});
+
+describe('reading the lookup', () => {
+  const lookup = {
+    sets: [{ platform_user_id: '111', set: { emotes: [member('P1', 'mine')] } }],
+    event_holders: [
+      { platform_user_id: '111', set_ids: ['9002', '9001', '9002', 'bad id!', '404'] },
+      { platform_user_id: '333', set_ids: ['9001'] },
+      { platform_user_id: 'x/y', set_ids: ['9001'] },
+      { platform_user_id: '555', set_ids: 'nope' },
+      'junk',
+    ],
+    event_sets: [evSet('9001', 'Winter  Fest', 3, 'snowy'), evSet('9002', 'Spooky', 1, 'boo'), { id: '9003', name: 'Empty', emotes: [] }, { name: 'no id' }, 7, null],
+  };
+
+  it('keeps sets unchanged and adds holders and event sets, newest first, each set once', async () => {
+    const { fetch } = F.table({ [`${API}/personal-sets/lookup`]: lookup });
+    const got = await chatterSets(fetch, 'twitch', ['111', '333']);
+    expect([...got.personal.keys()]).toEqual(['111']);
+    expect(got.holders.get('111')).toEqual(['9002', '9001']);
+    // 333 holds a set but wasn't the one with the order; 'x/y' and 555 are dropped.
+    expect(got.holders.get('333')).toEqual(['9001']);
+    expect([...got.holders.keys()]).toEqual(['111', '333']);
+    expect([...got.events.keys()]).toEqual(['9001', '9002']);
+    const e = got.events.get('9001')!;
+    expect(e).toMatchObject({ id: '9001', name: 'Winter Fest', version: 3 });
+    expect(e.set).toMatchObject({ provider: 'cyextv', scope: 'personal', setId: '9001' });
+    expect(e.set.emotes[0]).toMatchObject({ name: 'snowy', event: 'Winter Fest' });
+  });
+
+  it('works against an old answer without the new fields, and an answer of the wrong shape', async () => {
+    const old = F.table({ [`${API}/personal-sets/lookup`]: F.CYEX_LOOKUP });
+    const got = await chatterSets(old.fetch, 'twitch', ['111']);
+    expect(got.holders.size).toBe(0);
+    expect(got.events.size).toBe(0);
+    expect([...got.personal.keys()]).toEqual(['111']);
+    const odd = F.table({ [`${API}/personal-sets/lookup`]: { sets: 4, event_holders: {}, event_sets: 'x' } });
+    const none = await chatterSets(odd.fetch, 'twitch', ['111']);
+    expect([none.personal.size, none.holders.size, none.events.size]).toEqual([0, 0, 0]);
+  });
+
+  it('ignores holders of chatters nobody asked about and sets a holder lists but the answer lacks', async () => {
+    const { fetch } = F.table({
+      [`${API}/personal-sets/lookup`]: {
+        sets: [],
+        event_holders: [{ platform_user_id: '999', set_ids: ['9001'] }, { platform_user_id: '111', set_ids: ['9777'] }],
+        event_sets: [evSet('9001', 'A', 1, 'a')],
+      },
+    });
+    const got = await chatterSets(fetch, 'twitch', ['111']);
+    expect(got.holders.size).toBe(0);
+  });
+
+  it('caps the sets, the sets a chatter shows and the name', async () => {
+    const many = Array.from({ length: EVENT_SETS_MAX + 20 }, (_, i) => evSet(String(1000 + i), 'S', 1, 'x'));
+    const ids = many.map((s) => s.id);
+    const { fetch } = F.table({
+      [`${API}/personal-sets/lookup`]: { sets: [], event_holders: [{ platform_user_id: '111', set_ids: ids }], event_sets: many },
+    });
+    const got = await chatterSets(fetch, 'twitch', ['111']);
+    expect(got.events.size).toBe(EVENT_SETS_MAX);
+    expect(got.holders.get('111')).toHaveLength(EVENT_PER_CHATTER_MAX);
+    expect(eventSet({ ...evSet('1', 'n'.repeat(500), 1, 'a') })!.name).toHaveLength(64);
+    expect(eventSet({ ...evSet('1', '   ', 1, 'a') })!.name).toBe('Event');
+    expect(eventSet({ ...evSet('1', 'ok', -4, 'a') })!.version).toBe(0);
+  });
+
+  it('refreshes sets by ID, 25 a request, and refuses a bad answer', async () => {
+    const asked: string[][] = [];
+    const fetch = async (url: string, init?: { body?: unknown; fresh?: boolean }) => {
+      if (url !== `${API}/sets/lookup`) return null;
+      const ids = (init?.body as { ids: string[] }).ids;
+      asked.push(ids);
+      expect(init?.fresh).toBe(true);
+      return { sets: ids.filter((i) => i !== '1003').map((i) => evSet(i, `S${i}`, 2, 'a')) };
+    };
+    const ids = Array.from({ length: 30 }, (_, i) => String(1000 + i));
+    const got = await eventSetsById(fetch, ids);
+    expect(asked.map((a) => a.length)).toEqual([25, 5]);
+    expect(got.has('1003')).toBe(false);
+    expect(got.size).toBe(29);
+    await expect(eventSetsById(async () => null, ['1'])).rejects.toThrow();
+  });
+});
+
+describe('tooltips', () => {
+  it('say which event an emote comes from', () => {
+    const e = eventSet(evSet('9001', 'Winter Fest', 1, 'snowy'))!.set.emotes[0]!;
+    expect(tooltip(e)).toBe('snowy\nEvent: Winter Fest');
+    expect(tooltip({ ...e, event: undefined as never, owner: 'Fox' })).toBe('snowy\ncyex.tv · by Fox');
+  });
+});
+
+class FakeSocket implements SocketLike {
+  static all: FakeSocket[] = [];
+  readyState = 0;
+  sent: { op: string; d: { topics?: string[] } }[] = [];
+  onopen: ((ev: unknown) => void) | null = null;
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onclose: ((ev: unknown) => void) | null = null;
+  onerror: ((ev: unknown) => void) | null = null;
+  constructor(readonly url: string) {
+    FakeSocket.all.push(this);
+  }
+  open() {
+    this.readyState = 1;
+    this.onopen?.({});
+  }
+  receive(frame: unknown) {
+    this.onmessage?.({ data: JSON.stringify(frame) });
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  close() {
+    this.readyState = 3;
+    this.onclose?.({});
+  }
+  topics(): string[] {
+    return this.sent.filter((f) => f.op === 'subscribe').flatMap((f) => f.d.topics ?? []);
+  }
+}
+const factory = (url: string) => new FakeSocket(url);
+
+const line = (uid: string, text: string) => `
+<div class="chat-line__message" data-a-target="chat-line-message" data-a-user="u${uid}" data-cyextv-uid="${uid}">
+  <span class="chat-author__display-name">u${uid}</span><span aria-hidden="true">: </span>
+  <span data-a-target="chat-line-message-body"><span class="text-fragment" data-a-target="chat-message-text">${text}</span></span>
+</div>`;
+
+describe('the app with event sets', () => {
+  let answers: Record<string, unknown>;
+  let calls: { url: string; fresh: boolean | undefined; body?: unknown }[];
+  const fetch = async (url: string, init?: { fresh?: boolean; body?: unknown }) => {
+    calls.push({ url, fresh: init?.fresh, body: init?.body });
+    return url in answers ? answers[url] : null;
+  };
+  const site = { ...twitch, channel: async () => ({ platform: 'twitch' as const, id: '141981764', login: 'lumen_fox' }) };
+  const winter = evSet('9001', 'Winter Fest', 1, 'snowy', 'shared');
+  const spooky = evSet('9002', 'Spooky', 1, 'boo', 'shared');
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeSocket.all = [];
+    document.body.innerHTML = '';
+    delete document.documentElement.dataset.cyextvOthers;
+    calls = [];
+    answers = {
+      [`${API}/sets/global`]: { emotes: [member('G1', 'globalOne')] },
+      [`${API}/channels/twitch/141981764`]: { ...F.CYEX_CHANNEL, allow_personal_emotes: true },
+      [`${API}/sets/S1`]: F.CYEX_SET,
+      [`${API}/personal-sets/lookup`]: {
+        sets: [{ platform_user_id: '111', set: { emotes: [member('P1', 'mine'), member('P2', 'shared')] } }],
+        event_holders: [
+          { platform_user_id: '111', set_ids: ['9002', '9001'] },
+          { platform_user_id: '222', set_ids: ['9001'] },
+        ],
+        event_sets: [winter, spooky],
+      },
+    };
+  });
+  afterEach(() => vi.useRealTimers());
+
+  async function start(over: Partial<typeof DEFAULTS> = {}) {
+    const app = new App({ site, fetch, settings: { ...DEFAULTS, ...over }, sockets: factory });
+    await app.loadGlobals();
+    await app.syncChannel();
+    await app.channelLoad;
+    app.start();
+    return app;
+  }
+  const cyex = () => FakeSocket.all.filter((s) => s.url === CYEXTV_EVENTS);
+  /** The socket the chat's live events (cosmetics, event sets, global) come over: the one that subscribes to `global`. */
+  const chatSocket = () => {
+    const ws = cyex().find((s) => (s.open(), s.receive({ op: 'hello', d: { heartbeat_interval: 20000 } }), s.topics().includes('global')))!;
+    return ws;
+  };
+
+  it('shows a chatter their personal set first, then event sets newest first, the first name winning', async () => {
+    const app = await start();
+    document.body.innerHTML = line('111', 'snowy boo mine shared') + line('222', 'snowy shared');
+    const lines = document.querySelectorAll('[data-a-target="chat-line-message"]');
+    lines.forEach((l) => app.process(l));
+    await app.flushPersonal();
+    const id = (name: string, user: string) => app.index.find(name, user)?.id;
+    expect(id('mine', '111')).toBe('P1');
+    expect(id('shared', '111')).toBe('P2'); // personal beats both event sets
+    expect(id('boo', '111')).toBe('9002-boo');
+    expect(id('snowy', '111')).toBe('9001-snowy');
+    expect(id('shared', '222')).toBe('9001-shared');
+    expect(app.index.find('snowy', '999')).toBeUndefined();
+    // Both lines were drawn again, with the tooltip naming the event.
+    const first = lines[0]!.querySelectorAll<HTMLElement>('.cyextv-emote');
+    expect([...first].map((e) => e.title.split('\n').slice(0, 2).join('|'))).toEqual(['snowy|Event: Winter Fest', 'boo|Event: Spooky', 'mine|cyex.tv', 'shared|cyex.tv']);
+    expect(lines[1]!.querySelectorAll('.cyextv-emote')).toHaveLength(2);
+    app.stop();
+  });
+
+  it('puts an event set before another when a chatter holds two with the same name', async () => {
+    const app = await start();
+    document.body.innerHTML = line('111', 'x');
+    app.process(document.querySelector('[data-a-target="chat-line-message"]')!);
+    answers[`${API}/personal-sets/lookup`] = {
+      sets: [],
+      event_holders: [{ platform_user_id: '111', set_ids: ['9002', '9001'] }],
+      event_sets: [winter, spooky],
+    };
+    await app.flushPersonal();
+    expect(app.index.find('shared', '111')?.id).toBe('9002-shared');
+    app.stop();
+  });
+
+  it('hides event sets, and asks for nothing, where the channel turned personal emotes off', async () => {
+    answers[`${API}/channels/twitch/141981764`] = { ...F.CYEX_CHANNEL, allow_personal_emotes: false };
+    const app = await start();
+    document.body.innerHTML = line('111', 'snowy');
+    const l = document.querySelector('[data-a-target="chat-line-message"]')!;
+    app.process(l);
+    await vi.advanceTimersByTimeAsync(1000);
+    await app.flushPersonal();
+    expect(calls.some((c) => c.url.endsWith('/personal-sets/lookup'))).toBe(false);
+    expect(app.index.find('snowy', '111')).toBeUndefined();
+    // A live grant for that chatter changes nothing either.
+    const ws = chatSocket();
+    ws.receive({ op: 'dispatch', d: { type: 'personal.updated', data: { topic: 'user:twitch:111', event_set_ids: ['9001'] } } });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(app.index.find('snowy', '111')).toBeUndefined();
+    app.stop();
+  });
+
+  it('subscribes to the global topic, the event sets and the chatters, and follows a grant and a revoke', async () => {
+    const app = await start();
+    document.body.innerHTML = line('111', 'snowy') + line('333', 'boo');
+    document.querySelectorAll('[data-a-target="chat-line-message"]').forEach((l) => app.process(l));
+    await app.flushPersonal();
+    const ws = chatSocket();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(ws.topics()).toEqual(expect.arrayContaining(['global', 'cosmetics', 'set:9001', 'set:9002', 'user:twitch:111', 'user:twitch:333']));
+
+    // 333 claims the Spooky set (already known): drawn at once, without another lookup.
+    const before = calls.length;
+    ws.receive({ op: 'dispatch', d: { type: 'personal.updated', data: { topic: 'user:twitch:333', event_set_ids: ['9002'] } } });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(app.index.find('boo', '333')?.event).toBe('Spooky');
+    expect(calls.length).toBe(before);
+    expect(document.querySelectorAll('[data-cyextv-uid="333"] .cyextv-emote')).toHaveLength(1);
+
+    // A set we don't hold yet is fetched by ID.
+    answers[`${API}/sets/lookup`] = { sets: [evSet('9100', 'Brand New', 1, 'fresh')] };
+    ws.receive({ op: 'dispatch', d: { type: 'personal.updated', data: { topic: 'user:twitch:333', event_set_ids: ['9100', '9002'] } } });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(calls.at(-1)).toMatchObject({ url: `${API}/sets/lookup`, body: { ids: ['9100'] } });
+    expect(app.index.find('fresh', '333')?.event).toBe('Brand New');
+    await vi.advanceTimersByTimeAsync(300);
+    expect(ws.topics()).toContain('set:9100');
+
+    // A revoke: nothing held any more.
+    ws.receive({ op: 'dispatch', d: { type: 'personal.updated', data: { topic: 'user:twitch:333', event_set_ids: [] } } });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(app.index.find('boo', '333')).toBeUndefined();
+    // Lines already drawn stay as they are; new ones show plain words.
+    document.body.insertAdjacentHTML('beforeend', line('333', 'boo'));
+    app.process(document.querySelectorAll('[data-a-target="chat-line-message"]')[2]!);
+    expect(document.querySelectorAll('[data-cyextv-uid="333"] .cyextv-emote')).toHaveLength(1);
+
+    // Malformed events and other platforms' chatters are ignored.
+    const ok = calls.length;
+    for (const data of [null, 'x', { topic: 'user:kick:333', event_set_ids: ['9001'] }, { topic: 'user:twitch:../x', event_set_ids: ['9001'] }, { event_set_ids: ['9001'] }]) {
+      ws.receive({ op: 'dispatch', d: { type: 'personal.updated', data } });
+    }
+    ws.receive({ op: 'dispatch', d: { type: 'personal.updated', data: { topic: 'user:twitch:333', event_set_ids: [1, {}, 'a b', null] } } });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(calls.length).toBe(ok);
+    expect(app.index.find('snowy', '333')).toBeUndefined();
+    app.stop();
+  });
+
+  it('refreshes event sets after an edit and redraws their holders', async () => {
+    const app = await start();
+    document.body.innerHTML = line('222', 'snowy fluffy');
+    app.process(document.querySelector('[data-a-target="chat-line-message"]')!);
+    await app.flushPersonal();
+    const ws = chatSocket();
+    expect(app.index.find('fluffy', '222')).toBeUndefined();
+
+    answers[`${API}/sets/lookup`] = { sets: [evSet('9001', 'Winter Fest', 2, 'snowy', 'fluffy'), evSet('9002', 'Spooky', 1, 'boo')] };
+    for (let i = 0; i < 3; i++) ws.receive({ op: 'dispatch', d: { type: 'set.emote_added', data: { set_id: '9001' } } });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(calls.filter((c) => c.url === `${API}/sets/lookup`)).toHaveLength(1);
+    expect(app.index.find('fluffy', '222')?.event).toBe('Winter Fest');
+    expect(document.querySelectorAll('[data-cyextv-uid="222"] .cyextv-emote')).toHaveLength(2);
+
+    // The set was emptied: it is gone for its holders.
+    answers[`${API}/sets/lookup`] = { sets: [] };
+    ws.receive({ op: 'dispatch', d: { type: 'set.emote_removed', data: {} } });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(app.index.find('snowy', '222')).toBeUndefined();
+
+    app.stop();
+  });
+
+  it('keeps event sets it has when a refresh fails', async () => {
+    const app = await start();
+    document.body.innerHTML = line('222', 'snowy');
+    app.process(document.querySelector('[data-a-target="chat-line-message"]')!);
+    await app.flushPersonal();
+    const ws = chatSocket();
+    delete answers[`${API}/sets/lookup`];
+    ws.receive({ op: 'dispatch', d: { type: 'set.emote_added', data: {} } });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(app.index.find('snowy', '222')?.event).toBe('Winter Fest');
+    app.stop();
+  });
+
+  it('fetches the global set again when staff switch it, and on a resync', async () => {
+    const app = await start();
+    expect(app.index.find('globalOne')).toBeDefined();
+    const ws = chatSocket();
+    answers[`${API}/sets/global`] = { emotes: [member('G2', 'winterGlobal')] };
+    ws.receive({ op: 'dispatch', d: { type: 'global.set_changed', data: { set_id: 'G2', previous_set_id: 'G1' } } });
+    await vi.advanceTimersByTimeAsync(10);
+    const global = calls.filter((c) => c.url === `${API}/sets/global`);
+    expect(global.at(-1)!.fresh).toBe(true);
+    expect(app.index.find('globalOne')).toBeUndefined();
+    expect(app.index.find('winterGlobal')?.id).toBe('G2');
+
+    answers[`${API}/sets/global`] = { emotes: [member('G3', 'springGlobal')] };
+    ws.receive({ op: 'resync', d: {} });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(app.index.find('springGlobal')?.id).toBe('G3');
+
+    // A failing refetch leaves the set on screen.
+    delete answers[`${API}/sets/global`];
+    ws.receive({ op: 'dispatch', d: { type: 'global.set_changed', data: {} } });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(app.index.find('springGlobal')?.id).toBe('G3');
+    app.stop();
+  });
+
+  it('opens the chat socket for emotes alone, and none with cyex.tv off', async () => {
+    const noLooks = await start({ cosmetics: { ...DEFAULTS.cosmetics, cyextv: false } });
+    expect(chatSocket()).toBeDefined();
+    noLooks.stop();
+    FakeSocket.all = [];
+    const off = await start({ cosmetics: { ...DEFAULTS.cosmetics, cyextv: false }, emotes: { ...DEFAULTS.emotes, cyextv: false } });
+    for (const s of cyex()) {
+      s.open();
+      s.receive({ op: 'hello', d: {} });
+    }
+    expect(cyex().some((s) => s.topics().includes('global'))).toBe(false);
+    off.stop();
+  });
+
+  it('forgets event emotes when the channel changes', async () => {
+    const app = await start();
+    document.body.innerHTML = line('222', 'snowy');
+    app.process(document.querySelector('[data-a-target="chat-line-message"]')!);
+    await app.flushPersonal();
+    expect(app.index.find('snowy', '222')).toBeDefined();
+    answers[`${API}/channels/twitch/5`] = { ...F.CYEX_CHANNEL, allow_personal_emotes: false };
+    (site as { channel: unknown }).channel = async () => ({ platform: 'twitch' as const, id: '5', login: 'other' });
+    await app.syncChannel();
+    await app.channelLoad;
+    expect(app.index.find('snowy', '222')).toBeUndefined();
+    app.stop();
+  });
+});

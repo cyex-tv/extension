@@ -15,7 +15,7 @@ import { CosmeticsLive } from '../live/cosmetics';
 import { isActive, placeMotion, setPaused } from '../chat/motion';
 import { EMOTE_CLASS, STYLES, type RenderOptions, renderEmotes } from '../chat/render';
 import { PROVIDERS } from '../providers';
-import { LOOKUP_MAX, allowsPersonal, personal } from '../providers/cyextv';
+import { EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, allowsPersonal, chatterSets, eventSetsById } from '../providers/cyextv';
 import type { EmoteSet, FetchJson, ProviderId } from '../providers/types';
 import { FEATURES } from '../features/index';
 import { EMOTE_CHANGES_EVENT, emoteChange } from '../features/emotes/changes';
@@ -42,6 +42,10 @@ const BADGE_SOURCES: Partial<Record<BadgeProvider, (f: FetchJson) => Promise<Bad
   homies: homiesBadges,
 };
 const PERSONAL_TTL_MS = 10 * 60_000;
+/** Event sets kept by ID (ADR 0044), at most; the oldest go. */
+const EVENT_CACHE_MAX = 200;
+/** Edits to several event sets in a row are fetched once, after this quiet time. */
+const EVENT_REFRESH_MS = 500;
 /** cyex.tv cosmetics: chatters are asked about in one batch after this quiet time, and an answer stands this long. */
 const LOOKS_BATCH_MS = 250;
 const LOOKS_TTL_MS = 10 * 60_000;
@@ -82,6 +86,12 @@ export class App {
   private personalSeen = new Map<string, number>();
   private personalQueue = new Set<string>();
   private personalTimer: ReturnType<typeof setTimeout> | null = null;
+  /** What each chatter's emotes are made of: their personal set and the IDs of their event sets (newest first). */
+  private chatterPersonal = new Map<string, EmoteSet>();
+  private chatterEvents = new Map<string, string[]>();
+  /** Earned event sets by ID, with their versions. */
+  private eventSets = new Map<string, EventSet>();
+  private eventTimer: ReturnType<typeof setTimeout> | null = null;
   private observer: MutationObserver | null = null;
   private badges = new Map<BadgeProvider, BadgeMap>();
   private badgeTimer: ReturnType<typeof setInterval> | null = null;
@@ -264,6 +274,10 @@ export class App {
     this.channelSets = new Map();
     this.allowPersonal = false;
     this.personalSeen.clear();
+    this.chatterPersonal.clear();
+    this.chatterEvents.clear();
+    this.index.clearPersonal();
+    this.cyexLive?.watchSets([]);
     this.rebuild();
     this.channelLoad = this.afterChannel(ch);
     return true;
@@ -557,28 +571,169 @@ export class App {
     }
   }
 
-  /** Starts cyex.tv cosmetics: the catalog, and live updates from the events socket. */
+  /** Starts cyex.tv's live socket: cosmetics (the catalog too), earned event sets, and the global set. */
   private startCyexLooks() {
-    if (!this.settings.cosmetics.cyextv) return;
-    const looks = new CyexCosmetics(this.deps.site.platform);
+    const looks = this.settings.cosmetics.cyextv ? new CyexCosmetics(this.deps.site.platform) : null;
     this.cyexLooks = looks;
-    void this.loadCatalog();
-    this.catalogTimer = setInterval(() => void this.loadCatalog(true), CATALOG_REFRESH_MS);
-    if (this.deps.sockets === null) return;
+    if (looks) {
+      void this.loadCatalog();
+      this.catalogTimer = setInterval(() => void this.loadCatalog(true), CATALOG_REFRESH_MS);
+    }
+    if (this.deps.sockets === null || (!looks && !this.settings.emotes.cyextv)) return;
     this.cyexLive = new CosmeticsLive(
-      looks.platform,
+      this.deps.site.platform,
       {
-        event: (type, data) => this.relook(looks.handle(type, data)),
+        event: (type, data) => this.cyexEvent(type, data),
         resync: () => {
-          // Events may have been missed: ask for the catalog and every chatter again.
+          // Events may have been missed: ask for the catalog, the sets and every chatter again.
           this.looksSeen.clear();
+          this.personalSeen.clear();
           void this.loadCatalog(true);
-          for (const m of this.doc.querySelectorAll<HTMLElement>('[data-cyextv-uid]')) if (m.dataset.cyextvUid) this.wantLooks(m.dataset.cyextvUid);
+          void this.reloadCyexGlobal();
+          this.scheduleEventRefresh();
+          for (const m of this.doc.querySelectorAll<HTMLElement>('[data-cyextv-uid]')) {
+            const id = m.dataset.cyextvUid;
+            if (!id) continue;
+            this.wantLooks(id);
+            if (this.allowPersonal) this.wantPersonal(id);
+          }
         },
       },
       this.deps.sockets,
+      true,
     );
     this.cyexLive.start();
+  }
+
+  /** One event from cyex.tv's socket. */
+  private cyexEvent(type: string, data: unknown) {
+    if (this.stopped) return;
+    if (type === 'global.set_changed') {
+      void this.reloadCyexGlobal();
+    } else if (type.startsWith('set.')) {
+      // On this socket only event sets' topics are followed; the sets are few, so ask for them all.
+      this.scheduleEventRefresh();
+    } else if (type === 'personal.updated') {
+      this.holderChanged(data);
+    } else if (this.cyexLooks) {
+      this.relook(this.cyexLooks.handle(type, data));
+    }
+  }
+
+  /** The global set was switched (seasonal, ADR 0045): fetch the active one fresh. */
+  private async reloadCyexGlobal() {
+    if (!this.enabled().includes('cyextv')) return;
+    try {
+      const set = await PROVIDERS.cyextv.global(this.deps.fetch, true);
+      if (this.stopped) return;
+      this.globals.set('cyextv', set);
+      this.setsArrived();
+    } catch {
+      // The next switch, resync or reload tries again.
+    }
+  }
+
+  /** `personal.updated` on a chatter's `user:` topic: their event sets (or their personal set) changed. */
+  private holderChanged(data: unknown) {
+    const d = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
+    const m = /^user:(twitch|kick):(\d{1,20})$/.exec(typeof d.topic === 'string' ? d.topic : '');
+    if (!m || m[1] !== this.deps.site.platform || !this.allowPersonal) return;
+    const user = m[2]!;
+    if (!Array.isArray(d.event_set_ids)) {
+      // Their personal set changed: ask again.
+      this.personalSeen.delete(user);
+      this.wantPersonal(user);
+      return;
+    }
+    const ids = [...new Set(d.event_set_ids.filter((i): i is string => typeof i === 'string' && /^[0-9A-Za-z_-]{1,40}$/.test(i)))].slice(0, EVENT_PER_CHATTER_MAX);
+    const ch = this.channel;
+    void (async () => {
+      const missing = ids.filter((i) => !this.eventSets.has(i));
+      if (missing.length) {
+        try {
+          for (const e of (await eventSetsById(this.deps.fetch, missing)).values()) this.keepEvent(e);
+        } catch {
+          // Their next lookup brings the sets.
+          this.personalSeen.delete(user);
+          return;
+        }
+      }
+      if (this.stopped || this.channel !== ch || !this.allowPersonal) return;
+      const held = ids.filter((i) => this.eventSets.has(i));
+      if (held.length) this.chatterEvents.set(user, held);
+      else this.chatterEvents.delete(user);
+      this.applyChatter(user);
+      this.watchEventSets();
+      this.redrawChatters([user]);
+    })();
+  }
+
+  /** Keeps an event set by ID, the newer version winning. */
+  private keepEvent(e: EventSet) {
+    const cur = this.eventSets.get(e.id);
+    if (cur && cur.version > e.version) return;
+    this.eventSets.delete(e.id);
+    this.eventSets.set(e.id, e);
+    if (this.eventSets.size > EVENT_CACHE_MAX) this.eventSets.delete(this.eventSets.keys().next().value as string);
+  }
+
+  private watchEventSets() {
+    this.cyexLive?.watchSets([...this.eventSets.keys()]);
+  }
+
+  /** A chatter's emotes: their personal set first, then their event sets newest first; the first name wins. */
+  private applyChatter(user: string) {
+    const sets: EmoteSet[] = [];
+    const own = this.chatterPersonal.get(user);
+    if (own) sets.push(own);
+    for (const id of this.chatterEvents.get(user) ?? []) {
+      const e = this.eventSets.get(id);
+      if (e) sets.push(e.set);
+    }
+    this.index.setPersonal(user, sets);
+  }
+
+  /** Draws these chatters' messages on screen again. */
+  private redrawChatters(users: string[]) {
+    for (const id of users) {
+      // IDs are digits only (the page script checks), so they're safe in a selector.
+      if (/^\d+$/.test(id)) this.doc.querySelectorAll(`[data-cyextv-uid="${id}"]`).forEach((m) => this.process(m));
+    }
+  }
+
+  private scheduleEventRefresh() {
+    if (this.eventTimer || this.eventSets.size === 0) return;
+    this.eventTimer = setTimeout(() => {
+      this.eventTimer = null;
+      void this.refreshEventSets();
+    }, EVENT_REFRESH_MS);
+  }
+
+  /** Event sets were edited: fetch every one we hold again (by ID, with its new version) and redraw their holders. */
+  private async refreshEventSets() {
+    const ids = [...this.eventSets.keys()];
+    if (this.stopped || ids.length === 0) return;
+    let got: Map<string, EventSet>;
+    try {
+      got = await eventSetsById(this.deps.fetch, ids);
+    } catch {
+      return;
+    }
+    if (this.stopped) return;
+    for (const id of ids) {
+      const e = got.get(id);
+      if (e) this.eventSets.set(id, e);
+      else this.eventSets.delete(id);
+    }
+    const users = [...this.chatterEvents.keys()];
+    for (const user of users) {
+      const held = this.chatterEvents.get(user)!.filter((i) => this.eventSets.has(i));
+      if (held.length) this.chatterEvents.set(user, held);
+      else this.chatterEvents.delete(user);
+      this.applyChatter(user);
+    }
+    this.watchEventSets();
+    this.redrawChatters(users);
   }
 
   async flushPersonal() {
@@ -591,21 +746,38 @@ export class App {
     // The API takes 100 chatters a request; a busy chat queues more than that in one batch.
     for (let i = 0; i < ids.length; i += LOOKUP_MAX) {
       const batch = ids.slice(i, i + LOOKUP_MAX);
-      let found: Map<string, EmoteSet>;
+      let found: Awaited<ReturnType<typeof chatterSets>>;
       try {
-        found = await personal(this.deps.fetch, ch.platform, batch);
+        found = await chatterSets(this.deps.fetch, ch.platform, batch);
       } catch {
         // Try these chatters again on their next message.
         for (const id of batch) this.personalSeen.delete(id);
         continue;
       }
       if (this.stopped || this.channel !== ch) return;
-      for (const id of batch) this.index.setPersonal(id, found.has(id) ? [found.get(id)!] : []);
-      // Messages already shown from these chatters get their personal emotes too.
-      for (const id of found.keys()) {
-        // IDs are digits only (the page script checks), so they're safe in a selector.
-        if (/^\d+$/.test(id)) this.doc.querySelectorAll(`[data-cyextv-uid="${id}"]`).forEach((m) => this.process(m));
+      for (const e of found.events.values()) this.keepEvent(e);
+      for (const id of batch) {
+        const own = found.personal.get(id);
+        if (own) this.chatterPersonal.set(id, own);
+        else this.chatterPersonal.delete(id);
+        const held = (found.holders.get(id) ?? []).filter((i) => this.eventSets.has(i));
+        if (held.length) this.chatterEvents.set(id, held);
+        else this.chatterEvents.delete(id);
+        this.applyChatter(id);
       }
+      this.capChatters();
+      this.watchEventSets();
+      // Their `user:` topics tell us when they earn (or lose) an event set.
+      this.cyexLive?.watchUsers(batch);
+      // Messages already shown from these chatters get their emotes too.
+      this.redrawChatters(batch.filter((id) => found.personal.has(id) || found.holders.has(id)));
+    }
+  }
+
+  /** The maps of what chatters hold stay within SEEN_MAX (the oldest go, as in `remember`). */
+  private capChatters() {
+    for (const m of [this.chatterPersonal, this.chatterEvents] as Map<string, unknown>[]) {
+      while (m.size > SEEN_MAX) m.delete(m.keys().next().value as string);
     }
   }
 
@@ -797,6 +969,11 @@ export class App {
     if (this.personalTimer) clearTimeout(this.personalTimer);
     this.personalTimer = null;
     this.personalQueue.clear();
+    if (this.eventTimer) clearTimeout(this.eventTimer);
+    this.eventTimer = null;
+    this.chatterPersonal.clear();
+    this.chatterEvents.clear();
+    this.eventSets.clear();
     if (this.looksTimer) clearTimeout(this.looksTimer);
     this.looksTimer = null;
     this.looksQueue.clear();

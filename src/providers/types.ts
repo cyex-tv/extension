@@ -26,6 +26,8 @@ export type Emote = {
   modifierFlags?: number;
   /** 7TV: the emote isn't listed (not reviewed for 7TV's public catalogue). */
   unlisted?: boolean;
+  /** cyex.tv: the name of the earned event set this emote comes from (shown in the tooltip). */
+  event?: string;
 };
 
 export type EmoteSet = {
@@ -48,7 +50,7 @@ export interface EmoteProvider {
   readonly id: ProviderId;
   /** Which platforms it has emotes for. */
   readonly platforms: readonly Platform[];
-  global(fetch: FetchJson): Promise<EmoteSet>;
+  global(fetch: FetchJson, fresh?: boolean): Promise<EmoteSet>;
   /** The channel's emotes; an empty set when the channel has none there. `fresh` skips the cache. */
   channel(fetch: FetchJson, platform: Platform, channelId: string, fresh?: boolean): Promise<EmoteSet>;
 }

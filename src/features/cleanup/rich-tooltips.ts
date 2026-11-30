@@ -19,11 +19,11 @@ export const CSS = `
 @media (prefers-reduced-motion: reduce) { .cyextv-tip { transition: none; } }
 `;
 
-type Part = { name: string; provider: string; owner: string; big: string };
+type Part = { name: string; provider: string; owner: string; event: string; big: string };
 
 /** What to show: the emote, then each zero-width overlay. */
 export function partsOf(emote: HTMLElement): Part[] {
-  const read = (el: HTMLElement): Part => ({ name: el.dataset.name ?? '', provider: el.dataset.provider ?? '', owner: el.dataset.owner ?? '', big: el.dataset.big ?? '' });
+  const read = (el: HTMLElement): Part => ({ name: el.dataset.name ?? '', provider: el.dataset.provider ?? '', owner: el.dataset.owner ?? '', event: el.dataset.event ?? '', big: el.dataset.big ?? '' });
   const parts = [read(emote)];
   for (const o of emote.querySelectorAll<HTMLElement>('img.cyextv-over')) parts.push(read(o));
   return parts.filter((p) => p.name);
@@ -86,7 +86,7 @@ export function richTooltips(): Feature {
           name.textContent = p.name;
           const by = doc.createElement('div');
           by.className = 'cyextv-tip-by';
-          by.textContent = (PROVIDER_NAME[p.provider] ?? p.provider) + (p.owner ? ` · by ${p.owner}` : '');
+          by.textContent = (p.event ? `Event: ${p.event}` : (PROVIDER_NAME[p.provider] ?? p.provider)) + (p.owner ? ` · by ${p.owner}` : '');
           part.append(name, by);
           el.append(part);
         }

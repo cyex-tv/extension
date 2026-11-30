@@ -59,6 +59,7 @@ function describe(el: HTMLElement, emote: Emote) {
   el.dataset.name = emote.name;
   el.dataset.id = emote.id;
   if (emote.owner) el.dataset.owner = emote.owner;
+  if (emote.event) el.dataset.event = emote.event;
   el.dataset.big = biggest(emote);
   if (emote.unlisted) el.dataset.unlisted = '';
 }
@@ -92,7 +93,7 @@ function picture(doc: Document, emote: Emote, opts: RenderOptions, overlay: bool
 
 export function tooltip(emote: Emote): string {
   const by = emote.owner ? ` · by ${emote.owner}` : '';
-  return `${emote.name}\n${PROVIDER_NAME[emote.provider]}${by}`;
+  return `${emote.name}\n${emote.event ? `Event: ${emote.event}` : PROVIDER_NAME[emote.provider]}${by}`;
 }
 
 /** One emote token as an element: the emote, any zero-width ones on top, the typed text kept. */
