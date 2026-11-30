@@ -88,10 +88,28 @@ export const TWITCH_CHAT =
   ['one', 'two'].map((t) => `<div class="chat-line__message" data-a-target="chat-line-message"><span class="chat-line__username-container"><span class="chat-line__username"><span class="chat-author__display-name">nora</span></span></span><span data-a-target="chat-line-message-body"><span class="text-fragment">${t}</span></span></div>`).join('') +
   '</div><div><button data-a-target="emote-picker-button"></button></div><div data-a-target="chat-input" contenteditable="true"></div><button data-a-target="chat-send-button">Chat</button>';
 
+/** One Kick chat line as on kick.com (2026-11): a virtualised row moved with translateY, Kick's own time, the name button, ": ", the text. */
+const kickLine = (t: string, i: number) =>
+  `<div data-index="${i}" class="absolute inset-x-0 top-0" style="transform: translateY(${i * 30}px);"><div class="group/message relative px-2 lg:px-3"><div class="w-full min-w-0 shrink-0 rounded-lg px-2 break-words">` +
+  `<div class="inline-flex max-w-full flex-nowrap items-baseline"><span class="text-neutral pr-1 font-semibold whitespace-nowrap">02:06 AM</span><div class="inline-flex min-w-0 flex-nowrap items-baseline rounded cursor-pointer"><button class="inline font-bold truncate" title="nora">nora</button></div><span class="inline-flex font-bold" aria-hidden="true">:&nbsp;</span></div>` +
+  `<span class="leading-[1.55] font-normal">${t}</span></div></div></div>`;
+
+/** Kick's chat list with `lines`, inside the chatroom as on kick.com. */
+export const kickChatList = (lines: string[], attrs = '') =>
+  `<div id="channel-chatroom" class="h-full max-h-full w-full"${attrs}><div class="contents"><div class="relative flex flex-1"><div class="relative shrink grow"><div id="chatroom-messages" class="relative h-full w-full"><div class="no-scrollbar relative">` +
+  lines.map(kickLine).join('') +
+  '</div></div></div></div></div></div>';
+
 export const KICK_CHAT =
-  '<div id="chatroom-messages">' +
-  ['one', 'two'].map((t, i) => `<div data-index="${i}"><div><span>02:06 AM</span><div><button title="nora">nora</button></div><span aria-hidden="true">:&nbsp;</span><span class="font-normal">${t}</span></div></div>`).join('') +
-  '</div><div><div data-testid="chat-input" contenteditable="true"></div></div><div id="slot"></div><button id="send-message-button">Send</button>';
+  kickChatList(['one', 'two']) +
+  '<div><div data-testid="chat-input" contenteditable="true"></div></div><div id="slot"></div><button id="send-message-button">Send</button>';
+
+/**
+ * Two copies of Kick's chat: Kick draws its chat in a different place for narrow windows (under the
+ * player) and wide ones (on the right), and hides by width what it doesn't draw. `display: none`
+ * stands in for Kick's width rules; the visible copy is the second.
+ */
+export const KICK_TWO_CHATS = `<div class="phone" style="display: none">${kickChatList(['hidden one', 'hidden two'])}</div><div class="desktop">${kickChatList(['one', 'two', 'three'])}</div>`;
 
 /**
  * The top bar on twitch.tv, signed in: each item wrapped in a few divs as on the live site, the
@@ -108,7 +126,24 @@ export const TWITCH_TOP_BAR =
   '<div class="item"><button data-a-target="user-menu-toggle" aria-label="Open user menu"></button></div>' +
   '</div></nav>';
 
-/** The top bar on kick.com, signed in: logo, search, then the notification and user buttons. Needs a live check. */
+// kick.com keeps two top bars in the page (2026-11): a phone one (`nav.z-navbar`: logo, then browse,
+// language, search and Log In as icons) and the desktop one (`nav.z-[402]`: side bar toggle and logo,
+// search, then the language globe, Log In and Sign Up), and hides one by window width.
+// `display: none` stands in for Kick's width rules: here the phone bar is the hidden one.
+const KICK_PHONE_BAR =
+  '<nav class="fixed top-0 z-navbar flex" style="display: none"><a class="shrink-0" title="Home" href="/">Kick</a>' +
+  '<div class="flex items-center gap-4"><a data-testid="navbar-browse" aria-label="Browse" href="/browse"></a><button data-testid="navbar-display-language" aria-label="Display language"></button>' +
+  '<button data-testid="navbar-search" aria-label="Search"></button><button aria-label="Log In" data-testid="login"></button></div></nav>';
+const kickDesktopBar = (right: string) =>
+  '<nav class="fixed inset-x-0 top-0 z-[402] flex"><div class="flex grow-0 items-center gap-2.5"><button data-testid="sidebar-collapse" aria-label="Collapse sidebar"></button><a class="shrink-0" title="Home" href="/">Kick</a></div>' +
+  '<div class="flex grow items-center justify-center"><div class="w-[300px] shrink-0"><form class="flex items-center gap-2"><input type="search" data-testid="search"></form></div></div>' +
+  `<div class="flex items-center gap-2 right">${right}</div></nav>`;
+
+/** The top bars on kick.com, signed out: the visible desktop bar ends with the language globe, Log In and Sign Up. */
+export const KICK_TOP_BAR_SIGNED_OUT =
+  KICK_PHONE_BAR +
+  kickDesktopBar('<button data-testid="navbar-display-language" aria-haspopup="menu"></button><button data-testid="login">Log In</button><button data-testid="sign-up">Sign Up</button>');
+
+/** The top bars on kick.com, signed in: notifications and the user menu on the right. Signed-in hooks need a live check. */
 export const KICK_TOP_BAR =
-  '<nav class="fixed top-0 flex"><div class="left"><a href="/">Kick</a></div><div class="middle"><input type="search"></div>' +
-  '<div class="right"><button data-testid="notifications-button" aria-label="Notifications"></button><button data-testid="user-menu" aria-label="User menu"></button></div></nav>';
+  KICK_PHONE_BAR + kickDesktopBar('<button data-testid="notifications-button" aria-label="Notifications"></button><button data-testid="user-menu" aria-label="User menu"></button>');
