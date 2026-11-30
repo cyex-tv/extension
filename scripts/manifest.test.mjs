@@ -27,3 +27,23 @@ describe('manifest flavours', () => {
     expect(m.web_accessible_resources).toEqual([{ resources: ['menu.js'], matches: ['https://www.twitch.tv/*', 'https://kick.com/*'] }]);
   });
 });
+
+describe('optional permissions', () => {
+  for (const target of ['chrome', 'firefox']) {
+    it(`${target}: the install prompt doesn't grow; the new features ask on their switch`, () => {
+      const m = manifest(target, '0.1.0');
+      expect(m.permissions).toEqual(['storage', 'activeTab']);
+      expect(m.host_permissions).not.toContain('<all_urls>');
+      expect(m.optional_permissions).toEqual(['notifications']);
+      expect(m.optional_host_permissions).toEqual([
+        'https://recent-messages.zneix.eu/*',
+        'https://logs.cyex.app/*',
+        'https://embed.cyex.app/*',
+        'https://braize.pajlada.com/*',
+        'https://translate.googleapis.com/*',
+      ]);
+      // Narrow: one https host each, no wildcards.
+      for (const h of m.optional_host_permissions) expect(h).toMatch(/^https:\/\/[a-z0-9.-]+\/\*$/);
+    });
+  }
+});

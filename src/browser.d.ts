@@ -12,8 +12,13 @@ interface ExtStorageChange {
 }
 
 interface ExtMessageSender {
-  tab?: { id?: number; url?: string };
+  tab?: { id?: number; url?: string; windowId?: number };
   id?: string;
+}
+
+interface ExtPermissions {
+  permissions?: string[];
+  origins?: string[];
 }
 
 interface ExtApi {
@@ -37,6 +42,22 @@ interface ExtApi {
     create(props: { url: string }): Promise<unknown>;
     /** To the content scripts in a tab; needs no permission. */
     sendMessage(tabId: number, message: unknown): Promise<unknown>;
+    /** Switching to one of our tabs needs no permission. */
+    update?(tabId: number, props: { active?: boolean }): Promise<unknown>;
+  };
+  windows?: { update(windowId: number, props: { focused?: boolean }): Promise<unknown> };
+  /** Optional permissions (manifest `optional_permissions` / `optional_host_permissions`). */
+  permissions?: {
+    /** Must be called straight from a click or key press on an extension page (no await before it). */
+    request(p: ExtPermissions): Promise<boolean>;
+    contains(p: ExtPermissions): Promise<boolean>;
+    remove(p: ExtPermissions): Promise<boolean>;
+  };
+  /** Only there once the optional `notifications` permission is granted. */
+  notifications?: {
+    create(id: string, options: { type: 'basic'; iconUrl: string; title: string; message: string }): Promise<string>;
+    clear(id: string): Promise<boolean>;
+    onClicked: { addListener(cb: (id: string) => void): void };
   };
   commands: { onCommand: { addListener(cb: (command: string) => void): void } };
   storage: {

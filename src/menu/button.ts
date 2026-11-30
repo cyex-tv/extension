@@ -10,6 +10,8 @@ export const BUTTON_ID = 'cyextv-menu-button';
 export const BUTTON_LABEL = 'cyex.tv settings';
 /** Asks the background to open one of the extension's pages (`options.html`, `onboarding.html`). */
 export const OPEN_PAGE_MESSAGE = 'open-page';
+/** The options page at one category or sub-page (`options.html#chat/history`): ids only, nothing else. */
+export const OPTIONS_DEEP_LINK = /^options\.html#[a-z0-9-]+(\/[a-z0-9-]+)?$/;
 /** How long the bar may be busy before the button is checked again (the sites redraw it often). */
 export const RECHECK_MS = 250;
 

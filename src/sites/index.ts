@@ -48,6 +48,11 @@ export interface Site {
   claimButton(doc: Document): HTMLElement | null;
   /** The site's user card, when open, and the login it shows. */
   userCard(doc: Document): { card: Element; login: string } | null;
+  /**
+   * Followed channels the site's side bar shows as live, with their category; null while the
+   * list isn't on the page (signed out, still loading). Twitch only.
+   */
+  followedLive?(doc: Document): { login: string; game: string }[] | null;
   /** The message's own id (Twitch: a UUID, for `/delete`), once the page script tagged it. */
   messageId(message: Element): string | null;
   /** The sender's badge names (lower case: `moderator`, `broadcaster`, `vip`, ...). */

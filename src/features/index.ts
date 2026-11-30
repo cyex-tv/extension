@@ -15,6 +15,10 @@ import { keepOnClear, moderation } from './moderation';
 import { nicknames } from './people/notes';
 import { usercardNotes } from './people/notes-card';
 import { shortcuts } from './people/shortcuts';
+import { history } from './history/index';
+import { linkPreviews } from './links/index';
+import { liveAlerts } from './notify/live';
+import { translate } from './translate/index';
 import { usercardMessages } from './people/usercard';
 import type { Feature } from './types';
 
@@ -40,4 +44,9 @@ export const FEATURES: FeatureFactory[] = [
   tabComplete,
   emoteMenu,
   emoteClick,
+  linkPreviews,
+  translate,
+  liveAlerts,
+  // Only places its block; the app processes those lines like any other.
+  history,
 ];

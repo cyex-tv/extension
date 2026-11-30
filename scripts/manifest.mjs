@@ -3,6 +3,20 @@
 
 const HOSTS = ['https://api.cyex.tv/*', 'https://7tv.io/*', 'https://api.betterttv.net/*', 'https://api.frankerfacez.com/*', 'https://api.cyex.app/badges/v1/*'];
 const SITES = ['https://www.twitch.tv/*', 'https://kick.com/*'];
+/**
+ * Asked for only when the user switches the feature on (src/permissions.ts keeps the same list):
+ * chat history (recent-messages.zneix.eu, and logs.cyex.app for its gaps), link previews (cyex's
+ * resolver embed.cyex.app, Chatterino's braize.pajlada.com), translation (translate.googleapis.com).
+ */
+export const OPTIONAL_HOSTS = [
+  'https://recent-messages.zneix.eu/*',
+  'https://logs.cyex.app/*',
+  'https://embed.cyex.app/*',
+  'https://braize.pajlada.com/*',
+  'https://translate.googleapis.com/*',
+];
+/** Desktop notifications (mentions, a followed channel going live), asked for on the switch. */
+export const OPTIONAL_PERMISSIONS = ['notifications'];
 
 /**
  * @param {'chrome' | 'firefox'} target
@@ -22,6 +36,9 @@ export function manifest(target, version, { beta = false, api = '' } = {}) {
     // activeTab: the popup reads the open tab's address (to switch a channel off) after a click.
     permissions: ['storage', 'activeTab'],
     host_permissions: hosts,
+    // Nothing here is asked for at install; see OPTIONAL_HOSTS.
+    optional_permissions: OPTIONAL_PERMISSIONS,
+    optional_host_permissions: OPTIONAL_HOSTS,
     content_scripts: [
       // Reads the sites' React props (sender and channel IDs) into data attributes; see src/main.
       { matches: SITES, js: ['main.js'], run_at: 'document_idle', world: 'MAIN' },
