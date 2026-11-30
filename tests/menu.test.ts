@@ -8,7 +8,7 @@ import { Menu, pickInView } from '../src/menu/view';
 import { STORAGE_KEY, merge } from '../src/settings';
 import { kick } from '../src/sites/kick';
 import { twitch } from '../src/sites/twitch';
-import { KICK_TOP_BAR, TWITCH_TOP_BAR } from './site-fixtures';
+import { KICK_TOP_BAR, KICK_TOP_BAR_SIGNED_OUT, TWITCH_TOP_BAR } from './site-fixtures';
 
 const flush = async () => {
   for (let i = 0; i < 12; i++) await Promise.resolve();
@@ -116,6 +116,29 @@ describe('the cyex.tv button', () => {
     document.querySelectorAll('[data-testid]').forEach((e) => e.removeAttribute('data-testid'));
     startMenuButton(kick, document, () => {});
     expect(document.querySelector('.right')!.firstElementChild!.id).toBe(BUTTON_ID);
+  });
+
+  it('on Kick goes in the top bar that is drawn, and moves when the window width swaps the bars', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = KICK_TOP_BAR_SIGNED_OUT;
+    const [phone, desktop] = [...document.querySelectorAll('nav')];
+    const s = startMenuButton(kick, document, () => {});
+    const host = document.getElementById(BUTTON_ID)!;
+    expect(host.closest('nav')).toBe(desktop);
+    expect(host.nextElementSibling).toBe(desktop!.querySelector('[data-testid="navbar-display-language"]'));
+    // Narrow window: Kick hides the desktop bar and shows the phone one.
+    desktop!.style.display = 'none';
+    phone!.style.display = '';
+    window.dispatchEvent(new Event('resize'));
+    vi.advanceTimersByTime(RECHECK_MS);
+    expect(document.querySelectorAll(`#${BUTTON_ID}`)).toHaveLength(1);
+    expect(host.closest('nav')).toBe(phone);
+    s.stop();
+    // Stopped: a resize does nothing more.
+    window.dispatchEvent(new Event('resize'));
+    vi.advanceTimersByTime(RECHECK_MS);
+    expect(document.getElementById(BUTTON_ID)).toBeNull();
+    vi.useRealTimers();
   });
 
   it('comes back when the site redraws its bar', async () => {

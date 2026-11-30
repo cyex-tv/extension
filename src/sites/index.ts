@@ -233,6 +233,31 @@ export function firstOf(scope: ParentNode, selectors: readonly string[]): Elemen
   return null;
 }
 
+/**
+ * Whether `el` is drawn: neither it nor anything above it is `display: none`. Sites keep a second
+ * copy of some parts (Kick's phone top bar next to its desktop one) and hide one by screen width.
+ */
+export function shown(el: Element): boolean {
+  const view = el.ownerDocument.defaultView;
+  if (!view) return true;
+  for (let n: Element | null = el; n; n = n.parentElement) if (view.getComputedStyle(n).display === 'none') return false;
+  return true;
+}
+
+/** Every match of the selectors under `scope` that is drawn (see `shown`), the first selector's first; none of ours. */
+export function shownOf(scope: ParentNode, selectors: readonly string[]): Element | null {
+  for (const s of selectors) {
+    let found: NodeListOf<Element>;
+    try {
+      found = scope.querySelectorAll(s);
+    } catch {
+      continue;
+    }
+    for (const e of found) if (!e.closest('[data-cyextv]') && shown(e)) return e;
+  }
+  return null;
+}
+
 /** Each selector's first match, in page order. */
 export function allOf(scope: ParentNode, selectors: readonly string[]): Element[] {
   const found = new Set<Element>();

@@ -3,11 +3,18 @@
 // comes from Kick's public channel endpoint (same origin): cyex.tv and 7TV key Kick channels by
 // the broadcaster's user ID.
 import type { HideSelectors, KickHide } from '../hide';
-import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, firstOf, loginFromPath, type Site, scrollerOf, taggedBadges } from './index';
+import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, loginFromPath, type Site, scrollerOf, shownOf, taggedBadges } from './index';
 
 // Every Kick selector the extension uses is in this file.
 
-const MESSAGE = '#chatroom-messages [data-index]';
+const LIST = '#chatroom-messages';
+const MESSAGE = `${LIST} [data-index]`;
+
+// Kick can keep more than one chat list in the page (a phone layout and a desktop one, each shown
+// by screen width): the one drawn now is the chat; with none drawn (chat collapsed), the first.
+function liveList(doc: Document): Element | null {
+  return shownOf(doc, [LIST]) ?? doc.querySelector(LIST);
+}
 
 // What "Hide on Kick" hides. Kick has few stable hooks (Tailwind classes), so these lean on ids,
 // data-testid and aria labels, and need a live check now and then. Our own buttons carry
@@ -39,9 +46,12 @@ export const KICK_HIDE_SELECTORS: Record<KickHide, HideSelectors> = {
 };
 
 // The top bar, and the controls on its right the cyex.tv button goes before (notifications, the user
-// menu, or Log In and Sign Up when signed out). Needs a live check: Kick has few stable hooks here.
+// menu, or the language globe, Log In and Sign Up when signed out). Kick keeps two top bars in the
+// page, a phone one (`nav.z-navbar`) and the desktop one (`nav.z-[402]`), and hides one of them by
+// screen width: the button goes in the one drawn. Checked live (kick.com, 2026-11).
 const TOP_BAR = ['[data-testid="navbar"]', '#nav-main', 'nav:not([data-sidebar])', 'header'];
 const TOP_RIGHT = [
+  '[data-testid="navbar-display-language"]',
   '[data-testid*="notification"]',
   'button[aria-label*="otification" i]',
   '[data-testid="user-menu"]',
@@ -62,7 +72,12 @@ export const kick: Site = {
   },
   messages(root) {
     const out = root instanceof Element && root.matches(MESSAGE) ? [root] : [];
-    return out.concat([...root.querySelectorAll(MESSAGE)]);
+    const all = out.concat([...root.querySelectorAll(MESSAGE)]);
+    // Lines of a hidden copy of the chat are left alone while another copy is drawn; they get done
+    // when the page switches to that copy (the app follows `chatRoots`).
+    const doc = root instanceof Document ? root : (root as Node).ownerDocument;
+    const live = doc && doc.querySelectorAll(LIST).length > 1 ? liveList(doc) : null;
+    return live ? all.filter((m) => m.closest(LIST) === live) : all;
   },
   body(message) {
     // The ": " after the username closes the name block; the text is what follows it, either
@@ -109,7 +124,7 @@ export const kick: Site = {
     return null;
   },
   chatList(doc) {
-    return doc.querySelector('#chatroom-messages');
+    return liveList(doc);
   },
   // Kick's own time at the start of a line ("02:06 AM"), when its timestamps are on.
   siteTime(message) {
@@ -118,11 +133,11 @@ export const kick: Site = {
   },
   // Lighter chat: only Kick's chat list is watched.
   chatRoots(doc) {
-    const list = doc.querySelector('#chatroom-messages');
+    const list = liveList(doc);
     return list ? [list] : [];
   },
   chatScroller(doc) {
-    const list = doc.querySelector('#chatroom-messages');
+    const list = liveList(doc);
     return list ? (scrollerOf(list) ?? (list as HTMLElement)) : null;
   },
   chatInput(doc) {
@@ -145,7 +160,7 @@ export const kick: Site = {
   // dialog that has a bare profile link (`/name`) and isn't the chat itself.
   userCard(doc) {
     for (const card of doc.querySelectorAll('[data-testid*="user-card"], [data-testid*="user-info"], [role="dialog"], [data-radix-popper-content-wrapper]')) {
-      if (card.closest('#chatroom-messages')) continue;
+      if (card.closest(LIST)) continue;
       const login = cardLogin(card, 'a[href^="/"]');
       if (login) return { card, login };
     }
@@ -167,7 +182,7 @@ export const kick: Site = {
     return doc.querySelector<HTMLElement>('#send-message-button, [data-testid="send-message-button"], button[aria-label="Send message" i]');
   },
   menuSlot(doc) {
-    const bar = firstOf(doc, TOP_BAR);
+    const bar = shownOf(doc, TOP_BAR);
     if (!bar) return null;
     const right = allOf(bar, TOP_RIGHT);
     if (right.length) return barSlot(null, right[0]!, right);
