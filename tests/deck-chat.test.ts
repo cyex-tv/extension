@@ -4,11 +4,38 @@
 // colours, hotkeys and the new defaults.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App, ROOT_CHECK_MS } from '../src/content/app';
-import type { Feature, MessageInfo } from '../src/features/types';
+import type { Feature, FeatureContext, MessageInfo } from '../src/features/types';
 import { twitchExtras, twitchNotice } from '../src/main/react';
-import type { FetchJson } from '../src/providers/types';
-import { DEFAULTS } from '../src/settings';
+import type { EmoteSet, FetchJson } from '../src/providers/types';
 import { twitch } from '../src/sites/twitch';
+import { EmoteIndex } from '../src/chat/index';
+import { DEFAULT_ORDER } from '../src/providers';
+import { DEFAULTS, HISTORY_MAX, type Settings, compact, hiddenInRule, merge, personRule } from '../src/settings';
+import type { Site } from '../src/sites/index';
+import { chatPause, holdChat, pausedText } from '../src/features/scroll/pause';
+import { RECENT_URL, loadHistory, trim } from '../src/features/history/index';
+import { compileIgnores, compilePattern, compileRules } from '../src/features/highlights/match';
+import { fold, foldMap } from '../src/features/highlights/lookalike';
+import { WhenSense, holds, readWhen } from '../src/features/highlights/when';
+import { highlights } from '../src/features/highlights/highlights';
+import { ignores } from '../src/features/highlights/ignores';
+import { badgeHighlights, badgeMatch } from '../src/features/highlights/badges';
+import { noticeHighlights } from '../src/features/highlights/notices';
+import { INBOX_KEY } from '../src/features/highlights/inbox';
+import { readNotifyRequest } from '../src/features/notify/rules';
+import { itemNode } from '../src/menu/items';
+import { type Item, findSection } from '../src/options/schema';
+import { SIMILAR_FLIP, flipSimilar, similarCss, similarMessages } from '../src/features/lines/similar';
+import { EMOTE_CHANGES_EVENT, LINES_KEPT, changeText, emoteChange, emoteChanges } from '../src/features/emotes/changes';
+import { plainNameLinks, plainNames } from '../src/features/names/plain';
+import { userColors } from '../src/features/people/colors';
+import { NotesStore, readNotes } from '../src/features/people/notes';
+import { buildNotes } from '../src/features/people/notes-card';
+import { SEVENTV_GLOBAL } from './fixtures';
+import { shortcuts } from '../src/features/people/shortcuts';
+import { lineSelect } from '../src/features/scroll/select';
+import { timestamps } from '../src/features/looks/timestamps';
+import { kick } from '../src/sites/kick';
 
 const LIST = '<div class="wrap"><div data-test-selector="chat-scrollable-area__message-container"></div></div>';
 const line = (text: string, login = 'nora') =>
@@ -99,11 +126,6 @@ describe('page script readers', () => {
 });
 
 // --- Shared helpers for the feature tests below -------------------------------------------------
-import { EmoteIndex } from '../src/chat/index';
-import type { FeatureContext } from '../src/features/types';
-import { DEFAULT_ORDER } from '../src/providers';
-import { type Settings, compact, merge } from '../src/settings';
-import type { Site } from '../src/sites/index';
 
 let clock = 1_000_000;
 const withS = (over: Record<string, unknown>): Settings => merge({ ...compact(DEFAULTS), ...JSON.parse(JSON.stringify(over)) });
@@ -120,7 +142,6 @@ function say(f: Feature, text: string, login = 'nora', over: Partial<MessageInfo
 }
 
 // --- Pause ---------------------------------------------------------------------------------------
-import { chatPause, holdChat, pausedText } from '../src/features/scroll/pause';
 
 describe('pause chat', () => {
   let box: HTMLElement;
@@ -226,8 +247,6 @@ describe('pause chat', () => {
 });
 
 // --- History cap and messages kept ---------------------------------------------------------------------
-import { RECENT_URL, loadHistory, trim } from '../src/features/history/index';
-import { HISTORY_MAX } from '../src/settings';
 
 describe('history cap and messages kept', () => {
   const priv = (n: number, at: number) => `@id=m${n};tmi-sent-ts=${at};user-id=${n} :u${n}!u${n}@u${n} PRIVMSG #chan :line ${n}`;
@@ -272,16 +291,6 @@ describe('history cap and messages kept', () => {
 });
 
 // --- Highlights: look-alikes, conditions, built-ins, per-rule alerts, silent chats ---------------------
-import { compileIgnores, compilePattern, compileRules } from '../src/features/highlights/match';
-import { fold, foldMap } from '../src/features/highlights/lookalike';
-import { WhenSense, holds, readWhen } from '../src/features/highlights/when';
-import { highlights } from '../src/features/highlights/highlights';
-import { ignores } from '../src/features/highlights/ignores';
-import { badgeHighlights, badgeMatch } from '../src/features/highlights/badges';
-import { noticeHighlights } from '../src/features/highlights/notices';
-import { INBOX_KEY } from '../src/features/highlights/inbox';
-import { readNotifyRequest } from '../src/features/notify/rules';
-import { hiddenInRule, personRule } from '../src/settings';
 
 const memory = (data: Record<string, unknown> = {}): ExtStorageArea & { data: Record<string, unknown> } => ({
   data,
@@ -500,8 +509,6 @@ describe('filters: hidden in one chat', () => {
 });
 
 // --- Settings page: rule conditions fold under the row, built-ins are one row each ---------------------
-import { itemNode } from '../src/menu/items';
-import { type Item, findSection } from '../src/options/schema';
 
 describe('settings page rows for rules and built-ins', () => {
   const ictx = (settings: Settings, update: (s: Settings) => void) =>
@@ -554,7 +561,6 @@ describe('settings page rows for rules and built-ins', () => {
 });
 
 // --- Near-duplicates: wider ranges, your own lines, Ctrl+H flip -------------------------------------
-import { SIMILAR_FLIP, flipSimilar, similarCss, similarMessages } from '../src/features/lines/similar';
 
 describe('near-duplicates', () => {
   it('reaches back up to 10 minutes and can check your own lines', () => {
@@ -591,13 +597,6 @@ describe('near-duplicates', () => {
 });
 
 // --- Chat: emote changes, plain names, your colour for a name ---------------------------------------
-import { EMOTE_CHANGES_EVENT, LINES_KEPT, changeText, emoteChange, emoteChanges } from '../src/features/emotes/changes';
-import { plainNameLinks, plainNames } from '../src/features/names/plain';
-import { userColors } from '../src/features/people/colors';
-import { NotesStore, readNotes } from '../src/features/people/notes';
-import { buildNotes } from '../src/features/people/notes-card';
-import { SEVENTV_GLOBAL } from './fixtures';
-import type { EmoteSet } from '../src/providers/types';
 
 describe('emote changes', () => {
   const set = (...e: [string, string][]): EmoteSet => ({ provider: '7tv', scope: 'channel', emotes: e.map(([id, name]) => ({ provider: '7tv', id, name, zeroWidth: false, animated: false, images: [] })) });
@@ -716,8 +715,6 @@ describe('settings shape', () => {
 });
 
 // --- Hotkeys: Ctrl+H, picking lines ------------------------------------------------------------------
-import { shortcuts } from '../src/features/people/shortcuts';
-import { lineSelect } from '../src/features/scroll/select';
 
 describe('hotkeys', () => {
   const key = (k: string, extra: KeyboardEventInit = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k.length === 1 ? `Key${k.toUpperCase()}` : k, bubbles: true, cancelable: true, ...extra }));
@@ -805,8 +802,6 @@ describe('hotkeys', () => {
 });
 
 // --- Defaults moved to cyex deck's ---------------------------------------------------------------------
-import { timestamps } from '../src/features/looks/timestamps';
-import { kick } from '../src/sites/kick';
 
 describe('defaults as cyex deck', () => {
   it('alternate lines, timestamps, name clicks, same chatter only, follower presets, history 500', () => {
