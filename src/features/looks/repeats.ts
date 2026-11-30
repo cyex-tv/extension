@@ -36,6 +36,19 @@ export function repeatKey(text: string, isEmote: (word: string) => boolean = () 
 }
 
 /**
+ * A message as compared by "Similar messages": the same cleaning as repeats (case, invisible
+ * characters, stacked accents, punctuation around words), words joined by one space.
+ */
+export function compareText(text: string): string {
+  const cleaned = text.normalize('NFKC').replace(INVISIBLE, '').replace(ZALGO, '').trim();
+  return cleaned
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => (w.replace(EDGE_PUNCT, '') || w).toLowerCase())
+    .join(' ');
+}
+
+/**
  * Lines already judged by an earlier run. A settings change starts the app over and every line on
  * the page comes through again; counting them a second time would fold old lines into new groups.
  */
