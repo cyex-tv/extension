@@ -69,6 +69,56 @@ export const TWITCH_REPLAY =
   ['one KEKW', 'two'].map((t, i) => `<li><div class="vod-message" data-cyextv-uid="${100 + i}"><div class="vod-message__header"><button>0:0${i}:10</button></div><div class="vod-message__content"><div class="video-chat__message"><a class="video-chat__message-author" href="/nora"><span class="chat-author__display-name">Nora</span></a><div class="video-chat__message"><span>: </span><span class="message"><span class="text-fragment" data-a-target="chat-message-text">${t}</span></span></div></div></div></div></li>`).join('') +
   '</ul></div>';
 
+/**
+ * One chat replay line as twitch.tv drew it in November 2026 (class names trimmed to the stable
+ * ones): the words are the last span of `.video-chat__message`, with no class of their own.
+ */
+export const TWITCH_REPLAY_LIVE =
+  '<div class="video-chat__message-list-wrapper"><div><ul><li><div class="vod-message">' +
+  '<div class="vod-message__header"><div><div><button class="tw-interactable"><div><p>59:51</p></div></button></div></div></div>' +
+  '<div><div><div><span><div><a data-a-target="chat-badge"><img alt="Prime badge" class="chat-badge"></a></div></span>' +
+  '<a class="tw-link video-chat__message-author" href="/nora_9"><span><span class="chat-author__display-name" data-a-target="chat-message-username" data-a-user="nora_9" data-test-selector="message-username">Nora_9</span></span></a>' +
+  '<div class="video-chat__message"><span>:</span><span><span class="text-fragment" data-a-target="chat-message-text">hello KEKW</span><div><div><div tabindex="0"><img alt="Kappa" class="chat-line__message--emote"></div></div></div></span></div>' +
+  '</div><div class="video-chat__message-menu"><div></div></div></div></div></div></li></ul></div></div>';
+
+type FakeFiber = { memoizedProps: Record<string, unknown>; return: FakeFiber | null };
+
+/** A chain of fibers, the first item nearest the element. */
+const chain = (props: Record<string, unknown>[]): FakeFiber | null =>
+  props.reduceRight<FakeFiber | null>((up, p) => ({ memoizedProps: p, return: up }), null);
+
+/**
+ * The React props above a replay line and the replay list on twitch.tv (November 2026), with fake
+ * IDs: the line's component two fibers up holds `messageContext` ({ author, comment }, the
+ * commenter as a bare ID string); about 50 fibers above the list sits the chat panel with
+ * `channelID` and `channelLogin`, and nearer components have `channelID` alone.
+ */
+export function twitchReplayProps(): { line: FakeFiber | null; list: FakeFiber | null } {
+  const filler = (n: number) => Array.from({ length: n }, (_, i) => ({ className: `Layout-${i}` }));
+  const messageContext = {
+    author: { id: '1000001', name: 'nora_9', displayName: 'Nora_9' },
+    comment: {
+      channelId: '2000002',
+      commenter: '1000001',
+      videoId: '3000003',
+      contentOffset: 3588,
+      id: '00000000-0000-4000-8000-000000000001',
+      message: { id: 'fake', isAction: false, tokens: [], userColor: '#DAA520' },
+      userBadges: { bits: '1000' },
+    },
+  };
+  const line = chain([{ className: 'vod-message' }, { className: 'vod-message', display: 'flex' }, { messageContext, currentUser: null, timeStampOffset: 3588 }, ...filler(8)]);
+  const list = chain([
+    { className: 'video-chat__message-list-wrapper', tabIndex: -1 },
+    ...filler(32),
+    { currentVideoTime: 3607, videoID: '3000003', channelID: '2000002', blockedUsers: {} },
+    ...filler(17),
+    { videoID: '3000003', channelLogin: 'Nora_Channel', channelID: '2000002' },
+    ...filler(10),
+  ]);
+  return { line, list };
+}
+
 export const KICK_FIXTURES: Record<string, string> = {
   sidebar: '<div id="sidebar-wrapper" data-fixture></div>',
   sidebarFollowing: '<div id="sidebar-wrapper"><div data-testid="sidebar-following" data-fixture></div></div>',

@@ -21,7 +21,7 @@ import { DEFAULTS, type Settings, merge } from '../src/settings';
 import { PAGE_PARTS } from '../src/sites/index';
 import { kick } from '../src/sites/kick';
 import { TWITCH_PAGE, twitch } from '../src/sites/twitch';
-import { TWITCH_PAGE_FIXTURE, TWITCH_REPLAY } from './site-fixtures';
+import { TWITCH_PAGE_FIXTURE, TWITCH_REPLAY, TWITCH_REPLAY_LIVE, twitchReplayProps } from './site-fixtures';
 
 const withPage = (page: Partial<Settings['page']>, more: Partial<Settings> = {}): Settings => ({ ...DEFAULTS, ...more, page: { ...DEFAULTS.page, ...page } });
 const ctx = (settings: Settings, site = twitch): FeatureContext => ({ doc: document, site, settings, index: null as never, now: Date.now, channel: () => null, others: () => [], local: null });
@@ -414,6 +414,43 @@ describe('chat replay', () => {
     const list = document.createElement('div');
     (list as unknown as Record<string, unknown>)['__reactFiber$t'] = { memoizedProps: { video: { owner: { id: '42', login: 'Nora' } } } };
     expect(twitchReplayChannel(list)).toEqual({ id: '42', login: 'nora' });
+  });
+
+  it('reads them from the props twitch.tv has today (messageContext, and channelID with channelLogin far up)', () => {
+    const props = twitchReplayProps();
+    const line = document.createElement('div');
+    const list = document.createElement('div');
+    (line as unknown as Record<string, unknown>)['__reactFiber$t'] = props.line;
+    (list as unknown as Record<string, unknown>)['__reactFiber$t'] = props.list;
+    expect(twitchReplaySender(line)).toBe('1000001');
+    // The nearer component with channelID alone is passed over for the one that also has the login.
+    expect(twitchReplayChannel(list)).toEqual({ id: '2000002', login: 'nora_channel' });
+  });
+
+  it('takes the commenter ID alone when the author is missing, and checks every value', () => {
+    const at = (props: Record<string, unknown>) => {
+      const el = document.createElement('div');
+      (el as unknown as Record<string, unknown>)['__reactFiber$t'] = { memoizedProps: props, return: null };
+      return el;
+    };
+    expect(twitchReplaySender(at({ messageContext: { comment: { commenter: '55' } } }))).toBe('55');
+    expect(twitchReplaySender(at({ messageContext: { author: { id: '12a' }, comment: { commenter: '<b>' } } }))).toBeNull();
+    expect(twitchReplaySender(at({ comment: { commenter: '66' } }))).toBe('66');
+    expect(twitchReplayChannel(at({ channelID: '42', channelLogin: 'bad login' }))).toBeNull();
+    expect(twitchReplayChannel(at({ channelID: '4x2', channelLogin: 'nora' }))).toBeNull();
+    expect(twitchReplayChannel(at({ channelID: '42', channelLogin: 'a'.repeat(26) }))).toBeNull();
+  });
+
+  it('finds the author, name, badge slot and words in a replay line as twitch.tv draws it', () => {
+    document.body.innerHTML = TWITCH_REPLAY_LIVE;
+    const [line] = twitch.messages(document);
+    expect(line).toBeDefined();
+    expect(twitch.replay?.(line!)).toBe(true);
+    expect(twitch.body(line!)?.textContent).toBe('hello KEKW');
+    expect(twitch.nameElement(line!)?.textContent).toBe('Nora_9');
+    expect(twitch.badgeSlot(line!)?.classList.contains('video-chat__message-author')).toBe(true);
+    expect(twitch.login(line!)).toBe('nora_9');
+    expect(line!.querySelector(twitch.hide.replayTimes![0]!)?.textContent).toBe('59:51');
   });
 
   it('the page script reads the player’s numbers through its getters, and nothing else', () => {

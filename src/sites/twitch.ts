@@ -110,9 +110,10 @@ export const TWITCH_PAGE: Record<PagePart, readonly string[]> = {
 };
 
 // Chat replay of a past broadcast or a clip ("VOD chat"): its own line markup. The author sits in
-// `.video-chat__message-author`, the words in `.message` (`.text-fragment`s). Needs a live check.
+// `.video-chat__message-author`; on twitch.tv (November 2026) the words are the last span of
+// `.video-chat__message`, after the ":" span, with no class of their own.
 const REPLAY = '.vod-message';
-const REPLAY_BODY = ['.video-chat__message .message', '[data-test-selector="comment-message-selector"]'];
+const REPLAY_BODY = ['.video-chat__message .message', '[data-test-selector="comment-message-selector"]', '.video-chat__message > span:last-child'];
 const REPLAY_NAME = '.video-chat__message-author .chat-author__display-name, .video-chat__message-author [data-a-target="chat-message-username"], .chat-author__display-name';
 const isReplay = (message: Element) => message.matches(REPLAY);
 const LOGIN = /^[a-z0-9_]{2,25}$/;
