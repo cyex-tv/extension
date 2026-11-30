@@ -5,7 +5,7 @@ import { EMOTE_CLASS, emoteElement } from '../src/chat/render';
 import { HIDDEN_EMOTES_MAX, HiddenEmotesStore, emoteKey, emoteOf, hiddenEmoteCss, hideEmotes, readHidden } from '../src/features/cleanup/hide-emote';
 import type { FeatureContext } from '../src/features/types';
 import type { Emote } from '../src/providers/types';
-import { PAGES } from '../src/options/schema';
+import { findSection } from '../src/options/schema';
 import { CHAT_DEFAULTS, DEFAULTS, type Settings, merge } from '../src/settings';
 import type { Site } from '../src/sites/index';
 import { kick } from '../src/sites/kick';
@@ -263,8 +263,7 @@ describe('the settings', () => {
   });
 
   it('are on the settings page under Emotes and badges', () => {
-    const page = PAGES.find((p) => p.id === 'emotes')!;
-    const section = page.sections.find((s) => s.title === 'Hidden emotes')!;
+    const section = findSection('emotes', 'Hidden emotes')!;
     expect(section.items.map((i) => ('key' in i ? i.key : i.kind))).toEqual(['chat.emoteHide', 'chat.hiddenEmoteStyle', 'hiddenEmotes']);
   });
 });

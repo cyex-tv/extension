@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App, textOf } from '../src/content/app';
 import { type Feature, shouldRun } from '../src/features/types';
-import { PAGES, getPath, setPath } from '../src/options/schema';
+import { CATEGORIES, getPath, sectionsOf, setPath } from '../src/options/schema';
 import { CHAT_DEFAULTS, DEFAULTS, MAX_RULES, merge, mergeChat } from '../src/settings';
 import { cookie } from '../src/sites/index';
 import { twitch } from '../src/sites/twitch';
@@ -49,8 +49,8 @@ describe('chat settings', () => {
 
 describe('the settings page schema', () => {
   it('points every item at a real setting', () => {
-    for (const p of PAGES)
-      for (const s of p.sections)
+    for (const p of CATEGORIES)
+      for (const s of sectionsOf(p))
         for (const i of s.items) if ('key' in i) expect(getPath(DEFAULTS, i.key), `${p.id}: ${i.key}`).not.toBeUndefined();
   });
 

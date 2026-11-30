@@ -61,3 +61,23 @@ export const KICK_CHAT =
   '<div id="chatroom-messages">' +
   ['one', 'two'].map((t, i) => `<div data-index="${i}"><div><span>02:06 AM</span><div><button title="nora">nora</button></div><span aria-hidden="true">:&nbsp;</span><span class="font-normal">${t}</span></div></div>`).join('') +
   '</div><div><div data-testid="chat-input" contenteditable="true"></div></div><div id="slot"></div><button id="send-message-button">Send</button>';
+
+/**
+ * The top bar on twitch.tv, signed in: each item wrapped in a few divs as on the live site, the
+ * cyex.tv button's neighbours (Get Bits, Get Ad-Free) and the controls on the right.
+ */
+export const TWITCH_TOP_BAR =
+  '<nav class="top-nav" data-a-target="top-nav-container"><div class="left"><a href="/" aria-label="Twitch Home">Twitch</a></div><div class="search"><input type="search"></div>' +
+  '<div class="right">' +
+  '<div class="item"><div class="top-nav__prime"><button aria-label="Prime offers"></button></div></div>' +
+  '<div class="item"><div><div><button data-a-target="top-nav-get-bits-button" aria-label="Get Bits">Get Bits</button></div></div></div>' +
+  '<div class="item"><div><a href="https://www.twitch.tv/turbo" aria-label="Get Ad-Free">Get Ad-Free</a></div></div>' +
+  '<div class="item"><div><button data-a-target="whisper-box-button" aria-label="Whispers"></button></div></div>' +
+  '<div class="item"><div><button aria-label="Open Notifications"></button></div></div>' +
+  '<div class="item"><button data-a-target="user-menu-toggle" aria-label="Open user menu"></button></div>' +
+  '</div></nav>';
+
+/** The top bar on kick.com, signed in: logo, search, then the notification and user buttons. Needs a live check. */
+export const KICK_TOP_BAR =
+  '<nav class="fixed top-0 flex"><div class="left"><a href="/">Kick</a></div><div class="middle"><input type="search"></div>' +
+  '<div class="right"><button data-testid="notifications-button" aria-label="Notifications"></button><button data-testid="user-menu" aria-label="User menu"></button></div></nav>';

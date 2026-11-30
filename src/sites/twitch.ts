@@ -3,7 +3,7 @@
 // tags each message with its sender and <html> with the channel ID. Every Twitch selector the
 // extension uses is in this file, so a Twitch redesign is a fix here.
 import type { HideSelectors, TwitchHide } from '../hide';
-import { CHANNEL_ID, type Channel, MESSAGE_UUID, type Site, cardLogin, cookie, loginFromPath, taggedBadges, taggedFlags } from './index';
+import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type Site, taggedBadges, taggedFlags } from './index';
 
 // What "Hide on Twitch" hides. Several selectors per part, most stable first (data attributes,
 // then aria labels, then class names; `[class*=]` for Twitch's hashed CSS-module names). Hiding is
@@ -61,6 +61,18 @@ export const TWITCH_HIDE_SELECTORS: Record<TwitchHide, HideSelectors> = {
 };
 
 const MESSAGE = '[data-a-target="chat-line-message"]';
+
+// The top bar, and the items the cyex.tv button goes between: after Get Bits, before Get Ad-Free;
+// without either (signed out, or another layout), before the first of the controls on the right.
+const TOP_BAR = ['[data-a-target="top-nav-container"]', 'nav.top-nav', '.top-nav', 'nav:not(#side-nav):not([data-a-target^="side-nav"])'];
+const TOP_RIGHT = [
+  '[data-a-target="top-nav__whisper-button"]',
+  '[data-a-target="whisper-box-button"]',
+  'button[aria-label*="Notifications" i]',
+  '[data-a-target="user-menu-toggle"]',
+  '[data-a-target="login-button"]',
+  '[data-a-target="signup-button"]',
+];
 
 export const twitch: Site = {
   platform: 'twitch',
@@ -146,5 +158,13 @@ export const twitch: Site = {
   },
   sendButton(doc) {
     return doc.querySelector<HTMLElement>('[data-a-target="chat-send-button"]');
+  },
+  menuSlot(doc) {
+    const bar = firstOf(doc, TOP_BAR);
+    if (!bar) return null;
+    const right = allOf(bar, TOP_RIGHT);
+    const bits = firstOf(bar, TWITCH_HIDE_SELECTORS.topBits ?? []);
+    const turbo = firstOf(bar, TWITCH_HIDE_SELECTORS.topAdFree ?? []);
+    return barSlot(bits, turbo ?? right[0] ?? null, [...(turbo ? [turbo] : []), ...right]);
   },
 };

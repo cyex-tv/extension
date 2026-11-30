@@ -120,8 +120,8 @@ function doneStep(): HTMLElement[] {
     'ul',
     { className: 'tips' },
     el('li', {}, el('b', {}, 'Quick changes: '), 'click the cyex.tv icon in your browser’s toolbar. Pin it from the puzzle piece menu to keep it in view.'),
-    el('li', {}, el('b', {}, 'Everything else: '), 'All settings, from the same menu: hide parts of Twitch and Kick, highlights, nicknames.'),
-    el('li', {}, el('b', {}, 'This page: '), 'Settings, then About, then Show the welcome page.'),
+    el('li', {}, el('b', {}, 'Everything else: '), 'The cyex.tv button in the Twitch or Kick top bar, or Open settings in the same menu: hide parts of Twitch and Kick, highlights, nicknames.'),
+    el('li', {}, el('b', {}, 'This page: '), 'Settings, then Extension, then Show the welcome page; or Run setup on the menu’s Home.'),
   );
   return [
     el('p', { className: 'label' }, 'Done'),

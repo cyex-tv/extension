@@ -1,8 +1,11 @@
-// The settings page, as data: pages in a sidebar, sections on a page, items in a section. Grouped
-// and worded like cyex deck's settings, so the two read the same. The page (index.ts) draws it;
-// tests check every key points at a real setting.
+// The settings menu, as data: categories in the rail, sub-pages in a category (the content column
+// scrolls through all of them, each with a sticky head), sections on a sub-page (each with its own
+// Reset), items in a section. Worded like cyex deck's settings, so the two read the same. The menu
+// (src/menu/view.ts) draws it, in the page's dialog and on the options page; tests check every key
+// points at a real setting.
 import { type HideOption, KICK_HIDE, TWITCH_HIDE } from '../hide';
 import type { HighlightRule, IgnoreRule, PersonRule } from '../settings';
+import { MODERATION_SECTIONS } from '../features/moderation/schema';
 
 export type RuleField = { key: string; label: string; kind: 'text' | 'bool' | 'color'; hint?: string; placeholder?: string };
 
@@ -12,41 +15,47 @@ export type Item =
   | { kind: 'number'; key: string; label: string; hint?: string; min: number; max: number; unit: string; zero?: string }
   | { kind: 'names'; key: string; label: string; hint?: string; placeholder: string; raw?: boolean }
   | { kind: 'rules'; key: string; label: string; hint?: string; fields: RuleField[]; blank: HighlightRule | PersonRule | IgnoreRule }
-  /** Drawn by the page itself: the provider order and switches. */
+  /** Drawn by the menu itself: the provider order and switches. */
   | { kind: 'providers' }
   | { kind: 'cosmetics' }
-  /** Drawn by the page: nicknames and notes, from the device's storage. */
+  /** Drawn by the menu: nicknames and notes, from the device's storage. */
   | { kind: 'notes' }
-  /** Drawn by the page: the emotes hidden with a right-click, with Unhide. */
+  /** Drawn by the menu: the emotes hidden with a right-click, with Unhide. */
   | { kind: 'hiddenEmotes' }
-  /** A link to another page, as a row with a button. */
+  /** A link to another extension page, as a row with a button. */
   | { kind: 'link'; label: string; hint?: string; href: string; text: string }
   /** A list of keys and what they do (read only). */
   | { kind: 'shortcuts'; keys: [string, string][] }
-  /** Drawn by the page: export, import and reset everything. */
+  /** Drawn by the menu: export, import and reset everything. */
   | { kind: 'backup' };
 
 export type Section = { title: string; hint?: string; items: Item[] };
-/** The sidebar's groups, like cyex deck's settings. */
-export const GROUPS = ['Chat', 'Page', 'Extension'] as const;
+/** One sticky head in the content column; its sections follow under it. */
+export type SubPage = { id: string; title: string; hint?: string; sections: Section[] };
+/**
+ * The rail's groups. Moderation and Notifications are categories still to come (in Chat); a
+ * category with no sub-pages isn't drawn, so they can be added as data without touching the menu.
+ */
+export const GROUPS = ['Chat', 'Layout', 'Extension'] as const;
 export type Group = (typeof GROUPS)[number];
-/** A 24-grid Lucide path for the sidebar. */
-export type Page = { id: string; title: string; hint: string; group: Group; icon: string; sections: Section[] };
+/** A rail entry that opens into its sub-pages. `icon` is a 24-grid Lucide path. */
+export type Category = { id: string; title: string; hint: string; group: Group; icon: string; pages: SubPage[] };
 
-const PAGE_ICON = {
+const ICON = {
   chat: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
   emotes: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01',
   highlights: 'm12 3 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4l-5.2 2.7 1-5.8L3.5 9.2l5.9-.9z',
-  ignores: 'M9.9 4.2A10 10 0 0 1 12 4c7 0 10 8 10 8a17 17 0 0 1-2.2 3.2M6.6 6.6A16 16 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.4-1.6M2 2l20 20M14.1 14.1a3 3 0 1 1-4.2-4.2',
-  usercard: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
-  hide: 'M3 3h18v18H3zM9 3v18M14 9h4M14 13h4',
+  filters: 'M9.9 4.2A10 10 0 0 1 12 4c7 0 10 8 10 8a17 17 0 0 1-2.2 3.2M6.6 6.6A16 16 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.4-1.6M2 2l20 20M14.1 14.1a3 3 0 1 1-4.2-4.2',
+  users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
+  writing: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+  layout: 'M3 3h18v18H3zM9 3v18M14 9h4M14 13h4',
+  moderation: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
   channels: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
-  about: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01',
+  extension: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01',
 };
 
-/** One section per group, in the catalog's order. */
-function hideSections(options: readonly HideOption[], prefix: string): Section[] {
-  const groups = [...new Set(options.map((o) => o.group))];
+/** One section per hide group, in the catalog's order: only the groups named. */
+function hideSections(options: readonly HideOption[], prefix: string, groups: string[]): Section[] {
   return groups.map((g) => ({
     title: g,
     items: options.filter((o) => o.group === g).map((o) => ({ kind: 'toggle' as const, key: `${prefix}.${o.key}`, label: o.label, hint: o.hint })),
@@ -54,108 +63,111 @@ function hideSections(options: readonly HideOption[], prefix: string): Section[]
 }
 
 const COLOR_HINT = 'Tints the message. Empty goes back to the default.';
+const HIDE_HINT = 'Nothing is removed: switch a part back on and it returns at once.';
 
-export const PAGES: Page[] = [
+export const CATEGORIES: Category[] = [
   {
     id: 'chat',
     group: 'Chat',
-    icon: PAGE_ICON.chat,
+    icon: ICON.chat,
     title: 'Chat',
     hint: 'How chat looks and behaves.',
-    sections: [
+    pages: [
       {
+        id: 'messages',
         title: 'Messages',
-        items: [
+        sections: [
           {
-            kind: 'choice',
-            key: 'chat.deleted',
-            label: 'Deleted messages',
-            hint: 'Removed by a mod, or from someone timed out or banned.',
-            options: [
-              ['strike', 'Strike'],
-              ['faded', 'Faded'],
-              ['hidden', 'Hidden'],
-              ['site', 'Like the site'],
+            title: 'Messages',
+            items: [
+              {
+                kind: 'choice',
+                key: 'chat.deleted',
+                label: 'Deleted messages',
+                hint: 'Removed by a mod, or from someone timed out or banned.',
+                options: [
+                  ['strike', 'Strike'],
+                  ['faded', 'Faded'],
+                  ['hidden', 'Hidden'],
+                  ['site', 'Like the site'],
+                ],
+              },
+              { kind: 'toggle', key: 'chat.readableColors', label: 'Readable name colors', hint: 'Dark names are lightened (light names darkened) until they read well.' },
+              { kind: 'toggle', key: 'chat.alternate', label: 'Alternate line backgrounds' },
+              { kind: 'toggle', key: 'chat.separators', label: 'Lines between messages' },
+              { kind: 'toggle', key: 'chat.compact', label: 'Compact lines', hint: 'Less space above and below each message.' },
+              { kind: 'toggle', key: 'chat.lastRead', label: 'Last-read line', hint: 'Marks where you were when you switched away.' },
             ],
           },
-          { kind: 'toggle', key: 'chat.readableColors', label: 'Readable name colors', hint: 'Dark names are lightened (light names darkened) until they read well.' },
-          { kind: 'toggle', key: 'chat.alternate', label: 'Alternate line backgrounds' },
-          { kind: 'toggle', key: 'chat.separators', label: 'Lines between messages' },
-          { kind: 'number', key: 'chat.fontSize', label: 'Text size', hint: 'Chat text only.', min: 9, max: 32, unit: 'px', zero: 'Like the site' },
           {
-            kind: 'choice',
-            key: 'chat.font',
-            label: 'Font',
+            title: 'Timestamps',
+            hint: 'Twitch and Kick have their own timestamps too; use one or the other.',
+            items: [
+              { kind: 'toggle', key: 'chat.timestamps', label: 'Show timestamps', hint: 'Looks like 14:03.' },
+              { kind: 'toggle', key: 'chat.seconds', label: 'Seconds' },
+              {
+                kind: 'choice',
+                key: 'chat.clock',
+                label: 'Time format',
+                options: [
+                  ['24h', '24h'],
+                  ['12h', '12h'],
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'text',
+        title: 'Text',
+        sections: [
+          {
+            title: 'Text',
             hint: 'Chat text only.',
-            options: [
-              ['site', 'Like the site'],
-              ['system', 'System'],
-              ['serif', 'Serif'],
-              ['mono', 'Mono'],
+            items: [
+              { kind: 'number', key: 'chat.fontSize', label: 'Text size', min: 9, max: 32, unit: 'px', zero: 'Like the site' },
+              {
+                kind: 'choice',
+                key: 'chat.font',
+                label: 'Font',
+                options: [
+                  ['site', 'Like the site'],
+                  ['system', 'System'],
+                  ['serif', 'Serif'],
+                  ['mono', 'Mono'],
+                ],
+              },
+              { kind: 'number', key: 'chat.lineHeight', label: 'Line height', hint: 'Space between lines of a message.', min: 100, max: 200, unit: '%', zero: 'Like the site' },
             ],
           },
-          { kind: 'number', key: 'chat.lineHeight', label: 'Line height', hint: 'Space between lines of a message.', min: 100, max: 200, unit: '%', zero: 'Like the site' },
-          { kind: 'toggle', key: 'chat.compact', label: 'Compact lines', hint: 'Less space above and below each message.' },
-          { kind: 'toggle', key: 'chat.lastRead', label: 'Last-read line', hint: 'Marks where you were when you switched away.' },
           {
-            kind: 'choice',
-            key: 'chat.repeats',
-            label: 'Repeated messages',
-            hint: 'One message from several chatters within 20 seconds. Count folds them into the first with a “×3”; Count and dim keeps them, faded.',
-            options: [
-              ['off', 'Off'],
-              ['count', 'Count'],
-              ['dim', 'Count and dim'],
-            ],
-          },
-        ],
-      },
-      {
-        title: 'Clean text',
-        items: [
-          { kind: 'toggle', key: 'chat.cleanInvisible', label: 'Remove invisible characters', hint: 'Zero-width spaces and the like, so emotes at the end of a message still show.' },
-          { kind: 'toggle', key: 'chat.cleanZalgo', label: 'Tame stacked accents', hint: 'Cuts “zalgo” text that spills over other lines down to three marks per letter.' },
-        ],
-      },
-      {
-        title: 'Timestamps',
-        hint: 'Twitch and Kick have their own timestamps too; use one or the other.',
-        items: [
-          { kind: 'toggle', key: 'chat.timestamps', label: 'Show timestamps', hint: 'Looks like 14:03.' },
-          { kind: 'toggle', key: 'chat.seconds', label: 'Seconds' },
-          {
-            kind: 'choice',
-            key: 'chat.clock',
-            label: 'Time format',
-            options: [
-              ['24h', '24h'],
-              ['12h', '12h'],
+            title: 'Clean text',
+            items: [
+              { kind: 'toggle', key: 'chat.cleanInvisible', label: 'Remove invisible characters', hint: 'Zero-width spaces and the like, so emotes at the end of a message still show.' },
+              { kind: 'toggle', key: 'chat.cleanZalgo', label: 'Tame stacked accents', hint: 'Cuts “zalgo” text that spills over other lines down to three marks per letter.' },
             ],
           },
         ],
       },
       {
-        title: 'Writing',
-        items: [
-          { kind: 'toggle', key: 'chat.tabComplete', label: 'Tab completion', hint: 'Tab finishes emote and chatter names. After @ only chatters.' },
-          { kind: 'toggle', key: 'chat.mentionComma', label: 'Mention users with a comma', hint: 'Tab at the start of a message adds a comma: “@name, ”.' },
-          { kind: 'toggle', key: 'chat.emoteMenu', label: 'Emote menu', hint: 'A button by the message box with every emote, favorites and the ones you use most.' },
-        ],
-      },
-      {
-        title: 'Keyboard',
-        items: [
-          { kind: 'toggle', key: 'chat.shortcuts', label: 'Shortcuts', hint: 'Alt+E and / below. Tab completion has its own switch under Writing.' },
+        id: 'repeats',
+        title: 'Repeats',
+        sections: [
           {
-            kind: 'shortcuts',
-            keys: [
-              ['Alt+E', 'Open or close the emote menu'],
-              ['/', 'Jump to the message box (outside a text field)'],
-              ['Tab', 'Finish an emote or chatter name; again for the next match'],
-              ['Shift+Tab', 'Go back to the previous match'],
-              ['Esc', 'Close the emote menu'],
-              ['Arrows, Enter', 'Move in the emote menu and add the emote'],
-              ['Right-click', 'Favorite an emote in the menu'],
+            title: 'Repeats',
+            items: [
+              {
+                kind: 'choice',
+                key: 'chat.repeats',
+                label: 'Repeated messages',
+                hint: 'One message from several chatters within 20 seconds. Count folds them into the first with a “×3”; Count and dim keeps them, faded.',
+                options: [
+                  ['off', 'Off'],
+                  ['count', 'Count'],
+                  ['dim', 'Count and dim'],
+                ],
+              },
             ],
           },
         ],
@@ -165,67 +177,85 @@ export const PAGES: Page[] = [
   {
     id: 'emotes',
     group: 'Chat',
-    icon: PAGE_ICON.emotes,
+    icon: ICON.emotes,
     title: 'Emotes and badges',
     hint: 'Which emotes and badges show, and from where.',
-    sections: [
+    pages: [
       {
+        id: 'emotes',
         title: 'Emotes',
-        items: [
+        sections: [
           {
-            kind: 'choice',
-            key: 'animations',
-            label: 'Animations',
-            options: [
-              ['on', 'On'],
-              ['hover', 'On hover'],
-              ['off', 'Off'],
-            ],
-          },
-          { kind: 'toggle', key: 'animateOnlyFocused', label: 'Animate only when focused', hint: 'With Animations on: emotes, badges and cyex.tv paints hold still while this window is in the background.' },
-          { kind: 'toggle', key: 'tooltips', label: 'Tooltips', hint: 'Name, provider and author on hover.' },
-          { kind: 'toggle', key: 'chat.richTooltips', label: 'Large previews', hint: 'The tooltip shows the emote big, with its name and provider.' },
-          { kind: 'number', key: 'chat.emoteScale', label: 'Emote size', hint: 'cyex.tv, 7TV, BTTV and FFZ emotes in chat.', min: 50, max: 300, unit: '%', zero: 'Like the site' },
-          {
-            kind: 'choice',
-            key: 'chat.emoteClick',
-            label: 'Clicking an emote',
-            hint: 'In chat, on cyex.tv, 7TV, BTTV and FFZ emotes.',
-            options: [
-              ['insert', 'Adds it to your message'],
-              ['copy', 'Copies its name'],
-              ['off', 'Nothing'],
+            title: 'Emotes',
+            items: [
+              {
+                kind: 'choice',
+                key: 'animations',
+                label: 'Animations',
+                options: [
+                  ['on', 'On'],
+                  ['hover', 'On hover'],
+                  ['off', 'Off'],
+                ],
+              },
+              { kind: 'toggle', key: 'animateOnlyFocused', label: 'Animate only when focused', hint: 'With Animations on: emotes, badges and cyex.tv paints hold still while this window is in the background.' },
+              { kind: 'toggle', key: 'tooltips', label: 'Tooltips', hint: 'Name, provider and author on hover.' },
+              { kind: 'toggle', key: 'chat.richTooltips', label: 'Large previews', hint: 'The tooltip shows the emote big, with its name and provider.' },
+              { kind: 'number', key: 'chat.emoteScale', label: 'Emote size', hint: 'cyex.tv, 7TV, BTTV and FFZ emotes in chat.', min: 50, max: 300, unit: '%', zero: 'Like the site' },
+              {
+                kind: 'choice',
+                key: 'chat.emoteClick',
+                label: 'Clicking an emote',
+                hint: 'In chat, on cyex.tv, 7TV, BTTV and FFZ emotes.',
+                options: [
+                  ['insert', 'Adds it to your message'],
+                  ['copy', 'Copies its name'],
+                  ['off', 'Nothing'],
+                ],
+              },
             ],
           },
         ],
       },
       {
+        id: 'hidden',
         title: 'Hidden emotes',
-        hint: 'Right-click an emote in chat and pick Hide this emote. The list stays on this device.',
-        items: [
-          { kind: 'toggle', key: 'chat.emoteHide', label: 'Hide emotes with a right-click', hint: 'Shift or Ctrl with the right button keeps the browser’s menu. Off shows every emote again; the list is kept.' },
+        sections: [
           {
-            kind: 'choice',
-            key: 'chat.hiddenEmoteStyle',
-            label: 'A hidden emote shows as',
-            options: [
-              ['text', 'Its name'],
-              ['none', 'Nothing'],
+            title: 'Hidden emotes',
+            hint: 'Right-click an emote in chat and pick Hide this emote. The list stays on this device.',
+            items: [
+              { kind: 'toggle', key: 'chat.emoteHide', label: 'Hide emotes with a right-click', hint: 'Shift or Ctrl with the right button keeps the browser’s menu. Off shows every emote again; the list is kept.' },
+              {
+                kind: 'choice',
+                key: 'chat.hiddenEmoteStyle',
+                label: 'A hidden emote shows as',
+                options: [
+                  ['text', 'Its name'],
+                  ['none', 'Nothing'],
+                ],
+              },
+              { kind: 'hiddenEmotes' },
             ],
           },
-          { kind: 'hiddenEmotes' },
         ],
       },
-      { title: 'Which wins', hint: 'First wins when two have an emote with the same name.', items: [{ kind: 'providers' }] },
-      { title: 'Badges and paints', hint: 'Shown with chatters’ names. The tooltip names the provider.', items: [{ kind: 'cosmetics' }] },
       {
-        title: 'Other extensions',
-        items: [
+        id: 'providers',
+        title: 'Providers',
+        sections: [
+          { title: 'Which wins', hint: 'First wins when two have an emote with the same name.', items: [{ kind: 'providers' }] },
+          { title: 'Badges and paints', hint: 'Shown with chatters’ names. The tooltip names the provider.', items: [{ kind: 'cosmetics' }] },
           {
-            kind: 'toggle',
-            key: 'overrideOthers',
-            label: 'Draw anyway',
-            hint: 'Also show a provider’s emotes, and run the features it has, when its own extension (7TV, BTTV, FFZ) is installed.',
+            title: 'Other extensions',
+            items: [
+              {
+                kind: 'toggle',
+                key: 'overrideOthers',
+                label: 'Draw anyway',
+                hint: 'Also show a provider’s emotes, and run the features it has, when its own extension (7TV, BTTV, FFZ) is installed.',
+              },
+            ],
           },
         ],
       },
@@ -234,196 +264,350 @@ export const PAGES: Page[] = [
   {
     id: 'highlights',
     group: 'Chat',
-    icon: PAGE_ICON.highlights,
+    icon: ICON.highlights,
     title: 'Highlights',
     hint: 'Make messages stand out or ping you. Sounds start off.',
-    sections: [
+    pages: [
       {
+        id: 'builtin',
         title: 'Built in',
-        items: [
-          { kind: 'toggle', key: 'chat.mentions', label: 'Your name', hint: 'Messages that mention you.' },
-          { kind: 'toggle', key: 'chat.mentionSound', label: 'Sound for your name', hint: 'Plays a short chime.' },
-          { kind: 'toggle', key: 'chat.mentionsInbox', label: 'Keep a list of mentions', hint: 'The latest 50 show in the toolbar popup. Kept on this device only.' },
-          { kind: 'toggle', key: 'chat.firstMessages', label: 'First messages', hint: 'Someone’s first message in the channel.' },
-          { kind: 'toggle', key: 'chat.ownMessages', label: 'Your own messages' },
-          { kind: 'names', key: 'chat.myNames', label: 'Your other names', hint: 'Also count as you: a nickname, a second account. On Kick, add your name here.', placeholder: 'Name' },
-        ],
-      },
-      {
-        title: 'Sound',
-        hint: 'For your name and for rules with Sound on.',
-        items: [
+        sections: [
           {
-            kind: 'choice',
-            key: 'chat.sound',
-            label: 'Sound',
-            options: [
-              ['chime', 'Chime'],
-              ['ping', 'Ping'],
-              ['pop', 'Pop'],
+            title: 'Built in',
+            items: [
+              { kind: 'toggle', key: 'chat.mentions', label: 'Your name', hint: 'Messages that mention you.' },
+              { kind: 'toggle', key: 'chat.mentionSound', label: 'Sound for your name', hint: 'Plays a short chime.' },
+              { kind: 'toggle', key: 'chat.mentionsInbox', label: 'Keep a list of mentions', hint: 'The latest 50 show in the toolbar popup. Kept on this device only.' },
+              { kind: 'toggle', key: 'chat.firstMessages', label: 'First messages', hint: 'Someone’s first message in the channel.' },
+              { kind: 'toggle', key: 'chat.ownMessages', label: 'Your own messages' },
+              { kind: 'names', key: 'chat.myNames', label: 'Your other names', hint: 'Also count as you: a nickname, a second account. On Kick, add your name here.', placeholder: 'Name' },
             ],
           },
-          { kind: 'number', key: 'chat.volume', label: 'Volume', min: 0, max: 100, unit: '%' },
+          {
+            title: 'Sound',
+            hint: 'For your name and for rules with Sound on.',
+            items: [
+              {
+                kind: 'choice',
+                key: 'chat.sound',
+                label: 'Sound',
+                options: [
+                  ['chime', 'Chime'],
+                  ['ping', 'Ping'],
+                  ['pop', 'Pop'],
+                ],
+              },
+              { kind: 'number', key: 'chat.volume', label: 'Volume', min: 0, max: 100, unit: '%' },
+            ],
+          },
         ],
       },
       {
+        id: 'words',
         title: 'Words',
-        items: [
+        sections: [
           {
-            kind: 'rules',
-            key: 'chat.highlights',
-            label: 'Words',
-            fields: [
-              { key: 'pattern', label: 'Words or a regex', kind: 'text', placeholder: 'Words' },
-              { key: 'wholeWord', label: 'Whole word', kind: 'bool', hint: 'Only matches it on its own, not inside a longer word.' },
-              { key: 'matchCase', label: 'Match case', kind: 'bool', hint: 'Only matches the same capital and small letters.' },
-              { key: 'regex', label: 'Regex', kind: 'bool', hint: 'The pattern is a regular expression.' },
-              { key: 'wordsOnly', label: 'Color only the matched words', kind: 'bool', hint: 'The line stays plain; just the matching words get the color.' },
-              { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays the chime.' },
-              { key: 'color', label: 'Color', kind: 'color', hint: COLOR_HINT },
+            title: 'Words',
+            items: [
+              {
+                kind: 'rules',
+                key: 'chat.highlights',
+                label: 'Words',
+                fields: [
+                  { key: 'pattern', label: 'Words or a regex', kind: 'text', placeholder: 'Words' },
+                  { key: 'wholeWord', label: 'Whole word', kind: 'bool', hint: 'Only matches it on its own, not inside a longer word.' },
+                  { key: 'matchCase', label: 'Match case', kind: 'bool', hint: 'Only matches the same capital and small letters.' },
+                  { key: 'regex', label: 'Regex', kind: 'bool', hint: 'The pattern is a regular expression.' },
+                  { key: 'wordsOnly', label: 'Color only the matched words', kind: 'bool', hint: 'The line stays plain; just the matching words get the color.' },
+                  { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays the chime.' },
+                  { key: 'color', label: 'Color', kind: 'color', hint: COLOR_HINT },
+                ],
+                blank: { pattern: '', regex: false, wholeWord: true, matchCase: false, color: '', sound: false, wordsOnly: false },
+              },
             ],
-            blank: { pattern: '', regex: false, wholeWord: true, matchCase: false, color: '', sound: false, wordsOnly: false },
           },
         ],
       },
       {
+        id: 'people',
         title: 'People',
-        items: [
+        sections: [
           {
-            kind: 'rules',
-            key: 'chat.people',
-            label: 'People',
-            fields: [
-              { key: 'name', label: 'Name', kind: 'text', placeholder: 'Username' },
-              { key: 'sound', label: 'Sound', kind: 'bool' },
-              { key: 'color', label: 'Color', kind: 'color', hint: COLOR_HINT },
+            title: 'People',
+            items: [
+              {
+                kind: 'rules',
+                key: 'chat.people',
+                label: 'People',
+                fields: [
+                  { key: 'name', label: 'Name', kind: 'text', placeholder: 'Username' },
+                  { key: 'sound', label: 'Sound', kind: 'bool' },
+                  { key: 'color', label: 'Color', kind: 'color', hint: COLOR_HINT },
+                ],
+                blank: { name: '', color: '', sound: false },
+              },
             ],
-            blank: { name: '', color: '', sound: false },
+          },
+          {
+            title: 'Never highlight',
+            items: [{ kind: 'names', key: 'chat.neverHighlight', label: 'Never highlight', hint: 'These names never light up or play sounds, e.g. bots.', placeholder: 'Username, like nightbot' }],
           },
         ],
-      },
-      {
-        title: 'Never highlight',
-        items: [{ kind: 'names', key: 'chat.neverHighlight', label: 'Never highlight', hint: 'These names never light up or play sounds, e.g. bots.', placeholder: 'Username, like nightbot' }],
       },
     ],
   },
   {
-    id: 'ignores',
+    id: 'filters',
     group: 'Chat',
-    icon: PAGE_ICON.ignores,
-    title: 'Ignores',
+    icon: ICON.filters,
+    title: 'Filters',
     hint: 'Hide messages and people you don’t want to see. Only here, not on Twitch or Kick.',
-    sections: [
+    pages: [
       {
-        title: 'Words',
-        items: [
+        id: 'ignores',
+        title: 'Ignored words',
+        sections: [
           {
-            kind: 'rules',
-            key: 'chat.ignores',
-            label: 'Words',
-            fields: [
-              { key: 'pattern', label: 'Words or a regex', kind: 'text', placeholder: 'Words' },
-              { key: 'matchCase', label: 'Match case', kind: 'bool' },
-              { key: 'regex', label: 'Regex', kind: 'bool' },
-              { key: 'hide', label: 'Hide message', kind: 'bool', hint: 'Hides the whole message. Off: only the matching words are swapped.' },
-              { key: 'swap', label: 'Swap for', kind: 'text', placeholder: '***', hint: 'What the matching words turn into.' },
+            title: 'Words',
+            items: [
+              {
+                kind: 'rules',
+                key: 'chat.ignores',
+                label: 'Words',
+                fields: [
+                  { key: 'pattern', label: 'Words or a regex', kind: 'text', placeholder: 'Words' },
+                  { key: 'matchCase', label: 'Match case', kind: 'bool' },
+                  { key: 'regex', label: 'Regex', kind: 'bool' },
+                  { key: 'hide', label: 'Hide message', kind: 'bool', hint: 'Hides the whole message. Off: only the matching words are swapped.' },
+                  { key: 'swap', label: 'Swap for', kind: 'text', placeholder: '***', hint: 'What the matching words turn into.' },
+                ],
+                blank: { pattern: '', regex: false, matchCase: false, hide: false, swap: '***' },
+              },
             ],
-            blank: { pattern: '', regex: false, matchCase: false, hide: false, swap: '***' },
           },
         ],
       },
       {
-        title: 'Hidden for you',
-        items: [{ kind: 'names', key: 'chat.hiddenPeople', label: 'People', hint: 'Their messages don’t show, in every chat.', placeholder: 'Username' }],
+        id: 'people',
+        title: 'Hidden people',
+        sections: [
+          {
+            title: 'Hidden for you',
+            items: [{ kind: 'names', key: 'chat.hiddenPeople', label: 'People', hint: 'Their messages don’t show, in every chat.', placeholder: 'Username' }],
+          },
+        ],
       },
     ],
   },
   {
-    id: 'usercard',
+    id: 'users',
     group: 'Chat',
-    icon: PAGE_ICON.usercard,
-    title: 'Usercard',
-    hint: 'What the site’s user card shows besides its own.',
-    sections: [
+    icon: ICON.users,
+    title: 'Users',
+    hint: 'What the site’s user card shows besides its own, and your names for people.',
+    pages: [
       {
+        id: 'usercard',
         title: 'Usercard',
-        items: [
-          { kind: 'toggle', key: 'chat.usercardMessages', label: 'Messages', hint: 'Their latest messages in this chat since you opened it.' },
-          { kind: 'toggle', key: 'chat.usercardNotes', label: 'Nickname and note', hint: 'Fields on the card to name someone your way and keep a note.' },
-          { kind: 'toggle', key: 'chat.nicknames', label: 'Show nicknames in chat', hint: 'Instead of their display name. Hover the name for the real one and your note.' },
+        sections: [
+          {
+            title: 'Usercard',
+            items: [
+              { kind: 'toggle', key: 'chat.usercardMessages', label: 'Messages', hint: 'Their latest messages in this chat since you opened it.' },
+              { kind: 'toggle', key: 'chat.usercardNotes', label: 'Nickname and note', hint: 'Fields on the card to name someone your way and keep a note.' },
+              { kind: 'toggle', key: 'chat.nicknames', label: 'Show nicknames in chat', hint: 'Instead of their display name. Hover the name for the real one and your note.' },
+            ],
+          },
         ],
       },
-      { title: 'Nicknames and notes', hint: 'Kept on this device only; Twitch and Kick never see them.', items: [{ kind: 'notes' }] },
+      {
+        id: 'notes',
+        title: 'Nicknames and notes',
+        sections: [{ title: 'Nicknames and notes', hint: 'Kept on this device only; Twitch and Kick never see them.', items: [{ kind: 'notes' }] }],
+      },
+    ],
+  },
+  {
+    id: 'moderation',
+    group: 'Chat',
+    icon: ICON.moderation,
+    title: 'Moderation',
+    hint: 'Tools for channels you moderate. Every action is sent as a chat command from your own message box.',
+    pages: MODERATION_SECTIONS.map((section) => ({ id: section.title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), title: section.title, sections: [section] })),
+  },
+  {
+    id: 'writing',
+    group: 'Chat',
+    icon: ICON.writing,
+    title: 'Writing',
+    hint: 'The message box: completion, the emote menu and keys.',
+    pages: [
+      {
+        id: 'composer',
+        title: 'Message box',
+        sections: [
+          {
+            title: 'Completion',
+            items: [
+              { kind: 'toggle', key: 'chat.tabComplete', label: 'Tab completion', hint: 'Tab finishes emote and chatter names. After @ only chatters.' },
+              { kind: 'toggle', key: 'chat.mentionComma', label: 'Mention users with a comma', hint: 'Tab at the start of a message adds a comma: “@name, ”.' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'emote-menu',
+        title: 'Emote menu',
+        sections: [
+          {
+            title: 'Emote menu',
+            items: [{ kind: 'toggle', key: 'chat.emoteMenu', label: 'Emote menu', hint: 'A button by the message box with every emote, favorites and the ones you use most.' }],
+          },
+        ],
+      },
+      {
+        id: 'shortcuts',
+        title: 'Shortcuts',
+        sections: [
+          {
+            title: 'Keyboard',
+            items: [
+              { kind: 'toggle', key: 'chat.shortcuts', label: 'Shortcuts', hint: 'Alt+E and / below. Tab completion has its own switch under Message box.' },
+              {
+                kind: 'shortcuts',
+                keys: [
+                  ['Alt+E', 'Open or close the emote menu'],
+                  ['/', 'Jump to the message box (outside a text field)'],
+                  ['Tab', 'Finish an emote or chatter name; again for the next match'],
+                  ['Shift+Tab', 'Go back to the previous match'],
+                  ['Esc', 'Close the emote menu'],
+                  ['Arrows, Enter', 'Move in the emote menu and add the emote'],
+                  ['Right-click', 'Favorite an emote in the menu'],
+                ],
+              },
+            ],
+          },
+        ],
+      },
     ],
   },
   {
     id: 'twitch',
-    group: 'Page',
-    icon: PAGE_ICON.hide,
-    title: 'Hide on Twitch',
-    hint: 'Hide parts of Twitch you don’t use. Nothing is removed: switch a part back on and it returns at once.',
-    sections: [
-      ...hideSections(TWITCH_HIDE, 'chat.hide'),
-      { title: 'Channel points', items: [{ kind: 'toggle', key: 'chat.autoClaim', label: 'Claim bonus points', hint: 'Clicks the bonus chest when it shows, also while the points are hidden.' }] },
+    group: 'Layout',
+    icon: ICON.layout,
+    title: 'Twitch',
+    hint: `Hide parts of Twitch you don’t use. ${HIDE_HINT}`,
+    pages: [
+      { id: 'navigation', title: 'Navigation', sections: hideSections(TWITCH_HIDE, 'chat.hide', ['Top bar']) },
+      { id: 'sidebar', title: 'Sidebar', sections: hideSections(TWITCH_HIDE, 'chat.hide', ['Side bar']) },
+      {
+        id: 'channel',
+        title: 'Channel and chat',
+        sections: [
+          ...hideSections(TWITCH_HIDE, 'chat.hide', ['Under the stream', 'Over chat', 'In chat', 'By the message box']),
+          { title: 'Channel points', items: [{ kind: 'toggle', key: 'chat.autoClaim', label: 'Claim bonus points', hint: 'Clicks the bonus chest when it shows, also while the points are hidden.' }] },
+        ],
+      },
+      { id: 'player', title: 'Player', sections: hideSections(TWITCH_HIDE, 'chat.hide', ['Player']) },
     ],
   },
   {
     id: 'kick',
-    group: 'Page',
-    icon: PAGE_ICON.hide,
-    title: 'Hide on Kick',
-    hint: 'Hide parts of Kick you don’t use. Nothing is removed: switch a part back on and it returns at once.',
-    sections: hideSections(KICK_HIDE, 'chat.hideKick'),
+    group: 'Layout',
+    icon: ICON.layout,
+    title: 'Kick',
+    hint: `Hide parts of Kick you don’t use. ${HIDE_HINT}`,
+    pages: [
+      { id: 'sidebar', title: 'Sidebar', sections: hideSections(KICK_HIDE, 'chat.hideKick', ['Side bar']) },
+      { id: 'chat', title: 'Chat', sections: hideSections(KICK_HIDE, 'chat.hideKick', ['Over chat', 'By the message box']) },
+    ],
   },
   {
     id: 'channels',
-    group: 'Page',
-    icon: PAGE_ICON.channels,
+    group: 'Extension',
+    icon: ICON.channels,
     title: 'Channels',
     hint: 'Channels where the extension stays out.',
-    sections: [
+    pages: [
       {
+        id: 'off',
         title: 'Switched off',
-        items: [{ kind: 'names', key: 'disabledChannels', label: 'Channels', placeholder: 'twitch:name or kick:name', raw: true, hint: 'The popup switches the open channel on or off.' }],
+        sections: [
+          {
+            title: 'Switched off',
+            items: [{ kind: 'names', key: 'disabledChannels', label: 'Channels', placeholder: 'twitch:name or kick:name', raw: true, hint: 'The popup and Home switch the open channel on or off.' }],
+          },
+        ],
       },
     ],
   },
   {
-    id: 'about',
+    id: 'extension',
     group: 'Extension',
-    icon: PAGE_ICON.about,
-    title: 'About',
+    icon: ICON.extension,
+    title: 'Extension',
     hint: 'Theme, backup, and the welcome page.',
-    sections: [
+    pages: [
       {
+        id: 'look',
         title: 'Look',
-        items: [
+        sections: [
           {
-            kind: 'choice',
-            key: 'theme',
-            label: 'Theme',
-            hint: 'For the popup and these pages. Twitch and Kick keep their own.',
-            options: [
-              ['dark', 'Dark'],
-              ['light', 'Light'],
-              ['system', 'Like the system'],
+            title: 'Look',
+            items: [
+              {
+                kind: 'choice',
+                key: 'theme',
+                label: 'Theme',
+                hint: 'For this menu, the popup and the extension’s pages. Twitch and Kick keep their own.',
+                options: [
+                  ['dark', 'Dark'],
+                  ['light', 'Light'],
+                  ['system', 'Like the system'],
+                ],
+              },
             ],
           },
         ],
       },
       {
+        id: 'backup',
         title: 'Backup',
-        hint: 'A file with your settings and, from this device, nicknames and notes. Nothing else.',
-        items: [{ kind: 'backup' }],
+        sections: [
+          {
+            title: 'Backup',
+            hint: 'A file with your settings and, from this device, nicknames and notes. Nothing else.',
+            items: [{ kind: 'backup' }],
+          },
+        ],
       },
       {
+        id: 'welcome',
         title: 'Welcome',
-        items: [{ kind: 'link', label: 'Welcome page', hint: 'The three short steps from the first install, to pick emotes and a starting look again.', href: 'onboarding.html', text: 'Show the welcome page' }],
+        sections: [
+          {
+            title: 'Welcome',
+            items: [{ kind: 'link', label: 'Welcome page', hint: 'The short steps from the first install, to pick emotes and a starting look again.', href: 'onboarding.html', text: 'Show the welcome page' }],
+          },
+        ],
       },
     ],
   },
 ];
+
+/** Earlier ids of the settings page, so old links (`options.html#usercard`) still land. */
+export const OLD_IDS: Record<string, string> = { ignores: 'filters', usercard: 'users', about: 'extension' };
+
+export const findCategory = (id: string): Category | undefined => CATEGORIES.find((c) => c.id === (OLD_IDS[id] ?? id));
+
+/** Every section of a category, in order. */
+export const sectionsOf = (c: Category): Section[] => c.pages.flatMap((p) => p.sections);
+
+/** A section by its category id and title (tests, and links into the menu). */
+export function findSection(category: string, title: string): Section | undefined {
+  const c = findCategory(category);
+  return c ? sectionsOf(c).find((s) => s.title === title) : undefined;
+}
 
 /** Reads a dotted key from an object. */
 export function getPath(obj: unknown, key: string): unknown {

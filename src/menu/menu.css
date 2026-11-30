@@ -1,0 +1,157 @@
+/* The settings menu, on top of popup.css's tokens and controls: a header, a rail of categories
+   with a search, and a content column that scrolls through a category's sub-pages under sticky
+   heads. The same rules draw the dialog on Twitch and Kick (in a shadow root, where the tokens
+   sit on `.cx`) and the options page. Tokens only: no colours, radii or durations of its own. */
+
+.menu { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); color: var(--text); font: 13px/1.45 var(--font-ui); -webkit-font-smoothing: antialiased; text-align: left; }
+.menu *, .menu *::before, .menu *::after { box-sizing: border-box; }
+.menu button, .menu input { font: inherit; color: inherit; }
+.menu :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.menu a { color: var(--accent-text); }
+
+/* Header: the hollow mark, the name, and × in the dialog. */
+.menu-head { display: flex; align-items: center; gap: 9px; flex: none; height: 44px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border); }
+.menu-mark { display: grid; place-items: center; color: var(--text); }
+.menu-title { font-weight: 700; font-size: .95rem; }
+.menu-sub { color: var(--dim); font-size: .85rem; }
+.menu-head .grow { flex: 1; }
+.menu-head .close { width: 30px; height: 30px; }
+.menu-head .close svg { width: 15px; height: 15px; }
+
+/* Rail and content. */
+.menu-body { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr); }
+.rail { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 10px 8px; border-right: 1px solid var(--border); background: var(--bg); }
+.rail-top { display: flex; align-items: center; gap: 4px; }
+.rail-top .search { flex: 1; width: 100%; }
+.rail-top .icon { flex: none; width: 30px; height: 30px; }
+.rail-top .icon svg { width: 16px; height: 16px; }
+.search-btn { display: none !important; }
+.rail-nav { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 2px 4px; }
+.nav-group { display: grid; gap: 1px; }
+.nav-label { margin: 0; padding: 0 10px 4px; }
+/* The open category: bold text and an accent icon, never a filled box. */
+.nav-item { display: flex; align-items: center; gap: 9px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); text-align: left; cursor: pointer; font-weight: 400; white-space: nowrap; }
+.nav-item svg { flex: none; width: 16px; height: 16px; color: var(--dim); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nav-item .name { overflow: hidden; text-overflow: ellipsis; }
+.nav-item:hover, .nav-sub:hover { background: var(--surface-hover); color: var(--text); }
+.nav-item:active, .nav-sub:active { opacity: .6; transition: none; }
+.nav-item[aria-current='page'] { color: var(--text); }
+.nav-item[aria-current='page'] .name { font-weight: 700; }
+.nav-item[aria-current='page'] svg { color: var(--accent-text); }
+.rail-nav :focus-visible { outline-offset: -2px; }
+.nav-subs { display: grid; gap: 1px; margin: 1px 0 4px; }
+/* The sub-page in view: a rail, not a wash. */
+.nav-sub { display: block; width: 100%; height: 28px; padding: 0 10px 0 35px; border: 0; border-radius: var(--radius); background: none; color: var(--dim); text-align: left; font-size: .8rem; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-sub[aria-current='location'] { color: var(--text); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .nav-item, .nav-sub { transition: background-color var(--fast), color var(--fast); }
+}
+
+/* Collapsed: icons only. The search becomes a button that opens the rail again. */
+.menu[data-collapsed] .menu-body { grid-template-columns: 52px minmax(0, 1fr); }
+.menu[data-collapsed] .rail { padding: 10px 6px; }
+.menu[data-collapsed] .rail-top { flex-direction: column; }
+.menu[data-collapsed] .rail-top .search, .menu[data-collapsed] .nav-label, .menu[data-collapsed] .nav-subs, .menu[data-collapsed] .nav-item .name { display: none; }
+.menu[data-collapsed] .search-btn { display: grid !important; }
+.menu[data-collapsed] .nav-item { justify-content: center; padding: 0; }
+.menu[data-collapsed] .nav-group + .nav-group { padding-top: 10px; border-top: 1px solid var(--border); }
+
+.content { position: relative; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 24px 24px; scrollbar-gutter: stable; }
+.content:focus { outline: none; }
+.content > * { max-width: 760px; }
+.view-head { padding: 18px 0 14px; }
+.view-head h1 { margin: 0 0 2px; font-size: 1.05rem; font-weight: 700; letter-spacing: 0; }
+.view-head h1:focus { outline: none; }
+.view-head .hint:empty { display: none; }
+
+/* One sub-page: a sticky head, then its sections. */
+.sub-page { display: grid; gap: 12px; padding-bottom: 22px; }
+/* The last sub-page can still scroll up to the top, so a jump to it lands and the rail agrees. */
+.sub-page[data-page]:last-child { min-height: 100%; align-content: start; }
+.sub-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; min-height: 38px; margin: 0 -24px; padding: 6px 24px; background: var(--bg); border-bottom: 1px solid var(--border); }
+.sub-head h2 { margin: 0; flex: 1; font-size: .9rem; font-weight: 700; }
+.sub-head h2:focus { outline: none; }
+.sub-head .date { flex: none; font-variant-numeric: tabular-nums; }
+.section { display: grid; gap: 6px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
+.section-head .label { margin: 0; }
+.sub-page > .hint, .section > .hint { margin-top: -4px; }
+.stack { display: grid; gap: 8px; }
+.home { padding-top: 2px; }
+.changes { margin: 0; padding-left: 18px; display: grid; gap: 4px; color: var(--muted); }
+.block.changes { padding: 10px 12px 10px 30px; }
+.block .link { justify-self: start; }
+
+/* Items (also the options page). */
+.row.static { cursor: default; }
+.row.static:hover { background: none; }
+.block { display: grid; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); }
+.input { height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; min-width: 0; }
+.input::placeholder { color: var(--dim); }
+.input:hover { border-color: var(--dim); }
+.input:focus { border-color: var(--accent); outline: none; }
+.input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.input.num { width: 112px; }
+.unit { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips:empty { display: none; }
+.chip { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding-left: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: .8rem; overflow-wrap: anywhere; }
+.chip .icon { width: 22px; height: 22px; }
+.rules { display: grid; background: var(--surface); border: 1px solid var(--border); }
+.rule { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.rule:last-child { border-bottom: 0; }
+.rule > .input { flex: 1 1 180px; }
+.rule.new > .input { flex: 1; }
+.rule > .login { flex: 0 0 140px; font-weight: 600; overflow-wrap: anywhere; }
+.check { display: inline-flex; align-items: center; gap: 5px; font-size: .8rem; color: var(--muted); cursor: pointer; }
+.check input { accent-color: var(--accent); margin: 0; }
+.colour { display: inline-flex; align-items: center; gap: 2px; }
+.swatch { width: 30px; height: 26px; padding: 0 2px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); cursor: pointer; }
+.swatch.unset { opacity: .45; }
+
+.btn { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: none; color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.btn:hover { background: var(--surface-hover); }
+.btn:active { opacity: .6; transition: none; }
+.btn.danger { color: var(--red); }
+.link { height: 22px; padding: 0 6px; border: 0; border-radius: var(--radius); background: none; color: var(--accent-text); font-size: .75rem; font-weight: 600; cursor: pointer; }
+.link:hover { background: var(--surface-hover); }
+.link:active { opacity: .6; transition: none; }
+.clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emote-thumb { flex: none; height: 28px; width: auto; max-width: 56px; object-fit: contain; }
+.panel > .wide { display: block; width: 100%; height: 36px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
+.panel > .wide:hover { background: var(--surface-hover); }
+
+.keys { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); }
+.keys dt { color: var(--muted); white-space: nowrap; }
+.keys dd { margin: 0; color: var(--muted); }
+kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); color: var(--text); font: 600 .74rem/18px var(--font-ui); text-align: center; }
+.empty { margin: 8px 0; color: var(--dim); }
+.field-error { margin: 0; padding: 6px 12px 8px; border: 1px solid var(--border); border-top: 0; background: var(--surface); color: var(--red); font-size: .78rem; }
+.content > .fine { padding: 16px 0 0; border-top: 0; }
+
+/* The dialog on Twitch and Kick: fixed in the middle of the window, shrinking to fit it. */
+.backdrop { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: 12px; background: var(--overlay); }
+.dialog { width: min(960px, 100%); height: min(720px, 100%); min-height: 0; overflow: hidden; background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-dialog); }
+.dialog:focus { outline: none; }
+.cx > .toast { z-index: var(--z-toast); font: 13px/1.45 var(--font-ui); color: var(--text); }
+@media (prefers-reduced-motion: no-preference) {
+  .backdrop { animation: menu-fade var(--fast) ease-out both; }
+  .dialog { animation: menu-in var(--base) var(--ease) both; }
+}
+@keyframes menu-fade { from { opacity: 0; } }
+@keyframes menu-in { from { opacity: 0; transform: scale(.97); } }
+
+@media (max-width: 640px) {
+  /* Phone width: the dialog is the whole window; the rail shows icons and opens over the content. */
+  .backdrop { padding: 0; }
+  .dialog { width: 100%; height: 100%; border: 0; border-radius: 0; }
+  .menu-body { grid-template-columns: 52px minmax(0, 1fr); }
+  .menu:not([data-collapsed]) .rail { position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: min(232px, 100%); box-shadow: var(--shadow-pop); }
+  .content { padding: 0 16px 20px; }
+  .sub-head { margin: 0 -16px; padding: 6px 16px; }
+  .row { flex-wrap: wrap; }
+  .row.static > .seg { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
+  .row.static > .seg button { flex: 1 1 auto; min-width: 0; padding: 0 6px; }
+  .keys { grid-template-columns: 1fr; gap: 2px; }
+  .keys dd { margin-bottom: 6px; }
+}

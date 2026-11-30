@@ -1,0 +1,312 @@
+// @vitest-environment jsdom
+// The in-page settings menu: the cyex.tv button in the sites' top bars, the dialog (open, close,
+// focus, Escape), the rail's scroll-spy and the search.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BUTTON_ID, BUTTON_LABEL, RECHECK_MS, buttonOf, menuButton, startMenuButton } from '../src/menu/button';
+import { closeMenu, isOpen, MENU_ID, openMenu, resetMenuForTests, shadowCss } from '../src/menu/index';
+import { Menu, pickInView } from '../src/menu/view';
+import { STORAGE_KEY, merge } from '../src/settings';
+import { kick } from '../src/sites/kick';
+import { twitch } from '../src/sites/twitch';
+import { KICK_TOP_BAR, TWITCH_TOP_BAR } from './site-fixtures';
+
+const flush = async () => {
+  for (let i = 0; i < 12; i++) await Promise.resolve();
+};
+
+type Data = Record<string, unknown>;
+const area = (d: Data): ExtStorageArea => ({
+  get: async (k) => (typeof k === 'string' ? (k in d ? { [k]: d[k] } : {}) : { ...d }),
+  set: async (items) => void Object.assign(d, items),
+});
+
+function stubChrome(sync: Data = {}, local: Data = {}) {
+  const sendMessage = vi.fn(async () => undefined);
+  vi.stubGlobal('chrome', {
+    runtime: { id: 'x', getURL: (p: string) => p, getManifest: () => ({ version: '0.1.0' }), sendMessage, openOptionsPage: vi.fn(), onMessage: { addListener() {} } },
+    tabs: { query: async () => [], create: vi.fn() },
+    storage: { sync: area(sync), local: area(local), onChanged: { addListener() {} } },
+  });
+  return { sendMessage };
+}
+
+describe('the cyex.tv button', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.useRealTimers();
+  });
+
+  /** The bar item (direct child of the right-hand row) that holds the element. */
+  const itemOf = (sel: string) => document.querySelector(sel)!.closest('.right > *');
+
+  it('is the hollow mark, labelled, and presses once per click', () => {
+    const pressed = vi.fn();
+    const host = menuButton(document, 'twitch', pressed);
+    const b = buttonOf(host)!;
+    expect(b.getAttribute('aria-label')).toBe(BUTTON_LABEL);
+    expect(BUTTON_LABEL).toBe('cyex.tv settings');
+    expect(host.shadowRoot!.querySelector('.tip')!.textContent).toBe('cyex.tv settings');
+    const svg = b.querySelector('svg')!;
+    expect(svg.getAttribute('viewBox')).toBe('1 3 29 26');
+    expect(svg.getAttribute('fill')).toBe('none');
+    expect(svg.getAttribute('stroke')).toBe('currentColor');
+    const rects = [...svg.querySelectorAll('rect')].map((r) => ['x', 'y', 'width', 'height'].map((a) => Number(r.getAttribute(a))));
+    expect(rects).toEqual([
+      [3, 5, 15, 6],
+      [10, 13, 18, 6],
+      [3, 21, 15, 6],
+    ]);
+    // One colour for all three bars, and no glow.
+    expect([...svg.querySelectorAll('rect')].every((r) => !r.getAttribute('fill') && !r.getAttribute('class'))).toBe(true);
+    expect(host.shadowRoot!.querySelector('style')!.textContent).not.toMatch(/drop-shadow|filter:|#[0-9a-f]{3,6}\b/i);
+    b.click();
+    expect(pressed).toHaveBeenCalledWith(b);
+  });
+
+  it('on Twitch sits between Get Bits and Get Ad-Free', () => {
+    document.body.innerHTML = TWITCH_TOP_BAR;
+    const started = startMenuButton(twitch, document, () => {});
+    const host = document.getElementById(BUTTON_ID)!;
+    expect(host.parentElement!.classList.contains('right')).toBe(true);
+    expect(host.previousElementSibling).toBe(itemOf('[data-a-target="top-nav-get-bits-button"]'));
+    expect(host.nextElementSibling).toBe(itemOf('a[href*="/turbo"]'));
+    started.stop();
+    expect(document.getElementById(BUTTON_ID)).toBeNull();
+  });
+
+  it('on Twitch keeps that spot when Bits and Turbo are hidden by our own switches', () => {
+    document.body.innerHTML = TWITCH_TOP_BAR;
+    // "Hide on Twitch" hides with CSS; the elements stay in the page.
+    document.querySelector<HTMLElement>('[data-a-target="top-nav-get-bits-button"]')!.style.display = 'none';
+    document.querySelector<HTMLElement>('a[href*="/turbo"]')!.style.display = 'none';
+    startMenuButton(twitch, document, () => {}).place();
+    const host = document.getElementById(BUTTON_ID)!;
+    expect(host.previousElementSibling).toBe(itemOf('[data-a-target="top-nav-get-bits-button"]'));
+    expect(host.nextElementSibling).toBe(itemOf('a[href*="/turbo"]'));
+  });
+
+  it('on Twitch without Get Ad-Free goes right after Get Bits; without either, before the whispers', () => {
+    document.body.innerHTML = TWITCH_TOP_BAR;
+    itemOf('a[href*="/turbo"]')!.remove();
+    let s = startMenuButton(twitch, document, () => {});
+    expect(document.getElementById(BUTTON_ID)!.previousElementSibling).toBe(itemOf('[data-a-target="top-nav-get-bits-button"]'));
+    s.stop();
+    itemOf('[data-a-target="top-nav-get-bits-button"]')!.remove();
+    s = startMenuButton(twitch, document, () => {});
+    const host = document.getElementById(BUTTON_ID)!;
+    expect(host.parentElement!.classList.contains('right')).toBe(true);
+    expect(host.nextElementSibling).toBe(itemOf('[data-a-target="whisper-box-button"]'));
+    s.stop();
+  });
+
+  it('on a page without a top bar (a popout chat) stays out', () => {
+    document.body.innerHTML = '<div id="root"><div data-test-selector="chat-scrollable-area__message-container"></div></div>';
+    expect(startMenuButton(twitch, document, () => {}).place()).toBe(false);
+    expect(document.getElementById(BUTTON_ID)).toBeNull();
+  });
+
+  it('on Kick sits before the notification and user controls', () => {
+    document.body.innerHTML = KICK_TOP_BAR;
+    const s = startMenuButton(kick, document, () => {});
+    const host = document.getElementById(BUTTON_ID)!;
+    expect(host.parentElement!.classList.contains('right')).toBe(true);
+    expect(host.nextElementSibling).toBe(document.querySelector('[data-testid="notifications-button"]'));
+    s.stop();
+    // Unknown controls: the start of the bar's right-hand group.
+    document.querySelectorAll('[data-testid]').forEach((e) => e.removeAttribute('data-testid'));
+    startMenuButton(kick, document, () => {});
+    expect(document.querySelector('.right')!.firstElementChild!.id).toBe(BUTTON_ID);
+  });
+
+  it('comes back when the site redraws its bar', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = TWITCH_TOP_BAR;
+    const s = startMenuButton(twitch, document, () => {});
+    expect(document.getElementById(BUTTON_ID)).not.toBeNull();
+    // The single-page app swaps the whole bar for a fresh one.
+    document.querySelector('nav')!.remove();
+    document.body.insertAdjacentHTML('afterbegin', TWITCH_TOP_BAR);
+    await flush();
+    expect(document.getElementById(BUTTON_ID)).toBeNull();
+    vi.advanceTimersByTime(RECHECK_MS);
+    const host = document.getElementById(BUTTON_ID)!;
+    expect(host.isConnected).toBe(true);
+    expect(host.previousElementSibling).toBe(itemOf('[data-a-target="top-nav-get-bits-button"]'));
+    s.stop();
+  });
+});
+
+describe('the dialog', () => {
+  let opener: HTMLButtonElement;
+  beforeEach(() => {
+    resetMenuForTests();
+    document.body.innerHTML = '<button id="opener">open</button>';
+    opener = document.querySelector('#opener')!;
+    opener.focus();
+  });
+  afterEach(() => {
+    resetMenuForTests();
+    vi.unstubAllGlobals();
+  });
+
+  const shadow = () => document.getElementById(MENU_ID)!.shadowRoot!;
+  const dialog = () => shadow().querySelector<HTMLElement>('[role="dialog"]')!;
+
+  it('opens over the page in its own shadow root, modal, labelled, focus inside', async () => {
+    stubChrome();
+    await openMenu({ opener });
+    expect(isOpen()).toBe(true);
+    const d = dialog();
+    expect(d.getAttribute('aria-modal')).toBe('true');
+    expect(shadow().getElementById(d.getAttribute('aria-labelledby')!)!.textContent).toBe('cyex.tv');
+    expect(shadow().querySelector('.menu-head svg')!.getAttribute('viewBox')).toBe('1 3 29 26');
+    expect(shadow().activeElement).toBe(shadow().querySelector('#search'));
+    expect(shadow().querySelector('#page h1')!.textContent).toBe('Home');
+    // The site's styles can't reach in; ours carry the tokens and no rem (the site's root size differs).
+    const css = shadow().querySelector('style')!.textContent!;
+    expect(css).toContain(':host { all: initial;');
+    expect(css).not.toMatch(/\d(?:\.\d+)?rem\b/);
+  });
+
+  it('Escape closes it and gives focus back to the button', async () => {
+    stubChrome();
+    await openMenu({ opener });
+    dialog().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(isOpen()).toBe(false);
+    expect(document.getElementById(MENU_ID)).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('Escape in a search with text clears it first', async () => {
+    stubChrome();
+    await openMenu({ opener });
+    const box = shadow().querySelector<HTMLInputElement>('#search')!;
+    box.value = 'timestamps';
+    box.dispatchEvent(new Event('input'));
+    expect(shadow().querySelector('#page h1')!.textContent).toBe('Search');
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(isOpen()).toBe(true);
+    expect(box.value).toBe('');
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(isOpen()).toBe(false);
+  });
+
+  it('closes from the backdrop and from ×, and opens again where it was', async () => {
+    stubChrome();
+    await openMenu({ opener });
+    const backdrop = shadow().querySelector<HTMLElement>('.backdrop')!;
+    // A click inside the dialog doesn't close it.
+    dialog().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    dialog().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(isOpen()).toBe(true);
+    backdrop.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(isOpen()).toBe(false);
+    await openMenu({ opener });
+    expect(isOpen()).toBe(true);
+    shadow().querySelector<HTMLButtonElement>('[aria-label="Close settings"]')!.click();
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('keeps Tab inside the dialog, both ways', async () => {
+    stubChrome();
+    await openMenu({ opener });
+    const all = [...shadow().querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]):not([hidden]), a[href], [tabindex]:not([tabindex="-1"])')].filter((e) => !e.closest('[hidden]'));
+    const first = all[0]!;
+    const last = all[all.length - 1]!;
+    last.focus();
+    last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(shadow().activeElement).toBe(first);
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+    expect(shadow().activeElement).toBe(last);
+  });
+
+  it('keeps its keys from the site, and Ctrl+K finds the search', async () => {
+    stubChrome();
+    await openMenu({ opener });
+    const site = vi.fn();
+    document.addEventListener('keydown', site);
+    const home = shadow().querySelector<HTMLButtonElement>('[data-fk="nav:home"]')!;
+    home.focus();
+    home.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, composed: true }));
+    expect(shadow().activeElement).toBe(shadow().querySelector('#search'));
+    expect(site).not.toHaveBeenCalled();
+    document.removeEventListener('keydown', site);
+  });
+
+  it('follows the Theme setting, and saves through the saver', async () => {
+    const sync: Data = { [STORAGE_KEY]: { theme: 'light' } };
+    stubChrome(sync);
+    await openMenu({ opener });
+    expect(shadow().querySelector<HTMLElement>('.cx')!.dataset.theme).toBe('light');
+    shadow().querySelector<HTMLButtonElement>('[data-fk="nav:extension"]')!.click();
+    const dark = [...shadow().querySelectorAll<HTMLButtonElement>('.seg button')].find((b) => b.value === 'dark')!;
+    dark.click();
+    await flush();
+    expect(merge(sync[STORAGE_KEY]).theme).toBe('dark');
+    expect(shadow().querySelector<HTMLElement>('.cx')!.dataset.theme).toBe('dark');
+  });
+
+  it('opens the welcome page through the background (a site page can’t)', async () => {
+    const { sendMessage } = stubChrome();
+    await openMenu({ opener });
+    [...shadow().querySelectorAll<HTMLButtonElement>('#page button')].find((b) => b.textContent === 'Run setup')!.click();
+    expect(sendMessage).toHaveBeenCalledWith({ type: 'open-page', page: 'onboarding.html' });
+  });
+
+  it('search filters every setting, grouped by category', async () => {
+    stubChrome();
+    await openMenu({ opener });
+    const box = shadow().querySelector<HTMLInputElement>('#search')!;
+    box.value = 'sidebar';
+    box.dispatchEvent(new Event('input'));
+    expect([...shadow().querySelectorAll('#page .sub-head h2')].map((h) => h.textContent)).toEqual(['Twitch', 'Kick']);
+    expect(shadow().querySelectorAll('#page .switch').length).toBeGreaterThan(3);
+    closeMenu();
+  });
+});
+
+describe('the shadow styles', () => {
+  it('put the tokens on the wrapper and turn rem into pixels', () => {
+    const css = shadowCss(":root { --a: 1; } :root[data-theme='light'] { --a: 2; } .x { font-size: .75rem; margin: 1rem; }");
+    expect(css).toContain(".cx { --a: 1; } .cx[data-theme='light'] { --a: 2; }");
+    expect(css).toContain('font-size: 12px; margin: 16px;');
+  });
+});
+
+describe('scroll-spy', () => {
+  it('picks the last sub-page whose top has been reached, and the last one at the end', () => {
+    const tops = [0, 300, 700, 1200];
+    expect(pickInView(tops, 0, 500, 1500)).toBe(0);
+    expect(pickInView(tops, 290, 500, 1500)).toBe(1);
+    expect(pickInView(tops, 699, 500, 1500)).toBe(2);
+    expect(pickInView(tops, 1000, 500, 1500)).toBe(3);
+    expect(pickInView([], 0, 500, 1500)).toBe(-1);
+  });
+
+  it('marks the sub-page in view in the rail, and a click jumps to it', async () => {
+    stubChrome();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), addEventListener() {} }));
+    document.body.innerHTML = '';
+    const menu = new Menu({ doc: document, root: document, mode: 'page', storage: chrome!.storage, version: '0.1.0', channel: () => null, openPage: () => {}, onTheme: () => {} });
+    document.body.append(menu.element);
+    await menu.start({ view: 'category', id: 'twitch' });
+    const pages = [...menu.content.querySelectorAll<HTMLElement>('.sub-page')];
+    expect(pages.map((p) => p.dataset.page)).toEqual(['navigation', 'sidebar', 'channel', 'player']);
+    pages.forEach((p, i) => Object.defineProperty(p, 'offsetTop', { value: [60, 400, 900, 2000][i], configurable: true }));
+    Object.defineProperties(menu.content, { clientHeight: { value: 600, configurable: true }, scrollHeight: { value: 2400, configurable: true } });
+    const marked = () => menu.element.querySelector('.nav-sub[aria-current="location"]')?.textContent;
+    menu.content.scrollTop = 950;
+    menu.spy();
+    expect(marked()).toBe('Channel and chat');
+    menu.content.scrollTop = 395;
+    menu.spy();
+    expect(marked()).toBe('Sidebar');
+    // A click in the rail scrolls there (at once, with reduced motion) and marks it.
+    menu.element.querySelector<HTMLButtonElement>('[data-fk="nav:twitch/player"]')!.click();
+    expect(menu.content.scrollTop).toBe(2000);
+    expect(marked()).toBe('Player');
+    vi.unstubAllGlobals();
+  });
+});
