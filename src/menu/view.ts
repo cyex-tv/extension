@@ -7,6 +7,7 @@
 // Every change is saved at once through the saver (diff saves, size limits); text fields save
 // when they lose focus or on Enter. Each section can go back to its defaults, with an undo.
 import { HIDDEN_EMOTES_KEY, HiddenEmotesStore } from '../features/cleanup/hide-emote';
+import { listsChanged, loadLists, makeLists } from '../features/composer/lists';
 import { NOTES_KEY, NotesStore } from '../features/people/notes';
 import { groupHits, isDefault, resetSection, restoreSection, search } from '../options/model';
 import { CATEGORIES, type Category, GROUPS, type Item, type Section, type SubPage, findCategory } from '../options/schema';
@@ -82,6 +83,8 @@ export class Menu {
   private saver!: Saver;
   private readonly notes = new NotesStore();
   private readonly hidden = new HiddenEmotesStore();
+  /** Quick replies, custom commands, emote aliases (this device). */
+  private readonly lists = makeLists();
   private route: Route = { view: 'home' };
   private query = '';
   private collapsed: boolean;
@@ -177,6 +180,8 @@ export class Menu {
     this.notes.subscribe(() => this.render());
     await this.hidden.load(storage.local);
     this.hidden.subscribe(() => this.render());
+    await loadLists(this.lists, storage.local);
+    for (const l of [this.lists.quickReplies, this.lists.commands, this.lists.aliases] as { subscribe(fn: () => void): unknown }[]) l.subscribe(() => this.render());
     if (route) this.route = route;
     this.ready = true;
     this.render();
@@ -188,6 +193,7 @@ export class Menu {
     if (!this.ready) return;
     if (area === 'local' && NOTES_KEY in changes) this.notes.replace(changes[NOTES_KEY]?.newValue);
     if (area === 'local' && HIDDEN_EMOTES_KEY in changes) this.hidden.replace(changes[HIDDEN_EMOTES_KEY]?.newValue);
+    listsChanged(this.lists, changes, area);
     if (area === 'sync' && STORAGE_KEY in changes) this.saver.stored(changes[STORAGE_KEY]?.newValue);
   }
 
@@ -235,6 +241,7 @@ export class Menu {
       toast: (text, undo) => this.toast(text, undo),
       notes: this.notes,
       hidden: this.hidden,
+      lists: this.lists,
       ruleError: this.ruleError,
       refuse: (e) => {
         this.ruleError = e;

@@ -7,6 +7,7 @@ import type { FetchJson } from '../providers/types';
 import { storeFor } from '../features/composer/store';
 import { HIDDEN_EMOTES_KEY, hiddenEmotes } from '../features/cleanup/hide-emote';
 import { NOTES_KEY, notes } from '../features/people/notes';
+import { listsChanged, loadLists, localLists } from '../features/composer/lists';
 import { migrateEmoteIds } from '../migrate-ids';
 import { startHealth } from '../health/index';
 import { OPEN_PAGE_MESSAGE, startMenuButton } from '../menu/button';
@@ -49,9 +50,12 @@ ext().storage.onChanged.addListener((changes, area) => {
   // Nicknames and notes changed in another tab or on the settings page: redraw, no restart.
   if (area === 'local' && NOTES_KEY in changes) notes.replace(changes[NOTES_KEY]?.newValue);
   if (area === 'local' && HIDDEN_EMOTES_KEY in changes) hiddenEmotes.replace(changes[HIDDEN_EMOTES_KEY]?.newValue);
+  // Quick replies, custom commands and emote aliases.
+  listsChanged(localLists, changes, area);
 });
 
 void notes.load(ext().storage.local);
+void loadLists(localLists, ext().storage.local);
 const loadedHidden = hiddenEmotes.load(ext().storage.local);
 
 /** Emote IDs stored from before the Snowflakes (ADR 0027): moved once the API answers, retried while it doesn't. */
