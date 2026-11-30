@@ -88,7 +88,7 @@ describe('the page and the quota', () => {
       storage: { sync: area(data.sync, syncSet as never), local: area(data.local), onChanged: { addListener() {} } },
     });
     location.hash = hash;
-    document.body.innerHTML = '<a class="skip" href="#page">Skip to settings</a><input id="search" /><nav id="nav"></nav><main id="page" tabindex="-1"></main><div id="toast"></div>';
+    document.body.innerHTML = '<a class="skip" href="#page">Skip to settings</a><div id="menu"></div>';
     await import('../src/options/index');
     await flush();
   }
@@ -168,7 +168,7 @@ describe('the page and the quota', () => {
     const saved = merge(data.sync[STORAGE_KEY]);
     expect(saved.chat.highlights.map((r) => r.regex)).toEqual([false, false]);
     expect(document.querySelector('#toast')!.textContent).toContain(regexNotice(2));
-    expect(regexNotice(2)).toBe('2 regex rules were imported switched off. Switch them on under Highlights or Ignores once you’ve checked them.');
+    expect(regexNotice(2)).toBe('2 regex rules were imported switched off. Switch them on under Highlights or Filters once you’ve checked them.');
     expect(Object.keys(data.local[NOTES_KEY] as object)).toEqual(['twitch:lumen_fox']);
     expect(data.local.hiddenEmotes).toHaveLength(1);
     expect(document.querySelector('#page')!.textContent).toContain('Replaces your settings, nicknames, notes and hidden emotes');
@@ -198,18 +198,19 @@ describe('the page and the quota', () => {
     expect(document.activeElement).toBe(document.querySelector('#page h1'));
   });
 
-  it('scrolls the open page into view in the horizontal nav', async () => {
+  it('the rail collapses to icons and opens again, saying which it is', async () => {
     await open('#kick');
-    const nav = document.querySelector<HTMLElement>('#nav')!;
-    Object.defineProperties(nav, { scrollWidth: { value: 900, configurable: true }, clientWidth: { value: 300, configurable: true }, offsetLeft: { value: 0, configurable: true } });
-    const proto = HTMLElement.prototype;
-    const left = vi.spyOn(proto, 'offsetLeft', 'get').mockReturnValue(600);
-    const width = vi.spyOn(proto, 'offsetWidth', 'get').mockReturnValue(100);
-    document.querySelector<HTMLButtonElement>('[data-fk="nav:twitch"]')!.click();
-    await flush();
-    expect(nav.scrollLeft).toBe(500);
-    left.mockRestore();
-    width.mockRestore();
+    const menu = document.querySelector<HTMLElement>('.menu')!;
+    const collapse = document.querySelector<HTMLButtonElement>('.rail .collapse')!;
+    expect(menu.hasAttribute('data-collapsed')).toBe(false);
+    expect(collapse.getAttribute('aria-label')).toBe('Collapse sidebar');
+    collapse.click();
+    expect(menu.hasAttribute('data-collapsed')).toBe(true);
+    expect(collapse.getAttribute('aria-expanded')).toBe('false');
+    // The search button opens it again, with the search focused.
+    document.querySelector<HTMLButtonElement>('.search-btn')!.click();
+    expect(menu.hasAttribute('data-collapsed')).toBe(false);
+    expect(document.activeElement).toBe(document.querySelector('#search'));
   });
 });
 

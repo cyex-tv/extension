@@ -9,6 +9,7 @@ import { HIDDEN_EMOTES_KEY, hiddenEmotes } from '../features/cleanup/hide-emote'
 import { NOTES_KEY, notes } from '../features/people/notes';
 import { migrateEmoteIds } from '../migrate-ids';
 import { startHealth } from '../health/index';
+import { OPEN_PAGE_MESSAGE, startMenuButton } from '../menu/button';
 import { STORAGE_KEY, type Theme, load } from '../settings';
 import { kick } from '../sites/kick';
 import { twitch } from '../sites/twitch';
@@ -66,5 +67,21 @@ async function migrateIds(attempt = 1): Promise<void> {
 }
 void migrateIds();
 startHealth(location.hostname.endsWith('kick.com') ? kick : twitch, () => theme);
+
+// The settings menu: its button is placed now, the menu itself (menu.js) loads on the first press.
+type MenuModule = typeof import('../menu/index');
+let menuModule: Promise<MenuModule> | null = null;
+function openMenu(button: HTMLElement) {
+  menuModule ??= import(/* @vite-ignore */ ext().runtime.getURL('menu.js')) as Promise<MenuModule>;
+  menuModule
+    .then((m) => m.openMenu({ opener: button }))
+    .catch((e) => {
+      // Couldn't load or open it here: the same menu on the options page instead.
+      menuModule = null;
+      console.warn('[cyex.tv]', e);
+      void ext().runtime.sendMessage({ type: OPEN_PAGE_MESSAGE, page: 'options.html' }).catch(() => {});
+    });
+}
+startMenuButton(location.hostname.endsWith('kick.com') ? kick : twitch, document, openMenu);
 
 start().catch((e) => console.warn('[cyex.tv]', e));

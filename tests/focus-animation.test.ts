@@ -7,7 +7,7 @@ import { renderEmotes } from '../src/chat/render';
 import { App } from '../src/content/app';
 import type { Emote } from '../src/providers/types';
 import { DEFAULTS, type Settings, merge } from '../src/settings';
-import { PAGES } from '../src/options/schema';
+import { findCategory } from '../src/options/schema';
 import { twitch } from '../src/sites/twitch';
 import { table } from './fixtures';
 
@@ -215,7 +215,7 @@ describe('the setting', () => {
   it('is a boolean that falls back to off, and is on the settings page next to Animations', () => {
     expect(merge({ animateOnlyFocused: true }).animateOnlyFocused).toBe(true);
     expect(merge({ animateOnlyFocused: 'yes' }).animateOnlyFocused).toBe(false);
-    const items = PAGES.find((p) => p.id === 'emotes')!.sections[0]!.items.map((i) => ('key' in i ? i.key : i.kind));
+    const items = findCategory('emotes')!.pages[0]!.sections[0]!.items.map((i) => ('key' in i ? i.key : i.kind));
     expect(items.indexOf('animateOnlyFocused')).toBe(items.indexOf('animations') + 1);
   });
 });

@@ -298,8 +298,8 @@ describe('the settings page', () => {
       tabs: { query: async () => [], create: vi.fn() },
       storage: { sync: area(sync), local: area(local), onChanged: { addListener: (f: typeof changed) => void (changed = f) } },
     });
-    location.hash = '#usercard';
-    document.body.innerHTML = '<input id="search" /><nav id="nav"></nav><main id="page"></main><div id="toast"></div>';
+    location.hash = '#users';
+    document.body.innerHTML = '<div id="menu"></div>';
     await import('../src/options/index');
     await flush();
   });

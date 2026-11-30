@@ -1,47 +1,83 @@
 // @vitest-environment jsdom
-// The settings page: groups, search, "reset this group", the backup file, and the page itself.
+// The settings menu's data and the options page: categories, search, "reset this group", the
+// backup file, and the page itself.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BACKUP_APP, backupFile, isDefault, itemKeys, readBackup, resetSection, search } from '../src/options/model';
-import { GROUPS, PAGES, getPath } from '../src/options/schema';
+import { BACKUP_APP, backupFile, groupHits, isDefault, itemKeys, readBackup, resetSection, search } from '../src/options/model';
+import { CATEGORIES, GROUPS, findCategory, findSection, getPath, sectionsOf } from '../src/options/schema';
 import { DEFAULTS, STORAGE_KEY, merge } from '../src/settings';
 import { SAVE_GAP_MS } from '../src/ui/saver';
 
-const section = (page: string, title: string) => PAGES.find((p) => p.id === page)!.sections.find((s) => s.title === title)!;
+const section = (category: string, title: string) => findSection(category, title)!;
 
-describe('pages', () => {
-  it('sit in the three groups, each with an icon, ids unique', () => {
-    expect(new Set(PAGES.map((p) => p.id)).size).toBe(PAGES.length);
-    for (const p of PAGES) {
-      expect(GROUPS).toContain(p.group);
-      expect(p.icon.length).toBeGreaterThan(5);
+/** Every setting key the settings page had before the menu regrouped it: none may go missing. */
+const KEYS_BEFORE = [
+  'chat.deleted', 'chat.readableColors', 'chat.alternate', 'chat.separators', 'chat.fontSize', 'chat.font', 'chat.lineHeight', 'chat.compact', 'chat.lastRead', 'chat.repeats',
+  'chat.cleanInvisible', 'chat.cleanZalgo', 'chat.timestamps', 'chat.seconds', 'chat.clock', 'chat.tabComplete', 'chat.mentionComma', 'chat.emoteMenu', 'chat.shortcuts',
+  'animations', 'animateOnlyFocused', 'tooltips', 'chat.richTooltips', 'chat.emoteScale', 'chat.emoteClick', 'chat.emoteHide', 'chat.hiddenEmoteStyle', 'emotes', 'order', 'cosmetics', 'overrideOthers',
+  'chat.mentions', 'chat.mentionSound', 'chat.mentionsInbox', 'chat.firstMessages', 'chat.ownMessages', 'chat.myNames', 'chat.sound', 'chat.volume', 'chat.highlights', 'chat.people', 'chat.neverHighlight',
+  'chat.ignores', 'chat.hiddenPeople', 'chat.usercardMessages', 'chat.usercardNotes', 'chat.nicknames', 'chat.autoClaim', 'disabledChannels', 'theme',
+];
+const DRAWN_BEFORE = ['providers', 'cosmetics', 'notes', 'hiddenEmotes', 'link', 'shortcuts', 'backup'];
+
+describe('categories', () => {
+  it('sit in the rail groups, each with an icon and sub-pages, ids unique', () => {
+    expect(new Set(CATEGORIES.map((c) => c.id)).size).toBe(CATEGORIES.length);
+    for (const c of CATEGORIES) {
+      expect(GROUPS).toContain(c.group);
+      expect(c.icon.length).toBeGreaterThan(5);
+      expect(c.pages.length).toBeGreaterThan(0);
+      expect(new Set(c.pages.map((p) => p.id)).size, c.id).toBe(c.pages.length);
+      for (const p of c.pages) expect(p.sections.length, `${c.id}/${p.id}`).toBeGreaterThan(0);
     }
-    expect(PAGES.filter((p) => p.group === 'Chat').map((p) => p.id)).toEqual(['chat', 'emotes', 'highlights', 'ignores', 'usercard']);
+    expect(CATEGORIES.filter((c) => c.group === 'Chat').map((c) => c.id)).toEqual(['chat', 'emotes', 'highlights', 'filters', 'users', 'writing']);
+    expect(findCategory('twitch')!.pages.map((p) => p.title)).toEqual(['Navigation', 'Sidebar', 'Channel and chat', 'Player']);
   });
 
   it('every item key points at a real setting', () => {
-    for (const p of PAGES) for (const s of p.sections) for (const i of s.items) for (const k of itemKeys(i)) expect(getPath(DEFAULTS, k), `${p.id} ${k}`).not.toBeUndefined();
+    for (const c of CATEGORIES) for (const s of sectionsOf(c)) for (const i of s.items) for (const k of itemKeys(i)) expect(getPath(DEFAULTS, k), `${c.id} ${k}`).not.toBeUndefined();
+  });
+
+  it('keeps every key and drawn item the settings page had, each once', () => {
+    const items = CATEGORIES.flatMap(sectionsOf).flatMap((s) => s.items);
+    const keys = items.flatMap(itemKeys).filter((k) => !k.startsWith('chat.hide.') && !k.startsWith('chat.hideKick.'));
+    expect([...keys].sort()).toEqual([...KEYS_BEFORE].sort());
+    for (const kind of DRAWN_BEFORE) expect(items.filter((i) => i.kind === kind), kind).toHaveLength(1);
+  });
+
+  it('old page ids still find their category', () => {
+    expect(findCategory('usercard')!.id).toBe('users');
+    expect(findCategory('ignores')!.id).toBe('filters');
+    expect(findCategory('about')!.id).toBe('extension');
   });
 
   it('every hint is one short line', () => {
-    for (const p of PAGES)
-      for (const s of p.sections)
+    for (const c of CATEGORIES)
+      for (const s of sectionsOf(c))
         for (const i of s.items) if ('hint' in i && i.hint) expect(i.hint.length, i.hint).toBeLessThan(160);
   });
 });
 
 describe('search', () => {
-  it('finds items by label, hint, section and page, every word', () => {
-    expect(search(PAGES, '')).toEqual([]);
-    const prime = search(PAGES, 'prime');
+  it('finds items by label, hint, section, sub-page and category, every word', () => {
+    expect(search(CATEGORIES, '')).toEqual([]);
+    const prime = search(CATEGORIES, 'prime');
     expect(prime).toHaveLength(1);
-    expect(prime[0]!.page.id).toBe('twitch');
+    expect(prime[0]!.category.id).toBe('twitch');
+    expect(prime[0]!.page.id).toBe('navigation');
     expect(prime[0]!.items.map((i) => ('key' in i ? i.key : ''))).toEqual(['chat.hide.topPrime']);
-    // Section words count too: "side bar kick" is Kick's side bar section only.
-    const kickSide = search(PAGES, 'side bar kick');
-    expect(kickSide.every((h) => h.page.id === 'kick')).toBe(true);
-    expect(search(PAGES, 'TIMESTAMPS').some((h) => h.section.title === 'Timestamps')).toBe(true);
-    expect(search(PAGES, '7tv order').some((h) => h.items.some((i) => i.kind === 'providers'))).toBe(true);
-    expect(search(PAGES, 'zzzz nothing')).toEqual([]);
+    // Section words count too: "side bar kick" is Kick's side bar only.
+    const kickSide = search(CATEGORIES, 'side bar kick');
+    expect(kickSide.length).toBeGreaterThan(0);
+    expect(kickSide.every((h) => h.category.id === 'kick')).toBe(true);
+    expect(search(CATEGORIES, 'TIMESTAMPS').some((h) => h.section.title === 'Timestamps')).toBe(true);
+    expect(search(CATEGORIES, '7tv order').some((h) => h.items.some((i) => i.kind === 'providers'))).toBe(true);
+    expect(search(CATEGORIES, 'zzzz nothing')).toEqual([]);
+  });
+
+  it('groups hits by category, in menu order', () => {
+    const groups = groupHits(search(CATEGORIES, 'sidebar'));
+    expect(groups.map((g) => g.category.id)).toEqual(['twitch', 'kick']);
+    expect(groups.every((g) => g.hits.every((h) => h.category === g.category))).toBe(true);
   });
 });
 
@@ -96,7 +132,7 @@ describe('backup file', () => {
   });
 });
 
-describe('the page', () => {
+describe('the options page', () => {
   const data: { sync: Record<string, unknown>; local: Record<string, unknown> } = { sync: {}, local: {} };
   const area = (d: Record<string, unknown>): ExtStorageArea => ({
     get: async (k) => (typeof k === 'string' ? (k in d ? { [k]: d[k] } : {}) : { ...d }),
@@ -116,26 +152,33 @@ describe('the page', () => {
     data.local = {};
     vi.resetModules();
     vi.stubGlobal('chrome', {
-      runtime: { id: 'x', openOptionsPage: vi.fn(), getURL: (p: string) => p, sendMessage: vi.fn(), onMessage: { addListener() {} }, onInstalled: { addListener() {} } },
+      runtime: { id: 'x', openOptionsPage: vi.fn(), getURL: (p: string) => p, getManifest: () => ({ version: '0.1.0' }), sendMessage: vi.fn(), onMessage: { addListener() {} }, onInstalled: { addListener() {} } },
       tabs: { query: async () => [], create: vi.fn() },
       storage: { sync: area(data.sync), local: area(data.local), onChanged: { addListener() {} } },
     });
     location.hash = '#twitch';
-    document.body.innerHTML = '<input id="search" /><nav id="nav"></nav><main id="page"></main><div id="toast"></div>';
+    document.body.innerHTML = '<div id="menu"></div>';
     await import('../src/options/index');
     await flush();
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('shows the grouped nav with the open page marked, and its sections', () => {
-    expect([...document.querySelectorAll('.nav-label')].map((l) => l.textContent)).toEqual(['Chat', 'Page', 'Extension']);
-    expect(document.querySelector('[aria-current="page"]')!.textContent).toBe('Hide on Twitch');
-    expect(document.querySelector('#page h1')!.textContent).toBe('Hide on Twitch');
-    expect(document.querySelectorAll('#page section').length).toBeGreaterThan(5);
+  it('shows the rail with Home, Changelog and the groups, the open category marked, and all its sub-pages', () => {
+    expect([...document.querySelectorAll('.nav-label')].map((l) => l.textContent)).toEqual(['Chat', 'Layout', 'Extension']);
+    expect(document.querySelector('[data-fk="nav:home"]')!.textContent).toBe('Home');
+    expect(document.querySelector('[data-fk="nav:changelog"]')!.textContent).toBe('Changelog');
+    const open = document.querySelector('.nav-item[aria-current="page"]')!;
+    expect(open.textContent).toBe('Twitch');
+    expect(open.getAttribute('aria-expanded')).toBe('true');
+    expect([...document.querySelectorAll('.nav-sub')].map((b) => b.textContent)).toEqual(['Navigation', 'Sidebar', 'Channel and chat', 'Player']);
+    expect(document.querySelector('#page h1')!.textContent).toBe('Twitch');
+    expect([...document.querySelectorAll('#page .sub-page .sub-head h2')].map((h) => h.textContent)).toEqual(['Navigation', 'Sidebar', 'Channel and chat', 'Player']);
+    // No dialog chrome on the page.
+    expect(document.querySelector('.menu .close')).toBeNull();
   });
 
   it('a switch saves, keeps focus, and its section offers Reset with an undo', async () => {
-    const sw = [...document.querySelectorAll<HTMLInputElement>('#page .switch')][0]!;
+    const sw = [...document.querySelectorAll<HTMLInputElement>('#sp-twitch-sidebar .switch')][0]!;
     sw.focus();
     sw.click();
     await flush();
@@ -151,17 +194,42 @@ describe('the page', () => {
     expect(merge(data.sync[STORAGE_KEY]).chat.hide.sidebar).toBe(true);
   });
 
-  it('search shows matches from every page and clears with Escape', () => {
+  it('search shows matches from every category, grouped, and clears with Escape', () => {
     const box = document.querySelector<HTMLInputElement>('#search')!;
     box.value = 'nickname';
     box.dispatchEvent(new Event('input'));
     expect(document.querySelector('#page h1')!.textContent).toBe('Search');
-    expect(document.querySelector('#page')!.textContent).toContain('Usercard · Usercard');
-    expect(document.querySelector('[aria-current="page"]')).toBeNull();
+    // One block per category, in rail order.
+    expect([...document.querySelectorAll('#page .sub-head h2')].map((h) => h.textContent)).toEqual(['Highlights', 'Users', 'Extension']);
+    expect(document.querySelector('#page')!.textContent).toContain('Usercard');
+    expect(document.querySelector('.nav-item[aria-current="page"]')).toBeNull();
     box.value = 'qqqq';
     box.dispatchEvent(new Event('input'));
     expect(document.querySelector('.empty')!.textContent).toContain('Nothing matches');
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(document.querySelector('#page h1')!.textContent).toBe('Hide on Twitch');
+    expect(document.querySelector('#page h1')!.textContent).toBe('Twitch');
+  });
+
+  it('Ctrl+K focuses the search; a click on a sub-page keeps it in the address', () => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+    expect(document.activeElement).toBe(document.querySelector('#search'));
+    document.querySelector<HTMLButtonElement>('[data-fk="nav:twitch/player"]')!.click();
+    expect(location.hash).toBe('#twitch/player');
+    expect(document.querySelector('.nav-sub[aria-current="location"]')!.textContent).toBe('Player');
+  });
+
+  it('Home shows the version, links, quick switches and setup; Changelog lists the versions', () => {
+    document.querySelector<HTMLButtonElement>('[data-fk="nav:home"]')!.click();
+    const page = document.querySelector('#page')!;
+    expect(page.querySelector('h1')!.textContent).toBe('Home');
+    expect(page.textContent).toContain('Version 0.1.0');
+    expect([...page.querySelectorAll<HTMLAnchorElement>('a.btn')].map((a) => a.href)).toEqual(expect.arrayContaining(['https://cyex.tv/', 'https://cyex.tv/emotes']));
+    expect(page.querySelector<HTMLAnchorElement>('a[href="onboarding.html"]')!.textContent).toBe('Run setup');
+    expect(page.querySelectorAll('.switch').length).toBe(4);
+    [...page.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Open backup')!.click();
+    expect(location.hash).toBe('#extension/backup');
+    document.querySelector<HTMLButtonElement>('[data-fk="nav:changelog"]')!.click();
+    expect(document.querySelector('#page h1')!.textContent).toBe('Changelog');
+    expect(document.querySelector('#page .sub-head h2')!.textContent).toMatch(/^Version \d/);
   });
 });
