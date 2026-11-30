@@ -552,3 +552,40 @@ describe('settings page rows for rules and built-ins', () => {
     expect(merge(saved).highlight.builtins.replies.sound).toBe(true);
   });
 });
+
+// --- Near-duplicates: wider ranges, your own lines, Ctrl+H flip -------------------------------------
+import { SIMILAR_FLIP, flipSimilar, similarCss, similarMessages } from '../src/features/lines/similar';
+
+describe('near-duplicates', () => {
+  it('reaches back up to 10 minutes and can check your own lines', () => {
+    expect(merge({ similar: { maxAge: 9999 } }).similar.maxAge).toBe(600);
+    document.body.innerHTML = LIST;
+    const f = similarMessages();
+    f.start!(fctx(merge({ similar: { mode: 'dim', maxAge: 600, own: true, sameUser: false } }), { ...twitch, self: () => 'me' }));
+    say(f, 'the same old words', 'me');
+    clock += 500_000;
+    expect(say(f, 'the same old words', 'me').getAttribute('data-cyextv-similar')).toBe('dim');
+    f.stop!();
+    // Without "Check your own messages", yours are left alone.
+    const g = similarMessages();
+    g.start!(fctx(merge({ similar: { mode: 'dim', sameUser: false } }), { ...twitch, self: () => 'me' }));
+    say(g, 'the same old words', 'me');
+    expect(say(g, 'the same old words', 'me').hasAttribute('data-cyextv-similar')).toBe(false);
+    g.stop!();
+  });
+
+  it('while off it still marks near copies (shortcuts on), shown only once Ctrl+H flips it', () => {
+    document.body.innerHTML = LIST;
+    const f = similarMessages();
+    expect(f.enabled(DEFAULTS)).toBe(true);
+    expect(f.enabled(merge({ chat: { shortcuts: false } }))).toBe(false);
+    f.start!(fctx(merge({ similar: { sameUser: false } })));
+    say(f, 'buy my followers today', 'a');
+    expect(say(f, 'buy my followers today!', 'b').getAttribute('data-cyextv-similar')).toBe('hide');
+    expect(similarCss('off')).toContain(`html[${SIMILAR_FLIP}] [data-cyextv-similar="hide"]{display:none!important}`);
+    expect(similarCss('hide')).toContain(`html:not([${SIMILAR_FLIP}]) [data-cyextv-similar="hide"]`);
+    expect(flipSimilar(document)).toBe(true);
+    expect(flipSimilar(document)).toBe(false);
+    f.stop!();
+  });
+});

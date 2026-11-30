@@ -48,7 +48,7 @@ const lines: Section = {
 
 const similar: Section = {
   title: 'Similar messages',
-  hint: 'Messages very like one sent just before. Never yours or highlighted ones.',
+  hint: 'Messages very like one sent just before. Never highlighted ones, nor yours unless you say so.',
   items: [
     {
       kind: 'choice',
@@ -61,9 +61,10 @@ const similar: Section = {
       ],
     },
     { kind: 'number', key: 'similar.threshold', label: 'How alike', hint: 'In percent of the letters.', min: 50, max: 100, unit: '%' },
-    { kind: 'number', key: 'similar.maxAge', label: 'Within', min: 1, max: 60, unit: 's' },
+    { kind: 'number', key: 'similar.maxAge', label: 'Within', hint: 'Up to 10 minutes.', min: 1, max: 600, unit: 's' },
     { kind: 'number', key: 'similar.depth', label: 'Compared with', hint: 'How many of the latest messages.', min: 1, max: 20, unit: 'messages' },
     { kind: 'toggle', key: 'similar.sameUser', label: 'Same chatter only', hint: 'Only someone repeating themself.' },
+    { kind: 'toggle', key: 'similar.own', label: 'Check your own messages', hint: 'Your lines count too. Ctrl+H hides or shows near-duplicates in this tab.' },
   ],
 };
 

@@ -89,7 +89,7 @@ describe('settings', () => {
     expect(DEFAULTS.names.display).toBe('both');
     expect(DEFAULTS.names.click.plain).toBe('card');
     expect(DEFAULTS.lines).toEqual(LINE_DEFAULTS);
-    expect(DEFAULTS.similar).toEqual({ mode: 'off', threshold: 90, maxAge: 5, depth: 3, sameUser: false });
+    expect(DEFAULTS.similar).toEqual({ mode: 'off', threshold: 90, maxAge: 5, depth: 3, sameUser: false, own: false });
     expect(DEFAULTS.highlight).toEqual(HIGHLIGHT_DEFAULTS);
     expect(DEFAULTS.composer).toEqual(COMPOSER_DEFAULTS);
     expect(DEFAULTS.composer.bypassDuplicate).toBe(false);
@@ -97,7 +97,7 @@ describe('settings', () => {
     expect(DEFAULTS.emoteFx).toEqual(EMOTE_FX_DEFAULTS);
     expect(DEFAULTS.emoteFx.unlisted).toBe('blur');
     expect(mergeNames({ display: 'nope', click: { ctrl: 'logs', middle: 'explode' } })).toEqual({ display: 'both', click: { ...NAME_DEFAULTS.click, ctrl: 'logs' } });
-    expect(mergeSimilar({ threshold: 5, maxAge: 999, depth: 2.6, mode: 'hide' })).toEqual({ ...SIMILAR_DEFAULTS, threshold: 50, maxAge: 60, depth: 3, mode: 'hide' });
+    expect(mergeSimilar({ threshold: 5, maxAge: 999, depth: 2.6, mode: 'hide' })).toEqual({ ...SIMILAR_DEFAULTS, threshold: 50, maxAge: 600, depth: 3, mode: 'hide' });
     expect(mergeComposer({ colon: 'always', match: 'x', emoji: 'yes' })).toEqual({ ...COMPOSER_DEFAULTS, colon: 'always' });
     expect(mergeEmoteFx({ spacing: -40, unlisted: 'hide' })).toEqual({ ...EMOTE_FX_DEFAULTS, spacing: -6, unlisted: 'hide' });
   });

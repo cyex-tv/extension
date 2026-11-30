@@ -78,14 +78,17 @@ export type SimilarSettings = {
   mode: SimilarMode;
   /** Percent alike, 50 to 100. */
   threshold: number;
-  /** Seconds a message is compared against, 1 to 60. */
+  /** Seconds a message is compared against, 1 to SIMILAR_MAX_AGE (cyex deck's 600). */
   maxAge: number;
-  /** How many of the latest messages are compared, 1 to 20. */
+  /** How many of the latest messages are compared, 1 to 20 (deck stops at 5; ours was wider already). */
   depth: number;
   /** Only against the same chatter's earlier messages. */
   sameUser: boolean;
+  /** Your own messages are checked too (cyex deck's "Check your own messages"). */
+  own: boolean;
 };
-export const SIMILAR_DEFAULTS: SimilarSettings = { mode: 'off', threshold: 90, maxAge: 5, depth: 3, sameUser: false };
+export const SIMILAR_MAX_AGE = 600;
+export const SIMILAR_DEFAULTS: SimilarSettings = { mode: 'off', threshold: 90, maxAge: 5, depth: 3, sameUser: false, own: false };
 
 export function mergeSimilar(v: unknown): SimilarSettings {
   const o = isObj(v) ? v : {};
@@ -93,9 +96,10 @@ export function mergeSimilar(v: unknown): SimilarSettings {
   return {
     mode: oneOf(o.mode, ['off', 'dim', 'hide'] as const, d.mode),
     threshold: int(o.threshold, 50, 100, d.threshold),
-    maxAge: int(o.maxAge, 1, 60, d.maxAge),
+    maxAge: int(o.maxAge, 1, SIMILAR_MAX_AGE, d.maxAge),
     depth: int(o.depth, 1, 20, d.depth),
     sameUser: bool(o.sameUser, d.sameUser),
+    own: bool(o.own, d.own),
   };
 }
 

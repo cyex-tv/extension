@@ -2,19 +2,34 @@
 // (`depth`) within `maxAge` seconds is dimmed, or hidden. Alike means: after the repeats
 // feature's cleaning (case, invisible characters, accents, punctuation), the edit distance is at
 // most (100 - threshold) percent of the longer text. "Same user only" compares a chatter with
-// themself. Never your own lines, highlighted ones, deleted ones or the backlog at load. Only an
-// attribute and CSS: the site's line stays in place.
+// themself. Never highlighted lines, deleted ones or the backlog at load; your own only with "Check
+// your own messages". Only an attribute and CSS: the site's line stays in place.
+//
+// Ctrl+H (the shortcuts feature) flips it for the tab: hidden ones show, or with it off, near
+// copies hide. So it also runs while off when shortcuts are on, marking lines without a look.
 import { compareText } from '../looks/repeats';
 import { ownNames } from '../highlights/match';
 import type { Feature, FeatureContext } from '../types';
 
 const ATTR = 'data-cyextv-similar';
 const STYLE_ID = 'cyextv-similar';
-const CSS = `[${ATTR}="dim"]{opacity:.4}[${ATTR}="hide"]{display:none!important}`;
+/** On <html> while Ctrl+H flipped the setting for this tab. */
+export const SIMILAR_FLIP = 'data-cyextv-similar-flip';
+/** The rules for a mode: as set, unless flipped (off shows near copies hidden only while flipped). */
+export function similarCss(mode: 'off' | 'dim' | 'hide'): string {
+  const look = `[${ATTR}="dim"]{opacity:.4}[${ATTR}="hide"]{display:none!important}`;
+  return mode === 'off' ? `html[${SIMILAR_FLIP}] ${look.replace('}[', `}html[${SIMILAR_FLIP}] [`)}` : `html:not([${SIMILAR_FLIP}]) ${look.replace('}[', `}html:not([${SIMILAR_FLIP}]) [`)}`;
+}
+/** Flips near-duplicate hiding for this tab (Ctrl+H); true when it is now flipped. */
+export function flipSimilar(doc: Document): boolean {
+  const html = doc.documentElement;
+  html.toggleAttribute(SIMILAR_FLIP);
+  return html.hasAttribute(SIMILAR_FLIP);
+}
 /** Longer texts are compared by their start: the cost stays small. */
 export const SIMILAR_TEXT_MAX = 200;
-/** Recent messages kept, at most (depth is at most 20). */
-const KEEP = 40;
+/** Recent messages kept, at most (depth is at most 20, and "same chatter only" picks from these). */
+const KEEP = 200;
 
 /** Levenshtein distance, giving up (returning `limit + 1`) once it can't stay within `limit`. */
 export function distance(a: string, b: string, limit = Infinity): number {
@@ -67,21 +82,21 @@ export function similarMessages(): Feature {
 
   return {
     id: 'similar',
-    enabled: (s) => s.similar.mode !== 'off',
+    enabled: (s) => s.similar.mode !== 'off' || s.chat.shortcuts,
     start(c) {
       ctx = c;
       recent = [];
       mine = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
       style = c.doc.createElement('style');
       style.id = STYLE_ID;
-      style.textContent = CSS;
+      style.textContent = similarCss(c.settings.similar.mode);
       (c.doc.head ?? c.doc.documentElement).append(style);
     },
     // After the highlights, so a highlighted line is known.
     message(message, info) {
       if (!ctx || info.at === 0) return;
       const who = info.login ?? info.sender;
-      if (!who || (info.login && mine.has(info.login))) return;
+      if (!who || (info.login && mine.has(info.login) && !ctx.settings.similar.own)) return;
       const text = compareText(info.text);
       if (text.length < 3) return;
       const s = ctx.settings.similar;
@@ -91,7 +106,8 @@ export function similarMessages(): Feature {
       const skip = message.hasAttribute('data-cyextv-hl') || message.hasAttribute('data-cyextv-hidden') || !!ctx.site.deletedNotice(message);
       if (!skip) {
         const pool = (s.sameUser ? recent.filter((r) => r.who === who) : recent).slice(-s.depth);
-        if (pool.some((r) => alike(r.text, text, s.threshold))) message.setAttribute(ATTR, s.mode);
+        // While off, a near copy is marked to hide only once Ctrl+H flips it on.
+        if (pool.some((r) => alike(r.text, text, s.threshold))) message.setAttribute(ATTR, s.mode === 'off' ? 'hide' : s.mode);
       }
       recent.push({ who, text, at: now });
       if (recent.length > KEEP) recent.shift();
