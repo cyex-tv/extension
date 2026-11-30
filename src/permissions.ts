@@ -5,15 +5,45 @@
 // lists the same ones as optional; a test keeps the two in step.
 import { ext } from './ext';
 import type { Settings } from './settings';
+import { BADGE_SETS, type BadgeSet } from './features/tools-settings';
 
 export const HISTORY_ORIGIN = 'https://recent-messages.zneix.eu/*';
 export const LOGS_ORIGIN = 'https://logs.cyex.app/*';
 export const CYEX_RESOLVER_ORIGIN = 'https://embed.cyex.app/*';
 export const CHATTERINO_RESOLVER_ORIGIN = 'https://braize.pajlada.com/*';
 export const TRANSLATE_ORIGIN = 'https://translate.googleapis.com/*';
+// Deck tools: the user card's lookups and the extra badge sets (each list's own host).
+export const IVR_ORIGIN = 'https://api.ivr.fi/*';
+export const ROLES_ORIGIN = 'https://roles.tv/*';
+export const FFZAP_ORIGIN = 'https://api.ffzap.com/*';
+export const CHATSEN_ORIGIN = 'https://raw.githubusercontent.com/*';
+export const DANKCHAT_ORIGIN = 'https://flxrs.com/*';
+export const HOMIES_ORIGIN = 'https://chatterinohomies.com/*';
+export const HOMIES_TEAM_ORIGIN = 'https://itzalex.github.io/*';
+/** The hosts each extra badge set's lists come from. */
+export const BADGE_SET_ORIGINS: Record<BadgeSet, string[]> = {
+  ffzap: [FFZAP_ORIGIN],
+  chatsen: [CHATSEN_ORIGIN],
+  dankchat: [DANKCHAT_ORIGIN],
+  homies: [HOMIES_ORIGIN, HOMIES_TEAM_ORIGIN],
+};
 
 /** Every optional host and API permission the extension may ask for. */
-export const OPTIONAL_ORIGINS = [HISTORY_ORIGIN, LOGS_ORIGIN, CYEX_RESOLVER_ORIGIN, CHATTERINO_RESOLVER_ORIGIN, TRANSLATE_ORIGIN] as const;
+export const OPTIONAL_ORIGINS = [
+  HISTORY_ORIGIN,
+  LOGS_ORIGIN,
+  CYEX_RESOLVER_ORIGIN,
+  CHATTERINO_RESOLVER_ORIGIN,
+  TRANSLATE_ORIGIN,
+  // Deck tools.
+  IVR_ORIGIN,
+  ROLES_ORIGIN,
+  FFZAP_ORIGIN,
+  CHATSEN_ORIGIN,
+  DANKCHAT_ORIGIN,
+  HOMIES_ORIGIN,
+  HOMIES_TEAM_ORIGIN,
+] as const;
 export const OPTIONAL_PERMISSIONS = ['notifications'] as const;
 
 /** The settings whose change can need a permission (the settings UI calls `requestFor` on these). */
@@ -28,6 +58,14 @@ export const PERMISSION_KEYS = [
   'chat.usercardMessages',
   'chat.usercardLogs',
   'chat.usercardNames',
+  // Deck tools.
+  'card.ivr',
+  'card.roles',
+  'badgeSets.ffzap',
+  'badgeSets.chatsen',
+  'badgeSets.dankchat',
+  'badgeSets.homies',
+  'alerts.bell',
 ] as const;
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 export const needsPermission = (key: string): key is PermissionKey => (PERMISSION_KEYS as readonly string[]).includes(key);
@@ -36,8 +74,13 @@ export const needsPermission = (key: string): key is PermissionKey => (PERMISSIO
 export const HAS_PERMISSION_MESSAGE = 'has-permission';
 export const RELEASE_UNUSED_MESSAGE = 'release-unused';
 
-type Group = 'history' | 'links' | 'notify' | 'translate' | 'usercard';
-const groupOf = (key: PermissionKey): Group => (key.startsWith('chat.usercard') ? 'usercard' : (key.split('.')[0] as Group));
+type Group = 'history' | 'links' | 'notify' | 'translate' | 'usercard' | 'card' | 'badgeSets';
+const groupOf = (key: PermissionKey): Group => {
+  if (key.startsWith('chat.usercard')) return 'usercard';
+  // The bell's pop-ups are desktop notifications like the others.
+  if (key === 'alerts.bell') return 'notify';
+  return key.split('.')[0] as Group;
+};
 
 /** What one feature needs under `s` (nothing while it is off). */
 export function groupNeeds(group: Group, s: Settings): Required<ExtPermissions> {
@@ -49,18 +92,23 @@ export function groupNeeds(group: Group, s: Settings): Required<ExtPermissions> 
       // cyex's resolver hands what it has no card for to Chatterino's, so it needs both.
       return s.links.enabled ? { permissions: [], origins: s.links.resolver === 'cyex' ? [CYEX_RESOLVER_ORIGIN, CHATTERINO_RESOLVER_ORIGIN] : [CHATTERINO_RESOLVER_ORIGIN] } : none;
     case 'notify':
-      return s.notify.mentions || s.notify.live ? { permissions: ['notifications'], origins: [] } : none;
+      return s.notify.mentions || s.notify.live || s.alerts.bell ? { permissions: ['notifications'], origins: [] } : none;
     case 'translate':
       return s.translate.enabled ? { permissions: [], origins: [TRANSLATE_ORIGIN] } : none;
     case 'usercard':
       // Earlier messages (logs.cyex.app after Twitch) or earlier names on the card.
       return s.chat.usercardMessages && (s.chat.usercardLogs === 'twitch-logs' || s.chat.usercardNames) ? { permissions: [], origins: [LOGS_ORIGIN] } : none;
+    case 'card':
+      // api.ivr.fi for the account, stream and sub facts; roles.tv for roles elsewhere.
+      return { permissions: [], origins: [...(s.card.ivr ? [IVR_ORIGIN] : []), ...(s.card.roles ? [ROLES_ORIGIN] : [])] };
+    case 'badgeSets':
+      return { permissions: [], origins: BADGE_SETS.flatMap((b) => (s.badgeSets[b] ? BADGE_SET_ORIGINS[b] : [])) };
   }
 }
 
 /** Everything `s` needs, all features together. */
 export function allNeeds(s: Settings): Required<ExtPermissions> {
-  const groups: Group[] = ['history', 'links', 'notify', 'translate', 'usercard'];
+  const groups: Group[] = ['history', 'links', 'notify', 'translate', 'usercard', 'card', 'badgeSets'];
   const parts = groups.map((g) => groupNeeds(g, s));
   return { permissions: [...new Set(parts.flatMap((p) => p.permissions))], origins: [...new Set(parts.flatMap((p) => p.origins))] };
 }

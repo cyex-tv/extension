@@ -14,8 +14,17 @@ export const OPTIONAL_HOSTS = [
   'https://embed.cyex.app/*',
   'https://braize.pajlada.com/*',
   'https://translate.googleapis.com/*',
+  // The user card's lookups (api.ivr.fi, roles.tv) and the extra badge sets (FFZ:AP, Chatsen,
+  // DankChat, Chatterino Homies), each asked for on its own switch.
+  'https://api.ivr.fi/*',
+  'https://roles.tv/*',
+  'https://api.ffzap.com/*',
+  'https://raw.githubusercontent.com/*',
+  'https://flxrs.com/*',
+  'https://chatterinohomies.com/*',
+  'https://itzalex.github.io/*',
 ];
-/** Desktop notifications (mentions, a followed channel going live), asked for on the switch. */
+/** Desktop notifications (mentions, a followed channel going live, the bell), asked for on the switch. */
 export const OPTIONAL_PERMISSIONS = ['notifications'];
 
 /**
