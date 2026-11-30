@@ -21,6 +21,18 @@ import { liveAlerts } from './notify/live';
 import { translate } from './translate/index';
 import { usercardMessages } from './people/usercard';
 import type { Feature } from './types';
+// Chat parity (names, lines, similar messages, badge highlights, message box, emote looks).
+import { badgeHighlights, highlightLook } from './highlights/badges';
+import { nameClicks } from './names/clicks';
+import { nameDisplay } from './names/display';
+import { scrollMarks } from './lines/marks';
+import { similarMessages } from './lines/similar';
+import { copyButton, daySeparators, hideShared, meStyle, mentionStyle } from './lines/messages';
+import { composerSend } from './composer/send';
+import { quickReplies } from './composer/quick';
+import { emoteSuggest } from './composer/suggest';
+import { emoteAliases } from './emotes/aliases';
+import { emoteLooks } from './emotes/looks';
 
 export type FeatureFactory = () => Feature;
 
@@ -28,15 +40,29 @@ export const FEATURES: FeatureFactory[] = [
   cleanMessages,
   ignores,
   highlights,
+  // Chat parity: badge highlights take what the word and people rules left; the rest read the marks.
+  badgeHighlights,
+  highlightLook,
+  similarMessages,
+  scrollMarks,
   repeats,
   ...LOOKS,
   hideClutter,
   hideEmotes,
+  emoteLooks,
+  emoteAliases,
   autoClaim,
   richTooltips,
   nicknames,
   usercardNotes,
   usercardMessages,
+  // After the nicknames and paints: names and mentions read the final look.
+  nameDisplay,
+  nameClicks,
+  mentionStyle,
+  meStyle,
+  daySeparators,
+  hideShared,
   // After the looks (timestamps): mod buttons go in front of them.
   () => moderation(),
   keepOnClear,
@@ -44,8 +70,12 @@ export const FEATURES: FeatureFactory[] = [
   tabComplete,
   emoteMenu,
   emoteClick,
+  () => emoteSuggest(),
+  () => composerSend(),
+  () => quickReplies(),
   linkPreviews,
   translate,
+  copyButton,
   liveAlerts,
   // Only places its block; the app processes those lines like any other.
   history,
