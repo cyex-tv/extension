@@ -439,32 +439,41 @@ describe('the welcome page', () => {
   }
   const press = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('#step button')].find((b) => b.textContent === text)!.click();
 
-  it('finishing when the save fails shows a message, stays on the step and marks nothing done', async () => {
+  const pick = (label: string) => [...document.querySelectorAll<HTMLLabelElement>('.role')].find((l) => l.textContent!.startsWith(label))!.querySelector('input')!.click();
+
+  it('finishing when the save fails shows a message, stays on the review and marks nothing done', async () => {
     const local = await open(async () => {
       throw new Error('QUOTA_BYTES_PER_ITEM quota exceeded');
     });
-    press('Next');
+    press('Get started');
     await flush();
-    press('Save and finish');
+    pick('Streamer');
+    press('Continue');
     await flush();
-    expect(document.querySelector('h1')!.textContent).toBe('How should Twitch look?');
+    press('Continue');
+    await flush();
+    press('Finish');
+    await flush();
+    expect(document.querySelector('h1')!.textContent).toBe('Check what changes');
     expect(document.querySelector('#toast')!.textContent).toMatch(/^Your choices weren’t saved\./);
     expect(local.onboarding).toBeUndefined();
   });
 
-  it('step 2 says "Skip the rest" and keeps what step 1 chose', async () => {
-    const sync: Record<string, unknown> = {};
-    await open(async (i) => void Object.assign(sync, i));
-    document.querySelectorAll<HTMLInputElement>('.switch')[3]!.click();
-    press('Next');
+  it('"Skip, use defaults" after picking roles and changing switches still saves nothing', async () => {
+    let writes = 0;
+    const local = await open(async () => void writes++);
+    press('Get started');
     await flush();
-    expect([...document.querySelectorAll('#step button')].map((b) => b.textContent)).toEqual(['Back', 'Skip the rest', 'Save and finish']);
-    document.querySelector<HTMLInputElement>('input[value="clean"]')!.click();
-    press('Skip the rest');
+    pick('Viewer and chatter');
+    press('Continue');
     await flush();
-    const saved = merge(sync[STORAGE_KEY]);
-    expect(saved.emotes[DEFAULTS.order[3]!]).toBe(false);
-    expect(saved.chat.hide.topPrime).toBe(false);
+    document.querySelectorAll<HTMLInputElement>('.switch')[0]!.click();
+    expect([...document.querySelectorAll('#step button')].map((b) => b.textContent)).toContain('Skip, use defaults');
+    press('Skip, use defaults');
+    await flush();
+    expect(document.querySelector('h1')!.textContent).toBe('You’re set');
+    expect(writes).toBe(0);
+    expect((local.onboarding as { done: boolean }).done).toBe(true);
   });
 
   it('Skip and Back are quiet buttons, not ghost ones', async () => {

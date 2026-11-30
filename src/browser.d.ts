@@ -42,6 +42,10 @@ interface ExtApi {
     create(props: { url: string }): Promise<unknown>;
     /** To the content scripts in a tab; needs no permission. */
     sendMessage(tabId: number, message: unknown): Promise<unknown>;
+    /** The tab an extension page runs in (the welcome page closes itself with it). */
+    getCurrent?(): Promise<{ id?: number } | undefined>;
+    /** Needs no permission. */
+    remove?(tabId: number): Promise<void>;
     /** Switching to one of our tabs needs no permission. */
     update?(tabId: number, props: { active?: boolean }): Promise<unknown>;
   };

@@ -1,65 +1,245 @@
 // @vitest-environment jsdom
-// The welcome page: the steps, skipping, what finishing writes, when it opens, and the theme.
+// The welcome page: roles and their presets, how picks combine, the review, what Finish writes,
+// skipping, when it opens, the theme, and the page itself.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CLEAN_TWITCH, ONBOARDING_KEY, ONBOARDING_VERSION, apply, back, initial, next, readProgress, shouldShow, skip } from '../src/onboarding/model';
+import {
+  CHOICE_ORDER,
+  CLEAN_TWITCH,
+  KNOBS,
+  ONBOARDING_KEY,
+  ONBOARDING_VERSION,
+  PRESETS,
+  ROLES,
+  type Role,
+  STREAMER_HIDE,
+  type State,
+  apply,
+  back,
+  canContinue,
+  combine,
+  drop,
+  initial,
+  knobsFor,
+  next,
+  readProgress,
+  review,
+  roleProgress,
+  setValue,
+  shouldShow,
+  skip,
+  steps,
+  toggleRole,
+  undrop,
+} from '../src/onboarding/model';
 import { DEFAULTS, STORAGE_KEY, compact, merge } from '../src/settings';
 import { THEME_MIRROR, applyTheme, readMirror, resolveTheme } from '../src/ui/theme';
 
-describe('steps', () => {
-  it('starts on the providers with the defaults pre-ticked and Keep as it is picked', () => {
-    const s = initial(DEFAULTS);
-    expect(s.step).toBe('providers');
-    expect(Object.values(s.choices.emotes).every(Boolean)).toBe(true);
-    expect(s.choices.preset).toBe('asIs');
-    expect(s.choices.readableColors).toBe(true);
-    expect(s.choices.timestamps).toBe(false);
+/** A state with these roles picked, on the review. */
+function picked(...roles: Role[]): State {
+  let s = next(initial());
+  for (const r of roles) s = toggleRole(s, r);
+  return { ...s, step: 'review' };
+}
+const finish = (s: State) => apply(DEFAULTS, { ...s, step: 'done' });
+
+describe('roles and presets', () => {
+  it('has three roles, each step with 4 to 8 controls, every control known', () => {
+    expect(ROLES).toEqual(['viewer', 'streamer', 'mod']);
+    for (const r of ROLES) {
+      expect(PRESETS[r].length, r).toBeGreaterThanOrEqual(4);
+      expect(PRESETS[r].length, r).toBeLessThanOrEqual(8);
+      for (const [id, v] of PRESETS[r]) {
+        const k = KNOBS[id];
+        expect(k, id).toBeDefined();
+        if (k!.options) expect(k!.options.map(([o]) => o), id).toContain(v);
+        else expect(typeof v, id).toBe('boolean');
+      }
+    }
   });
 
-  it('goes forward and back within the three steps', () => {
-    let s = initial(DEFAULTS);
-    s = next(s);
-    expect(s.step).toBe('looks');
-    s = next(next(s));
-    expect(s.step).toBe('done');
-    expect(back(back(back(s))).step).toBe('providers');
-  });
-
-  it('skips from the first step to the end, keeping the settings as they were', () => {
-    const start = initial(DEFAULTS);
-    const changed = { ...start, choices: { ...start.choices, emotes: { ...start.choices.emotes, ffz: false }, preset: 'clean' as const, timestamps: true } };
-    const s = skip(changed, DEFAULTS);
-    expect(s.step).toBe('done');
-    expect(apply(DEFAULTS, s)).toBe(DEFAULTS);
-  });
-
-  it('"Skip the rest" on the second step keeps the first step’s choices and drops its own', () => {
-    const start = next(initial(DEFAULTS));
-    const changed = { ...start, choices: { ...start.choices, emotes: { ...start.choices.emotes, ffz: false }, preset: 'clean' as const, timestamps: true } };
-    const s = skip(changed, DEFAULTS);
-    expect(s).toMatchObject({ step: 'done', skipped: false });
-    const out = apply(DEFAULTS, s);
-    expect(out.emotes.ffz).toBe(false);
-    expect(out.chat.hide.topPrime).toBe(false);
-    expect(out.chat.timestamps).toBe(false);
-  });
-
-  it('applies the choices on finish: providers, Clean Twitch, colours and timestamps', () => {
-    const s = initial(DEFAULTS);
-    s.choices = { emotes: { ...s.choices.emotes, bttv: false }, preset: 'clean', readableColors: false, timestamps: true };
-    const out = apply(DEFAULTS, next(next(s)));
-    expect(out.emotes.bttv).toBe(false);
-    expect(out.emotes['7tv']).toBe(true);
+  it('viewer and chatter: mentions with sound, Tab, emote menu, colours, timestamps, Clean Twitch, bonus points', () => {
+    const out = finish(picked('viewer'));
+    expect(out.chat).toMatchObject({ mentions: true, mentionSound: true, tabComplete: true, mentionComma: false, emoteMenu: true, readableColors: true, timestamps: true, repeats: 'off', autoClaim: true });
     for (const k of CLEAN_TWITCH) expect(out.chat.hide[k], k).toBe(true);
     expect(out.chat.hide.sidebar).toBe(false);
-    expect(out.chat.readableColors).toBe(false);
-    expect(out.chat.timestamps).toBe(true);
+    expect(out.mod).toEqual(DEFAULTS.mod);
   });
 
-  it('"Keep it as it is" never undoes parts you hid yourself, and reopening shows Clean when it is on', () => {
-    const own = merge({ chat: { hide: { sidebar: true, topPrime: true } } });
-    expect(apply(own, next(next(initial(own)))).chat.hide).toEqual(own.chat.hide);
-    const clean = merge({ chat: { hide: Object.fromEntries(CLEAN_TWITCH.map((k) => [k, true])) } });
-    expect(initial(clean).choices.preset).toBe('clean');
+  it('streamer: counted repeats, the live hide set, faded deletes, still when unfocused, first messages', () => {
+    const out = finish(picked('streamer'));
+    expect(out.chat).toMatchObject({ readableColors: true, repeats: 'count', deleted: 'faded', firstMessages: true, timestamps: false, mentionSound: false });
+    expect(out.animateOnlyFocused).toBe(true);
+    for (const k of STREAMER_HIDE) expect(out.chat.hide[k], k).toBe(true);
+    // Streamers react to these, so they stay.
+    expect(out.chat.hide.predictions).toBe(false);
+    expect(out.chat.hide.firstChatter).toBe(false);
+  });
+
+  it('moderator: mod tools, slider, line buttons, keep on clear, strike, every mod-only highlight, /nuke off', () => {
+    const out = finish(picked('mod'));
+    expect(out.mod).toMatchObject({ enabled: true, slider: true, buttons: DEFAULTS.mod.buttons, keepOnClear: true, nuke: false });
+    expect(Object.values(out.mod.flags).every(Boolean)).toBe(true);
+    expect(out.chat.deleted).toBe('strike');
+    expect(out.chat.firstMessages).toBe(true);
+    expect(KNOBS['mod.nuke']!.warn).toBeTruthy();
+  });
+
+  it('every preset, alone or combined, gives only valid settings (unchanged by merge and a save round trip)', () => {
+    const sets: Role[][] = [['viewer'], ['streamer'], ['mod'], ['viewer', 'streamer'], ['viewer', 'mod'], ['streamer', 'mod'], ['viewer', 'streamer', 'mod']];
+    for (const roles of sets) {
+      const out = finish(picked(...roles));
+      expect(merge(out), roles.join()).toEqual(out);
+      expect(merge(JSON.parse(JSON.stringify(compact(out)))), roles.join()).toEqual(out);
+    }
+  });
+});
+
+describe('combining', () => {
+  it('lists each shared control once, in step order', () => {
+    const ids = knobsFor(['mod', 'viewer', 'streamer']);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids[0]).toBe(PRESETS.viewer[0]![0]);
+    expect(ids.filter((i) => i === 'firstMessages')).toHaveLength(1);
+  });
+
+  it('a choice comes from moderator, then streamer, then viewer', () => {
+    expect(CHOICE_ORDER).toEqual(['mod', 'streamer', 'viewer']);
+    expect(combine(['streamer', 'mod']).deleted).toBe('strike');
+    expect(combine(['streamer']).deleted).toBe('faded');
+    expect(combine(['viewer', 'streamer']).repeats).toBe('count');
+    expect(combine(['viewer']).repeats).toBe('off');
+  });
+
+  it('on wins for switches, across controls that share keys too', () => {
+    expect(combine(['viewer', 'streamer']).readableColors).toBe(true);
+    // Clean Twitch on, the streamer's hide set off: the keys they share stay hidden.
+    const out = finish(setValue(picked('viewer', 'streamer'), 'liveClutter', false));
+    for (const k of CLEAN_TWITCH) expect(out.chat.hide[k], k).toBe(true);
+    expect(out.chat.hide.recommended).toBe(false);
+  });
+
+  it('all three together', () => {
+    const out = finish(picked('viewer', 'streamer', 'mod'));
+    expect(out.chat).toMatchObject({ deleted: 'strike', repeats: 'count', mentionSound: true, timestamps: true, firstMessages: true });
+    expect(out.animateOnlyFocused).toBe(true);
+    expect(out.mod.nuke).toBe(false);
+    for (const k of [...CLEAN_TWITCH, ...STREAMER_HIDE]) expect(out.chat.hide[k], k).toBe(true);
+  });
+
+  it('changing roles keeps what was changed by hand, and forgets controls no longer shown', () => {
+    let s = setValue(picked('viewer'), 'timestamps', false);
+    s = toggleRole(s, 'streamer');
+    expect(s.values.timestamps).toBe(false);
+    expect(s.values.deleted).toBe('faded');
+    s = toggleRole(s, 'viewer');
+    expect('timestamps' in s.values).toBe(false);
+    expect(s.touched).not.toContain('timestamps');
+    s = toggleRole(s, 'viewer');
+    expect(s.values.timestamps).toBe(true);
+  });
+
+  it('a control set by hand ignores a later role’s preset for it', () => {
+    const s = toggleRole(setValue(picked('streamer'), 'deleted', 'hidden'), 'mod');
+    expect(s.values.deleted).toBe('hidden');
+  });
+});
+
+describe('steps', () => {
+  it('starts on welcome, then roles, one step per pick in a fixed order, review and done', () => {
+    expect(initial().step).toBe('welcome');
+    let s = toggleRole(toggleRole(next(initial()), 'mod'), 'viewer');
+    expect(steps(s)).toEqual(['welcome', 'roles', 'viewer', 'mod', 'review', 'done']);
+    s = next(s);
+    expect(s.step).toBe('viewer');
+    expect(roleProgress(s)).toEqual({ at: 1, of: 2 });
+    s = next(s);
+    expect(roleProgress(s)).toEqual({ at: 2, of: 2 });
+    expect(next(s).step).toBe('review');
+    expect(back(back(back(s))).step).toBe('welcome');
+    expect(roleProgress(initial())).toBeNull();
+  });
+
+  it('needs at least one role to continue', () => {
+    const s = next(initial());
+    expect(s.step).toBe('roles');
+    expect(canContinue(s)).toBe(false);
+    expect(next(s)).toBe(s);
+    expect(canContinue(toggleRole(s, 'streamer'))).toBe(true);
+  });
+
+  it('skip from any step saves nothing', () => {
+    for (const s of [initial(), next(initial()), next(toggleRole(next(initial()), 'viewer')), picked('viewer', 'mod')]) {
+      const out = skip(s);
+      expect(out).toMatchObject({ step: 'done', skipped: true });
+      expect(apply(DEFAULTS, out)).toBe(DEFAULTS);
+    }
+  });
+
+  it('nothing picked changes nothing', () => {
+    expect(apply(DEFAULTS, { ...initial(), step: 'done' })).toBe(DEFAULTS);
+  });
+
+  it('ignores values for controls the picked roles don’t show', () => {
+    expect(setValue(picked('streamer'), 'autoClaim', true).values.autoClaim).toBeUndefined();
+  });
+});
+
+describe('review', () => {
+  it('lists only what changes from the settings, grouped by role, each control once', () => {
+    const groups = review(DEFAULTS, picked('viewer', 'streamer', 'mod'));
+    expect(groups.map((g) => g.role)).toEqual(['viewer', 'streamer', 'mod']);
+    const ids = groups.flatMap((g) => g.lines.map((l) => l.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    // On by default already: not listed.
+    expect(ids).not.toContain('emoteMenu');
+    expect(ids).not.toContain('readableColors');
+    expect(ids).toContain('cleanTwitch');
+    expect(groups[0]!.lines.find((l) => l.id === 'mentions')).toMatchObject({ label: 'Your name', value: 'Highlight and sound' });
+    // Repeats is shared with the viewer step, so it sits there (with the streamer's Count).
+    expect(groups[0]!.lines.find((l) => l.id === 'repeats')).toMatchObject({ value: 'Count' });
+    // Deleted messages: the moderator's Strike wins over Faded, and Strike is the default.
+    expect(groups[1]!.lines.map((l) => l.id)).toEqual(['liveClutter', 'animateOnlyFocused']);
+    // Strike is the default, and so are mod tools, slider and buttons: only the highlights change.
+    expect(groups[2]!.lines.map((l) => l.id)).toEqual(['mod.flags']);
+  });
+
+  it('a role whose preset changes nothing still gets an empty group', () => {
+    const mine = merge({ mod: { flags: { returning: true } } });
+    expect(review(mine, picked('mod'))).toEqual([{ role: 'mod', lines: [] }]);
+  });
+
+  it('removing a line leaves that setting as it is; undo and changing it by hand put it back', () => {
+    let s = drop(picked('viewer'), 'cleanTwitch');
+    expect(review(DEFAULTS, s)[0]!.lines.map((l) => l.id)).not.toContain('cleanTwitch');
+    expect(finish(s).chat.hide.topPrime).toBe(false);
+    expect(finish(s).chat.timestamps).toBe(true);
+    expect(drop(s, 'cleanTwitch')).toBe(s);
+    expect(finish(undrop(s, 'cleanTwitch')).chat.hide.topPrime).toBe(true);
+    expect(setValue(s, 'cleanTwitch', true).dropped).toEqual([]);
+  });
+
+  it('removing every line saves nothing', () => {
+    let s = picked('viewer', 'streamer', 'mod');
+    for (const g of review(DEFAULTS, s)) for (const l of g.lines) s = drop(s, l.id);
+    expect(finish(s)).toBe(DEFAULTS);
+  });
+
+  it('is measured against your own settings when run again; on keeps line buttons you arranged', () => {
+    const mine = merge({ chat: { timestamps: true }, mod: { buttons: ['ban'] } });
+    expect(review(mine, picked('viewer', 'mod'))[0]!.lines.map((l) => l.id)).not.toContain('timestamps');
+    expect(apply(mine, { ...picked('mod'), step: 'done' }).mod.buttons).toEqual(['ban']);
+    expect(apply(merge({ mod: { buttons: [] } }), { ...picked('mod'), step: 'done' }).mod.buttons).toEqual(DEFAULTS.mod.buttons);
+    expect(finish(setValue(picked('mod'), 'mod.buttons', false)).mod.buttons).toEqual([]);
+  });
+
+  it('words choices by their label and switches as On or Off', () => {
+    const s = setValue(setValue(picked('viewer'), 'tabComplete', 'comma'), 'autoClaim', false);
+    const lines = review(DEFAULTS, s)[0]!.lines;
+    expect(lines.find((l) => l.id === 'tabComplete')!.value).toBe('On, with a comma');
+    expect(lines.find((l) => l.id === 'autoClaim')).toBeUndefined();
+    expect(finish(s).chat.mentionComma).toBe(true);
+    const nuke = review(DEFAULTS, setValue(picked('mod'), 'mod.nuke', true))[0]!.lines.find((l) => l.id === 'mod.nuke');
+    expect(nuke).toMatchObject({ value: 'On' });
   });
 });
 
@@ -70,6 +250,8 @@ describe('when it opens', () => {
     expect(shouldShow('browser_update', undefined)).toBe(false);
     expect(shouldShow('install', { done: true, version: ONBOARDING_VERSION, at: 1 })).toBe(false);
     expect(shouldShow('install', { done: true, version: 0 })).toBe(true);
+    // An update never reopens it, whatever version was finished.
+    expect(shouldShow('update', { done: true, version: 1 })).toBe(false);
     expect(readProgress('junk')).toBeNull();
   });
 });
@@ -125,65 +307,155 @@ describe('theme', () => {
 
 describe('the page', () => {
   const data: { sync: Record<string, unknown>; local: Record<string, unknown> } = { sync: {}, local: {} };
-  const area = (d: Record<string, unknown>): ExtStorageArea => ({
+  let writes = 0;
+  let refuse = false;
+  const area = (d: Record<string, unknown>, counted = false): ExtStorageArea => ({
     get: async (k) => (typeof k === 'string' ? (k in d ? { [k]: d[k] } : {}) : { ...d }),
-    set: async (items) => void Object.assign(d, items),
+    set: async (items) => {
+      if (counted && refuse) throw new Error('QUOTA_BYTES_PER_ITEM quota exceeded');
+      if (counted) writes++;
+      Object.assign(d, items);
+    },
   });
   const flush = async () => {
-    for (let i = 0; i < 10; i++) await Promise.resolve();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
   };
   const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('#step button')];
-  const press = (text: string) => buttons().find((b) => b.textContent === text)!.click();
+  const labels = () => buttons().map((b) => b.textContent);
+  const press = async (text: string) => {
+    const b = buttons().find((x) => x.textContent === text);
+    if (!b) throw new Error(`No button "${text}" in ${labels().join(', ')}`);
+    b.click();
+    await flush();
+  };
+  const title = () => document.querySelector('h1')!.textContent;
+  const tick = (label: string) => {
+    const box = [...document.querySelectorAll<HTMLLabelElement>('.role')].find((l) => l.textContent!.startsWith(label))!.querySelector('input')!;
+    box.click();
+  };
+  let removeTab: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     data.sync = {};
     data.local = {};
+    writes = 0;
+    refuse = false;
     vi.resetModules();
+    removeTab = vi.fn(async () => {});
     const api = {
       runtime: { id: 'x', openOptionsPage: vi.fn(async () => {}), getURL: (p: string) => p, sendMessage: vi.fn(), onMessage: { addListener() {} }, onInstalled: { addListener() {} } },
-      tabs: { query: async () => [], create: vi.fn(async () => ({})) },
-      storage: { sync: area(data.sync), local: area(data.local), onChanged: { addListener() {} } },
+      tabs: { query: async () => [], create: vi.fn(async () => ({})), getCurrent: async () => ({ id: 7 }), remove: removeTab },
+      storage: { sync: area(data.sync, true), local: area(data.local), onChanged: { addListener() {} } },
     };
     vi.stubGlobal('chrome', api);
-    document.body.innerHTML = '<main id="step"></main>';
+    document.body.innerHTML = '<main id="step"></main><div id="toast"></div>';
     await import('../src/onboarding/index');
     await flush();
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('shows step 1 with a skip on it, every provider ticked', () => {
-    expect(document.querySelector('h1')!.textContent).toBe('Which emotes should show?');
-    expect(document.querySelector('.label')!.textContent).toBe('Step 1 of 3');
-    expect(buttons().map((b) => b.textContent)).toEqual(['Skip, use defaults', 'Next']);
-    expect([...document.querySelectorAll<HTMLInputElement>('.switch')].every((i) => i.checked)).toBe(true);
+  it('opens on welcome with the hollow mark, a step strip, Get started and Skip (no Back)', () => {
+    expect(title()).toBe('Welcome to cyex.tv');
+    expect(document.querySelector('.hero-mark svg rect')).not.toBeNull();
+    expect(document.querySelector('.strip [aria-current="step"]')!.textContent).toContain('Welcome');
+    expect(labels()).toEqual(['Skip, use defaults', 'Get started']);
   });
 
   it('skipping marks it done and writes no settings', async () => {
-    press('Skip, use defaults');
-    await flush();
-    expect(document.querySelector('h1')!.textContent).toBe('You’re set');
+    await press('Skip, use defaults');
+    expect(title()).toBe('You’re set');
     expect(data.sync[STORAGE_KEY]).toBeUndefined();
+    expect(writes).toBe(0);
     expect(readProgress(data.local[ONBOARDING_KEY])?.done).toBe(true);
     expect(document.activeElement).toBe(document.querySelector('h1'));
   });
 
-  it('finishing saves the choices, with a radio group and skip on step 2', async () => {
-    const sw = document.querySelectorAll<HTMLInputElement>('.switch');
-    sw[2]!.click();
-    press('Next');
-    await flush();
-    expect(document.querySelector('h1')!.textContent).toBe('How should Twitch look?');
-    expect(document.querySelector('[role="radiogroup"]')).not.toBeNull();
-    expect(buttons().map((b) => b.textContent)).toContain('Skip the rest');
-    const clean = document.querySelector<HTMLInputElement>('input[value="clean"]')!;
-    clean.click();
-    expect(clean.closest('.choice')!.classList.contains('on')).toBe(true);
-    press('Save and finish');
-    await flush();
+  it('Continue on roles needs a pick; Skip and Back are there', async () => {
+    await press('Get started');
+    expect(title()).toBe('How do you use chat?');
+    expect(document.querySelectorAll('.role input[type="checkbox"]')).toHaveLength(3);
+    const cont = buttons().find((b) => b.textContent === 'Continue')!;
+    expect(cont.disabled).toBe(true);
+    expect(labels()).toEqual(['Back', 'Skip, use defaults', 'Continue']);
+    tick('Moderator');
+    expect(cont.disabled).toBe(false);
+    expect(document.querySelector('.role.on')!.textContent).toContain('Moderator');
+    // The strip grows the picked role's step at once.
+    expect([...document.querySelectorAll('.strip li')].map((l) => l.textContent)).toContain('3Moderator');
+    tick('Moderator');
+    expect(cont.disabled).toBe(true);
+  });
+
+  it('walks a viewer and moderator through their steps, the review and Finish', async () => {
+    await press('Get started');
+    tick('Viewer and chatter');
+    tick('Moderator');
+    await press('Continue');
+    expect(title()).toBe('Viewer and chatter');
+    expect(document.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('1');
+    // Timestamps off by hand.
+    const ts = [...document.querySelectorAll<HTMLLabelElement>('.row')].find((r) => r.textContent!.startsWith('Show timestamps'))!.querySelector('input')!;
+    expect(ts.checked).toBe(true);
+    ts.click();
+    // Tab completion with a comma.
+    const comma = buttons().find((b) => b.textContent === 'On, with a comma')!;
+    comma.click();
+    expect(comma.getAttribute('aria-pressed')).toBe('true');
+    await press('Continue');
+    expect(title()).toBe('Moderator');
+    expect([...document.querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['1m', '10m', '1h', '1d']);
+    expect(document.querySelector('.warn')!.textContent).toMatch(/Powerful/);
+    await press('Continue');
+    expect(title()).toBe('Check what changes');
+    expect(document.body.textContent).toContain('Change later in the cyex.tv menu: the button in the top bar.');
+    const rows = () => [...document.querySelectorAll('.row')].map((r) => r.textContent);
+    expect(rows().some((r) => r!.startsWith('Show timestamps'))).toBe(false);
+    expect(rows()).toContain('Tab completionOn, with a comma');
+    // Take Clean Twitch off; focus stays in the list; Undo puts it back, then take it off again.
+    const remove = document.querySelector<HTMLButtonElement>('[aria-label="Leave Clean Twitch as it is"]')!;
+    remove.click();
+    expect(document.querySelector('[aria-label="Leave Clean Twitch as it is"]')).toBeNull();
+    expect((document.activeElement as HTMLElement).dataset.id).toBeTruthy();
+    (document.querySelector('#toast button') as HTMLButtonElement).click();
+    expect(document.querySelector('[aria-label="Leave Clean Twitch as it is"]')).not.toBeNull();
+    document.querySelector<HTMLButtonElement>('[aria-label="Leave Clean Twitch as it is"]')!.click();
+    expect(writes).toBe(0);
+    await press('Finish');
+    expect(title()).toBe('You’re set');
+    expect(writes).toBe(1);
     const saved = merge(data.sync[STORAGE_KEY]);
-    expect(saved.emotes[DEFAULTS.order[2]!]).toBe(false);
-    expect(saved.chat.hide.topPrime).toBe(true);
+    expect(saved.chat).toMatchObject({ timestamps: false, mentionComma: true, mentionSound: true, autoClaim: true });
+    expect(saved.chat.hide.topPrime).toBe(false);
+    expect(saved.mod.flags.returning).toBe(true);
     expect(readProgress(data.local[ONBOARDING_KEY])?.version).toBe(ONBOARDING_VERSION);
     expect(document.querySelector('a[href="https://cyex.tv"]')).not.toBeNull();
+    expect(document.querySelector('a[href="https://www.twitch.tv"]')).not.toBeNull();
+    expect(document.querySelector('a[href="options.html#home"]')).not.toBeNull();
+    await press('Done');
+    expect(removeTab).toHaveBeenCalledWith(7);
+  });
+
+  it('Back returns through the steps without saving', async () => {
+    await press('Get started');
+    tick('Streamer');
+    await press('Continue');
+    await press('Back');
+    expect(title()).toBe('How do you use chat?');
+    expect(document.querySelector<HTMLInputElement>('.role.on input')!.checked).toBe(true);
+    await press('Back');
+    expect(title()).toBe('Welcome to cyex.tv');
+    expect(writes).toBe(0);
+  });
+
+  it('a refused save stays on the review with the reason, and marks nothing done', async () => {
+    await press('Get started');
+    tick('Streamer');
+    await press('Continue');
+    await press('Continue');
+    refuse = true;
+    await press('Finish');
+    expect(title()).toBe('Check what changes');
+    expect(document.querySelector('#toast')!.textContent).toMatch(/weren’t saved\. Too big to sync/);
+    expect(data.local[ONBOARDING_KEY]).toBeUndefined();
   });
 });
