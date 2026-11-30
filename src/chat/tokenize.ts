@@ -6,7 +6,29 @@ import type { Emote } from '../providers/types';
 
 export type Token =
   | { kind: 'text'; text: string }
-  | { kind: 'emote'; emote: Emote; text: string; overlays: Emote[] };
+  | { kind: 'emote'; emote: Emote; text: string; overlays: Emote[]; /** BTTV-style effects typed before it (w, h, v, z). */ effects?: string[] };
+
+/** BTTV's effect words, typed before an emote: wide, flipped across, flipped over, no space before. */
+const EFFECT_WORDS = /(^|\s)((?:[whvz]!\s+)+)$/;
+
+/**
+ * Takes effect words ("w! h! KEKW") into the emote after them: they leave the text and become
+ * the emote's effects, and stay in its typed text (for copying). Only right before an emote.
+ */
+export function takeEffects(tokens: Token[]): Token[] {
+  for (let i = 1; i < tokens.length; i++) {
+    const t = tokens[i];
+    const before = tokens[i - 1];
+    if (t?.kind !== 'emote' || before?.kind !== 'text') continue;
+    const m = EFFECT_WORDS.exec(before.text);
+    if (!m) continue;
+    const words = m[2]!;
+    t.effects = [...new Set(words.trim().split(/\s+/).map((w) => w[0]!))];
+    t.text = words + t.text;
+    before.text = before.text.slice(0, before.text.length - words.length);
+  }
+  return tokens.filter((t) => t.kind !== 'text' || t.text);
+}
 
 export type Find = (word: string) => Emote | undefined;
 
@@ -25,7 +47,7 @@ function pushText(out: Token[], text: string) {
 }
 
 /** `text` as tokens. `find` says which emote a word is, if any. */
-export function tokenize(text: string, find: Find): Token[] {
+export function tokenize(text: string, find: Find, opts: { effects?: boolean } = {}): Token[] {
   const out: Token[] = [];
   // Split into code spans and the rest; code spans stay text.
   const parts = text.split(/(`[^`\n]+`)/);
@@ -60,5 +82,5 @@ export function tokenize(text: string, find: Find): Token[] {
       out.push({ kind: 'emote', emote, text: piece, overlays: [] });
     }
   }
-  return out;
+  return opts.effects ? takeEffects(out) : out;
 }

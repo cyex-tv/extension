@@ -17,7 +17,31 @@ export type RenderOptions = {
   pausable?: boolean;
   /** Frozen now: draw the first frame, keep the moving one for later. */
   paused?: boolean;
+  /** Emote effects: BTTV's w! h! v! z! words and FFZ's modifier emotes, drawn with CSS transforms. */
+  effects?: boolean;
 };
+
+/** FFZ's modifier flags (its public emote data) and the effect each draws here. */
+export const FFZ_EFFECTS: [number, string][] = [
+  [1 << 1, 'h'],
+  [1 << 2, 'v'],
+  [1 << 3, 'w'],
+  [1 << 4, 'grow'],
+  [1 << 7, 'r45'],
+  [1 << 8, 'r90'],
+];
+/** FFZ's "hidden" flag: the modifier's own picture isn't drawn. */
+export const FFZ_HIDDEN = 1;
+
+/** The effects an emote token gets: its typed ones and its FFZ modifiers'. */
+export function effectsOf(token: Extract<Token, { kind: 'emote' }>): string[] {
+  const out = new Set(token.effects ?? []);
+  for (const o of token.overlays) {
+    const flags = o.modifierFlags ?? 0;
+    for (const [bit, fx] of FFZ_EFFECTS) if (flags & bit) out.add(fx);
+  }
+  return [...out];
+}
 
 function srcset(images: EmoteImage[]): string {
   const one = images[0]!;
@@ -36,6 +60,7 @@ function describe(el: HTMLElement, emote: Emote) {
   el.dataset.id = emote.id;
   if (emote.owner) el.dataset.owner = emote.owner;
   el.dataset.big = biggest(emote);
+  if (emote.unlisted) el.dataset.unlisted = '';
 }
 
 function picture(doc: Document, emote: Emote, opts: RenderOptions, overlay: boolean): HTMLImageElement {
@@ -77,7 +102,20 @@ export function emoteElement(doc: Document, token: Extract<Token, { kind: 'emote
   describe(wrap, token.emote);
   if (opts.tooltips) wrap.title = [token.emote, ...token.overlays].map(tooltip).join('\n\n');
   wrap.append(picture(doc, token.emote, opts, false));
-  for (const o of token.overlays) wrap.append(picture(doc, o, opts, true));
+  for (const o of token.overlays) {
+    const pic = picture(doc, o, opts, true);
+    // A modifier that only changes the emote under it shows nothing of its own.
+    const flags = o.modifierFlags;
+    if (opts.effects && flags !== undefined && (flags & FFZ_HIDDEN || FFZ_EFFECTS.some(([bit]) => flags & bit))) pic.hidden = true;
+    wrap.append(pic);
+  }
+  const fx = opts.effects ? effectsOf(token) : [];
+  if (fx.length) {
+    wrap.dataset.fx = fx.join(' ');
+    // The emote's drawn width (28 px tall), for the space a wide or zero-space emote takes.
+    const one = token.emote.images[0]!;
+    wrap.style.setProperty('--cyextv-w', `${Math.round((28 * one.width) / Math.max(1, one.height))}px`);
+  }
   // The words as typed, for copying a message (the content script's copy handler reads it).
   wrap.dataset.text = token.text;
   return wrap;
@@ -103,7 +141,7 @@ export function renderEmotes(body: Element, find: Find, skip: string, opts: Rend
   let placed = 0;
   const doc = body.ownerDocument;
   for (const node of textNodes(body, skip)) {
-    const tokens = tokenize(node.nodeValue ?? '', find);
+    const tokens = tokenize(node.nodeValue ?? '', find, { effects: opts.effects });
     if (!tokens.some((t) => t.kind === 'emote')) continue;
     const frag = doc.createDocumentFragment();
     for (const t of tokens) {

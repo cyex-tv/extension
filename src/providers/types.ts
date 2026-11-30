@@ -24,6 +24,8 @@ export type Emote = {
   owner?: string;
   /** FFZ modifiers (flip, grow, hidden...), as FFZ's bit flags. */
   modifierFlags?: number;
+  /** 7TV: the emote isn't listed (not reviewed for 7TV's public catalogue). */
+  unlisted?: boolean;
 };
 
 export type EmoteSet = {

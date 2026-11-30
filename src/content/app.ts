@@ -131,7 +131,7 @@ export class App {
 
   private renderOptions(): RenderOptions {
     const s = this.settings;
-    return { animations: s.animations, tooltips: s.tooltips, pausable: s.animateOnlyFocused, paused: !this.moving() };
+    return { animations: s.animations, tooltips: s.tooltips, pausable: s.animateOnlyFocused, paused: !this.moving(), effects: s.emoteFx.effects };
   }
 
   /** Freezes or releases the moving pictures and the cyex.tv image paints when the window's focus changes. */
