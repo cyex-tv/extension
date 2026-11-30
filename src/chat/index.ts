@@ -45,6 +45,11 @@ export class EmoteIndex {
     this.personal.set(userId, map);
   }
 
+  /** Forgets every chatter's personal emotes (another channel). */
+  clearPersonal() {
+    this.personal.clear();
+  }
+
   /** The emote `word` means in a message from `userId` (when known). */
   find(word: string, userId?: string): Emote | undefined {
     return (userId ? this.personal.get(userId)?.get(word) : undefined) ?? this.channel.get(word) ?? this.global.get(word);

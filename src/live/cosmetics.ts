@@ -8,6 +8,8 @@ import { CYEXTV_EVENTS } from './sources';
 
 /** The server allows 500 topics per connection; the oldest chatters are let go past this. */
 export const MAX_USER_TOPICS = 400;
+/** Event sets followed at once (chatters hold a handful each; the rest of the 500 topics are chatters'). */
+export const MAX_SET_TOPICS = 60;
 /** Topics per subscribe frame (a frame may be 16 KB, and 10 a second). */
 const CHUNK = 100;
 const SUBSCRIBE_DELAY_MS = 250;
@@ -30,11 +32,15 @@ export class CosmeticsLive {
   private pending: string[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private connected = false;
+  /** Event sets' `set:` topics (ADR 0044), kept across reconnects. */
+  private sets = new Set<string>();
 
   constructor(
     private platform: Platform,
     private hooks: CosmeticsLiveHooks,
     private factory?: SocketFactory,
+    /** Chat mode: also the `global` topic, and `personal.updated`, `global.set_changed` and `set.*` events are passed on. */
+    private chat = false,
   ) {}
 
   private topic(id: string) {
@@ -55,8 +61,8 @@ export class CosmeticsLive {
           case 'hello': {
             this.send = send;
             this.connected = true;
-            send({ op: 'subscribe', d: { topics: ['cosmetics'] } });
-            this.subscribe([...this.users].map((id) => this.topic(id)));
+            send({ op: 'subscribe', d: { topics: this.chat ? ['cosmetics', 'global'] : ['cosmetics'] } });
+            this.subscribe([...[...this.sets].map((id) => `set:${id}`), ...[...this.users].map((id) => this.topic(id))]);
             // A reconnect may have missed events.
             if (!first) this.hooks.resync();
             first = false;
@@ -70,7 +76,8 @@ export class CosmeticsLive {
             return;
           case 'dispatch': {
             const type = typeof d.type === 'string' ? d.type : '';
-            if (type.startsWith('cosmetic.') || type === 'user.cosmetics_updated') this.hooks.event(type, d.data);
+            const chatEvent = type === 'personal.updated' || type === 'global.set_changed' || type.startsWith('set.');
+            if (type.startsWith('cosmetic.') || type === 'user.cosmetics_updated' || (this.chat && chatEvent)) this.hooks.event(type, d.data);
             return;
           }
         }
@@ -112,6 +119,17 @@ export class CosmeticsLive {
         if (this.connected) this.subscribe(batch.map((id) => this.topic(id)));
       }, SUBSCRIBE_DELAY_MS);
     }
+  }
+
+  /** Follow these event sets' edits (`set:<id>` topics); sets no longer wanted are let go. */
+  watchSets(ids: string[]) {
+    const want = new Set(ids.filter((i) => /^[0-9A-Za-z_-]{1,40}$/.test(i)).slice(0, MAX_SET_TOPICS));
+    const drop = [...this.sets].filter((i) => !want.has(i));
+    const add = [...want].filter((i) => !this.sets.has(i));
+    this.sets = want;
+    if (!this.connected) return;
+    for (let i = 0; i < drop.length; i += CHUNK) this.send?.({ op: 'unsubscribe', d: { topics: drop.slice(i, i + CHUNK).map((id) => `set:${id}`) } });
+    this.subscribe(add.map((id) => `set:${id}`));
   }
 
   /** Forget every chatter (another channel's, or a stop). */
