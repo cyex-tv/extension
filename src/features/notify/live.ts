@@ -7,6 +7,7 @@
 import type { Feature, FeatureContext } from '../types';
 import { NOTIFY_MESSAGE } from './mentions';
 import { newlyLive } from './rules';
+import { streamer } from '../streamer/state';
 
 export const LIVE_POLL_MS = 30_000;
 
@@ -21,6 +22,7 @@ export function liveAlerts(): Feature {
     if (!live) return;
     const fresh = newlyLive(seen, live.map((l) => l.login), ctx.now(), primed);
     primed = true;
+    if (streamer.hides('notifications')) return;
     for (const login of fresh) {
       const game = live.find((l) => l.login === login)?.game ?? '';
       void ctx.send?.({ type: NOTIFY_MESSAGE, request: { kind: 'live', platform: 'twitch', channel: login, text: game ? `Playing ${game}` : '' } }).catch(() => {});
@@ -29,7 +31,7 @@ export function liveAlerts(): Feature {
 
   return {
     id: 'liveAlerts',
-    // TODO(streamer-mode): off while streamer mode is on.
+    // Streamer mode keeps these quiet too (checked on each look, so it can change while running).
     enabled: (s) => s.notify.live,
     start(ctx) {
       if (ctx.site.platform !== 'twitch' || !ctx.send || !ctx.site.followedLive) return;

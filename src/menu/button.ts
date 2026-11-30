@@ -5,6 +5,7 @@
 // Kept small on purpose: the content script loads it at start; the menu itself loads on first press.
 import type { Site } from '../sites/index';
 import { hollowMark } from './mark';
+import { streamer, streamerNote } from '../features/streamer/state';
 
 export const BUTTON_ID = 'cyextv-menu-button';
 export const BUTTON_LABEL = 'cyex.tv settings';
@@ -63,6 +64,15 @@ export function menuButton(doc: Document, platform: Site['platform'], onpress: (
   tip.className = 'tip';
   tip.setAttribute('aria-hidden', 'true');
   tip.textContent = BUTTON_LABEL;
+  // Streamer mode shows in the tooltip (and the label), so a glance at the bar says it's on.
+  const note = () => {
+    const extra = streamerNote(streamer.reason());
+    tip.textContent = extra ? `${BUTTON_LABEL} · ${extra}` : BUTTON_LABEL;
+    button.setAttribute('aria-label', tip.textContent);
+    host.toggleAttribute('data-streamer', !!extra);
+  };
+  note();
+  streamer.onChange(note);
   button.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();

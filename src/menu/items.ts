@@ -12,6 +12,7 @@ import type { ProviderId } from '../providers/types';
 import { DEFAULTS, type Settings, merge } from '../settings';
 import type { Patch } from '../ui/saver';
 import { ICON, el, icon, input as inputEl, segmented, toggle } from '../ui/dom';
+import { compatItem } from './compat';
 
 export type RuleError = { key: string; index: number; text: string };
 /** A change held back for a browser permission, shown under its row until the next change. */
@@ -40,6 +41,8 @@ export type ItemCtx = {
   permissionNote: PermissionNote | null;
   /** Shows a change held back for a permission (redraws, so the control shows what is stored). */
   notePermission(n: PermissionNote): void;
+  /** Other emote extensions on the page the menu is over; absent on the options page. */
+  others?: () => import('../features/types').Other[];
   /** Where a download link is put for a moment (the page's body). */
   doc: Document;
 };
@@ -412,6 +415,8 @@ export function itemNode(ctx: ItemCtx, item: Item): HTMLElement {
       return shortcutsItem(item);
     case 'backup':
       return backupItem(ctx);
+    case 'compat':
+      return compatItem(ctx);
     case 'link':
       return field(item.label, item.hint, pageLink(ctx, item.href, item.text));
   }

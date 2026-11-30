@@ -20,6 +20,11 @@ import { linkPreviews } from './links/index';
 import { liveAlerts } from './notify/live';
 import { translate } from './translate/index';
 import { usercardMessages } from './people/usercard';
+// Page features (player, side bar, whispers, drops) and streamer mode.
+import { claimDrops, whispersHide } from './page/misc';
+import { playerStats, skipMature, videoClick } from './page/player';
+import { sideExpand, sidePreview } from './page/sidebar';
+import { streamerMode } from './streamer/index';
 import type { Feature } from './types';
 
 export type FeatureFactory = () => Feature;
@@ -47,6 +52,15 @@ export const FEATURES: FeatureFactory[] = [
   linkPreviews,
   translate,
   liveAlerts,
+  // Page features: nothing per message, only the page around chat.
+  streamerMode,
+  skipMature,
+  playerStats,
+  videoClick,
+  sidePreview,
+  sideExpand,
+  whispersHide,
+  claimDrops,
   // Only places its block; the app processes those lines like any other.
   history,
 ];

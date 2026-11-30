@@ -47,7 +47,7 @@ export type MentionCheck = {
   now: number;
   /** When this chat last notified, or -Infinity. */
   last: number;
-  // TODO(streamer-mode): no notifications while streamer mode is on, once that setting exists.
+  /** Streamer mode is on and keeps notifications quiet. */
   streamerMode?: boolean;
 };
 

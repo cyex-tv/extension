@@ -8,11 +8,29 @@
 //   (Twitch's message id), `data-cyextv-badges` (the sender's badge names) and `data-cyextv-flags`
 //   (Twitch's mod-only flags: monitored, restricted, raider, returning);
 // - <html>: `data-cyextv-channel` (Twitch's channel ID), `data-cyextv-others` (other emote
-//   extensions found: 7tv, bttv, ffz), `data-cyextv-role` (Twitch: broadcaster, mod or none in this chat).
-import { kickBadges, kickSender, twitchChannelId, twitchFirst, twitchLine, twitchSender, twitchViewerRole } from './react';
+//   extensions found: 7tv, bttv, ffz), `data-cyextv-role` (Twitch: broadcaster, mod or none in this chat);
+// - chat replay lines (past broadcasts, clips): `data-cyextv-uid`, and on <html> the video owner's
+//   `data-cyextv-channel` and `data-cyextv-channel-login`;
+// - only while the content script asks (`data-cyextv-want-stats` on <html>, the stats overlay):
+//   `data-cyextv-player-stats`, numbers read from Twitch's player once a second.
+import {
+  kickBadges,
+  kickSender,
+  statsText,
+  twitchChannelId,
+  twitchFirst,
+  twitchLine,
+  twitchPlayerStats,
+  twitchReplayChannel,
+  twitchReplaySender,
+  twitchSender,
+  twitchViewerRole,
+} from './react';
 
 const TWITCH_MESSAGE = '[data-a-target="chat-line-message"]';
 const KICK_MESSAGE = '#chatroom-messages [data-index]';
+const TWITCH_REPLAY = '.vod-message';
+const TWITCH_REPLAY_LIST = '.video-chat__message-list-wrapper';
 
 const kick = location.hostname.endsWith('kick.com');
 const html = document.documentElement;
@@ -41,8 +59,41 @@ function scan(root: ParentNode) {
     if (channel && html.dataset.cyextvChannel !== channel) html.dataset.cyextvChannel = channel;
     const role = container ? twitchViewerRole(container) : null;
     if (role && html.dataset.cyextvRole !== role) html.dataset.cyextvRole = role;
+    const replay = document.querySelector(TWITCH_REPLAY_LIST);
+    if (replay) {
+      root.querySelectorAll(TWITCH_REPLAY).forEach((el) => {
+        if (el.hasAttribute('data-cyextv-uid')) return;
+        const id = twitchReplaySender(el);
+        if (id) el.setAttribute('data-cyextv-uid', id);
+      });
+      // A live chat on the same page names the channel already.
+      const owner = container ? null : twitchReplayChannel(replay);
+      if (owner && html.dataset.cyextvChannel !== owner.id) html.dataset.cyextvChannel = owner.id;
+      if (owner && html.dataset.cyextvChannelLogin !== owner.login) html.dataset.cyextvChannelLogin = owner.login;
+    }
   }
 }
+
+// The stats overlay: Twitch's player is read once a second, only while the content script asks.
+let statsTimer: ReturnType<typeof setInterval> | null = null;
+function stats() {
+  const want = !kick && html.hasAttribute('data-cyextv-want-stats');
+  if (want && !statsTimer) {
+    statsTimer = setInterval(() => {
+      const video = document.querySelector('.video-player video, [data-a-target="video-player"] video');
+      const s = video ? twitchPlayerStats(video) : null;
+      const text = s ? statsText(s) : '';
+      if (text) html.setAttribute('data-cyextv-player-stats', text);
+      else html.removeAttribute('data-cyextv-player-stats');
+    }, 1000);
+  } else if (!want && statsTimer) {
+    clearInterval(statsTimer);
+    statsTimer = null;
+    html.removeAttribute('data-cyextv-player-stats');
+  }
+}
+new MutationObserver(stats).observe(html, { attributes: true, attributeFilter: ['data-cyextv-want-stats'] });
+stats();
 
 function others(): string {
   const w = window as unknown as Record<string, unknown>;

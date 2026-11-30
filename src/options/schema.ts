@@ -31,7 +31,9 @@ export type Item =
   /** A list of keys and what they do (read only). */
   | { kind: 'shortcuts'; keys: [string, string][] }
   /** Drawn by the menu: export, import and reset everything. */
-  | { kind: 'backup' };
+  | { kind: 'backup' }
+  /** Drawn by the menu: other emote extensions on the page, what is left to them, and Draw anyway. */
+  | { kind: 'compat' };
 
 export type Section = { title: string; hint?: string; items: Item[] };
 /** One sticky head in the content column; its sections follow under it. */
@@ -57,7 +59,95 @@ const ICON = {
   notifications: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
   channels: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   extension: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01',
+  streamer: 'M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
 };
+
+// Page features (Twitch): the player, the side bar, chat replay, whispers and drops.
+const PLAYER_TWEAKS: Section = {
+  title: 'Player tweaks',
+  hint: 'Left to 7TV when it is installed, unless Draw anyway is on.',
+  items: [
+    { kind: 'toggle', key: 'page.skipMature', label: 'Skip the mature-content warning', hint: 'Clicks Twitch’s own “Start watching” for you. Nothing else changes.' },
+    { kind: 'toggle', key: 'page.stats', label: 'Video stats', hint: 'Latency, buffer, resolution and frames in the player’s corner.' },
+    {
+      kind: 'choice',
+      key: 'page.videoClick',
+      label: 'Clicking the video',
+      hint: 'A double click still goes full screen.',
+      options: [
+        ['none', 'Like Twitch'],
+        ['pause', 'Pauses'],
+        ['mute', 'Mutes'],
+      ],
+    },
+  ],
+};
+const SIDEBAR_TWEAKS: Section = {
+  title: 'Previews',
+  items: [
+    { kind: 'toggle', key: 'page.sidePreview', label: 'Stream preview on hover', hint: 'Twitch’s thumbnail of a live channel when you rest on it.' },
+    { kind: 'toggle', key: 'page.sideExpand', label: 'Open on hover when collapsed', hint: 'The collapsed side bar opens while the pointer is on it.' },
+  ],
+};
+const WHISPERS: Section = {
+  title: 'Whispers',
+  items: [
+    {
+      kind: 'choice',
+      key: 'page.whispers',
+      label: 'Hide whispers',
+      hint: 'The whisper button and windows. Whispers still arrive.',
+      options: [
+        ['never', 'Never'],
+        ['fullscreen', 'In full screen'],
+        ['always', 'Always'],
+      ],
+    },
+  ],
+};
+const REPLAY: Section = {
+  title: 'Chat replay',
+  hint: 'The chat beside a past broadcast or a clip.',
+  items: [
+    { kind: 'toggle', key: 'page.replay', label: 'Emotes, badges and paints', hint: 'cyex.tv, 7TV, BTTV and FFZ in the replay, as in live chat.' },
+    ...hideSections(TWITCH_HIDE, 'chat.hide', ['Chat replay']).flatMap((x) => x.items),
+  ],
+};
+const DROPS: Section = {
+  title: 'Drops',
+  items: [{ kind: 'toggle', key: 'page.claimDrops', label: 'Claim finished drops', hint: 'Clicks Twitch’s own Claim button when it shows on the page you’re on.' }],
+};
+const STREAMER_SECTIONS: Section[] = [
+  {
+    title: 'When',
+    hint: 'Alt+Shift+S switches it on or off in this tab. The cyex.tv button’s tooltip says when it is on.',
+    items: [
+      {
+        kind: 'choice',
+        key: 'streamer.when',
+        label: 'Streamer mode',
+        hint: 'Automatic: while you’re live on your own channel page (Twitch).',
+        options: [
+          ['auto', 'Automatic'],
+          ['always', 'Always'],
+          ['never', 'Never'],
+        ],
+      },
+      { kind: 'toggle', key: 'streamer.shortcut', label: 'Keyboard shortcut', hint: 'Alt+Shift+S, until the page reloads.' },
+    ],
+  },
+  {
+    title: 'While on',
+    items: [
+      { kind: 'toggle', key: 'streamer.links', label: 'Hide link previews', hint: 'Ours and the site’s cards under links.' },
+      { kind: 'toggle', key: 'streamer.avatars', label: 'Hide avatars', hint: 'In the side bar and on user cards.' },
+      { kind: 'toggle', key: 'streamer.modNotes', label: 'Hide mod notes', hint: 'The “(timed out 10m)” notes after you act.' },
+      { kind: 'toggle', key: 'streamer.whispers', label: 'Hide whispers', hint: 'The whisper button and windows.' },
+      { kind: 'toggle', key: 'streamer.sounds', label: 'Mute our sounds', hint: 'Mention and highlight sounds.' },
+      { kind: 'toggle', key: 'streamer.notifications', label: 'No desktop notifications', hint: 'Mentions and channels going live.' },
+    ],
+  },
+];
 
 /** One section per hide group, in the catalog's order: only the groups named. */
 function hideSections(options: readonly HideOption[], prefix: string, groups: string[]): Section[] {
@@ -515,17 +605,19 @@ export const CATEGORIES: Category[] = [
     title: 'Twitch',
     hint: `Hide parts of Twitch you don’t use. ${HIDE_HINT}`,
     pages: [
-      { id: 'navigation', title: 'Navigation', sections: hideSections(TWITCH_HIDE, 'chat.hide', ['Top bar']) },
-      { id: 'sidebar', title: 'Sidebar', sections: hideSections(TWITCH_HIDE, 'chat.hide', ['Side bar']) },
+      { id: 'navigation', title: 'Navigation', sections: [...hideSections(TWITCH_HIDE, 'chat.hide', ['Top bar']), WHISPERS] },
+      { id: 'sidebar', title: 'Sidebar', sections: [...hideSections(TWITCH_HIDE, 'chat.hide', ['Side bar']), SIDEBAR_TWEAKS] },
       {
         id: 'channel',
         title: 'Channel and chat',
         sections: [
           ...hideSections(TWITCH_HIDE, 'chat.hide', ['Under the stream', 'Over chat', 'In chat', 'By the message box']),
           { title: 'Channel points', items: [{ kind: 'toggle', key: 'chat.autoClaim', label: 'Claim bonus points', hint: 'Clicks the bonus chest when it shows, also while the points are hidden.' }] },
+          DROPS,
+          REPLAY,
         ],
       },
-      { id: 'player', title: 'Player', sections: hideSections(TWITCH_HIDE, 'chat.hide', ['Player']) },
+      { id: 'player', title: 'Player', sections: [PLAYER_TWEAKS, ...hideSections(TWITCH_HIDE, 'chat.hide', ['Player'])] },
     ],
   },
   {
@@ -538,6 +630,14 @@ export const CATEGORIES: Category[] = [
       { id: 'sidebar', title: 'Sidebar', sections: hideSections(KICK_HIDE, 'chat.hideKick', ['Side bar']) },
       { id: 'chat', title: 'Chat', sections: hideSections(KICK_HIDE, 'chat.hideKick', ['Over chat', 'By the message box']) },
     ],
+  },
+  {
+    id: 'streamer',
+    group: 'Extension',
+    icon: ICON.streamer,
+    title: 'Streamer mode',
+    hint: 'Keeps private things off your stream: link previews, avatars, whispers, sounds and notifications.',
+    pages: [{ id: 'mode', title: 'Streamer mode', sections: STREAMER_SECTIONS }],
   },
   {
     id: 'channels',
@@ -586,6 +686,11 @@ export const CATEGORIES: Category[] = [
             ],
           },
         ],
+      },
+      {
+        id: 'compat',
+        title: 'Compatibility',
+        sections: [{ title: 'Other extensions', hint: '7TV, BetterTTV and FrankerFaceZ, found on the page you’re on.', items: [{ kind: 'compat' }] }],
       },
       {
         id: 'backup',
