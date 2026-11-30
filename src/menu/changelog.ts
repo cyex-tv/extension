@@ -1,0 +1,24 @@
+// What changed in each version, newest first. The menu's Changelog draws it and Home shows the
+// newest entry. Dates as 2026/11/30; one short line per change, in the menu's voice.
+
+export type ChangelogEntry = { version: string; date: string; items: string[] };
+
+export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '0.1.0',
+    date: '2026/11/30',
+    items: [
+      'A cyex.tv button in the Twitch and Kick top bar opens every setting in a menu over the page.',
+      'Settings are grouped into categories with sub-pages, with one search across all of them.',
+      'Emotes from cyex.tv, 7TV, BetterTTV and FrankerFaceZ in chat, in an order you pick.',
+      'Badges and name paints from cyex.tv, 7TV, BetterTTV, FrankerFaceZ and cyex deck supporters.',
+      'Chat looks: deleted messages, timestamps, readable name colors, text size, font, line height and repeats.',
+      'Highlights for your name, words and people, with sounds, a mentions list and never-highlight names.',
+      'Filters to hide words or people, only for you.',
+      'Usercard extras: their messages in this chat, and your own nicknames and notes.',
+      'Writing: Tab completion, an emote menu with favorites, and keyboard shortcuts.',
+      'Hide parts of Twitch and Kick you don’t use, and claim bonus points on Twitch.',
+      'Switch the extension off per channel, back up your settings to a file, and pick the theme.',
+    ],
+  },
+];

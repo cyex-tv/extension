@@ -3,7 +3,7 @@
 // comes from Kick's public channel endpoint (same origin): cyex.tv and 7TV key Kick channels by
 // the broadcaster's user ID.
 import type { HideSelectors, KickHide } from '../hide';
-import { CHANNEL_ID, type Channel, type Site, cardLogin, loginFromPath } from './index';
+import { CHANNEL_ID, type Channel, type Site, allOf, barSlot, cardLogin, firstOf, loginFromPath } from './index';
 
 // Every Kick selector the extension uses is in this file.
 
@@ -37,6 +37,19 @@ export const KICK_HIDE_SELECTORS: Record<KickHide, HideSelectors> = {
   emoteButton: [`#chat-emotes-btn${OURS}`, `[data-testid="emote-picker-button"]${OURS}`, `button[aria-label="Emotes"]${OURS}:not(.cyextv-em-btn)`],
   kicksButton: [`[data-testid*="kicks"]${OURS}`, `button[aria-label*="Kicks"]${OURS}`],
 };
+
+// The top bar, and the controls on its right the cyex.tv button goes before (notifications, the user
+// menu, or Log In and Sign Up when signed out). Needs a live check: Kick has few stable hooks here.
+const TOP_BAR = ['[data-testid="navbar"]', '#nav-main', 'nav:not([data-sidebar])', 'header'];
+const TOP_RIGHT = [
+  '[data-testid*="notification"]',
+  'button[aria-label*="otification" i]',
+  '[data-testid="user-menu"]',
+  '[data-testid*="user-menu"]',
+  '[data-testid="login"]',
+  '[data-testid="sign-up"]',
+  '[data-testid="signup"]',
+];
 
 let cached: { login: string; channel: Channel | null } | null = null;
 
@@ -123,5 +136,14 @@ export const kick: Site = {
       if (login) return { card, login };
     }
     return null;
+  },
+  menuSlot(doc) {
+    const bar = firstOf(doc, TOP_BAR);
+    if (!bar) return null;
+    const right = allOf(bar, TOP_RIGHT);
+    if (right.length) return barSlot(null, right[0]!, right);
+    // Nothing known: the start of the bar's last group (its right-hand side).
+    const last = [...bar.children].filter((c) => !c.hasAttribute('data-cyextv')).pop();
+    return last ? { parent: last, before: last.firstChild } : null;
   },
 };

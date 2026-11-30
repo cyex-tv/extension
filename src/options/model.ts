@@ -1,8 +1,8 @@
-// The settings page's logic, apart from the page: search, "reset this group", and the backup file.
+// The settings menu's logic, apart from the menu: search, "reset this group", and the backup file.
 import { HIDDEN_EMOTES_KEY, type HiddenEmote, readHidden } from '../features/cleanup/hide-emote';
 import { NOTES_KEY, type Notes, readNotes } from '../features/people/notes';
 import { DEFAULTS, type Settings, compact, fits, merge } from '../settings';
-import { type Item, type Page, type Section, getPath, setPath } from './schema';
+import { type Category, type Item, type Section, type SubPage, getPath, setPath } from './schema';
 
 /** The settings an item stands for (drawn items name theirs; info-only items have none). */
 export function itemKeys(item: Item): string[] {
@@ -41,25 +41,38 @@ export function restoreSection(settings: Settings, s: Section, before: Settings)
   return merge(sectionKeys(s).reduce<Settings>((acc, k) => setPath(acc, k, structuredClone(getPath(before, k))), settings));
 }
 
-/** What a search matches: the item's words, its section's and its page's. */
-function words(page: Page, section: Section, item: Item): string {
+/** What a search matches: the item's words, its section's, its sub-page's and its category's. */
+function words(category: Category, page: SubPage, section: Section, item: Item): string {
   const own = 'label' in item ? `${item.label} ${item.hint ?? ''}` : '';
   const drawn = item.kind === 'providers' ? 'cyex.tv 7TV BetterTTV FrankerFaceZ order emotes' : item.kind === 'cosmetics' ? 'badges paints cyex deck supporters' : item.kind === 'hiddenEmotes' ? 'hidden emotes unhide show again' : '';
-  return `${page.title} ${section.title} ${section.hint ?? ''} ${own} ${drawn}`.toLowerCase();
+  return `${category.title} ${page.title} ${section.title} ${section.hint ?? ''} ${own} ${drawn}`.toLowerCase();
 }
 
-export type Hit = { page: Page; section: Section; items: Item[] };
+export type Hit = { category: Category; page: SubPage; section: Section; items: Item[] };
 
-/** Sections with the items that match every word of the query, in page order. */
-export function search(pages: Page[], query: string): Hit[] {
+/** Sections with the items that match every word of the query, in menu order. */
+export function search(categories: Category[], query: string): Hit[] {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return [];
   const out: Hit[] = [];
-  for (const page of pages) {
-    for (const section of page.sections) {
-      const items = section.items.filter((i) => terms.every((t) => words(page, section, i).includes(t)));
-      if (items.length) out.push({ page, section, items });
+  for (const category of categories) {
+    for (const page of category.pages) {
+      for (const section of page.sections) {
+        const items = section.items.filter((i) => terms.every((t) => words(category, page, section, i).includes(t)));
+        if (items.length) out.push({ category, page, section, items });
+      }
     }
+  }
+  return out;
+}
+
+/** Search hits grouped by category, in menu order (the menu shows one block per category). */
+export function groupHits(hits: Hit[]): { category: Category; hits: Hit[] }[] {
+  const out: { category: Category; hits: Hit[] }[] = [];
+  for (const h of hits) {
+    const last = out[out.length - 1];
+    if (last?.category === h.category) last.hits.push(h);
+    else out.push({ category: h.category, hits: [h] });
   }
   return out;
 }
@@ -103,7 +116,7 @@ export function switchRegexOff(settings: Settings): { settings: Settings; count:
   return { settings: { ...settings, chat }, count };
 }
 
-export const regexNotice = (n: number) => `${n} regex ${n === 1 ? 'rule was' : 'rules were'} imported switched off. Switch them on under Highlights or Ignores once you’ve checked them.`;
+export const regexNotice = (n: number) => `${n} regex ${n === 1 ? 'rule was' : 'rules were'} imported switched off. Switch them on under Highlights or Filters once you’ve checked them.`;
 
 /** Reads a backup file. Unknown or broken values fall back to the defaults, like stored settings do. */
 export function readBackup(text: string): Imported {

@@ -2,6 +2,7 @@
 // scripts' fetches for the providers' APIs.
 import { ext } from '../ext';
 import { HEALTH_MESSAGE } from '../health/check';
+import { OPEN_PAGE_MESSAGE } from '../menu/button';
 import { ONBOARDING_KEY, shouldShow } from '../onboarding/model';
 import { type Request, createFetcher } from './fetcher';
 
@@ -25,7 +26,13 @@ ext().commands.onCommand.addListener((command) => {
 });
 
 ext().runtime.onMessage.addListener((message, sender, reply) => {
-  const m = message as { type?: string; request?: Request };
+  const m = message as { type?: string; request?: Request; page?: unknown };
+  // The menu on Twitch or Kick opens the extension's pages through here (a site's page can't).
+  if (sender.id === ext().runtime.id && m?.type === OPEN_PAGE_MESSAGE) {
+    if (m.page === 'options.html') void ext().runtime.openOptionsPage().catch(() => {});
+    else if (m.page === 'onboarding.html') void ext().tabs.create({ url: ext().runtime.getURL('onboarding.html') }).catch(() => {});
+    return false;
+  }
   // Only this extension's own pages and content scripts.
   if (sender.id !== ext().runtime.id || m?.type !== 'fetch' || !m.request) return false;
   handle(m.request).then(reply, () => reply({ ok: false, status: 0, error: 'failed' }));

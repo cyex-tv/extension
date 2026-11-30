@@ -80,8 +80,8 @@ Run in Chrome and in Firefox, each on Twitch and on Kick, before a release. Load
 - [ ] Keyboard only: Tab reaches every control in order, Space toggles, arrows move between the two presets, Enter presses buttons; after each step focus lands on its title. A screen reader reads "Step 2 of 3" and the title.
 - [ ] With reduced motion on, steps appear without a fade. At 375 px nothing scrolls sideways and "Next" is a full-width button on top.
 - [ ] Twitch and Kick chat work the same whether the page was finished, skipped or just closed.
-- [ ] Settings → About → "Show the welcome page" opens it again; picking "Keep Twitch as it is" there doesn't undo parts you hid yourself.
-- [ ] Settings → About → Theme: Dark, Light and Like the system change the popup, settings and welcome page (no flash of the other theme on open).
+- [ ] Settings → Extension → "Show the welcome page" opens it again; picking "Keep Twitch as it is" there doesn't undo parts you hid yourself.
+- [ ] Settings → Extension → Theme: Dark, Light and Like the system change the popup, settings and welcome page (no flash of the other theme on open).
 
 ## Settings page
 

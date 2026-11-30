@@ -29,6 +29,9 @@ export function manifest(target, version, { beta = false, api = '' } = {}) {
     ],
     action: { default_title: name, default_popup: 'popup.html', default_icon: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png' } },
     commands: { 'selector-check': { suggested_key: { default: 'Alt+Shift+H' }, description: 'Check which parts of the page the extension can find' } },
+    // The settings menu, imported by the content script on the first press of its button. Only
+    // the two sites may load it; it is the same code as the options page, nothing secret.
+    web_accessible_resources: [{ resources: ['menu.js'], matches: SITES }],
     options_ui: { page: 'options.html', open_in_tab: true },
     icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' },
   };

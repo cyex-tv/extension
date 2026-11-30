@@ -48,6 +48,40 @@ export interface Site {
   claimButton(doc: Document): HTMLElement | null;
   /** The site's user card, when open, and the login it shows. */
   userCard(doc: Document): { card: Element; login: string } | null;
+  /** Where the cyex.tv menu button goes in the site's top bar: into `parent`, before `before`. */
+  menuSlot(doc: Document): Slot | null;
+}
+
+/** A place to insert a node: into `parent`, before `before` (null: at the end). */
+export type Slot = { parent: Element; before: Node | null };
+
+/** The child of `ancestor` that holds `node` (or `node` itself). */
+function childOf(ancestor: Element, node: Element): Element {
+  let n = node;
+  while (n.parentElement && n.parentElement !== ancestor) n = n.parentElement;
+  return n;
+}
+
+/** The nearest element holding both. */
+function commonAncestor(a: Element, b: Element): Element | null {
+  for (let n: Element | null = a.parentElement; n; n = n.parentElement) if (n.contains(b)) return n;
+  return null;
+}
+
+/**
+ * A slot in a bar of buttons, found from the bar's own items (each usually wrapped in a few divs):
+ * right after `after` or, without it, right before `before`. The row they sit in is where the two
+ * (or the anchor and any other item of the bar) meet, so the button lands between whole items, not
+ * inside one item's wrapper. Items the user hid with our CSS are still in the page, so they still count.
+ */
+export function barSlot(after: Element | null, before: Element | null, others: Element[]): Slot | null {
+  const anchor = after ?? before;
+  if (!anchor) return null;
+  const partner = after && before ? before : others.find((o) => o !== anchor && !o.contains(anchor) && !anchor.contains(o));
+  const row = partner ? commonAncestor(anchor, partner) : anchor.parentElement;
+  if (!row) return null;
+  if (after) return { parent: row, before: childOf(row, after).nextSibling };
+  return { parent: row, before: childOf(row, before!) };
 }
 
 /** The login in the address: `/name`, `/popout/name/chat`, `/moderator/name`. */
@@ -91,6 +125,29 @@ function safePath(url: string): string {
   } catch {
     return '';
   }
+}
+
+/** The first element any of the selectors finds under `scope` (one the browser can't parse is skipped). */
+export function firstOf(scope: ParentNode, selectors: readonly string[]): Element | null {
+  for (const s of selectors) {
+    try {
+      const e = scope.querySelector(s);
+      if (e && !e.closest('[data-cyextv]')) return e;
+    } catch {
+      /* not this browser's syntax */
+    }
+  }
+  return null;
+}
+
+/** Each selector's first match, in page order. */
+export function allOf(scope: ParentNode, selectors: readonly string[]): Element[] {
+  const found = new Set<Element>();
+  for (const s of selectors) {
+    const e = firstOf(scope, [s]);
+    if (e) found.add(e);
+  }
+  return [...found].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
 }
 
 /** A Twitch or Kick channel (user) ID: digits only. */
