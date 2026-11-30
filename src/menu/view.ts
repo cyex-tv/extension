@@ -10,6 +10,7 @@ import { HIDDEN_EMOTES_KEY, HiddenEmotesStore } from '../features/cleanup/hide-e
 import { NOTES_KEY, NotesStore } from '../features/people/notes';
 import { groupHits, isDefault, resetSection, restoreSection, search } from '../options/model';
 import { CATEGORIES, type Category, GROUPS, type Item, type Section, type SubPage, findCategory } from '../options/schema';
+import type { PermissionKey } from '../permissions';
 import { setChannel } from '../popup/model';
 import { MAX_CHANNELS, STORAGE_KEY, type Settings, type Theme, load, merge } from '../settings';
 import { el, icon, input as inputEl, toggle } from '../ui/dom';
@@ -33,6 +34,10 @@ export type MenuEnv = {
   channel(): string | null;
   /** Opens one of the extension's pages from a site's page (through the background). */
   openPage(href: string): void;
+  /** Over a site: whether what `next` needs for `key` is granted (the background knows). */
+  hasPermission?(key: PermissionKey, next: Settings): Promise<boolean>;
+  /** Over a site: the background gives back what the saved settings don't use. */
+  releaseUnused?(): void;
   close?(): void;
   /** The open view changed (the options page keeps it in the address). */
   onRoute?(route: Route): void;
@@ -243,6 +248,8 @@ export class Menu {
       openPage: this.env.mode === 'dialog' ? (href) => this.env.openPage(href) : null,
       permissions: this.env.mode === 'page' ? 'request' : 'elsewhere',
       permissionNote: this.permissionNote,
+      ...(this.env.mode === 'dialog' && this.env.hasPermission ? { hasPermission: (key: PermissionKey, next: Settings) => this.env.hasPermission!(key, next) } : {}),
+      ...(this.env.mode === 'dialog' && this.env.releaseUnused ? { releaseUnused: () => this.env.releaseUnused!() } : {}),
       notePermission: (n) => {
         this.permissionNote = n;
         this.render();

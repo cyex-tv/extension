@@ -1,7 +1,8 @@
 // Runs in the page's own world (manifest `world: "MAIN"`), because Twitch and Kick keep the
 // sender's and the channel's IDs only in their React props, which content scripts can't see.
 // It copies what the content script needs onto `data-cyextv-*` attributes and does nothing
-// else: no network, no changes to the page's behaviour.
+// else, with one exception: on Twitch it answers the user card's request for that person's
+// messages from Twitch's mod view, through the page's own GraphQL client (./modlogs.ts).
 //
 // - each chat message: `data-cyextv-uid` (the sender's platform user ID), `data-cyextv-first`
 //   (Twitch: the sender's first message in the channel), and for the mod tools `data-cyextv-msgid`
@@ -9,6 +10,7 @@
 //   (Twitch's mod-only flags: monitored, restricted, raider, returning);
 // - <html>: `data-cyextv-channel` (Twitch's channel ID), `data-cyextv-others` (other emote
 //   extensions found: 7tv, bttv, ffz), `data-cyextv-role` (Twitch: broadcaster, mod or none in this chat).
+import { listen } from './modlogs';
 import { kickBadges, kickSender, twitchChannelId, twitchFirst, twitchLine, twitchSender, twitchViewerRole } from './react';
 
 const TWITCH_MESSAGE = '[data-a-target="chat-line-message"]';
@@ -72,3 +74,4 @@ const timer = setInterval(() => {
   if (++checks >= 12) clearInterval(timer);
 }, 5000);
 html.dataset.cyextvOthers = others();
+if (!kick) listen(document);

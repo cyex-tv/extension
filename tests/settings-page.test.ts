@@ -40,7 +40,7 @@ describe('categories', () => {
   it('keeps every key and drawn item the settings page had, each once', () => {
     const items = CATEGORIES.flatMap(sectionsOf).flatMap((s) => s.items);
     const all = items.flatMap(itemKeys);
-    const since = ['mod.', 'history.', 'links.', 'notify.', 'translate.'];
+    const since = ['mod.', 'history.', 'links.', 'notify.', 'translate.', 'chat.usercardLogs', 'chat.usercardNames'];
     const isNew = (k: string) => since.some((p) => k.startsWith(p));
     const keys = all.filter((k) => !k.startsWith('chat.hide.') && !k.startsWith('chat.hideKick.') && !isNew(k));
     expect([...keys].sort()).toEqual([...KEYS_BEFORE].sort());

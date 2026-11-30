@@ -3,7 +3,7 @@
 
 type Fiber = { memoizedProps?: unknown; return?: Fiber | null };
 
-function fiberOf(el: Element): Fiber | null {
+export function fiberOf(el: Element): Fiber | null {
   const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
   return key ? ((el as unknown as Record<string, Fiber>)[key] ?? null) : null;
 }
