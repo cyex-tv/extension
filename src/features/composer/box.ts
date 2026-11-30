@@ -1,0 +1,340 @@
+// Message box helpers (cyex deck's chat box): asks before a message that cheers many Bits goes
+// out, counts characters near Twitch's limit (500, /me 491), counts down slow mode and timeouts
+// when Twitch says so in chat, keeps what you were writing per channel (this tab only) and turns
+// `:flag_ch:` into the flag. Text goes through the site's own box (moderation/send.ts). One small
+// chip above the box's corner shows the count and the countdown; the cheer question is a card.
+import { boxText, setBox, submit } from '../moderation/send';
+import type { Feature, FeatureContext } from '../types';
+
+export const LIMIT = 500;
+/** `/me` is sent wrapped in ACTION, which takes 9 of the 500. */
+export const ME_LIMIT = 491;
+/** The count shows from this share of the limit on. */
+export const COUNT_FROM = 0.8;
+export const DRAFT_MAX = 500;
+const TICK_MS = 1000;
+
+/** Twitch's own cheer words; a channel's own cheermotes start with its login. */
+export const CHEER_PREFIXES = [
+  'cheer', 'doodlecheer', 'biblethump', 'cheerwhal', 'corgo', 'scoops', 'uni', 'showlove', 'party', 'seemsgood', 'pride', 'kappa',
+  'frankerz', 'heyguys', 'dansgame', 'elegiggle', 'trihard', 'kreygasm', '4head', 'swiftrage', 'notlikethis', 'failfish', 'vohiyo',
+  'pjsalt', 'mrdestructoid', 'bday', 'ripcheer', 'shamrock', 'bitboss', 'streamlabs', 'muxy', 'holidaycheer', 'goal', 'anon', 'charity',
+];
+
+/** The Bits a message cheers: every `prefixN` word with a known prefix (or the channel's login). */
+export function cheerBits(text: string, channel: string | null = null): number {
+  let total = 0;
+  for (const w of text.split(/\s+/)) {
+    const m = /^([a-z0-9]+?)(\d+)$/i.exec(w);
+    if (!m) continue;
+    const prefix = m[1]!.toLowerCase();
+    if (!CHEER_PREFIXES.includes(prefix) && prefix !== channel?.toLowerCase()) continue;
+    const n = Number(m[2]);
+    if (Number.isSafeInteger(n) && n > 0) total += n;
+  }
+  return total;
+}
+
+/** What the count measures: the body of a /me, the whole of a plain message; null for other commands. */
+export function measure(text: string): { used: number; limit: number } | null {
+  const me = /^\/me\s+([\s\S]*)$/i.exec(text);
+  if (me) return { used: [...me[1]!].length, limit: ME_LIMIT };
+  if (text.startsWith('/')) return null;
+  return { used: [...text].length, limit: LIMIT };
+}
+
+/** `:flag_ch:` as the flag (two regional letters); other text as it is. */
+export function flagShortcodes(text: string): string {
+  return text.replace(/:flag_([a-z]{2}):/gi, (_, code: string) =>
+    [...code.toUpperCase()].map((c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65)).join(''),
+  );
+}
+
+const UNIT: Record<string, number> = { second: 1, minute: 60, hour: 3600, day: 86400 };
+
+/** What a chat notice from Twitch says about waiting: slow mode on or off, or a timeout. */
+export function readNotice(text: string): { slow: number } | { timeout: number } | null {
+  const t = text.replace(/\s+/g, ' ').trim();
+  if (t.length > 300) return null;
+  if (/no longer in slow mode|slow mode (?:is )?(?:now )?off/i.test(t)) return { slow: 0 };
+  const slow = /slow mode.*?every (\d{1,4}) seconds?/i.exec(t);
+  if (slow) return { slow: Number(slow[1]) };
+  const out = /(?:you(?:'| a)re|you have been|you were) timed out for (\d{1,7}) ?(second|minute|hour|day)s?/i.exec(t);
+  if (out) return { timeout: Number(out[1]) * UNIT[out[2]!.toLowerCase()]! };
+  return null;
+}
+
+/** Roles slow mode doesn't apply to. */
+const EXEMPT = new Set(['broadcaster', 'moderator', 'lead_moderator', 'vip', 'staff', 'admin', 'global_mod']);
+
+const CSS = `
+.cyextv-boxinfo{position:fixed;z-index:2147483000;pointer-events:none;padding:1px 6px;border-radius:3px;background:#1e1f23;color:#e8e8ea;border:1px solid #43454d;font:11px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cyextv-boxinfo[data-over]{border-color:#e5484d;color:#ff9a9d}
+.cyextv-cheer-ask{position:fixed;z-index:2147483000;display:grid;gap:8px;max-width:min(320px,calc(100vw - 16px));padding:10px 12px;border-radius:3px;background:#1e1f23;color:#e8e8ea;border:1px solid #43454d;box-shadow:0 8px 24px rgba(0,0,0,.45);font:13px/1.45 system-ui,sans-serif}
+.cyextv-cheer-ask div{display:flex;gap:6px}
+.cyextv-cheer-ask button{font:inherit;color:inherit;background:transparent;border:1px solid #43454d;border-radius:3px;padding:3px 10px;cursor:pointer}
+.cyextv-cheer-ask button.cyextv-cheer-yes{background:#145aff;border-color:#145aff;color:#fff}
+.cyextv-cheer-ask button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+`;
+
+type Later = (fn: () => void, ms: number) => void;
+
+export type BoxDeps = { storage?: Storage | null; later?: Later };
+
+export function chatBox(deps: BoxDeps = {}): Feature {
+  let ctx: FeatureContext | null = null;
+  let style: HTMLStyleElement | null = null;
+  let chip: HTMLElement | null = null;
+  let ask: HTMLElement | null = null;
+  let observer: MutationObserver | null = null;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let channel: string | null = null;
+  /** Slow mode's seconds here, as Twitch last said (0: off or unknown). */
+  let slow = 0;
+  /** Until when you can't send (ms). */
+  let waitUntil = 0;
+  let waitWhy: 'slow' | 'timeout' = 'slow';
+  let exempt = false;
+  const later: Later = deps.later ?? ((fn, ms) => void setTimeout(fn, ms));
+
+  const store = (): Storage | null => {
+    if (deps.storage !== undefined) return deps.storage;
+    try {
+      return ctx?.doc.defaultView?.sessionStorage ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const draftKey = (ch: string) => `cyextv-draft:${ch}`;
+  const getDraft = (ch: string) => {
+    try {
+      return store()?.getItem(draftKey(ch)) ?? '';
+    } catch {
+      return '';
+    }
+  };
+  const putDraft = (ch: string, text: string) => {
+    try {
+      const s = store();
+      if (!s) return;
+      const t = text.slice(0, DRAFT_MAX);
+      if (t.trim()) s.setItem(draftKey(ch), t);
+      else s.removeItem(draftKey(ch));
+    } catch {
+      /* storage full or blocked: drafts just aren't kept */
+    }
+  };
+
+  /** The chip's text now: the countdown, then the count. */
+  function draw(): void {
+    const c = ctx;
+    if (!c) return;
+    const b = c.settings.box;
+    const box = c.site.chatInput(c.doc);
+    const parts: string[] = [];
+    let over = false;
+    const left = Math.ceil((waitUntil - c.now()) / 1000);
+    if (b.countdown && left > 0) parts.push(waitWhy === 'timeout' ? `Timed out: ${left}s` : `Slow mode: ${left}s`);
+    if (b.counter && box) {
+      const m = measure(boxText(box));
+      if (m && m.used >= m.limit * COUNT_FROM) {
+        parts.push(`${m.used}/${m.limit}`);
+        over = m.used > m.limit;
+      }
+    }
+    if (!parts.length || !box) {
+      chip?.remove();
+      chip = null;
+      return;
+    }
+    if (!chip) {
+      chip = c.doc.createElement('div');
+      chip.className = 'cyextv-boxinfo';
+      chip.setAttribute('data-cyextv', '');
+      chip.setAttribute('role', 'status');
+      chip.setAttribute('aria-live', 'polite');
+      c.doc.body.append(chip);
+    }
+    chip.textContent = parts.join(' · ');
+    chip.toggleAttribute('data-over', over);
+    const r = box.getBoundingClientRect();
+    const vw = c.doc.defaultView?.innerWidth ?? 1024;
+    chip.style.right = `${Math.max(8, vw - r.right)}px`;
+    chip.style.bottom = `${Math.max(8, (c.doc.defaultView?.innerHeight ?? 768) - r.top + 4)}px`;
+  }
+
+  function closeAsk() {
+    ask?.remove();
+    ask = null;
+  }
+
+  function askCheer(box: HTMLElement, bits: number) {
+    const c = ctx!;
+    closeAsk();
+    const card = c.doc.createElement('div');
+    card.className = 'cyextv-cheer-ask';
+    card.setAttribute('data-cyextv', '');
+    card.setAttribute('role', 'alertdialog');
+    card.setAttribute('aria-label', 'Send these Bits?');
+    const q = c.doc.createElement('span');
+    q.textContent = `This cheers ${String(bits).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} Bits. Send it?`;
+    const row = c.doc.createElement('div');
+    const mk = (text: string, fn: () => void, cls = '') => {
+      const b = c.doc.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      if (cls) b.className = cls;
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        fn();
+      });
+      return b;
+    };
+    const no = mk('Cancel', () => {
+      closeAsk();
+      box.focus?.();
+    });
+    row.append(
+      mk('Send', () => {
+        closeAsk();
+        const now = c.site.chatInput(c.doc);
+        if (now) submit(c.doc, c.site, now);
+      }, 'cyextv-cheer-yes'),
+      no,
+    );
+    card.append(q, row);
+    card.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') no.click();
+    });
+    const r = box.getBoundingClientRect();
+    const vw = c.doc.defaultView?.innerWidth ?? 1024;
+    card.style.left = `${Math.max(8, Math.min(r.left, vw - 330))}px`;
+    card.style.bottom = `${Math.max(8, (c.doc.defaultView?.innerHeight ?? 768) - r.top + 6)}px`;
+    c.doc.body.append(card);
+    ask = card;
+    no.focus();
+  }
+
+  const inBox = (e: Event): HTMLElement | null => {
+    const box = ctx?.site.chatInput(ctx.doc) ?? null;
+    return box && e.target instanceof Node && box.contains(e.target) ? box : null;
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    const c = ctx;
+    if (!c || e.key !== 'Enter' || e.shiftKey || e.isComposing || (e as KeyboardEvent & { cyextv?: boolean }).cyextv) return;
+    const box = inBox(e);
+    if (!box) return;
+    let text = boxText(box).trim();
+    if (!text) return;
+    const b = c.settings.box;
+    if (b.flags) {
+      const flagged = flagShortcodes(text);
+      if (flagged !== text) {
+        setBox(c.doc, box, flagged);
+        text = flagged;
+      }
+    }
+    if (b.cheerConfirm > 0 && c.site.platform === 'twitch') {
+      const bits = cheerBits(text, channel);
+      if (bits >= b.cheerConfirm) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) askCheer(box, bits);
+        return;
+      }
+    }
+    // Going out: the draft goes, and slow mode starts counting (for those it applies to).
+    if (channel) putDraft(channel, '');
+    if (slow > 0 && !exempt && !text.startsWith('/')) {
+      waitUntil = Math.max(waitUntil, c.now() + slow * 1000);
+      waitWhy = 'slow';
+    }
+    later(draw, 50);
+  };
+
+  const onInput = (e: Event) => {
+    const c = ctx;
+    const box = inBox(e);
+    if (!c || !box) return;
+    if (c.settings.box.drafts && channel) putDraft(channel, boxText(box));
+    draw();
+  };
+
+  /** Each second: the channel (to swap drafts), the countdown and the chip's place. */
+  function tick() {
+    const c = ctx;
+    if (!c) return;
+    const now = c.channel()?.login ?? null;
+    const box = c.site.chatInput(c.doc);
+    if (now !== channel) {
+      channel = now;
+      slow = 0;
+      waitUntil = 0;
+      exempt = false;
+      if (c.settings.box.drafts && now && box && !boxText(box).trim()) {
+        const draft = getDraft(now);
+        if (draft) setBox(c.doc, box, draft);
+      }
+    }
+    draw();
+  }
+
+  return {
+    id: 'chatBox',
+    enabled: (s) => s.box.cheerConfirm > 0 || s.box.counter || s.box.countdown || s.box.drafts || s.box.flags,
+    start(c) {
+      ctx = c;
+      channel = null;
+      style = c.doc.createElement('style');
+      style.id = 'cyextv-chatbox';
+      style.textContent = CSS;
+      c.doc.head.append(style);
+      c.doc.addEventListener('keydown', onKey, true);
+      c.doc.addEventListener('input', onInput, true);
+      // Twitch's own notices in chat (slow mode, timeouts) are lines that aren't messages.
+      if (c.settings.box.countdown)
+        observer = new MutationObserver((records) => {
+          const list = c.site.chatList(c.doc);
+          for (const r of records)
+            for (const n of r.addedNodes) {
+              if (!(n instanceof Element) || !list?.contains(n) || n.matches(c.site.messageSelector) || n.querySelector(c.site.messageSelector)) continue;
+              const said = readNotice(n.textContent ?? '');
+              if (!said) continue;
+              if ('slow' in said) {
+                slow = said.slow;
+                if (!slow && waitWhy === 'slow') waitUntil = 0;
+              } else {
+                waitUntil = c.now() + said.timeout * 1000;
+                waitWhy = 'timeout';
+              }
+              draw();
+            }
+        });
+      observer?.observe(c.doc.body, { childList: true, subtree: true });
+      tick();
+      timer = setInterval(tick, TICK_MS);
+    },
+    message(m, info) {
+      const c = ctx;
+      if (!c || !info.login || info.login !== c.site.self(c.doc)) return;
+      exempt = c.site.badges(m).some((b) => EXEMPT.has(b));
+    },
+    stop() {
+      ctx?.doc.removeEventListener('keydown', onKey, true);
+      ctx?.doc.removeEventListener('input', onInput, true);
+      observer?.disconnect();
+      observer = null;
+      if (timer) clearInterval(timer);
+      timer = null;
+      chip?.remove();
+      chip = null;
+      closeAsk();
+      style?.remove();
+      style = null;
+      ctx = null;
+    },
+  };
+}
