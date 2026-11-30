@@ -604,7 +604,7 @@ export const CATEGORIES: Category[] = [
         sections: [
           {
             title: 'Welcome',
-            items: [{ kind: 'link', label: 'Welcome page', hint: 'The short steps from the first install, to pick emotes and a starting look again.', href: 'onboarding.html', text: 'Show the welcome page' }],
+            items: [{ kind: 'link', label: 'Welcome page', hint: 'The short steps from the first install, to pick your roles and their switches again.', href: 'onboarding.html', text: 'Show the welcome page' }],
           },
         ],
       },

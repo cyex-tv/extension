@@ -527,7 +527,7 @@ export class Menu {
       );
     }
 
-    const setup = el('div', { className: 'panel' }, field('Run setup again', 'The short steps from the first install: emotes and a starting look.', pageLink(ctx, 'onboarding.html', 'Run setup')));
+    const setup = el('div', { className: 'panel' }, field('Run setup again', 'The short steps from the first install: your roles and the switches that matter most for them.', pageLink(ctx, 'onboarding.html', 'Run setup')));
 
     const part = (title: string, hint: string | null, ...body: HTMLElement[]) => {
       const sec = el('section', { className: 'section' }, el('div', { className: 'section-head' }, el('h3', { className: 'label' }, title)));
