@@ -5,6 +5,8 @@
 // Lists that can grow past synced storage's 8 KB per item (quick replies, custom commands,
 // emote aliases) are kept on the device instead: src/features/composer/lists.ts.
 
+import { type When, readWhen } from './highlights/when';
+
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
@@ -100,31 +102,81 @@ export function mergeSimilar(v: unknown): SimilarSettings {
 // --- Highlights by badge, highlight look ------------------------------------------------------------
 
 /** A badge rule (Highlights → Badges): lines from someone wearing this badge. */
-export type BadgeRule = { badge: string; color: string; sound: boolean };
+export type BadgeRule = { badge: string; color: string; sound: boolean; show?: boolean; notify?: boolean; when?: When };
 export type HighlightStyle = 'standard' | 'minimal' | 'none';
+
+/** cyex deck's built-in highlights the extension didn't have: replies to you, channel-point highlights, and notice rows. */
+export type BuiltinKey = 'replies' | 'redeemed' | 'subs' | 'announcements' | 'watchStreaks';
+export const BUILTIN_KEYS: readonly BuiltinKey[] = ['replies', 'redeemed', 'subs', 'announcements', 'watchStreaks'];
+export type Builtin = {
+  on: boolean;
+  /** `#rrggbb`; empty: the built-in's own (BUILTIN_COLORS). */
+  color: string;
+  sound: boolean;
+  /** Also keep it in the mentions list. */
+  show: boolean;
+  /** A desktop notification too (needs Notifications → mentions on). */
+  notify: boolean;
+};
+/** cyex deck's colours: replies like your name, points and notices in Twitch purple, streaks cyan. */
+export const BUILTIN_COLORS: Record<BuiltinKey, string> = { replies: '#3d7bff', redeemed: '#a970ff', subs: '#a970ff', announcements: '#a970ff', watchStreaks: '#4fd6ff' };
+const builtin = (show = false): Builtin => ({ on: true, color: '', sound: false, show, notify: false });
+
 export type HighlightSettings = {
   badges: BadgeRule[];
   /** Standard: tint and bar; minimal: the bar only; none: neither (words-only marks stay). */
   style: HighlightStyle;
   /** The tint's strength in percent, 5 to 60. */
   opacity: number;
+  /** Deck's built-ins, each on by default; replies also go to the mentions list. Sounds start off. */
+  builtins: Record<BuiltinKey, Builtin>;
+  /** Silent chats: channel logins where nothing plays a sound or notifies. */
+  muted: string[];
+  /** Ignores also match look-alike letters. */
+  lookalikes: boolean;
 };
 export const MAX_BADGE_RULES = 20;
-export const HIGHLIGHT_DEFAULTS: HighlightSettings = { badges: [], style: 'standard', opacity: 18 };
+export const MAX_MUTED = 100;
+export const HIGHLIGHT_DEFAULTS: HighlightSettings = {
+  badges: [],
+  style: 'standard',
+  opacity: 18,
+  builtins: { replies: builtin(true), redeemed: builtin(), subs: builtin(), announcements: builtin(), watchStreaks: builtin() },
+  muted: [],
+  lookalikes: false,
+};
 /** Badge names as the page script writes them: lower case, `_` for spaces. */
 export const BADGE_NAME = /^[a-z0-9_-]{1,40}$/;
 
 export function badgeRule(o: Obj): BadgeRule | null {
   const badge = typeof o.badge === 'string' ? o.badge.trim().toLowerCase().replace(/\s+/g, '_').slice(0, 40) : '';
   if (!BADGE_NAME.test(badge)) return null;
-  return { badge, color: color(o.color), sound: bool(o.sound, false) };
+  const when = readWhen(o.when);
+  return { badge, color: color(o.color), sound: bool(o.sound, false), ...(o.show === true ? { show: true } : {}), ...(o.notify === true ? { notify: true } : {}), ...(when ? { when } : {}) };
 }
+
+function mergeBuiltin(v: unknown, d: Builtin): Builtin {
+  const o = isObj(v) ? v : {};
+  return { on: bool(o.on, d.on), color: color(o.color), sound: bool(o.sound, d.sound), show: bool(o.show, d.show), notify: bool(o.notify, d.notify) };
+}
+
+const LOGIN = /^[a-z0-9_]{2,25}$/;
+const logins = (v: unknown, max: number): string[] =>
+  Array.isArray(v) ? [...new Set(v.flatMap((x) => (typeof x === 'string' ? [x.trim().replace(/^[#@]/, '').toLowerCase()] : [])).filter((x) => LOGIN.test(x)))].slice(0, max) : [];
 
 export function mergeHighlight(v: unknown): HighlightSettings {
   const o = isObj(v) ? v : {};
   const d = HIGHLIGHT_DEFAULTS;
   const rules = Array.isArray(o.badges) ? o.badges.flatMap((r) => (isObj(r) ? (badgeRule(r) ?? []) : [])).slice(0, MAX_BADGE_RULES) : [];
-  return { badges: rules, style: oneOf(o.style, ['standard', 'minimal', 'none'] as const, d.style), opacity: int(o.opacity, 5, 60, d.opacity) };
+  const b = isObj(o.builtins) ? o.builtins : {};
+  return {
+    badges: rules,
+    style: oneOf(o.style, ['standard', 'minimal', 'none'] as const, d.style),
+    opacity: int(o.opacity, 5, 60, d.opacity),
+    builtins: Object.fromEntries(BUILTIN_KEYS.map((k) => [k, mergeBuiltin(b[k], d.builtins[k])])) as Record<BuiltinKey, Builtin>,
+    muted: logins(o.muted, MAX_MUTED),
+    lookalikes: bool(o.lookalikes, d.lookalikes),
+  };
 }
 
 // --- Message box ---------------------------------------------------------------------------------

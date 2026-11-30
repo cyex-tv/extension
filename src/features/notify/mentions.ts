@@ -28,4 +28,14 @@ export class MentionNotifier {
     void this.send({ type: NOTIFY_MESSAGE, request: { kind: 'mention', platform: channel.platform, channel: channel.login, login: info.login, text: info.text } }).catch(() => {});
     return true;
   }
+
+  /** A highlight rule with Notify on (deck's per-rule pop-up): the same rules and gap as a mention. */
+  highlight(channel: Channel, info: MessageInfo, own: boolean): boolean {
+    const key = `${channel.platform}:${channel.login}`;
+    const now = this.now();
+    if (!shouldNotifyMention({ settings: this.settings, at: info.at, own, focused: isFocused(this.doc), now, last: this.last.get(key) ?? -Infinity, streamerMode: streamer.hides('notifications') })) return false;
+    this.last.set(key, now);
+    void this.send({ type: NOTIFY_MESSAGE, request: { kind: 'highlight', platform: channel.platform, channel: channel.login, login: info.login, text: info.text } }).catch(() => {});
+    return true;
+  }
 }

@@ -51,7 +51,7 @@ export function createNotifier({ api, now = Date.now }: NotifyDeps) {
       if (!req || !n) return false;
       const granted = await api().permissions?.contains({ permissions: ['notifications'] }).catch(() => false);
       if (granted === false) return false;
-      const key = req.kind === 'live' ? `live:${req.channel}` : `mention:${req.platform}:${req.channel}:${req.login}:${req.text}`;
+      const key = req.kind === 'live' ? `live:${req.channel}` : `${req.kind}:${req.platform}:${req.channel}:${req.login}:${req.text}`;
       const at = now();
       const last = shown.get(key);
       if (last !== undefined && at - last < DEDUPE_MS) return false;
@@ -60,7 +60,8 @@ export function createNotifier({ api, now = Date.now }: NotifyDeps) {
       listen();
       const id = `cyextv-${at}-${++seq}`;
       // Firefox refuses contextMessage, so the site goes in the title.
-      const title = req.kind === 'live' ? `${req.channel} is live` : `${req.login} mentioned you in ${req.channel}${req.platform === 'kick' ? ' on Kick' : ''}`;
+      const where = req.kind === 'live' ? '' : `${req.channel}${req.platform === 'kick' ? ' on Kick' : ''}`;
+      const title = req.kind === 'live' ? `${req.channel} is live` : req.kind === 'highlight' ? `${req.login} in ${where}` : `${req.login} mentioned you in ${where}`;
       const message = req.kind === 'live' ? req.text || 'Live on Twitch now.' : req.text;
       const target: Target =
         req.kind === 'live' && CHANNEL_LOGIN.test(req.channel) ? { open: `https://www.twitch.tv/${req.channel}` } : { tabId: sender.tab?.id, windowId: sender.tab?.windowId };

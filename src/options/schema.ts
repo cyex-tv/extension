@@ -4,7 +4,7 @@
 // (src/menu/view.ts) draws it, in the page's dialog and on the options page; tests check every key
 // points at a real setting.
 import { type HideOption, KICK_HIDE, TWITCH_HIDE } from '../hide';
-import type { HighlightRule, IgnoreRule, PersonRule } from '../settings';
+import type { HiddenIn, HighlightRule, IgnoreRule, PersonRule } from '../settings';
 import type { BadgeRule } from '../features/chat-settings';
 import { PARITY } from '../features/schema';
 import { HISTORY_SECTION } from '../features/history/schema';
@@ -14,15 +14,29 @@ import { NOTIFY_SECTIONS } from '../features/notify/schema';
 import { TRANSLATE_SECTION } from '../features/translate/schema';
 // Deck parity, chat part.
 import { SCROLL_SECTION } from '../features/scroll/schema';
+import { ALERT_FIELDS, BUILTIN_SECTION, HIDDEN_IN_SECTION, LOOKALIKE_SECTION, SILENT_SECTION, WHEN_FIELDS } from '../features/highlights/schema';
 
-export type RuleField = { key: string; label: string; kind: 'text' | 'bool' | 'color'; hint?: string; placeholder?: string };
+export type RuleField = {
+  /** The field in the rule; dotted for nested ones (`when.channels`). */
+  key: string;
+  label: string;
+  /** `choice` is a short list (`options`); `list` is words split at commas and spaces. */
+  kind: 'text' | 'bool' | 'color' | 'choice' | 'list';
+  hint?: string;
+  placeholder?: string;
+  options?: [string, string][];
+  /** Fields with the same group fold into one "details" under the row (rule conditions). */
+  group?: string;
+};
 
 export type Item =
   | { kind: 'toggle'; key: string; label: string; hint?: string }
   | { kind: 'choice'; key: string; label: string; hint?: string; options: [string, string][] }
   | { kind: 'number'; key: string; label: string; hint?: string; min: number; max: number; unit: string; zero?: string }
   | { kind: 'names'; key: string; label: string; hint?: string; placeholder: string; raw?: boolean }
-  | { kind: 'rules'; key: string; label: string; hint?: string; fields: RuleField[]; blank: HighlightRule | PersonRule | IgnoreRule | BadgeRule }
+  | { kind: 'rules'; key: string; label: string; hint?: string; fields: RuleField[]; blank: HighlightRule | PersonRule | IgnoreRule | BadgeRule | HiddenIn }
+  /** One fixed object's fields in a row (a built-in highlight: on, colour, sound, list, notify). */
+  | { kind: 'flags'; key: string; label: string; hint?: string; fields: RuleField[] }
   /** Drawn by the menu itself: the provider order and switches. */
   | { kind: 'providers' }
   | { kind: 'cosmetics' }
@@ -410,6 +424,8 @@ export const CATEGORIES: Category[] = [
               { kind: 'number', key: 'chat.volume', label: 'Volume', min: 0, max: 100, unit: '%' },
             ],
           },
+          BUILTIN_SECTION,
+          SILENT_SECTION,
         ],
       },
       {
@@ -429,8 +445,11 @@ export const CATEGORIES: Category[] = [
                   { key: 'matchCase', label: 'Match case', kind: 'bool', hint: 'Only matches the same capital and small letters.' },
                   { key: 'regex', label: 'Regex', kind: 'bool', hint: 'The pattern is a regular expression.' },
                   { key: 'wordsOnly', label: 'Color only the matched words', kind: 'bool', hint: 'The line stays plain; just the matching words get the color.' },
+                  { key: 'lookalikes', label: 'Look-alike letters', kind: 'bool', hint: 'Also matches Cyrillic а for a, fullwidth and fancy letters, and accents.' },
                   { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays the chime.' },
+                  ...ALERT_FIELDS,
                   { key: 'color', label: 'Color', kind: 'color', hint: COLOR_HINT },
+                  ...WHEN_FIELDS,
                 ],
                 blank: { pattern: '', regex: false, wholeWord: true, matchCase: false, color: '', sound: false, wordsOnly: false },
               },
@@ -450,9 +469,12 @@ export const CATEGORIES: Category[] = [
                 key: 'chat.people',
                 label: 'People',
                 fields: [
-                  { key: 'name', label: 'Name', kind: 'text', placeholder: 'Username' },
+                  { key: 'name', label: 'Name', kind: 'text', placeholder: 'Username, or a regex' },
+                  { key: 'regex', label: 'Regex', kind: 'bool', hint: 'The name is a regular expression over logins, like ^bot_ (any case).' },
                   { key: 'sound', label: 'Sound', kind: 'bool' },
+                  ...ALERT_FIELDS,
                   { key: 'color', label: 'Color', kind: 'color', hint: COLOR_HINT },
+                  ...WHEN_FIELDS,
                 ],
                 blank: { name: '', color: '', sound: false },
               },
@@ -492,11 +514,13 @@ export const CATEGORIES: Category[] = [
                   { key: 'regex', label: 'Regex', kind: 'bool' },
                   { key: 'hide', label: 'Hide message', kind: 'bool', hint: 'Hides the whole message. Off: only the matching words are swapped.' },
                   { key: 'swap', label: 'Swap for', kind: 'text', placeholder: '***', hint: 'What the matching words turn into.' },
+                  ...WHEN_FIELDS,
                 ],
                 blank: { pattern: '', regex: false, matchCase: false, hide: false, swap: '***' },
               },
             ],
           },
+          LOOKALIKE_SECTION,
         ],
       },
       {
@@ -507,6 +531,7 @@ export const CATEGORIES: Category[] = [
             title: 'Hidden for you',
             items: [{ kind: 'names', key: 'chat.hiddenPeople', label: 'People', hint: 'Their messages don’t show, in every chat.', placeholder: 'Username' }],
           },
+          HIDDEN_IN_SECTION,
         ],
       },
     ],

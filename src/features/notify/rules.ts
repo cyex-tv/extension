@@ -12,7 +12,7 @@ export const LIVE_FORGET_MS = 10 * 60_000;
 export const TEXT_MAX = 200;
 
 export type NotifyRequest =
-  | { kind: 'mention'; platform: 'twitch' | 'kick'; channel: string; login: string; text: string }
+  | { kind: 'mention' | 'highlight'; platform: 'twitch' | 'kick'; channel: string; login: string; text: string }
   | { kind: 'live'; platform: 'twitch'; channel: string; text: string };
 
 const clean = (s: string, max: number) => {
@@ -30,10 +30,10 @@ export function readNotifyRequest(raw: unknown): NotifyRequest | null {
   const text = typeof o.text === 'string' ? clean(o.text, TEXT_MAX) : '';
   if (!CHANNEL_LOGIN.test(channel)) return null;
   if (o.kind === 'live') return o.platform === 'twitch' ? { kind: 'live', platform: 'twitch', channel, text } : null;
-  if (o.kind !== 'mention' || (o.platform !== 'twitch' && o.platform !== 'kick')) return null;
+  if ((o.kind !== 'mention' && o.kind !== 'highlight') || (o.platform !== 'twitch' && o.platform !== 'kick')) return null;
   const login = typeof o.login === 'string' ? o.login.toLowerCase() : '';
   if (!/^[a-z0-9_.-]{1,40}$/.test(login) || !text) return null;
-  return { kind: 'mention', platform: o.platform, channel, login, text };
+  return { kind: o.kind, platform: o.platform, channel, login, text };
 }
 
 export type MentionCheck = {

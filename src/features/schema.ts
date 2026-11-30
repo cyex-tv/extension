@@ -1,6 +1,7 @@
 // The settings page's items for the chat parity features (src/features/chat-settings.ts), in the
 // page's own item types. src/options/schema.ts puts each section on its sub-page.
 import type { Section } from '../options/schema';
+import { ALERT_FIELDS, WHEN_FIELDS } from './highlights/schema';
 
 const CLICKS: [string, string][] = [
   ['card', 'User card'],
@@ -107,7 +108,9 @@ const badges: Section = {
       fields: [
         { key: 'badge', label: 'Badge', kind: 'text', placeholder: 'Badge, like vip' },
         { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays the chime.' },
+        ...ALERT_FIELDS,
         { key: 'color', label: 'Color', kind: 'color', hint: 'Tints the message. Empty goes back to amber.' },
+        ...WHEN_FIELDS,
       ],
       blank: { badge: '', color: '', sound: false },
     },

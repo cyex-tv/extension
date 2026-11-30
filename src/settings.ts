@@ -4,6 +4,7 @@
 // and anything the sites already do themselves starts off too.
 import { KICK_HIDE_KEYS, type KickHide, TWITCH_HIDE_KEYS, type TwitchHide } from './hide';
 import { DEFAULT_ORDER } from './providers';
+import { type When, readWhen } from './features/highlights/when';
 import type { ProviderId } from './providers/types';
 // Chat parity groups (names, lines, similar messages, badge highlights, message box, emote looks).
 import {
@@ -55,10 +56,25 @@ export type HighlightRule = {
   sound: boolean;
   /** Colour only the matched words; the line stays plain. */
   wordsOnly: boolean;
+  /** Look-alike letters count (Cyrillic a, fancy maths letters). */
+  lookalikes?: boolean;
+} & RuleExtras;
+
+/**
+ * What any highlight rule can add (cyex deck's per-rule alert and conditions). Only stored when
+ * set, so rules stay small in synced storage.
+ */
+export type RuleExtras = {
+  /** Also keep the message in the mentions list. */
+  show?: boolean;
+  /** A desktop notification too (needs Notifications → mentions on, which holds the permission). */
+  notify?: boolean;
+  /** Only applies while these hold. */
+  when?: When;
 };
 
-/** A people rule (Highlights → People): messages from this login. */
-export type PersonRule = { name: string; color: string; sound: boolean };
+/** A people rule (Highlights → People): messages from this login, or logins matching a regex. */
+export type PersonRule = { name: string; color: string; sound: boolean; regex?: boolean } & RuleExtras;
 
 /** An ignore rule (Ignores → Words). */
 export type IgnoreRule = {
@@ -68,7 +84,12 @@ export type IgnoreRule = {
   /** Hide the whole message; off swaps the matched words for `swap`. */
   hide: boolean;
   swap: string;
+  /** Only applies while these hold. */
+  when?: When;
 };
+
+/** Someone hidden in one chat only (Filters → Hidden people). */
+export type HiddenIn = { name: string; channel: string };
 
 /** Parts of Twitch's page that can be hidden (see src/hide.ts); Kick's are `hideKick`. */
 export const CLUTTER = TWITCH_HIDE_KEYS;
@@ -121,6 +142,8 @@ export type ChatSettings = {
   // Ignores
   ignores: IgnoreRule[];
   hiddenPeople: string[];
+  /** People hidden in one chat only. */
+  hiddenIn: HiddenIn[];
   // Writing
   tabComplete: boolean;
   mentionComma: boolean;
@@ -388,6 +411,7 @@ export const CHAT_DEFAULTS: ChatSettings = {
   neverHighlight: [],
   ignores: [],
   hiddenPeople: [],
+  hiddenIn: [],
   tabComplete: true,
   mentionComma: false,
   emoteMenu: true,
@@ -566,6 +590,12 @@ function list<T>(v: unknown, item: (o: Obj) => T | null): T[] {
   }).slice(0, MAX_RULES);
 }
 
+/** A rule's extras, only the ones set. */
+export function ruleExtras(o: Obj): RuleExtras {
+  const when = readWhen(o.when);
+  return { ...(o.show === true ? { show: true } : {}), ...(o.notify === true ? { notify: true } : {}), ...(when ? { when } : {}) };
+}
+
 export function highlightRule(o: Obj): HighlightRule | null {
   const pattern = str(o.pattern)?.trim();
   if (!pattern) return null;
@@ -577,18 +607,35 @@ export function highlightRule(o: Obj): HighlightRule | null {
     color: color(o.color),
     sound: bool(o.sound, false),
     wordsOnly: bool(o.wordsOnly, false),
+    ...(o.lookalikes === true ? { lookalikes: true } : {}),
+    ...ruleExtras(o),
   };
 }
 
 export function personRule(o: Obj): PersonRule | null {
-  const name = names([o.name])[0];
-  return name ? { name, color: color(o.color), sound: bool(o.sound, false) } : null;
+  // A regex rule keeps its pattern as typed (RE2, any case); a plain one is a login.
+  const regex = o.regex === true;
+  const name = regex ? str(o.name)?.trim() : names([o.name])[0];
+  return name ? { name, color: color(o.color), sound: bool(o.sound, false), ...(regex ? { regex: true } : {}), ...ruleExtras(o) } : null;
 }
 
 export function ignoreRule(o: Obj): IgnoreRule | null {
   const pattern = str(o.pattern)?.trim();
   if (!pattern) return null;
-  return { pattern, regex: bool(o.regex, false), matchCase: bool(o.matchCase, false), hide: bool(o.hide, false), swap: str(o.swap, 60) ?? '***' };
+  const when = readWhen(o.when);
+  return { pattern, regex: bool(o.regex, false), matchCase: bool(o.matchCase, false), hide: bool(o.hide, false), swap: str(o.swap, 60) ?? '***', ...(when ? { when } : {}) };
+}
+
+/** Someone hidden in one chat; "nora in lumen_fox" (or "nora #lumen_fox") typed as the name works too. */
+export function hiddenInRule(o: Obj): HiddenIn | null {
+  let rawName = o.name;
+  let rawChannel = o.channel;
+  const both = typeof rawName === 'string' && !(typeof rawChannel === 'string' && rawChannel.trim()) ? /^\s*@?(\S+)\s+(?:in\s+)?#?(\S+)\s*$/i.exec(rawName) : null;
+  if (both) [rawName, rawChannel] = [both[1], both[2]];
+  const name = names([rawName])[0];
+  const channel = names([typeof rawChannel === 'string' ? rawChannel.trim().replace(/^#/, '') : rawChannel])[0];
+  const login = /^[a-z0-9_]{2,25}$/;
+  return name && channel && login.test(name) && login.test(channel) ? { name, channel } : null;
 }
 
 export function mergeChat(stored: unknown): ChatSettings {
@@ -638,6 +685,7 @@ export function mergeChat(stored: unknown): ChatSettings {
     neverHighlight: names(c.neverHighlight),
     ignores: list(c.ignores, ignoreRule),
     hiddenPeople: names(c.hiddenPeople),
+    hiddenIn: list(c.hiddenIn, hiddenInRule),
     tabComplete: b('tabComplete'),
     mentionComma: b('mentionComma'),
     emoteMenu: b('emoteMenu'),
@@ -767,7 +815,8 @@ export async function load(area: ExtStorageArea): Promise<Settings> {
  * most of the switches stay as they are). `merge` fills the rest back in.
  */
 export function compact(settings: Settings): Record<string, unknown> {
-  return (diff(settings, DEFAULTS) ?? {}) as Record<string, unknown>;
+  // Checked first: a rule's unset extras (a switched-off "notify", empty conditions) aren't stored.
+  return (diff(merge(settings), DEFAULTS) ?? {}) as Record<string, unknown>;
 }
 
 function diff(value: unknown, base: unknown): unknown {

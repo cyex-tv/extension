@@ -270,3 +270,285 @@ describe('history cap and messages kept', () => {
     expect(block.children).toHaveLength(2);
   });
 });
+
+// --- Highlights: look-alikes, conditions, built-ins, per-rule alerts, silent chats ---------------------
+import { compileIgnores, compilePattern, compileRules } from '../src/features/highlights/match';
+import { fold, foldMap } from '../src/features/highlights/lookalike';
+import { WhenSense, holds, readWhen } from '../src/features/highlights/when';
+import { highlights } from '../src/features/highlights/highlights';
+import { ignores } from '../src/features/highlights/ignores';
+import { badgeHighlights, badgeMatch } from '../src/features/highlights/badges';
+import { noticeHighlights } from '../src/features/highlights/notices';
+import { INBOX_KEY } from '../src/features/highlights/inbox';
+import { readNotifyRequest } from '../src/features/notify/rules';
+import { hiddenInRule, personRule } from '../src/settings';
+
+const memory = (data: Record<string, unknown> = {}): ExtStorageArea & { data: Record<string, unknown> } => ({
+  data,
+  get: async (k: string | string[] | null) => (typeof k === 'string' ? (k in data ? { [k]: data[k] } : {}) : { ...data }),
+  set: async (o: Record<string, unknown>) => void Object.assign(data, o),
+  remove: async () => {},
+} as unknown as ExtStorageArea & { data: Record<string, unknown> });
+const ENV = { channel: 'chan', role: null, live: null, first: false } as const;
+
+describe('look-alike letters', () => {
+  it('folds Cyrillic, fullwidth, maths letters and accents to ASCII, and leaves the rest', () => {
+    expect(fold('рау раl')).toBe('pay pal');
+    expect(fold('ＦＲＥＥ ２')).toBe('FREE 2');
+    expect(fold('𝐟𝐚𝐧𝐜𝐲 𝟎')).toBe('fancy 0');
+    expect(fold('Gräfin 日本')).toBe('Grafin 日本');
+    expect(fold('plain ascii 123')).toBe('plain ascii 123');
+  });
+  it('keeps where each folded letter came from, so marks land on the original text', () => {
+    const { folded, map } = foldMap('a𝐟b');
+    expect(folded).toBe('afb');
+    expect(map).toEqual([0, 1, 3, 4]);
+    const m = compilePattern('fancy', { regex: false, wholeWord: true, matchCase: false, lookalikes: true })!;
+    const text = 'so 𝐟𝐚𝐧𝐜𝐲 here';
+    const [[a, b]] = m.ranges(text) as [[number, number]];
+    expect(text.slice(a, b)).toBe('𝐟𝐚𝐧𝐜𝐲');
+    expect(compilePattern('fancy', { regex: false, wholeWord: true, matchCase: false })!.ranges(text)).toEqual([]);
+  });
+  it('ignores use them when switched on, swapping the original letters', () => {
+    const chat = merge({ chat: { ignores: [{ pattern: 'paypal', hide: false, swap: '***' }] } }).chat;
+    expect(compileIgnores(chat, null, { lookalikes: true }).swap('pay at раураl now')).toBe('pay at *** now');
+    expect(compileIgnores(chat, null).swap('pay at раураl now')).toBe('pay at раураl now');
+  });
+});
+
+describe('rule conditions', () => {
+  it('cleans what is stored and drops a rule’s empty conditions', () => {
+    expect(readWhen({ channels: ' #Nora, bad-name!, lumen_fox ', notChannels: true, role: 'mod', live: 'nope' })).toEqual({ channels: ['nora', 'lumen_fox'], notChannels: true, role: 'mod' });
+    expect(readWhen({ notChannels: true, channels: [] })).toBeUndefined();
+    expect(readWhen('x')).toBeUndefined();
+  });
+  it('holds only when every condition does; unknown never holds', () => {
+    expect(holds(undefined, ENV)).toBe(true);
+    expect(holds({ channels: ['chan'] }, ENV)).toBe(true);
+    expect(holds({ channels: ['chan'], notChannels: true }, ENV)).toBe(false);
+    expect(holds({ channels: ['other'], notChannels: true }, ENV)).toBe(true);
+    expect(holds({ role: 'vip' }, ENV)).toBe(false);
+    expect(holds({ role: 'vip' }, { ...ENV, role: 'mod' })).toBe(true);
+    expect(holds({ role: 'broadcaster' }, { ...ENV, role: 'mod' })).toBe(false);
+    expect(holds({ firstOnly: true }, { ...ENV, first: true })).toBe(true);
+    expect(holds({ live: 'live' }, ENV)).toBe(false);
+    expect(holds({ live: 'offline' }, { ...ENV, live: false })).toBe(true);
+  });
+  it('reads your role from the page and your own badges, and live from the page', () => {
+    document.body.innerHTML = '<div class="video-player"></div>';
+    const sense = new WhenSense(document, twitch, () => clock);
+    expect(sense.env('chan', false)).toEqual({ channel: 'chan', role: null, live: false, first: false });
+    sense.sawOwn(['vip', 'subscriber']);
+    expect(sense.role()).toBe('vip');
+    document.documentElement.dataset.cyextvRole = 'mod';
+    expect(sense.role()).toBe('mod');
+    delete document.documentElement.dataset.cyextvRole;
+  });
+  it('applies to word, people and badge rules, and to ignores', () => {
+    const chat = merge({
+      chat: {
+        highlights: [{ pattern: 'hey', when: { channels: ['elsewhere'] } }],
+        people: [{ name: 'nora', when: { role: 'mod' } }],
+        ignores: [{ pattern: 'spoiler', hide: true, when: { live: 'live' } }],
+      },
+    }).chat;
+    const rules = compileRules(chat, 'me');
+    expect(rules.classify({ login: 'x', text: 'hey' }, false, ENV)).toBeNull();
+    expect(rules.classify({ login: 'x', text: 'hey' }, false, { ...ENV, channel: 'elsewhere' })?.kind).toBe('word');
+    expect(rules.classify({ login: 'nora', text: 'hi' }, false, ENV)).toBeNull();
+    expect(rules.classify({ login: 'nora', text: 'hi' }, false, { ...ENV, role: 'broadcaster' })?.kind).toBe('person');
+    const ig = compileIgnores(chat, 'me');
+    expect(ig.hides({ login: 'x', text: 'spoiler' }, ENV)).toBe(false);
+    expect(ig.hides({ login: 'x', text: 'spoiler' }, { ...ENV, live: true })).toBe(true);
+    const badge = { badge: 'vip', color: '', sound: false, when: { channels: ['chan'] } };
+    expect(badgeMatch([badge], ['vip'])).toBeNull();
+    expect(badgeMatch([badge], ['vip'], ENV)).toBe(badge);
+  });
+});
+
+describe('built-in highlights and rule extras', () => {
+  it('replies to you and channel-point highlights, with deck’s colours; regex people', () => {
+    const s = merge({ chat: { people: [{ name: '^bot_', regex: true, color: '#00ff00' }] } });
+    const rules = compileRules(s.chat, 'me', s.highlight);
+    const reply = rules.classify({ login: 'nora', text: 'sure', replyTo: 'me' }, false, ENV)!;
+    expect(reply).toMatchObject({ kind: 'reply', color: '#3d7bff', show: true });
+    expect(rules.classify({ login: 'nora', text: 'sure', replyTo: 'someone' }, false, ENV)).toBeNull();
+    expect(rules.classify({ login: 'nora', text: 'look', redeemed: true }, false, ENV)).toMatchObject({ kind: 'redeemed', color: '#a970ff', show: false });
+    expect(rules.classify({ login: 'bot_x', text: 'hi' }, false, ENV)).toMatchObject({ kind: 'person', color: '#00ff00' });
+    expect(rules.classify({ login: 'robot_x', text: 'hi' }, false, ENV)).toBeNull();
+    // Switched off, they're plain lines again.
+    const off = merge({ highlight: { builtins: { replies: { on: false }, redeemed: { on: false } } } });
+    const r2 = compileRules(off.chat, 'me', off.highlight);
+    expect(r2.classify({ login: 'nora', text: 'sure', replyTo: 'me' }, false, ENV)).toBeNull();
+    expect(r2.classify({ login: 'nora', text: 'look', redeemed: true }, false, ENV)).toBeNull();
+  });
+  it('defaults: all five on, replies in the mentions list, no sounds', () => {
+    const b = DEFAULTS.highlight.builtins;
+    expect(Object.values(b).every((x) => x.on && !x.sound && !x.notify)).toBe(true);
+    expect(b.replies.show).toBe(true);
+    expect(b.subs.show).toBe(false);
+  });
+  it('stores a rule’s extras only when set, so synced storage stays small', () => {
+    const s = merge({ chat: { highlights: [{ pattern: 'a', show: false, notify: false, when: { channels: [] } }, { pattern: 'b', show: true, when: { firstOnly: true } }] } });
+    expect(s.chat.highlights[0]).toEqual({ pattern: 'a', regex: false, wholeWord: true, matchCase: false, color: '', sound: false, wordsOnly: false });
+    expect(s.chat.highlights[1]).toMatchObject({ show: true, when: { firstOnly: true } });
+    const stored = compact({ ...s, chat: { ...s.chat, highlights: [{ ...s.chat.highlights[0]!, show: false } as never] } }) as { chat: { highlights: object[] } };
+    expect(stored.chat.highlights[0]).not.toHaveProperty('show');
+    expect(personRule({ name: '^Bot_', regex: true })).toEqual({ name: '^Bot_', color: '', sound: false, regex: true });
+  });
+  it('a word rule with List and Notify goes to the mentions list and asks for a notification', async () => {
+    const local = memory();
+    const sent: unknown[] = [];
+    const s = merge({ chat: { highlights: [{ pattern: 'gg', show: true, notify: true }] }, notify: { mentions: true, onlyUnfocused: false } });
+    const f = highlights();
+    document.body.innerHTML = LIST;
+    f.start!(fctx(s, twitch, { local, send: async (m) => void sent.push(m) }));
+    clock += 5000;
+    const m = say(f, 'gg wp');
+    expect(m.dataset.cyextvHl).toBe('word');
+    f.stop!();
+    await new Promise((r) => setTimeout(r, 1100));
+    expect((local.data[INBOX_KEY] as { text: string }[])[0]!.text).toBe('gg wp');
+    expect(sent).toHaveLength(1);
+    expect((sent[0] as { request: { kind: string } }).request.kind).toBe('highlight');
+  });
+  it('silent chats never notify', () => {
+    const sent: unknown[] = [];
+    const s = merge({ chat: { highlights: [{ pattern: 'gg', notify: true }] }, notify: { mentions: true, onlyUnfocused: false }, highlight: { muted: ['chan'] } });
+    const f = highlights();
+    document.body.innerHTML = LIST;
+    f.start!(fctx(s, twitch, { send: async (m) => void sent.push(m) }));
+    const m = say(f, 'gg');
+    expect(m.dataset.cyextvHl).toBe('word');
+    expect(sent).toHaveLength(0);
+    f.stop!();
+  });
+  it('reads replies and channel points from the page script’s tags on the line', () => {
+    const f = highlights();
+    document.body.innerHTML = LIST;
+    f.start!(fctx(merge({}), { ...twitch, self: () => 'me' }));
+    expect(say(f, 'yes', 'nora', {}, 'data-cyextv-reply="me"').dataset.cyextvHl).toBe('reply');
+    expect(say(f, 'look here', 'nora', {}, 'data-cyextv-redeemed').dataset.cyextvHl).toBe('redeemed');
+    f.stop!();
+  });
+  it('the background takes a highlight notification and titles it without "mentioned you"', () => {
+    expect(readNotifyRequest({ kind: 'highlight', platform: 'twitch', channel: 'chan', login: 'nora', text: 'gg' })).toEqual({ kind: 'highlight', platform: 'twitch', channel: 'chan', login: 'nora', text: 'gg' });
+    expect(readNotifyRequest({ kind: 'other', platform: 'twitch', channel: 'chan', login: 'nora', text: 'gg' })).toBeNull();
+  });
+  it('badge rules can go to the list too', async () => {
+    const local = memory();
+    const s = merge({ highlight: { badges: [{ badge: 'vip', show: true }] } });
+    const f = badgeHighlights();
+    document.body.innerHTML = LIST;
+    f.start!(fctx(s, twitch, { local }));
+    say(f, 'hello', 'nora', {}, 'data-cyextv-badges="vip"');
+    f.stop!();
+    await new Promise((r) => setTimeout(r, 1100));
+    expect((local.data[INBOX_KEY] as { text: string }[])[0]!.text).toBe('hello');
+  });
+});
+
+describe('notice rows: subs, announcements, watch streaks', () => {
+  const frame = () => new Promise((r) => setTimeout(r, 40));
+  it('colours new notice rows by kind, from the page script’s tag or the markup', async () => {
+    document.body.innerHTML = LIST;
+    const f = noticeHighlights();
+    f.start!(fctx());
+    chatList().insertAdjacentHTML('beforeend', '<div class="user-notice-line" data-cyextv-notice="sub">nora subscribed</div>');
+    chatList().insertAdjacentHTML('beforeend', '<div data-test-selector="user-notice-line" data-cyextv-notice="">Announcement hello all</div>');
+    chatList().insertAdjacentHTML('beforeend', '<div class="user-notice-line" data-cyextv-notice="">nora is raiding with 5 viewers</div>');
+    await frame();
+    const rows = [...chatList().children] as HTMLElement[];
+    expect(rows.map((r) => r.dataset.cyextvHl ?? null)).toEqual(['sub', 'announcement', null]);
+    expect(rows[0]!.style.getPropertyValue('--cyextv-hl')).toBe('#a970ff');
+    f.stop!();
+    expect(rows[0]!.dataset.cyextvHl).toBeUndefined();
+  });
+  it('one switched off stays plain', async () => {
+    document.body.innerHTML = LIST;
+    const f = noticeHighlights();
+    f.start!(fctx(merge({ highlight: { builtins: { subs: { on: false } } } })));
+    chatList().insertAdjacentHTML('beforeend', '<div class="user-notice-line" data-cyextv-notice="streak">nora shared a watch streak</div><div class="user-notice-line" data-cyextv-notice="sub">x</div>');
+    await frame();
+    const rows = [...chatList().children] as HTMLElement[];
+    expect(rows.map((r) => r.dataset.cyextvHl ?? null)).toEqual(['streak', null]);
+    expect(rows[0]!.style.getPropertyValue('--cyextv-hl')).toBe('#4fd6ff');
+    f.stop!();
+  });
+});
+
+describe('filters: hidden in one chat', () => {
+  it('reads "name in channel" and hides only there', () => {
+    expect(hiddenInRule({ name: 'Nora in #Lumen_Fox' })).toEqual({ name: 'nora', channel: 'lumen_fox' });
+    expect(hiddenInRule({ name: 'nora', channel: 'chan' })).toEqual({ name: 'nora', channel: 'chan' });
+    expect(hiddenInRule({ name: 'nora' })).toBeNull();
+    const chat = merge({ chat: { hiddenIn: [{ name: 'nora', channel: 'chan' }] } }).chat;
+    const ig = compileIgnores(chat, null);
+    expect(ig.hides({ login: 'nora', text: 'hi' }, ENV)).toBe(true);
+    expect(ig.hides({ login: 'nora', text: 'hi' }, { ...ENV, channel: 'other' })).toBe(false);
+  });
+  it('the ignores feature hides them in that chat', () => {
+    document.body.innerHTML = LIST;
+    const f = ignores();
+    const s = merge({ chat: { hiddenIn: [{ name: 'nora', channel: 'chan' }] } });
+    expect(f.enabled(s)).toBe(true);
+    f.start!(fctx(s));
+    const m = say(f, 'hi');
+    expect(m.hasAttribute('data-cyextv-hidden')).toBe(true);
+    f.stop!();
+  });
+});
+
+// --- Settings page: rule conditions fold under the row, built-ins are one row each ---------------------
+import { itemNode } from '../src/menu/items';
+import { type Item, findSection } from '../src/options/schema';
+
+describe('settings page rows for rules and built-ins', () => {
+  const ictx = (settings: Settings, update: (s: Settings) => void) =>
+    ({
+      settings: () => settings,
+      update: async (next: Settings) => (update(next), true),
+      apply: async () => true,
+      toast: () => {},
+      notes: null as never,
+      hidden: null as never,
+      ruleError: null,
+      refuse: () => {},
+      openPage: null,
+      permissions: 'request',
+      permissionNote: null,
+      notePermission: () => {},
+      doc: document,
+    }) as Parameters<typeof itemNode>[0];
+
+  it('folds a rule’s conditions into “Only when”, counts the set ones, and saves them nested', () => {
+    let saved: Settings | null = null;
+    const s = merge({ chat: { highlights: [{ pattern: 'gg', when: { channels: ['chan'] } }] } });
+    const item = findSection('highlights', 'Words')!.items[0] as Item;
+    document.body.innerHTML = '';
+    document.body.append(itemNode(ictx(s, (n) => (saved = n)), item));
+    const summary = document.querySelector('.rule-group > summary')!;
+    expect(summary.textContent).toBe('Only when (1)');
+    const role = document.querySelector<HTMLSelectElement>('.rule-group select')!;
+    role.value = 'mod';
+    role.dispatchEvent(new Event('change'));
+    expect(merge(saved).chat.highlights[0]!.when).toEqual({ channels: ['chan'], role: 'mod' });
+    const channels = document.querySelector<HTMLInputElement>('.rule-group input[aria-label="Channels"]')!;
+    expect(channels.value).toBe('chan');
+    channels.value = 'a_b, c_d';
+    channels.dispatchEvent(new Event('change'));
+    expect(merge(saved).chat.highlights[0]!.when?.channels).toEqual(['a_b', 'c_d']);
+  });
+
+  it('draws a built-in as one row whose switches save that field', () => {
+    let saved: Settings | null = null;
+    const item = findSection('highlights', 'More built in')!.items[0] as Item;
+    document.body.innerHTML = '';
+    document.body.append(itemNode(ictx(DEFAULTS, (n) => (saved = n)), item));
+    const boxes = [...document.querySelectorAll<HTMLInputElement>('.flags input[type="checkbox"]')];
+    expect(boxes.map((b) => b.checked)).toEqual([true, false, true, false]);
+    boxes[1]!.checked = true;
+    boxes[1]!.dispatchEvent(new Event('change'));
+    expect(merge(saved).highlight.builtins.replies.sound).toBe(true);
+  });
+});
