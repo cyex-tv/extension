@@ -60,6 +60,14 @@ The popup's "Check this page's selectors" (on any Twitch or Kick page) and the k
 | Smooth new messages, hold chat back to match stream delay | D | no | no | L | S | later: the sites own the list rendering |
 | Recent history when opening a chat | 7 F B D | yes | no | L | M | built (permission features): recent-messages.zneix.eu, gaps from logs.cyex.app, own block above Twitch's list; see above |
 | Show joins and parts | D | no | no | L | S | later: needs an IRC connection of our own |
+| Names as "Display (login)" when the two differ beyond case, or display name, login, "login (Display)" | D | yes | no (Kick has no display names) | S | M | built (chat parity): Users → Names, default "Display (login)"; CSS from attributes on the name, its text untouched; a nickname wins |
+| Scroll marks: ticks on the chat's edge at highlighted lines, click to jump | D | yes | yes | S | M | built (chat parity), on: mentions, words, people, badges and first messages in their colour; a jump only works while the site still has the line; positions read at most every 250 ms |
+| Similar messages (R9K style): dim or hide a near copy of a recent message | D | yes | yes | S | M | built (chat parity), off: 90 % alike, within 5 s, the last 3 messages, "same chatter only" option; never your own, highlighted or deleted lines; cleaned like repeats |
+| Day separators | D | yes | yes | S | S | built (chat parity), on: the date (2026/11/30) on the first live line of a new day |
+| /me style: coloured, italic, both or plain | 7 | yes | - (no /me) | S | S | built (chat parity): "Colored" is Twitch's own look and the default; /me lines found by the page script (`messageType`), with a markup fallback |
+| Mentions in the mentioned chatter's colour or paint | 7 | yes | no (no mention elements known) | S | S | built (chat parity), "Their color": from the names seen in this chat; the site's mention element only gets custom properties |
+| Copy a message from its hover row (Shift: `[HH:MM] Name: text`) | 7 D | yes | yes | S | M | built (chat parity), on: emotes copy as their names |
+| Hide shared chat messages | 7 | yes | - | S | S | built (chat parity), off: the page script marks lines whose source room isn't the channel (field names guessed, needs a live check), CSS hides them |
 
 ## Highlights and ignores
 
@@ -77,7 +85,7 @@ The popup's "Check this page's selectors" (on any Twitch or Kick page) and the k
 | Ignore words: hide the message or swap the words | 7 F B D | yes | yes | M | L | built (highlights) |
 | Hide people locally | 7 F B D | yes | yes | S | L | built (highlights) |
 | Hide the messages of people you blocked on the site, from the site's own blocked list | - | no | no | M | S | not built: neither site puts the blocked list in the page. Twitch keeps it behind its signed-in GraphQL API (needs the account's auth token, which an extension must not lift out of the page), Kick behind its session API; both would also be undocumented endpoints we can't check from here. "Hide people locally" (Ignores) does the job with a list of your own, and a block on the site hides the person's messages there already where the site supports it. To revisit if either site publishes a blocked-users call that works with the page's own session, or the browser's own cookies without new permissions |
-| Badge rules, "sent from" rules, look-alike letters | F D | partly | no | M | S | later: badge names need Twitch's badge data per message |
+| Badge rules (moderator, vip, subscriber, founder, broadcaster, any badge by name) with colour and sound; highlight look (tint and bar, bar only, nothing) and tint strength | F D | yes | yes (badges from Kick's props) | M | M | built (chat parity): Highlights → Badges and Look; a line another highlight took keeps it. "Sent from" rules and look-alike letters: later |
 | Desktop notifications on mention, followed channel live | 7 D | yes | partly (mentions) | M | M | built (permission features): optional `notifications` permission; live alerts read Twitch's side bar, no token |
 | Mentions tab / custom feeds, taskbar flash | D | no | no | L | S | later: an extension has no second chat pane |
 | Translate a message | 7 D | yes | yes | S | M | built (permission features): a button at the line's end, Google Translate |
@@ -88,9 +96,12 @@ The popup's "Check this page's selectors" (on any Twitch or Kick page) and the k
 |---|---|---|---|---|---|---|
 | Tab completion of emotes from every provider | 7 F B D | yes | yes | M | L | built (composer) |
 | Tab completion of chatters after @, comma option | 7 F B D | yes | yes | M | L | built (composer) |
+| Tab completion of / commands (site commands, mod ones for mods, plus yours) | D | yes | yes | S | S | built (chat parity), on |
+| Ctrl+Enter sends and keeps the text | 7 | yes | yes | S | S | built (chat parity), on |
+| Send the same message again (Twitch refuses a repeat within 30 s) | 7 | yes | - | S | S | built (chat parity), off: only a repeat within 30 s gets " " and the invisible tag character U+E0000 at its end, alternating, so Twitch sees a new message; our "Remove invisible characters" strips it for extension users |
 | Emote menu: tabs per provider, search, favourites, most used | 7 F B D | yes | yes | L | L | built (composer) |
-| Emote suggestions after a colon | 7 D | partly | partly | M | M | later: the sites' editors draw their own suggestion lists; Tab covers it |
-| Quick replies, custom commands, spell check, send button | D | partly | partly | M | S | later: browsers do spell check; the rest are deck-sized features |
+| Emote suggestions while typing: after ":" (default), always, or off; starts with or includes; emoji (off) | 7 D | yes | yes | M | M | built (chat parity): our own list over the page; Twitch and Kick may still show their own list for their own emotes next to it (live check). Left to 7TV when installed |
+| Quick replies (20 of 500 characters), custom commands (`/name` with {user}, {channel}, {1}..{9}) | D | yes | yes | M | M | built (chat parity): both kept on this device (synced storage can't hold 10 KB), edited under Writing; a command is expanded on Enter and never sent as typed; site command names can't be taken. Spell check: the browser's |
 | Message history with up/down | F B | partly | partly | M | S | later: Twitch has it natively |
 
 ## People
@@ -101,7 +112,7 @@ The popup's "Check this page's selectors" (on any Twitch or Kick page) and the k
 | Usercard: account age, follow age | 7 F D | native | native | - | - | the sites' cards show these already |
 | Usercard: earlier names | D | no | no | M | S | later: needs logs.cyex.app and a host permission (asked in questions) |
 | Nicknames (shown instead of the display name) and notes, local | D | yes | yes | M | M | built (more features): edited on the site's card and on the settings page, kept in storage.local per platform (`twitch:login`, `kick:login`; older entries by login alone became Twitch ones once, and version 1 backups read the same way); the name's own text node is never touched (CSS draws the nickname), the real name and the note are in the tooltip on Twitch |
-| Name click actions (mention, copy, logs) per modifier | D | partly | partly | M | S | later: clashes with the sites' own card on click |
+| Name click actions per click (plain, Ctrl/Cmd, Shift, middle): user card, reply, mention, copy name, timeout (mods), logs, nothing | D | yes | yes | M | S | built (chat parity): plain stays the site's card by default, Ctrl mentions; "Logs" opens the site's card and asks for the logs with a `cyextv:usercard-logs` event (detail: login) |
 | Mod tools (line buttons, mod slider, user card mod bar, chat modes, /nuke) | 7 F B D | yes | partly | L | M | built (moderation), see Moderation below |
 
 ## Moderation
@@ -145,14 +156,17 @@ Mod tools follow cyex deck's: buttons at the start of each line, a mod slider, a
 | Clicking an emote adds it to your message, or copies its name | 7 F B | yes | yes | S | M | built (more features): adds it by default; Ctrl/Cmd/Alt clicks stay the browser's |
 | Animate only when the window is focused | - | yes | yes | S | M | built (focus animation), setting "Animate only when focused" under Emotes and badges, off by default, only with Animations on: when the window loses focus or its tab is hidden, animated emotes and badges swap to their first frame and cyex.tv image paints to their still, and back when it returns (a swap of `src`, nothing redrawn; emotes drawn while away start frozen). 7TV's paints have no still, so they keep moving, as under "Animations off" |
 | Emote size | D | yes | yes | S | S | built (more features), 50 to 300 % of 28 px |
+| Your own names for emotes (aliases) | 7 | yes | yes | S | S | built (chat parity): right-click an emote, "Rename for me" (with "Hide this emote" on); the alias shows in the tooltip and finds the emote in Tab and the suggestions; your message keeps the real name |
+| Emote spacing | 7 | yes | yes | S | S | built (chat parity): -6 to 10 px either side |
+| Emote priority by provider (also Tab completion) | D | yes | yes | - | - | built before: Emotes and badges → Providers; the winning emote is the one Tab offers |
 | Link preview cards (Twitch's clip and video cards) hidden | 7 | yes | - | S | S | built (more features), in Hide on Twitch |
 | Emote usage stats page | 7 D | yes | yes | S | S | later: the emote menu's "most used" row already shows them |
 | Repeat counting and near-duplicate handling | 7 D | yes | yes | M | S | built (repeats): chat looks, setting "Repeated messages": off (default), count or count and dim. The same message from different chatters within 20 seconds (a repeat keeps the group alive) folds into the first with a "×N" counter; "count" hides the repeats, "count and dim" keeps them faded. Same after lower-casing, collapsing spaces, dropping invisible characters, stacked accents and punctuation around words (NFKC, so full-width letters match); a message of only emotes (or one word said several times) counts by which words it uses, not how many. Never folded: your own messages (and your other names), highlighted messages (mentions, people, words, first messages), deleted ones, the backlog at load, one chatter repeating themselves. When the first message is deleted its repeats show again; a repeat that comes after the first was deleted starts a new group. Only CSS, attributes and our own counter node: the site's nodes stay |
 | Keyboard shortcuts (emote menu) | F D | yes | yes | S | S | built (usercard group) |
 | Link previews | 7 F D | yes | yes | L | M | built (permission features): through cyex's or Chatterino's link resolver, like cyex deck; no broad host permission |
 | Theatre mode tweaks, player tweaks | F B | partly | no | L | S | later: out of chat scope |
-| Emote effects (w!, h!, ffzX) | F B D | yes | yes | M | S | later: zero-width overlays already show; flips and widening next |
-| Unlisted 7TV emotes blurred | D | yes | yes | S | S | later: needs 7TV's listed flag in the provider data |
+| Emote effects: BTTV w! h! v! z!, FFZ modifiers (flip, rotate, wide, grow) | F B D | yes | yes | M | S | built (chat parity), on: CSS transforms from `data-fx`; the effect words fold into the emote (still copied as typed); FFZ flag bits need a live check |
+| Unlisted 7TV emotes blurred, hidden or shown | D | yes | yes | S | S | built (chat parity), blur by default (clears on hover): 7TV's `listed` flag from the emote set |
 | Hidden emotes (right-click to hide) | D | yes | yes | M | S | built (hide emote): right-click one of our emotes in a chat line, "Hide this emote" (a small menu in its own shadow root; Shift or Ctrl with the right button keeps the browser's menu, as does an emote outside chat lines). The list is on this device (storage.local, 200 at most, kept by provider and ID, not name), managed under Emotes and badges → Hidden emotes with Unhide, Unhide all and undo, and changes at once in every open chat. A hidden emote shows as its name or as nothing (setting); the switch "Hide emotes with a right-click" is on by default, and off shows every emote again while keeping the list. A hidden emote shown as its name offers "Show this emote" on right-click. Applied with CSS rules keyed by provider and ID, so nothing is rewritten. Not in the settings backup file (device-only, like the emote menu's favourites) |
 
 ## Theme default (decision, 2026/11/19)
