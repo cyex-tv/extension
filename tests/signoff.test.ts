@@ -317,7 +317,8 @@ describe('the settings page', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('lists notes with their platform, and shows ones added in chat meanwhile', () => {
-    const rows = () => [...document.querySelectorAll('#page .rule')].map((r) => r.querySelector('.login')!.textContent);
+    // Notes rows only (the page also lists rules of other kinds, like the card's own buttons).
+    const rows = () => [...document.querySelectorAll('#page .rule')].filter((r) => r.querySelector('.login')).map((r) => r.querySelector('.login')!.textContent);
     expect(rows().sort()).toEqual(['amyKick', 'amyTwitch']);
     local[NOTES_KEY] = { ...(local[NOTES_KEY] as object), 'kick:zed': { nick: 'Zed', note: '' } };
     changed({ [NOTES_KEY]: { newValue: local[NOTES_KEY] } }, 'local');

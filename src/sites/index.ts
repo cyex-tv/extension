@@ -53,6 +53,8 @@ export interface Site {
    * list isn't on the page (signed out, still loading). Twitch only.
    */
   followedLive?(doc: Document): { login: string; game: string }[] | null;
+  /** The unread count on the site's notification bell in the top bar; null when not shown. Twitch only. */
+  bellCount?(doc: Document): number | null;
   /** The message's own id (Twitch: a UUID, for `/delete`), once the page script tagged it. */
   messageId(message: Element): string | null;
   /** The sender's badge names (lower case: `moderator`, `broadcaster`, `vip`, ...). */

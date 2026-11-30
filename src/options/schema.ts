@@ -12,6 +12,9 @@ import { LINKS_SECTION } from '../features/links/schema';
 import { MODERATION_SECTIONS } from '../features/moderation/schema';
 import { NOTIFY_SECTIONS } from '../features/notify/schema';
 import { TRANSLATE_SECTION } from '../features/translate/schema';
+// Deck tools (user card, extra badge sets, message box helpers).
+import { BADGE_SETS_SECTION, BOX_SECTION, USERCARD_SECTIONS } from '../features/tools-schema';
+import type { CardButton } from '../features/tools-settings';
 
 export type RuleField = { key: string; label: string; kind: 'text' | 'bool' | 'color'; hint?: string; placeholder?: string };
 
@@ -20,7 +23,7 @@ export type Item =
   | { kind: 'choice'; key: string; label: string; hint?: string; options: [string, string][] }
   | { kind: 'number'; key: string; label: string; hint?: string; min: number; max: number; unit: string; zero?: string }
   | { kind: 'names'; key: string; label: string; hint?: string; placeholder: string; raw?: boolean }
-  | { kind: 'rules'; key: string; label: string; hint?: string; fields: RuleField[]; blank: HighlightRule | PersonRule | IgnoreRule | BadgeRule }
+  | { kind: 'rules'; key: string; label: string; hint?: string; fields: RuleField[]; blank: HighlightRule | PersonRule | IgnoreRule | BadgeRule | CardButton }
   /** Drawn by the menu itself: the provider order and switches. */
   | { kind: 'providers' }
   | { kind: 'cosmetics' }
@@ -353,6 +356,7 @@ export const CATEGORIES: Category[] = [
         sections: [
           { title: 'Which wins', hint: 'First wins when two have an emote with the same name.', items: [{ kind: 'providers' }] },
           { title: 'Badges and paints', hint: 'Shown with chatters’ names. The tooltip names the provider.', items: [{ kind: 'cosmetics' }] },
+          BADGE_SETS_SECTION,
           {
             title: 'Other extensions',
             items: [
@@ -539,6 +543,7 @@ export const CATEGORIES: Category[] = [
               { kind: 'toggle', key: 'chat.nicknames', label: 'Show nicknames in chat', hint: 'Instead of their display name. Hover the name for the real one and your note.' },
             ],
           },
+          ...USERCARD_SECTIONS,
         ],
       },
       { id: 'names', title: 'Names', sections: PARITY.names },
@@ -584,6 +589,7 @@ export const CATEGORIES: Category[] = [
             ],
           },
           ...PARITY.composer,
+          BOX_SECTION,
         ],
       },
       { id: 'quick-replies', title: 'Quick replies', sections: [PARITY.quickReplies] },

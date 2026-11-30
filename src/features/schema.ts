@@ -8,6 +8,7 @@ const CLICKS: [string, string][] = [
   ['mention', 'Mention'],
   ['copy', 'Copy name'],
   ['timeout', 'Time out (mods)'],
+  ['ban', 'Ban, after you confirm (mods)'],
   ['logs', 'Logs'],
   ['none', 'Nothing'],
 ];
