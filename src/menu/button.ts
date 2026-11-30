@@ -3,7 +3,7 @@
 // shadow root, so the site's styles can't change it, but it takes the site's own colours through
 // their CSS variables (those reach into a shadow root), so it looks like the icon buttons next to it.
 // Kept small on purpose: the content script loads it at start; the menu itself loads on first press.
-import type { Site } from '../sites/index';
+import { shown, type Site } from '../sites/index';
 import { hollowMark } from './mark';
 import { streamer, streamerNote } from '../features/streamer/state';
 
@@ -92,30 +92,36 @@ export const buttonOf = (host: Element | null): HTMLButtonElement | null => host
 /**
  * Puts the button in the site's top bar and keeps it there: the sites redraw the bar as you move
  * around (single-page apps), so a mutation anywhere checks again, at most every RECHECK_MS, and
- * only does any work while the button is out of the page.
+ * only does any work while the button is out of the page. Some sites keep a second top bar for
+ * narrow windows and hide one by width (Kick): a resize checks that the button's bar is still drawn.
  */
 export function startMenuButton(site: Site, doc: Document, onpress: (button: HTMLElement) => void): { place(): boolean; stop(): void } {
   let host: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const place = (): boolean => {
     timer = null;
-    if (host?.isConnected) return true;
+    if (host?.isConnected && shown(host)) return true;
     const slot = site.menuSlot(doc);
-    if (!slot) return false;
+    if (!slot) return !!host?.isConnected;
     host ??= menuButton(doc, site.platform, onpress);
-    slot.parent.insertBefore(host, slot.before);
+    if (slot.parent !== host.parentNode || slot.before !== host.nextSibling) slot.parent.insertBefore(host, slot.before);
     return true;
   };
+  const later = () => {
+    if (!timer) timer = setTimeout(place, RECHECK_MS);
+  };
   const observer = new MutationObserver(() => {
-    if (timer || host?.isConnected) return;
-    timer = setTimeout(place, RECHECK_MS);
+    if (!host?.isConnected) later();
   });
   observer.observe(doc.documentElement, { childList: true, subtree: true });
+  const view = doc.defaultView;
+  view?.addEventListener('resize', later);
   place();
   return {
     place,
     stop() {
       observer.disconnect();
+      view?.removeEventListener('resize', later);
       if (timer) clearTimeout(timer);
       host?.remove();
     },

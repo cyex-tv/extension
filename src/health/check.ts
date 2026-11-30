@@ -2,7 +2,7 @@
 // it reads and draws in chat) and which "Hide on ..." parts can be found, and how many elements
 // each matches. Counts and names of our own selectors only: never a chatter's name or a message.
 import { type HideOption, KICK_HIDE, TWITCH_HIDE } from '../hide';
-import { PAGE_PARTS, type PagePart, type Site, loginFromPath } from '../sites/index';
+import { PAGE_PARTS, type PagePart, type Site, loginFromPath, shown } from '../sites/index';
 
 /** The message that opens the panel on the open tab (from the popup, or the keyboard command). */
 export const HEALTH_MESSAGE = 'cyextv:health';
@@ -62,6 +62,15 @@ const HOOKS: HookDef[] = [
     label: 'Badge slot',
     hint: 'Where other providers’ badges go; counted per message.',
     run: (s, d, m) => (s.platform === 'kick' ? { count: 0, unused: true } : perMessage((x) => s.badgeSlot(x))(s, d, m)),
+  },
+  {
+    key: 'menuSlot',
+    label: 'Top bar button slot',
+    hint: 'Where the cyex.tv button goes: in the top bar that is drawn (Kick keeps a hidden second one).',
+    run: (s, d) => {
+      const slot = s.menuSlot(d);
+      return { count: slot && shown(slot.parent) ? 1 : 0 };
+    },
   },
   { key: 'chatInput', label: 'Message box', hint: 'Needs the chat box on the page (signed in).', run: (s, d) => ({ count: one(s.chatInput(d)) }) },
   { key: 'inputButtonSlot', label: 'Button slot by the message box', hint: 'Where the cyex.tv emote button goes.', run: (s, d) => ({ count: one(s.inputButtonSlot(d)) }) },
