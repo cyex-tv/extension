@@ -154,12 +154,14 @@ export type ChatSettings = {
   /** Once the pointer rests over chat this long (seconds), chat moves on; 0: only when it leaves. */
   pauseStill: number;
   pauseKey: PauseKey;
+  /** Lines kept: our History block gives up its oldest lines once it and live chat hold more. */
+  scrollback: number;
 };
 
 /** Recent chat history when a Twitch chat opens (recent-messages.zneix.eu, as cyex deck). */
 export type HistorySettings = {
   enabled: boolean;
-  /** How many earlier lines, 1 to HISTORY_MAX. */
+  /** How many earlier lines, HISTORY_MIN to HISTORY_MAX (cyex deck's range and default). */
   lines: number;
   /** When the history service has nothing, logs.cyex.app stands in (cyex deck's default: on). */
   fromLogs: boolean;
@@ -305,8 +307,14 @@ export const MAX_NAMES = 100;
 export const MAX_CHANNELS = 200;
 /** The longest "pause lasts" after the pointer rests, in seconds (cyex deck: 60 s, in tenths). */
 export const MAX_PAUSE_STILL = 60;
-/** Earlier chat lines asked for at most; the service keeps 800 per channel. */
-export const HISTORY_MAX = 800;
+/** Earlier chat lines asked for (cyex deck's range); the service keeps 800 per channel, logs.cyex.app fills the rest. */
+export const HISTORY_MIN = 50;
+export const HISTORY_MAX = 2000;
+/** History service's own limit per channel. */
+export const HISTORY_SERVICE_MAX = 800;
+/** Lines our History block and live chat keep together (cyex deck's "Messages kept"). */
+export const SCROLLBACK_MIN = 100;
+export const SCROLLBACK_MAX = 8000;
 /** Languages the Translate action can translate into (Google Translate codes). Empty: the browser's. */
 export const TRANSLATE_LANGUAGES: readonly [string, string][] = [
   ['', 'Like the browser'],
@@ -396,6 +404,7 @@ export const CHAT_DEFAULTS: ChatSettings = {
   pauseOnHover: true,
   pauseStill: 0,
   pauseKey: 'alt',
+  scrollback: 1000,
 };
 
 /** Twitch's longest timeout: 14 days. */
@@ -513,7 +522,7 @@ export const DEFAULTS: Settings = {
   theme: 'system',
   chat: CHAT_DEFAULTS,
   // Everything below needs a permission the user grants when switching it on, so it starts off.
-  history: { enabled: false, lines: 100, fromLogs: true },
+  history: { enabled: false, lines: 500, fromLogs: true },
   links: { enabled: false, thumbnails: 'medium', resolver: 'cyex' },
   notify: { mentions: false, onlyUnfocused: true, live: false },
   translate: { enabled: false, to: '' },
@@ -645,13 +654,14 @@ export function mergeChat(stored: unknown): ChatSettings {
     pauseOnHover: b('pauseOnHover'),
     pauseStill: typeof c.pauseStill === 'number' && Number.isFinite(c.pauseStill) ? Math.min(MAX_PAUSE_STILL, Math.max(0, Math.round(c.pauseStill))) : d.pauseStill,
     pauseKey: oneOf(c.pauseKey, PAUSE_KEYS, d.pauseKey),
+    scrollback: typeof c.scrollback === 'number' && Number.isFinite(c.scrollback) ? Math.min(SCROLLBACK_MAX, Math.max(SCROLLBACK_MIN, Math.round(c.scrollback))) : d.scrollback,
   };
 }
 
 export function mergeHistory(v: unknown): HistorySettings {
   const o = isObj(v) ? v : {};
   const d = DEFAULTS.history;
-  const lines = typeof o.lines === 'number' && Number.isFinite(o.lines) ? Math.min(HISTORY_MAX, Math.max(1, Math.round(o.lines))) : d.lines;
+  const lines = typeof o.lines === 'number' && Number.isFinite(o.lines) ? Math.min(HISTORY_MAX, Math.max(HISTORY_MIN, Math.round(o.lines))) : d.lines;
   return { enabled: bool(o.enabled, d.enabled), lines, fromLogs: bool(o.fromLogs, d.fromLogs) };
 }
 

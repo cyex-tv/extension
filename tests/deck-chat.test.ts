@@ -224,3 +224,49 @@ describe('pause chat', () => {
     expect(pausedText(5000)).toBe('999+ new messages');
   });
 });
+
+// --- History cap and messages kept ---------------------------------------------------------------------
+import { RECENT_URL, loadHistory, trim } from '../src/features/history/index';
+import { HISTORY_MAX } from '../src/settings';
+
+describe('history cap and messages kept', () => {
+  const priv = (n: number, at: number) => `@id=m${n};tmi-sent-ts=${at};user-id=${n} :u${n}!u${n}@u${n} PRIVMSG #chan :line ${n}`;
+  it('asks for deck’s range (50 to 2000, 500 by default) and keeps lines in range', () => {
+    expect(DEFAULTS.history.lines).toBe(500);
+    expect(HISTORY_MAX).toBe(2000);
+    expect(merge({ history: { lines: 10 } }).history.lines).toBe(50);
+    expect(merge({ history: { lines: 99999 } }).history.lines).toBe(2000);
+    expect(DEFAULTS.chat.scrollback).toBe(1000);
+    expect(merge({ chat: { scrollback: 5 } }).chat.scrollback).toBe(100);
+    expect(merge({ chat: { scrollback: 1e9 } }).chat.scrollback).toBe(8000);
+  });
+
+  it('past the service’s 800, the older part comes from logs.cyex.app (when allowed)', async () => {
+    const recent = Array.from({ length: 800 }, (_, i) => priv(1000 + i, 2_000_000 + i));
+    const logs = { messages: Array.from({ length: 300 }, (_, i) => ({ raw: priv(i, 1_000_000 + i) })).reverse() };
+    const asked: string[] = [];
+    const fetch: FetchJson = async (url) => {
+      asked.push(url);
+      return url.startsWith(RECENT_URL) ? { messages: recent } : logs;
+    };
+    const got = await loadHistory(fetch, 'chan', 1000, true, 3_000_000);
+    expect(asked[0]).toContain('limit=800');
+    expect(got.lines).toHaveLength(1000);
+    expect(got.lines[0]!.text).toBe('line 100');
+    expect(got.lines[999]!.text).toBe('line 1799');
+    expect(got.source).toBe('recent-messages and logs.cyex.app');
+    // Without gap filling: what the service has.
+    const only = await loadHistory(fetch, 'chan', 1000, false, 3_000_000);
+    expect(only.lines).toHaveLength(800);
+  });
+
+  it('the History block gives up its oldest lines first', () => {
+    const block = document.createElement('div');
+    block.innerHTML = '<div class="head"></div>' + Array.from({ length: 5 }, (_, i) => `<div data-cyextv-history>${i}</div>`).join('') + '<div class="foot"></div>';
+    expect(trim(block, 3)).toBe(2);
+    expect([...block.querySelectorAll('[data-cyextv-history]')].map((l) => l.textContent)).toEqual(['2', '3', '4']);
+    expect(trim(block, -10)).toBe(3);
+    expect(block.querySelectorAll('[data-cyextv-history]')).toHaveLength(0);
+    expect(block.children).toHaveLength(2);
+  });
+});

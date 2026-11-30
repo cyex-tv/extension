@@ -12,6 +12,7 @@ import type { FetchJson } from '../../providers/types';
 import type { Feature, FeatureContext } from '../types';
 import { type HistoryLine, readHistory } from './irc';
 import { HISTORY_CLASS, HISTORY_CSS, historyBlock } from './render';
+import { HISTORY_SERVICE_MAX } from '../../settings';
 
 export const RECENT_URL = 'https://recent-messages.zneix.eu/api/v2/recent-messages';
 export const LOGS_URL = 'https://logs.cyex.app/channel';
@@ -46,8 +47,18 @@ export function logLines(data: unknown): unknown[] {
 
 /** The history for a channel and where it came from; never throws. */
 export async function loadHistory(fetch: FetchJson, login: string, limit: number, fromLogs: boolean, now: number): Promise<{ lines: HistoryLine[]; source: string }> {
-  const recent = await fetch(recentUrl(login, limit), { fresh: true }).then(recentLines, () => null);
-  if (recent) return { lines: readHistory(recent, limit), source: 'recent-messages' };
+  const recent = await fetch(recentUrl(login, Math.min(limit, HISTORY_SERVICE_MAX)), { fresh: true }).then(recentLines, () => null);
+  if (recent) {
+    const lines = readHistory(recent, limit);
+    // More asked for than the service had: the older part from logs.cyex.app, when allowed.
+    if (fromLogs && lines.length < limit && lines.length >= Math.min(limit, HISTORY_SERVICE_MAX)) {
+      const first = lines[0]?.at ?? now;
+      const logs = await fetch(logsUrl(login, limit, now), { fresh: true }).then(logLines, () => []);
+      const older = readHistory(logs, limit).filter((l) => l.at > 0 && l.at < first);
+      if (older.length) return { lines: [...older.slice(-(limit - lines.length)), ...lines], source: 'recent-messages and logs.cyex.app' };
+    }
+    return { lines, source: 'recent-messages' };
+  }
   if (fromLogs) {
     const logs = await fetch(logsUrl(login, limit, now), { fresh: true }).then(logLines, () => []);
     if (logs.length) return { lines: readHistory(logs, limit), source: 'logs.cyex.app' };
@@ -66,6 +77,17 @@ function scroller(el: Element): Element | null {
     if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n;
   }
   return null;
+}
+
+/**
+ * Keeps at most `room` history lines in the block (cyex deck's "Messages kept", for history and
+ * live chat together): the oldest go first. Twitch trims its own list; ours is capped here.
+ */
+export function trim(block: Element, room: number): number {
+  const lines = block.querySelectorAll(':scope > [data-cyextv-history]');
+  const extra = lines.length - Math.max(0, room);
+  for (let i = 0; i < extra; i++) lines[i]!.remove();
+  return Math.max(0, extra);
 }
 
 export function history(): Feature {
@@ -94,6 +116,7 @@ export function history(): Feature {
     if (kept && kept.key === key && kept.block.isConnected) {
       // Twitch drew a new list (a channel switch inside the page, a popout): follow it.
       if (kept.block.nextElementSibling !== list) place(ctx, kept.block);
+      trim(kept.block, ctx.settings.chat.scrollback - ctx.site.messages(list).length);
       return;
     }
     if (loading === key) return;

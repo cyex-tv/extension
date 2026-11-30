@@ -42,7 +42,7 @@ describe('categories', () => {
     const all = items.flatMap(itemKeys);
     const since = ['mod.', 'history.', 'links.', 'notify.', 'translate.', 'chat.usercardLogs', 'chat.usercardNames', 'page.', 'streamer.', 'names.', 'lines.', 'similar.', 'highlight.', 'composer.', 'emoteFx.',
       // Deck parity, chat part.
-      'chat.pause'];
+      'chat.pause', 'chat.scrollback'];
     const isNew = (k: string) => since.some((p) => k.startsWith(p));
     const keys = all.filter((k) => !k.startsWith('chat.hide.') && !k.startsWith('chat.hideKick.') && !isNew(k));
     expect([...keys].sort()).toEqual([...KEYS_BEFORE].sort());
