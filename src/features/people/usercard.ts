@@ -5,6 +5,7 @@
 // older pages, and their earlier names from logs.cyex.app under them.
 import type { Find } from '../../chat/tokenize';
 import { OPEN_PAGE_MESSAGE } from '../../menu/button';
+import { LOGS_EVENT } from '../names/clicks';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
 import {
   type CardLine,
@@ -90,6 +91,8 @@ const STYLE_ID = 'cyextv-usercardMessages';
 const SECTION = 'data-cyextv-usercard';
 const EMPTY = 'No messages from them since you opened this chat.';
 export const LOOKING = 'Looking for earlier messages…';
+/** How long a name click's "Logs" ask waits for the site's card to open. */
+export const LOGS_WAIT_MS = 3000;
 export const SETTINGS_PAGE = 'options.html#users/usercard';
 
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
@@ -242,6 +245,9 @@ export function usercardMessages(): Feature {
   // The section in the open card and what it was drawn with (to redraw when that changes).
   let shown: { el: HTMLElement; login: string; sig: string } | null = null;
   let lookup: Lookup | null = null;
+  // A name click's "Logs" ask: whose logs to bring into view once their card shows, until when.
+  let wanted: { login: string; until: number } | null = null;
+  let onLogs: ((e: Event) => void) | null = null;
 
   const wantsLookup = (c: FeatureContext) => c.site.platform === 'twitch' && (c.settings.chat.usercardLogs !== 'off' || c.settings.chat.usercardNames);
 
@@ -329,7 +335,26 @@ export function usercardMessages(): Feature {
     schedule();
   }
 
+  /** Scrolls the card's logs section into view when a name click asked for this person's logs. */
+  function reveal(): void {
+    const c = ctx;
+    if (!wanted || !c || !shown) return;
+    if (c.now() > wanted.until) {
+      wanted = null;
+      return;
+    }
+    if (shown.login !== wanted.login) return;
+    wanted = null;
+    shown.el.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
+    shown.el.querySelector<HTMLElement>('.cyextv-uc-list')?.scrollTo?.({ top: 0 });
+  }
+
   function sync(): void {
+    sync1();
+    reveal();
+  }
+
+  function sync1(): void {
     frame = 0;
     const c = ctx;
     if (!c) return;
@@ -377,6 +402,14 @@ export function usercardMessages(): Feature {
       log.clear();
       channelId = null;
       lookup = null;
+      wanted = null;
+      onLogs = (e) => {
+        const login = (e as CustomEvent<{ login?: unknown }>).detail?.login;
+        if (typeof login !== 'string' || !login) return;
+        wanted = { login: login.toLowerCase(), until: c.now() + LOGS_WAIT_MS };
+        schedule();
+      };
+      c.doc.addEventListener(LOGS_EVENT, onLogs);
       style = c.doc.createElement('style');
       style.id = STYLE_ID;
       style.textContent = CSS;
@@ -410,6 +443,9 @@ export function usercardMessages(): Feature {
       if (shown) schedule();
     },
     stop() {
+      if (onLogs) ctx?.doc.removeEventListener(LOGS_EVENT, onLogs);
+      onLogs = null;
+      wanted = null;
       observer?.disconnect();
       observer = null;
       if (frame) ctx?.doc.defaultView?.cancelAnimationFrame(frame);
