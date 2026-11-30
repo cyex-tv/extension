@@ -1,11 +1,11 @@
 // The short note at the bottom of the extension's pages (cyex-app toast), with an optional undo.
-// The page needs `<div id="toast" class="toast" role="status" aria-live="polite"></div>`.
+// The page needs `<div id="toast" class="toast" role="status" aria-live="polite"></div>`; the
+// settings menu passes its own box (it may live in a shadow root, out of `document`'s reach).
 import { el } from './dom';
 
-let timer: ReturnType<typeof setTimeout> | null = null;
+const timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 
-export function toast(text: string, undo?: () => void): void {
-  const box = document.querySelector<HTMLElement>('#toast');
+export function toast(text: string, undo?: () => void, box: HTMLElement | null = document.querySelector<HTMLElement>('#toast')): void {
   if (!box) return;
   const kids: Node[] = [el('span', {}, text)];
   if (undo) {
@@ -17,6 +17,10 @@ export function toast(text: string, undo?: () => void): void {
     kids.push(b);
   }
   box.replaceChildren(...kids);
-  if (timer) clearTimeout(timer);
-  timer = setTimeout(() => box.replaceChildren(), 6000);
+  const before = timers.get(box);
+  if (before) clearTimeout(before);
+  timers.set(
+    box,
+    setTimeout(() => box.replaceChildren(), 6000),
+  );
 }

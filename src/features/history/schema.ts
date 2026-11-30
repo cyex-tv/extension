@@ -12,7 +12,7 @@ export const HISTORY_SECTION: Section = {
       kind: 'toggle',
       key: 'history.enabled',
       label: 'Recent history',
-      hint: 'Shows the last messages, dimmed, above chat when you open a Twitch chat. Asks recent-messages.zneix.eu for the channel’s recent lines; your browser asks for access to it once.',
+      hint: 'The last messages, dimmed, above a Twitch chat when it opens. From recent-messages.zneix.eu; your browser asks for access to it once.',
     },
     {
       kind: 'toggle',

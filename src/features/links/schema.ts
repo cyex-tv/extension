@@ -16,7 +16,7 @@ export const LINKS_SECTION: Section = {
       kind: 'choice',
       key: 'links.resolver',
       label: 'Link previews from',
-      hint: 'cyex asks its own server (embed.cyex.app) for well-known sites and Chatterino’s for the rest. Chatterino asks Chatterino’s public resolver (braize.pajlada.com) for every link.',
+      hint: 'cyex: embed.cyex.app for well-known sites, Chatterino’s for the rest. Chatterino: Chatterino’s public resolver (braize.pajlada.com) for every link.',
       options: [
         ['cyex', 'cyex'],
         ['chatterino', 'Chatterino'],

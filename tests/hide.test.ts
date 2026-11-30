@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { hiddenKeys, hideClutter, hideCss } from '../src/features/cleanup/hide-clutter';
 import type { FeatureContext } from '../src/features/types';
 import { KICK_HIDE, KICK_HIDE_KEYS, TWITCH_HIDE, TWITCH_HIDE_KEYS, hideClass } from '../src/hide';
-import { PAGES } from '../src/options/schema';
+import { findCategory, sectionsOf } from '../src/options/schema';
 import { DEFAULTS, type Settings, compact, merge } from '../src/settings';
 import type { Site } from '../src/sites/index';
 import { KICK_HIDE_SELECTORS, kick } from '../src/sites/kick';
@@ -56,10 +56,10 @@ describe('the catalog', () => {
   });
 
   it('is on the settings page: every key once, grouped', () => {
-    const keysOn = (id: string) => PAGES.find((p) => p.id === id)!.sections.flatMap((s) => s.items).flatMap((i) => ('key' in i ? [i.key] : []));
+    const keysOn = (id: string) => sectionsOf(findCategory(id)!).flatMap((s) => s.items).flatMap((i) => ('key' in i ? [i.key] : []));
     expect(keysOn('twitch').filter((k) => k.startsWith('chat.hide.')).sort()).toEqual(TWITCH_HIDE_KEYS.map((k) => `chat.hide.${k}`).sort());
     expect(keysOn('kick').sort()).toEqual(KICK_HIDE_KEYS.map((k) => `chat.hideKick.${k}`).sort());
-    expect(PAGES.find((p) => p.id === 'twitch')!.sections.length).toBeGreaterThan(4);
+    expect(sectionsOf(findCategory('twitch')!).length).toBeGreaterThan(4);
   });
 });
 

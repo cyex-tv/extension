@@ -1,5 +1,6 @@
 // Builds the extension into dist/chrome and dist/firefox: each entry as one self-contained
-// script (content scripts can't load modules), the manifest for that browser, and the icons.
+// script (content scripts can't load modules), the menu as one self-contained ES module (the
+// content script imports it when needed), the manifest for that browser, and the icons.
 // JS and CSS are minified (readable source is this repo; see docs/store-review.md to reproduce).
 //   npm run build            both browsers
 //   npm run build -- chrome  one
@@ -24,7 +25,9 @@ const ENTRIES = {
   onboarding: 'src/onboarding/index.ts',
   theme: 'src/theme/index.ts',
 };
-const STATIC = ['src/popup/popup.html', 'src/popup/popup.css', 'src/options/options.html', 'src/options/options.css', 'src/onboarding/onboarding.html', 'src/onboarding/onboarding.css'];
+/** Loaded by the content script with import() on the first press of the menu button: an ES module. */
+const MODULES = { menu: 'src/menu/index.ts' };
+const STATIC = ['src/popup/popup.html', 'src/popup/popup.css', 'src/options/options.html', 'src/options/options.css', 'src/menu/menu.css', 'src/onboarding/onboarding.html', 'src/onboarding/onboarding.css'];
 const args = process.argv.slice(2);
 const targets = args.filter((t) => t === 'chrome' || t === 'firefox');
 const beta = args.includes('beta');
@@ -38,7 +41,8 @@ const version = beta ? `${pkg.version}.${buildNumber()}` : pkg.version;
 for (const target of targets.length ? targets : ['chrome', 'firefox']) {
   const out = join(root, 'dist', beta ? `${target}-beta` : target);
   await rm(out, { recursive: true, force: true });
-  for (const [name, entry] of Object.entries(ENTRIES)) {
+  for (const [name, entry] of [...Object.entries(ENTRIES), ...Object.entries(MODULES)]) {
+    const format = name in MODULES ? 'es' : 'iife';
     await build({
       root,
       configFile: false,
@@ -50,9 +54,15 @@ for (const target of targets.length ? targets : ['chrome', 'firefox']) {
         target: target === 'chrome' ? 'chrome116' : 'firefox128',
         minify: 'esbuild', // JS minified; no source maps are written, so none can end up in the zip
         sourcemap: false,
-        lib: { entry: join(root, entry), formats: ['iife'], name: `cyextv_${name}`, fileName: () => `${name}.js` },
+        lib: { entry: join(root, entry), formats: [format], name: `cyextv_${name}`, fileName: () => `${name}.js` },
       },
     });
+    // Vite leaves an ES library's whitespace in; minify it like the rest.
+    if (format === 'es') {
+      const file = join(out, `${name}.js`);
+      const { code } = await transformWithEsbuild(await readFile(file, 'utf8'), file, { minify: true, format: 'esm', target: target === 'chrome' ? 'chrome116' : 'firefox128', sourcemap: false });
+      await writeFile(file, code);
+    }
   }
   await writeFile(join(out, 'manifest.json'), `${JSON.stringify(manifest(target, version, { beta, api }), null, 2)}\n`);
   await mkdir(join(out, 'icons'), { recursive: true });

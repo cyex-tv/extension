@@ -9,7 +9,7 @@ import { App, PENDING_MAX, SEEN_MAX, remember } from '../src/content/app';
 import { readHidden } from '../src/features/cleanup/hide-emote';
 import { REGEX_TEXT_MAX, compileIgnores, compilePattern, compileRules, regexProblem } from '../src/features/highlights/match';
 import { resetSection, restoreSection } from '../src/options/model';
-import { PAGES } from '../src/options/schema';
+import { findSection } from '../src/options/schema';
 import { DEFAULTS, SAVING_TOO_FAST, STORAGE_KEY, type Settings, merge, trySave } from '../src/settings';
 import { twitch } from '../src/sites/twitch';
 import { kick } from '../src/sites/kick';
@@ -439,7 +439,7 @@ describe('the popup follows the settings page', () => {
 
 describe('small fixes', () => {
   it('a section reset’s undo puts back only that section', () => {
-    const section = PAGES.find((p) => p.id === 'twitch')!.sections[0]!;
+    const section = findSection('twitch', 'Side bar')!;
     const before = merge({ chat: { hide: { sidebar: true } } });
     const reset = resetSection(before, section);
     expect(reset.chat.hide.sidebar).toBe(false);

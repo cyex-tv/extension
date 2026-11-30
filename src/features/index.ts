@@ -11,6 +11,7 @@ import { highlights, ignores } from './highlights';
 import { cleanMessages } from './looks/clean';
 import { LOOKS } from './looks/index';
 import { repeats } from './looks/repeats';
+import { keepOnClear, moderation } from './moderation';
 import { nicknames } from './people/notes';
 import { usercardNotes } from './people/notes-card';
 import { shortcuts } from './people/shortcuts';
@@ -36,6 +37,9 @@ export const FEATURES: FeatureFactory[] = [
   nicknames,
   usercardNotes,
   usercardMessages,
+  // After the looks (timestamps): mod buttons go in front of them.
+  () => moderation(),
+  keepOnClear,
   shortcuts,
   tabComplete,
   emoteMenu,

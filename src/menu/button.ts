@@ -1,0 +1,109 @@
+// The cyex.tv button in the site's top bar (Twitch: between Get Bits and Get Ad-Free; Kick: before
+// its notification and user controls). It opens the settings menu. The button sits in its own
+// shadow root, so the site's styles can't change it, but it takes the site's own colours through
+// their CSS variables (those reach into a shadow root), so it looks like the icon buttons next to it.
+// Kept small on purpose: the content script loads it at start; the menu itself loads on first press.
+import type { Site } from '../sites/index';
+import { hollowMark } from './mark';
+
+export const BUTTON_ID = 'cyextv-menu-button';
+export const BUTTON_LABEL = 'cyex.tv settings';
+/** Asks the background to open one of the extension's pages (`options.html`, `onboarding.html`). */
+export const OPEN_PAGE_MESSAGE = 'open-page';
+/** The options page at one category or sub-page (`options.html#chat/history`): ids only, nothing else. */
+export const OPTIONS_DEEP_LINK = /^options\.html#[a-z0-9-]+(\/[a-z0-9-]+)?$/;
+/** How long the bar may be busy before the button is checked again (the sites redraw it often). */
+export const RECHECK_MS = 250;
+
+// Twitch's top-bar icon buttons: 30px, 4px corners, a text-button hover from its own tokens.
+// Fallbacks (no Twitch variables) are drawn from the text colour, never a colour of our own.
+const TWITCH_CSS = `
+:host { display: flex; align-items: center; flex: none; position: relative; height: 100%; padding: 0 5px; }
+button { --hover: var(--color-background-button-text-hover, color-mix(in srgb, currentColor 14%, transparent));
+  --active: var(--color-background-button-text-active, color-mix(in srgb, currentColor 22%, transparent));
+  width: 30px; height: 30px; border-radius: var(--border-radius-medium, 4px); color: var(--color-fill-button-icon, currentColor); }
+button:hover { color: var(--color-fill-button-icon-hover, currentColor); }
+.tip { top: calc(100% + 2px); background: var(--color-background-tooltip, CanvasText); color: var(--color-text-tooltip, Canvas);
+  border-radius: var(--border-radius-medium, 4px); font-size: 13px; font-weight: 600; line-height: 1.2; padding: 3px 6px; }
+`;
+
+// Kick's top bar: larger, softer icon buttons in the bar's own text colour.
+const KICK_CSS = `
+:host { display: flex; align-items: center; flex: none; position: relative; }
+button { --hover: color-mix(in srgb, currentColor 12%, transparent); --active: color-mix(in srgb, currentColor 20%, transparent);
+  width: 36px; height: 36px; border-radius: 4px; color: inherit; }
+.tip { top: calc(100% + 6px); background: CanvasText; color: Canvas; border-radius: 4px; font-size: 13px; font-weight: 600; line-height: 1.2; padding: 4px 8px; }
+`;
+
+const BASE_CSS = `
+button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+button:hover { background: var(--hover); }
+button:active { background: var(--active); }
+button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+svg { width: 20px; height: 20px; display: block; }
+.tip { position: absolute; left: 50%; translate: -50% 0; z-index: 10; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; }
+button:hover + .tip, button:focus-visible + .tip { opacity: 1; visibility: visible; transition: opacity .12s .15s, visibility 0s .15s; }
+@media (prefers-reduced-motion: reduce) { button:hover + .tip, button:focus-visible + .tip { transition: none; } }
+`;
+
+/** The button (its shadow host), ready to put into the bar. */
+export function menuButton(doc: Document, platform: Site['platform'], onpress: (button: HTMLElement) => void): HTMLElement {
+  const host = doc.createElement('div');
+  host.id = BUTTON_ID;
+  host.setAttribute('data-cyextv', '');
+  const root = host.attachShadow({ mode: 'open' });
+  const style = doc.createElement('style');
+  style.textContent = BASE_CSS + (platform === 'kick' ? KICK_CSS : TWITCH_CSS);
+  const button = doc.createElement('button');
+  button.type = 'button';
+  button.setAttribute('aria-label', BUTTON_LABEL);
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.append(hollowMark(doc, 20));
+  const tip = doc.createElement('span');
+  tip.className = 'tip';
+  tip.setAttribute('aria-hidden', 'true');
+  tip.textContent = BUTTON_LABEL;
+  button.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onpress(button);
+  });
+  root.append(style, button, tip);
+  return host;
+}
+
+/** The button inside a placed host (tests and focus return). */
+export const buttonOf = (host: Element | null): HTMLButtonElement | null => host?.shadowRoot?.querySelector('button') ?? null;
+
+/**
+ * Puts the button in the site's top bar and keeps it there: the sites redraw the bar as you move
+ * around (single-page apps), so a mutation anywhere checks again, at most every RECHECK_MS, and
+ * only does any work while the button is out of the page.
+ */
+export function startMenuButton(site: Site, doc: Document, onpress: (button: HTMLElement) => void): { place(): boolean; stop(): void } {
+  let host: HTMLElement | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const place = (): boolean => {
+    timer = null;
+    if (host?.isConnected) return true;
+    const slot = site.menuSlot(doc);
+    if (!slot) return false;
+    host ??= menuButton(doc, site.platform, onpress);
+    slot.parent.insertBefore(host, slot.before);
+    return true;
+  };
+  const observer = new MutationObserver(() => {
+    if (timer || host?.isConnected) return;
+    timer = setTimeout(place, RECHECK_MS);
+  });
+  observer.observe(doc.documentElement, { childList: true, subtree: true });
+  place();
+  return {
+    place,
+    stop() {
+      observer.disconnect();
+      if (timer) clearTimeout(timer);
+      host?.remove();
+    },
+  };
+}

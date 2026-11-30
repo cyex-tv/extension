@@ -3,6 +3,7 @@
 // (through a link resolver) and desktop notifications.
 import { ext } from '../ext';
 import { HEALTH_MESSAGE } from '../health/check';
+import { OPEN_PAGE_MESSAGE, OPTIONS_DEEP_LINK } from '../menu/button';
 import { ONBOARDING_KEY, shouldShow } from '../onboarding/model';
 import { CHATTERINO_RESOLVER_ORIGIN, CYEX_RESOLVER_ORIGIN } from '../permissions';
 import { type Request, createFetcher } from './fetcher';
@@ -36,7 +37,15 @@ ext().commands.onCommand.addListener((command) => {
 });
 
 ext().runtime.onMessage.addListener((message, sender, reply) => {
-  const m = message as { type?: string; request?: Request; url?: unknown; resolver?: unknown };
+  const m = message as { type?: string; request?: Request; url?: unknown; resolver?: unknown; page?: unknown };
+  // The menu on Twitch or Kick opens the extension's pages through here (a site's page can't).
+  if (sender.id === ext().runtime.id && m?.type === OPEN_PAGE_MESSAGE) {
+    if (m.page === 'options.html') void ext().runtime.openOptionsPage().catch(() => {});
+    // Deep-linked to a sub-page (`options.html#chat/history`): a tab of its own, at that address.
+    else if (typeof m.page === 'string' && OPTIONS_DEEP_LINK.test(m.page)) void ext().tabs.create({ url: ext().runtime.getURL(m.page) }).catch(() => {});
+    else if (m.page === 'onboarding.html') void ext().tabs.create({ url: ext().runtime.getURL('onboarding.html') }).catch(() => {});
+    return false;
+  }
   // Only this extension's own pages and content scripts.
   if (sender.id !== ext().runtime.id) return false;
   if (m?.type === 'fetch' && m.request) {
