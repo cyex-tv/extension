@@ -13,7 +13,7 @@ import { MODERATION_SECTIONS } from '../features/moderation/schema';
 import { NOTIFY_SECTIONS } from '../features/notify/schema';
 import { TRANSLATE_SECTION } from '../features/translate/schema';
 // Deck parity, chat part.
-import { SCROLL_SECTION } from '../features/scroll/schema';
+import { CHAT_EXTRAS_SECTION, SCROLL_SECTION } from '../features/scroll/schema';
 import { ALERT_FIELDS, BUILTIN_SECTION, HIDDEN_IN_SECTION, LOOKALIKE_SECTION, SILENT_SECTION, WHEN_FIELDS } from '../features/highlights/schema';
 
 export type RuleField = {
@@ -215,6 +215,7 @@ export const CATEGORIES: Category[] = [
             ],
           },
           PARITY.lines,
+          CHAT_EXTRAS_SECTION,
           SCROLL_SECTION,
           {
             title: 'Timestamps',
@@ -573,7 +574,7 @@ export const CATEGORIES: Category[] = [
       {
         id: 'notes',
         title: 'Nicknames and notes',
-        sections: [{ title: 'Nicknames and notes', hint: 'Kept on this device only; Twitch and Kick never see them.', items: [{ kind: 'notes' }] }],
+        sections: [{ title: 'Nicknames and notes', hint: 'Nicknames, notes and your colour for their name. On this device only; Twitch and Kick never see them.', items: [{ kind: 'notes' }] }],
       },
     ],
   },

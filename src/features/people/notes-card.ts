@@ -13,6 +13,10 @@ const CSS = `
 [${ATTR}] input,[${ATTR}] textarea{width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid ${BORDER};border-radius:3px;background:transparent;color:inherit;font:inherit}
 [${ATTR}] textarea{resize:vertical;min-height:44px}
 [${ATTR}] .cyextv-nc-hint{opacity:.6}
+[${ATTR}] .cyextv-nc-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+[${ATTR}] .cyextv-nc-color{display:inline-flex;align-items:center;gap:6px}
+[${ATTR}] input[type="color"]{width:32px;height:22px;padding:0 2px}
+[${ATTR}] .cyextv-nc-clear{padding:2px 6px;border:1px solid ${BORDER};border-radius:3px;background:transparent;color:inherit;font:inherit;cursor:pointer}
 `;
 
 export function buildNotes(doc: Document, platform: NotePlatform, login: string, store: NotesStore): HTMLElement {
@@ -31,6 +35,15 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
     l.append(text, control);
     return l;
   };
+  const fieldFor = (label: string, control: HTMLElement) => {
+    const l = doc.createElement('div');
+    l.className = 'cyextv-nc-row';
+    const text = doc.createElement('span');
+    text.className = 'cyextv-nc-label';
+    text.textContent = label;
+    l.append(text, control);
+    return l;
+  };
   const nick = doc.createElement('input');
   nick.type = 'text';
   nick.maxLength = NICK_MAX;
@@ -40,9 +53,31 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
   note.maxLength = NOTE_MAX;
   note.value = entry.note;
   note.placeholder = 'Only you see this';
-  const save = () => void store.set(platform, login, { nick: nick.value, note: note.value });
+  // Your own colour for their name (cyex deck's per-user colour); the clear button takes it off.
+  const color = doc.createElement('input');
+  color.type = 'color';
+  color.value = entry.color || '#a970ff';
+  color.setAttribute('aria-label', 'Name colour');
+  color.dataset.set = entry.color ? '1' : '';
+  const clear = doc.createElement('button');
+  clear.type = 'button';
+  clear.className = 'cyextv-nc-clear';
+  clear.textContent = 'Default';
+  clear.hidden = !entry.color;
+  const colorValue = () => (color.dataset.set ? color.value : '');
+  const save = () => void store.set(platform, login, { nick: nick.value, note: note.value, color: colorValue() });
   nick.addEventListener('change', save);
   note.addEventListener('change', save);
+  color.addEventListener('change', () => {
+    color.dataset.set = '1';
+    clear.hidden = false;
+    save();
+  });
+  clear.addEventListener('click', () => {
+    color.dataset.set = '';
+    clear.hidden = true;
+    save();
+  });
   nick.addEventListener('keydown', (e) => {
     // Enter saves; the site's own keys (chat shortcuts) stay out of the field.
     e.stopPropagation();
@@ -52,7 +87,10 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
   const hint = doc.createElement('div');
   hint.className = 'cyextv-nc-hint';
   hint.textContent = 'Kept on this device only.';
-  wrap.append(head, field('Nickname', nick), field('Note', note), hint);
+  const colorRow = doc.createElement('span');
+  colorRow.className = 'cyextv-nc-color';
+  colorRow.append(color, clear);
+  wrap.append(head, field('Nickname', nick), field('Note', note), fieldFor('Name colour', colorRow), hint);
   return wrap;
 }
 

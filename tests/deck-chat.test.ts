@@ -589,3 +589,128 @@ describe('near-duplicates', () => {
     f.stop!();
   });
 });
+
+// --- Chat: emote changes, plain names, your colour for a name ---------------------------------------
+import { EMOTE_CHANGES_EVENT, LINES_KEPT, changeText, emoteChange, emoteChanges } from '../src/features/emotes/changes';
+import { plainNameLinks, plainNames } from '../src/features/names/plain';
+import { userColors } from '../src/features/people/colors';
+import { NotesStore, readNotes } from '../src/features/people/notes';
+import { buildNotes } from '../src/features/people/notes-card';
+import { SEVENTV_GLOBAL } from './fixtures';
+import type { EmoteSet } from '../src/providers/types';
+
+describe('emote changes', () => {
+  const set = (...e: [string, string][]): EmoteSet => ({ provider: '7tv', scope: 'channel', emotes: e.map(([id, name]) => ({ provider: '7tv', id, name, zeroWidth: false, animated: false, images: [] })) });
+  it('tells added, removed and renamed emotes apart by id', () => {
+    const c = emoteChange(set(['1', 'catJAM'], ['2', 'Old']), set(['1', 'catJAM'], ['2', 'New'], ['3', 'Kappa2']))!;
+    expect(c).toEqual({ provider: '7tv', added: ['Kappa2'], removed: [], renamed: [['Old', 'New']] });
+    expect(changeText(c)).toBe('7TV emotes: added Kappa2; renamed Old to New.');
+    expect(emoteChange(set(['1', 'a']), set(['1', 'a']))).toBeNull();
+    const many = emoteChange(set(), set(...Array.from({ length: 10 }, (_, i): [string, string] => [String(i), `e${i}`])))!;
+    expect(changeText(many)).toBe('7TV emotes: added e0, e1, e2, e3, e4, e5, e6, e7 and 2 more.');
+  });
+  it('draws a line after the last chat line, and keeps only the latest few', () => {
+    document.body.innerHTML = LIST;
+    const f = emoteChanges();
+    f.start!(fctx());
+    for (let i = 0; i < LINES_KEPT + 3; i++) document.dispatchEvent(new CustomEvent(EMOTE_CHANGES_EVENT, { detail: { provider: 'bttv', added: [`x${i}`], removed: [], renamed: [] } }));
+    const lines = chatList().querySelectorAll('.cyextv-emote-change');
+    expect(lines).toHaveLength(LINES_KEPT);
+    expect(lines[LINES_KEPT - 1]!.textContent).toBe(`BTTV emotes: added x${LINES_KEPT + 2}.`);
+    f.stop!();
+    document.dispatchEvent(new CustomEvent(EMOTE_CHANGES_EVENT, { detail: { provider: 'bttv', added: ['late'], removed: [], renamed: [] } }));
+    expect(chatList().querySelectorAll('.cyextv-emote-change')).toHaveLength(LINES_KEPT);
+  });
+  it('the app sends what changed when a live update reloads the channel', async () => {
+    let user: unknown = { emote_set: { id: 'S', emotes: [SEVENTV_GLOBAL.emotes[0]] } };
+    const fetch: FetchJson = async (url) => (url.startsWith('https://7tv.io/v3/users/') ? user : {});
+    const s = merge({ emotes: { cyextv: false, bttv: false, ffz: false } });
+    const app = new App({ site: twitch, fetch, settings: s, sockets: null, features: [] });
+    const ch = { platform: 'twitch' as const, id: '42', login: 'chan' };
+    const seen: unknown[] = [];
+    document.addEventListener(EMOTE_CHANGES_EVENT, (e) => seen.push((e as CustomEvent).detail));
+    const load = (fresh: boolean) => (app as unknown as { loadChannel(c: unknown, f: boolean): Promise<boolean> }).loadChannel(ch, fresh);
+    (app as unknown as { channel: unknown }).channel = ch;
+    await load(false);
+    expect(seen).toHaveLength(0);
+    user = { emote_set: { id: 'S', emotes: [SEVENTV_GLOBAL.emotes[0], SEVENTV_GLOBAL.emotes[1]] } };
+    await load(true);
+    expect(seen).toEqual([{ provider: '7tv', added: ['RainTime'], removed: [], renamed: [] }]);
+  });
+});
+
+describe('names typed without @', () => {
+  it('finds whole words that are names seen here, not after @, not the sender', () => {
+    const known = new Map([['nora', 1], ['lumen_fox', 1]]);
+    expect(plainNames('hey nora and @lumen_fox, Lumen_Fox!', known, 'me')).toEqual([[4, 8, 'nora'], [25, 34, 'lumen_fox']]);
+    expect(plainNames('noranora nora_x xnora', known, null)).toEqual([]);
+    expect(plainNames('i am nora', known, 'nora')).toEqual([]);
+  });
+  it('a click on such a word opens the card from their latest line', () => {
+    document.body.innerHTML = LIST;
+    const f = plainNameLinks();
+    f.start!(fctx());
+    const first = say(f, 'hello', 'lumen_fox');
+    const clicked = vi.fn();
+    first.querySelector('.chat-author__display-name')!.addEventListener('click', clicked);
+    const m = say(f, 'thanks lumen_fox', 'nora');
+    const text = m.querySelector('.text-fragment')!.firstChild!;
+    const doc = document as Document & { caretRangeFromPoint?: unknown };
+    doc.caretRangeFromPoint = () => {
+      const r = document.createRange();
+      r.setStart(text, 9);
+      return r;
+    };
+    m.querySelector('.text-fragment')!.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+    expect(clicked).toHaveBeenCalledTimes(1);
+    // A click elsewhere in the line is left to the site.
+    doc.caretRangeFromPoint = () => {
+      const r = document.createRange();
+      r.setStart(text, 2);
+      return r;
+    };
+    m.querySelector('.text-fragment')!.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+    expect(clicked).toHaveBeenCalledTimes(1);
+    Reflect.deleteProperty(doc, 'caretRangeFromPoint');
+    f.stop!();
+  });
+});
+
+describe('your colour for a name', () => {
+  it('is kept with the notes, checked', () => {
+    expect(readNotes({ 'twitch:nora': { nick: '', note: '', color: '#FF0000' } })).toEqual({ 'twitch:nora': { nick: '', note: '', color: '#ff0000' } });
+    expect(readNotes({ 'twitch:nora': { nick: '', note: '', color: 'red' } })).toEqual({});
+  });
+  it('goes on their name in chat, and off again', async () => {
+    document.body.innerHTML = LIST;
+    const store = new NotesStore();
+    const f = userColors(store);
+    f.start!(fctx());
+    const m = say(f, 'hi', 'nora');
+    const name = m.querySelector<HTMLElement>('.chat-author__display-name')!;
+    expect(name.hasAttribute('data-cyextv-ucolor')).toBe(false);
+    await store.set('twitch', 'nora', { nick: '', note: '', color: '#00aa00' });
+    expect(name.style.getPropertyValue('--cyextv-ucolor')).toBe('#00aa00');
+    await store.set('twitch', 'nora', { nick: '', note: '', color: '' });
+    expect(name.hasAttribute('data-cyextv-ucolor')).toBe(false);
+    f.stop!();
+  });
+  it('can be picked on the user card next to the nickname', async () => {
+    const store = new NotesStore();
+    const card = buildNotes(document, 'twitch', 'nora', store);
+    const input = card.querySelector<HTMLInputElement>('input[type="color"]')!;
+    input.value = '#123456';
+    input.dispatchEvent(new Event('change'));
+    await Promise.resolve();
+    expect(store.get('twitch', 'nora')).toEqual({ nick: '', note: '', color: '#123456' });
+    card.querySelector<HTMLButtonElement>('.cyextv-nc-clear')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(store.get('twitch', 'nora')).toBeNull();
+  });
+});
+
+describe('settings shape', () => {
+  it('merging the defaults gives them back key for key (the review and diff compare JSON)', () => {
+    expect(JSON.stringify(merge(DEFAULTS))).toBe(JSON.stringify(DEFAULTS));
+  });
+});

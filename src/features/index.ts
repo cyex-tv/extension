@@ -29,6 +29,9 @@ import type { Feature } from './types';
 // Deck parity, chat part: pause, built-in highlights, emote changes, plain names, own colours, hotkeys.
 import { chatPause } from './scroll/pause';
 import { noticeHighlights } from './highlights/notices';
+import { emoteChanges } from './emotes/changes';
+import { plainNameLinks } from './names/plain';
+import { userColors } from './people/colors';
 // Chat parity (names, lines, similar messages, badge highlights, message box, emote looks).
 import { badgeHighlights, highlightLook } from './highlights/badges';
 import { nameClicks } from './names/clicks';
@@ -99,4 +102,8 @@ export const FEATURES: FeatureFactory[] = [
   // Deck parity, chat part. Pause counts the lines that came in, after everything else drew them.
   chatPause,
   noticeHighlights,
+  emoteChanges,
+  // After the names are drawn (nicknames, display): plain names read them, your colours go on them.
+  plainNameLinks,
+  () => userColors(),
 ];

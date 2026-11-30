@@ -1,6 +1,14 @@
 // Settings-page items for scrolling and the lines chat keeps (Chat → Messages).
 import type { Section } from '../../options/schema';
 
+export const CHAT_EXTRAS_SECTION: Section = {
+  title: 'More in chat',
+  items: [
+    { kind: 'toggle', key: 'chat.emoteChanges', label: 'Show emote changes', hint: 'A line when a channel adds, removes or renames a cyex.tv, 7TV, BTTV or FFZ emote.' },
+    { kind: 'toggle', key: 'chat.plainNames', label: 'Clickable names without @', hint: 'A name typed without @ opens their card, when they chatted here. Dotted underline.' },
+  ],
+};
+
 export const SCROLL_SECTION: Section = {
   title: 'Scrolling',
   hint: 'Twitch has its own pause too (Chat settings). Ours pins the view, so either works.',

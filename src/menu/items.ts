@@ -322,11 +322,13 @@ function notesItem(ctx: ItemCtx): HTMLElement {
     nick.maxLength = NICK_MAX;
     const note = textInput(entry.note, 'Note', (v) => void notes.set(platform, login, { ...now(), note: v }), `Note for ${name}`);
     note.maxLength = NOTE_MAX;
+    const color = ruleControl({ key: 'color', label: `Name colour for ${name}`, kind: 'color', hint: 'Your colour for their name. Empty: theirs.' }, { color: entry.color ?? '' }, (v) => void notes.set(platform, login, { ...now(), color: String(v) }));
     row.append(
       el('span', { className: 'login' }, login, el('span', { className: 'hint' }, PLATFORM_NAME[platform])),
       nick,
       note,
-      removeButton(`Remove ${name}`, () => void notes.set(platform, login, { nick: '', note: '' })),
+      color,
+      removeButton(`Remove ${name}`, () => void notes.set(platform, login, { nick: '', note: '', color: '' })),
     );
     wrap.append(row);
   }

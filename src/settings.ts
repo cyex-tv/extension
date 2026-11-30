@@ -179,6 +179,10 @@ export type ChatSettings = {
   pauseKey: PauseKey;
   /** Lines kept: our History block gives up its oldest lines once it and live chat hold more. */
   scrollback: number;
+  /** A line in chat when a channel's emotes change (cyex.tv, 7TV live; BTTV and FFZ on the same reload). */
+  emoteChanges: boolean;
+  /** A name typed without @ opens that person's card, when they chatted here. */
+  plainNames: boolean;
 };
 
 /** Recent chat history when a Twitch chat opens (recent-messages.zneix.eu, as cyex deck). */
@@ -429,6 +433,8 @@ export const CHAT_DEFAULTS: ChatSettings = {
   pauseStill: 0,
   pauseKey: 'alt',
   scrollback: 1000,
+  emoteChanges: true,
+  plainNames: true,
 };
 
 /** Twitch's longest timeout: 14 days. */
@@ -703,6 +709,8 @@ export function mergeChat(stored: unknown): ChatSettings {
     pauseStill: typeof c.pauseStill === 'number' && Number.isFinite(c.pauseStill) ? Math.min(MAX_PAUSE_STILL, Math.max(0, Math.round(c.pauseStill))) : d.pauseStill,
     pauseKey: oneOf(c.pauseKey, PAUSE_KEYS, d.pauseKey),
     scrollback: typeof c.scrollback === 'number' && Number.isFinite(c.scrollback) ? Math.min(SCROLLBACK_MAX, Math.max(SCROLLBACK_MIN, Math.round(c.scrollback))) : d.scrollback,
+    emoteChanges: b('emoteChanges'),
+    plainNames: b('plainNames'),
   };
 }
 

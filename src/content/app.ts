@@ -16,6 +16,7 @@ import { PROVIDERS } from '../providers';
 import { LOOKUP_MAX, allowsPersonal, personal } from '../providers/cyextv';
 import type { EmoteSet, FetchJson, ProviderId } from '../providers/types';
 import { FEATURES } from '../features/index';
+import { EMOTE_CHANGES_EVENT, emoteChange } from '../features/emotes/changes';
 import { type Feature, type FeatureContext, type Other, shouldRun } from '../features/types';
 import type { Settings } from '../settings';
 import type { Channel, Site } from '../sites/index';
@@ -271,6 +272,12 @@ export class App {
       this.enabled().map(async (id) => {
         const set = await PROVIDERS[id].channel(this.deps.fetch, ch.platform, ch.id, fresh);
         if (this.channel !== ch || this.stopped) return;
+        // A live reload: tell chat what changed (the emote changes feature draws a line).
+        const before = this.channelSets.get(id);
+        if (fresh && before) {
+          const change = emoteChange(before, set);
+          if (change) this.doc.dispatchEvent(new CustomEvent(EMOTE_CHANGES_EVENT, { detail: change }));
+        }
         this.channelSets.set(id, set);
         this.setsArrived();
       }),
