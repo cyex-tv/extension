@@ -1,0 +1,642 @@
+// @vitest-environment jsdom
+// The deck tools: their settings and permissions, the user card's facts (api.ivr.fi, roles.tv,
+// 7TV, the page), the extra badge sets, more mod tools (mod and VIP, ad breaks, pin, off per
+// channel, ban from a name click), the message box helpers and the live alerts and bell. The
+// network is always a mock.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EmoteIndex } from '../src/chat/index';
+import { allowed, createFetcher, optionalOrigin } from '../src/background/fetcher';
+import { createNotifier } from '../src/background/notify';
+import { badgeTooltip } from '../src/cosmetics/badges';
+import { homiesBadges, picture, readChatsen, readDankchat, readFfzap, readHomies } from '../src/cosmetics/extra-badges';
+import { chatBox, cheerBits, flagShortcodes, measure, readNotice } from '../src/features/composer/box';
+import { readCommands } from '../src/features/composer/lists';
+import type { LocalLists } from '../src/features/composer/lists';
+import { command, supports } from '../src/features/moderation/commands';
+import { moderation } from '../src/features/moderation/index';
+import { pinFromMenu } from '../src/features/moderation/pin';
+import { nameClicks } from '../src/features/names/clicks';
+import { bellAlerts, bellRise } from '../src/features/notify/bell';
+import { liveAlerts } from '../src/features/notify/live';
+import { readNotifyRequest } from '../src/features/notify/rules';
+import { ago, readIvrUser, readRoleCounts, readRolePage, readSubAge, seventvProfile, subText } from '../src/features/people/card-data';
+import { buttonText, cardFacts, fromLine, hexColor } from '../src/features/people/card-facts';
+import { BADGE_SETS_SECTION, BOX_SECTION, USERCARD_SECTIONS } from '../src/features/tools-schema';
+import { CARD_ITEMS, ivrNeeds, mergeAlerts, mergeBox, mergeCard, mergeModPlus, wantsLive } from '../src/features/tools-settings';
+import type { Feature, FeatureContext, MessageInfo } from '../src/features/types';
+import { getPath } from '../src/options/schema';
+import { allNeeds, needsFor, needsPermission } from '../src/permissions';
+import { DEFAULTS, type Settings, merge } from '../src/settings';
+import type { Site } from '../src/sites/index';
+import { kick } from '../src/sites/kick';
+import { twitch } from '../src/sites/twitch';
+
+const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const line = (login: string, text: string, n: number, extra = '') =>
+  `<div class="chat-line__message" data-a-target="chat-line-message" data-a-user="${login}" data-cyextv-uid="${700 + n}" data-cyextv-msgid="${ID(n)}"${extra}><span class="chat-line__username-container"><img class="chat-badge" alt="Subscriber" src="https://static-cdn.jtvnw.net/badges/v1/sub/1"><span class="chat-line__username"><span class="chat-author__display-name" data-a-user="${login}" style="color: rgb(255, 105, 180);">${login}</span></span></span><span aria-hidden="true">: </span><span data-a-target="chat-line-message-body"><span class="text-fragment">${text}</span></span></div>`;
+const PAGE = (lines: string) =>
+  `<div data-test-selector="chat-scrollable-area__message-container">${lines}</div><div><button data-a-target="emote-picker-button"></button></div><div data-a-target="chat-input" contenteditable="true"></div><button data-a-target="chat-send-button">Chat</button>`;
+const CARD = (login: string, follow = false) => `<div data-a-target="viewer-card"><h4><a href="/${login}">${login}</a></h4>${follow ? '<button data-a-target="follow-button">Follow</button>' : ''}</div>`;
+
+let now = 1_767_254_400_000; // 2026/01/01
+const tick = async (n = 3) => {
+  for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 25));
+};
+const with_ = (over: Record<string, unknown>): Settings => merge({ ...over });
+function ctx(settings: Settings, extra: Partial<FeatureContext> = {}, site: Site = twitch, login = 'chan'): FeatureContext {
+  return { doc: document, site, settings, index: new EmoteIndex([]), now: () => now, channel: () => ({ platform: site.platform, id: '1', login }), others: () => [], local: null, ...extra };
+}
+
+let running: Feature | null = null;
+beforeEach(() => {
+  document.head.innerHTML = '';
+  document.body.innerHTML = '';
+  delete document.documentElement.dataset.cyextvRole;
+});
+afterEach(() => {
+  running?.stop?.();
+  running = null;
+  document.body.innerHTML = '';
+});
+
+// --- Settings ---------------------------------------------------------------------------------------
+
+describe('settings', () => {
+  it('start as deck has them, with lookups, badge sets, sounds and the bell off', () => {
+    const s = DEFAULTS;
+    expect(CARD_ITEMS.every((k) => s.card.show[k])).toBe(true);
+    expect([s.card.ivr, s.card.roles, s.card.buttons.length]).toEqual([false, false, 0]);
+    expect(Object.values(s.badgeSets)).toEqual([false, false, false, false]);
+    expect(s.modPlus).toEqual({ roleButtons: true, commercial: true, adPresets: [30, 60, 90, 120, 150], offIn: [] });
+    expect(s.box).toEqual({ cheerConfirm: 1000, counter: true, countdown: true, drafts: true, flags: true });
+    expect(s.alerts).toEqual({ liveSound: false, liveScope: 'all', liveChannels: [], bell: false });
+    // Nothing new is asked for at defaults.
+    expect(allNeeds(DEFAULTS)).toEqual({ permissions: [], origins: ['https://logs.cyex.app/*'] });
+  });
+
+  it('take anything stored and fall back per field', () => {
+    const c = mergeCard({ show: { paint: false, chips: 'no' }, ivr: true, buttons: [{ label: 'SO', command: '/shoutout {user}' }, { command: '/vip {user}' }, { label: 'x' }, 'junk', { label: 'a\nb', command: 'say\u0000 hi' }] });
+    expect([c.show.paint, c.show.chips, c.ivr]).toEqual([false, true, true]);
+    expect(c.buttons).toEqual([
+      { label: 'SO', command: '/shoutout {user}' },
+      { label: '/vip {user}', command: '/vip {user}' },
+      { label: 'a b', command: 'say hi' },
+    ]);
+    expect(mergeModPlus({ adPresets: ['90', 45, 30, 30, '180s'], offIn: ['@Chan', 'bad name', 'x'] })).toMatchObject({ adPresets: [30, 90, 180], offIn: ['chan'] });
+    expect(mergeModPlus({ adPresets: [7] }).adPresets).toEqual([30, 60, 90, 120, 150]);
+    expect(mergeBox({ cheerConfirm: -5, counter: 'x' })).toMatchObject({ cheerConfirm: 0, counter: true });
+    expect(mergeAlerts({ liveScope: 'odd', liveChannels: ['A_b', 'A_b'] })).toMatchObject({ liveScope: 'all', liveChannels: ['a_b'] });
+    expect(wantsLive(mergeAlerts({ liveScope: 'listed', liveChannels: ['nora'] }), 'Nora')).toBe(true);
+    expect(wantsLive(mergeAlerts({ liveScope: 'listed', liveChannels: ['nora'] }), 'zed')).toBe(false);
+  });
+
+  it('look nothing up that is switched off', () => {
+    expect(ivrNeeds(DEFAULTS.card)).toEqual({ user: false, subage: false });
+    const on = mergeCard({ ivr: true });
+    expect(ivrNeeds(on)).toEqual({ user: true, subage: true });
+    expect(ivrNeeds(mergeCard({ ivr: true, show: { sub: false, gifter: false, followAge: false } }))).toEqual({ user: true, subage: false });
+  });
+
+  it('have settings page items that point at real settings', () => {
+    const items = [...USERCARD_SECTIONS, BADGE_SETS_SECTION, BOX_SECTION].flatMap((s) => s.items);
+    for (const i of items) if ('key' in i) expect(getPath(DEFAULTS, i.key), i.key).not.toBeUndefined();
+  });
+});
+
+// --- Permissions and the fetcher ---------------------------------------------------------------------
+
+describe('permissions', () => {
+  it('ask for each feature’s own hosts only', () => {
+    expect(needsFor('card.ivr', with_({ card: { ivr: true } })).origins).toEqual(['https://api.ivr.fi/*']);
+    expect(needsFor('card.roles', with_({ card: { roles: true } })).origins).toEqual(['https://roles.tv/*']);
+    expect(needsFor('badgeSets.homies', with_({ badgeSets: { homies: true } })).origins).toEqual(['https://chatterinohomies.com/*', 'https://itzalex.github.io/*']);
+    expect(needsFor('badgeSets.ffzap', with_({ badgeSets: { ffzap: true } })).origins).toEqual(['https://api.ffzap.com/*']);
+    expect(needsFor('alerts.bell', with_({ alerts: { bell: true } })).permissions).toEqual(['notifications']);
+    for (const k of ['card.ivr', 'card.roles', 'badgeSets.chatsen', 'badgeSets.dankchat', 'alerts.bell']) expect(needsPermission(k)).toBe(true);
+  });
+
+  it('let the background reach only the paths cyex deck reads', () => {
+    expect(optionalOrigin('https://api.ivr.fi/v2/twitch/user?login=nora')).toBe('https://api.ivr.fi/*');
+    expect(optionalOrigin('https://api.ivr.fi/v2/twitch/subage/nora/chan')).toBe('https://api.ivr.fi/*');
+    expect(optionalOrigin('https://roles.tv/api/user/id/12')).toBe('https://roles.tv/*');
+    expect(optionalOrigin('https://raw.githubusercontent.com/chatsen/resources/master/assets/data.json')).toBe('https://raw.githubusercontent.com/*');
+    expect(optionalOrigin('https://itzalex.github.io/badges2')).toBe('https://itzalex.github.io/*');
+    expect(allowed('https://api.ivr.fi/v2/twitch/emotes/x')).toBe(false);
+    expect(allowed('https://raw.githubusercontent.com/someone/else/main/x.json')).toBe(false);
+    expect(allowed('http://roles.tv/api/user/id/12')).toBe(false);
+  });
+
+  it('refuse those hosts until granted, without sending anything', async () => {
+    const fetchImpl = vi.fn();
+    const handle = createFetcher(fetchImpl as never, () => 0, 1000, async () => false);
+    expect(await handle({ url: 'https://api.ivr.fi/v2/twitch/user?login=nora' })).toEqual({ ok: false, status: 0, error: 'no_permission' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+// --- User card data ---------------------------------------------------------------------------------
+
+const IVR_USER = [
+  {
+    id: '77',
+    login: 'nora',
+    createdAt: '2019-05-01T10:00:00Z',
+    followers: 12345,
+    roles: { isAffiliate: false, isPartner: true, isStaff: null },
+    verifiedBot: false,
+    chatColor: '#FF69B4',
+    badges: [{ setID: 'partner', title: 'Verified' }],
+    lastBroadcast: { startedAt: '2025-12-29T10:00:00Z', title: 'cozy‮ stream' },
+    stream: null,
+  },
+];
+const SUBAGE = { statusHidden: false, followedAt: '2024-01-01T00:00:00Z', cumulative: { months: 14 }, meta: { type: 'gift', tier: '2', giftMeta: { gifter: { login: 'zed', displayName: 'Zed' } } } };
+
+describe('user card data', () => {
+  it('reads api.ivr.fi’s user, dropping odd fields', () => {
+    const u = readIvrUser(IVR_USER)!;
+    expect(u).toMatchObject({ id: '77', followers: 12345, partner: true, staff: false, affiliate: false, chatColor: '#ff69b4', badges: ['Verified'], live: false });
+    expect(u.lastTitle).toBe('cozy  stream');
+    expect(readIvrUser([])).toBeNull();
+    expect(readIvrUser([{ id: '1 or 1', chatColor: 'red', followers: -3 }])).toMatchObject({ id: null, chatColor: null, followers: null });
+  });
+
+  it('reads the sub status: gifts, anonymous gifts, prime, hidden', () => {
+    const s = readSubAge(SUBAGE)!;
+    expect(s).toMatchObject({ months: 14, active: true, tier: '2', gift: true, gifter: 'Zed' });
+    expect(subText(s, true)).toBe('Tier 2, 14 months, gift from Zed');
+    expect(subText(s, false)).toBe('Tier 2, 14 months, a gift');
+    expect(subText(readSubAge({ cumulative: { months: 3 }, meta: { type: 'gift', giftMeta: { gifter: null } } })!, true)).toBe('Tier 1, 3 months, gift from someone anonymous');
+    expect(subText(readSubAge({ meta: { type: 'prime' } })!, true)).toBe('Prime');
+    expect(subText(readSubAge({ cumulative: { months: 38 }, meta: null })!, true)).toBe('Not now, 38 months before');
+    expect(subText(readSubAge({ statusHidden: true })!, true)).toBe('Hidden by them');
+  });
+
+  it('reads roles.tv’s counts and a page of channels', () => {
+    expect(readRoleCounts({ data: { roles: { moderators: 3, vips: 1, founders: 0, artists: 'x' } } })).toEqual({ mod: 3, vip: 1, founder: 0, artist: 0 });
+    const p = readRolePage({ total: 5, data: [{ login: 'Chan', displayName: 'Chan' }, { login: 'bad name' }, { login: 'old', active: false }] });
+    expect(p).toEqual({ total: 5, channels: [{ login: 'chan', name: 'Chan', active: true }, { login: 'old', name: 'old', active: false }] });
+  });
+
+  it('finds a 7TV profile by Twitch id, and only puts digits in the address', async () => {
+    const fetch = vi.fn(async () => ({ user: { id: '01FE3XY4KG000ABCDEF' } }));
+    expect(await seventvProfile(fetch, '77')).toBe('https://7tv.app/users/01FE3XY4KG000ABCDEF');
+    expect(fetch).toHaveBeenCalledWith('https://7tv.io/v3/users/twitch/77');
+    expect(await seventvProfile(fetch, '../x')).toBeNull();
+    expect(await seventvProfile(async () => null, '77')).toBeNull();
+  });
+
+  it('says how long ago, and colours as hex', () => {
+    expect(ago(now - 3 * 31_536_000_000, now)).toBe('3 years');
+    expect(ago(now - 60_000, now)).toBe('1 minute');
+    expect(hexColor('rgb(255, 105, 180)')).toBe('#ff69b4');
+    expect(hexColor('rgba(0, 0, 0, 0)')).toBeNull();
+    expect(hexColor('transparent')).toBeNull();
+  });
+});
+
+// --- The card on a page ---------------------------------------------------------------------------
+
+describe('the user card', () => {
+  const lists = (cmds: unknown = []): LocalLists => ({ commands: { list: () => readCommands(cmds) } }) as unknown as LocalLists;
+  const fetchFor = (fail?: string) =>
+    vi.fn(async (url: string) => {
+      if (fail && url.includes(fail)) throw new Error('no_permission (0) for ' + url);
+      if (url.includes('/v2/twitch/user')) return IVR_USER;
+      if (url.includes('/subage/')) return SUBAGE;
+      if (url.includes('roles.tv/api/user/id/')) return { data: { roles: { moderators: 2, vips: 0, founders: 1, artists: 0 } } };
+      if (url.includes('roles.tv/api/stats/')) return { total: 2, data: [{ login: 'alpha', displayName: 'Alpha' }, { login: 'beta', displayName: 'Beta' }] };
+      if (url.includes('7tv.io')) return { user: { id: '01FE3XY4KG000ABCDEF' } };
+      return null;
+    });
+
+  it('reads id, colour, badges and paint from their latest line', () => {
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    document.querySelector('.chat-author__display-name')!.setAttribute('data-cyextv-paint-name', 'Sunset (7TV)');
+    expect(fromLine({ doc: document, site: twitch }, 'nora')).toEqual({ id: '701', color: '#ff69b4', badges: [{ src: 'https://static-cdn.jtvnw.net/badges/v1/sub/1', alt: 'Subscriber' }], paint: 'Sunset (7TV)' });
+    expect(fromLine({ doc: document, site: twitch }, 'zed').id).toBeNull();
+  });
+
+  it('shows what the page knows without asking anyone, when lookups are off', async () => {
+    const fetch = fetchFor();
+    running = cardFacts({ lists: lists() });
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    running.start!(ctx(with_({ card: { show: { seventvProfile: false } } }), { fetch }));
+    document.body.insertAdjacentHTML('beforeend', CARD('nora'));
+    await tick();
+    const text = document.querySelector('[data-cyextv-cardfacts]')!.textContent!;
+    expect(text).toContain('User ID701');
+    expect(text).toContain('#ff69b4');
+    expect(document.querySelector('[data-cyextv-cardfacts] .cyextv-cf-badges img')!.getAttribute('alt')).toBe('Subscriber');
+    // Twitch's card has no follow button here: a way to their page instead.
+    expect(document.querySelector<HTMLAnchorElement>('[data-cyextv-cardfacts] a')!.href).toBe('https://www.twitch.tv/nora');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('adds api.ivr.fi’s and roles.tv’s facts once switched on, and lists a role’s channels', async () => {
+    const fetch = fetchFor();
+    running = cardFacts({ lists: lists() });
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    running.start!(ctx(with_({ card: { ivr: true, roles: true } }), { fetch }));
+    document.body.insertAdjacentHTML('beforeend', CARD('nora', true));
+    await tick(5);
+    const root = document.querySelector('[data-cyextv-cardfacts]')!;
+    const text = root.textContent!;
+    expect(text).toContain('Partner');
+    expect(text).toContain('Followers12,345');
+    expect(text).toContain('Created2019/05/01');
+    expect(text).toContain('Last live2 days ago: cozy  stream');
+    expect(text).toContain('SubTier 2, 14 months, gift from Zed');
+    expect(text).toContain('Followssince 2024/01/01');
+    expect(text).toContain('Mod in 2');
+    expect(text).not.toContain('VIP in');
+    expect(root.querySelector('a[href^="https://7tv.app/users/"]')).not.toBeNull();
+    // Twitch's own follow button is there: no link of ours.
+    expect(root.querySelector('a[href="https://www.twitch.tv/nora"]')).toBeNull();
+    const urls = fetch.mock.calls.map((c) => c[0] as string);
+    expect(urls).toContain('https://api.ivr.fi/v2/twitch/user?login=nora');
+    expect(urls).toContain('https://api.ivr.fi/v2/twitch/subage/nora/chan');
+    expect(urls).toContain('https://roles.tv/api/user/id/701');
+    [...root.querySelectorAll('button')].find((b) => b.textContent === 'Mod in 2')!.click();
+    await tick(3);
+    expect(document.querySelector('.cyextv-cf-list')!.textContent).toBe('Alpha, Beta');
+  });
+
+  it('says when a host needs the browser’s OK, with a way to the settings', async () => {
+    const send = vi.fn(async () => true);
+    running = cardFacts({ lists: lists() });
+    document.body.innerHTML = PAGE('');
+    running.start!(ctx(with_({ card: { ivr: true } }), { fetch: fetchFor('api.ivr.fi'), send }));
+    document.body.insertAdjacentHTML('beforeend', CARD('nora'));
+    await tick(4);
+    const note = document.querySelector('[data-cyextv-cardfacts] [role="status"]')!;
+    expect(note.textContent).toContain('api.ivr.fi needs your OK in the browser.');
+    note.querySelector('button')!.click();
+    expect(send).toHaveBeenCalledWith({ type: 'open-page', page: 'options.html#users/usercard' });
+  });
+
+  it('runs your buttons through your custom commands, from your message box', async () => {
+    const sent: string[] = [];
+    running = cardFacts({ lists: lists([{ name: 'so', body: '!so {1} in {channel}' }]), sender: () => (t) => (sent.push(t), true) });
+    document.body.innerHTML = PAGE('');
+    running.start!(ctx(with_({ card: { buttons: [{ label: 'SO', command: '/so {user}' }, { label: 'Hi', command: 'hello {user}' }] } })));
+    document.body.insertAdjacentHTML('beforeend', CARD('nora'));
+    await tick();
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-cyextv-cardfacts] .cyextv-cf-buttons button')) b.click();
+    expect(sent).toEqual(['!so nora in chan', 'hello nora']);
+    expect(buttonText({ label: 'x', command: '{user}' }, { user: '', channel: 'c', self: 'me' }, lists(), 'twitch')).toBeNull();
+  });
+
+  it('stays off Kick', () => {
+    running = cardFacts();
+    running.start!(ctx(DEFAULTS, {}, kick));
+    expect(document.getElementById('cyextv-cardfacts')).toBeNull();
+  });
+});
+
+// --- Extra badge sets --------------------------------------------------------------------------------
+
+describe('extra badge sets', () => {
+  it('FFZ:AP: a picture per supporter, staff named, tint only when coloured', () => {
+    const m = readFfzap([{ id: 4867723 }, { id: '47965880', badge_color: '#ff0000', badge_is_colored: 1 }, { id: 'x' }, {}]);
+    expect(m.get('4867723')![0]).toMatchObject({ provider: 'ffzap', title: 'FFZ:AP Helper', urls: ['https://api.ffzap.com/v1/user/badge/4867723/1', 'https://api.ffzap.com/v1/user/badge/4867723/2', 'https://api.ffzap.com/v1/user/badge/4867723/3'] });
+    expect(m.get('4867723')![0]!.color).toBeUndefined();
+    expect(m.get('47965880')![0]).toMatchObject({ title: 'FFZ:AP Supporter', color: '#ff0000' });
+    expect(m.size).toBe(2);
+    expect(badgeTooltip(m.get('47965880')![0]!)).toBe('FFZ:AP Supporter\nFFZ:AP');
+  });
+
+  it('Chatsen: the most important badge a person wears', () => {
+    const m = readChatsen({
+      badges: [
+        { name: 'patreon_tier1', title: 'Patreon', image: 'https://cdn.chatsen.app/p1.png' },
+        { name: 'developer', title: 'Developer', image: 'https://cdn.chatsen.app/dev.png' },
+        { name: 'evil', title: 'x', image: 'javascript:alert(1)' },
+      ],
+      users: [{ id: '5', badges: [{ badgeName: 'patreon_tier1' }, { badgeName: 'developer' }] }, { id: '6', badges: [{ badgeName: 'evil' }] }],
+    });
+    expect(m.get('5')!.map((b) => b.title)).toEqual(['Developer']);
+    expect(m.has('6')).toBe(false);
+  });
+
+  it('DankChat: types with their wearers, the hidden one left out', () => {
+    const m = readDankchat([
+      { type: 'DankChat Supporter', url: 'https://api.dank.chat/badges/supporter.png', users: ['62882992', ''] },
+      { type: 'DankChat Top Supporter', url: 'https://api.dank.chat/badges/top.png', users: ['7'] },
+      { type: 'No picture', url: '', users: ['8'] },
+    ]);
+    expect(m.get('62882992')![0]).toMatchObject({ provider: 'dankchat', id: 'dankchat-supporter', title: 'DankChat Supporter' });
+    expect([m.has('7'), m.has('8'), m.has('')]).toEqual([false, false, false]);
+  });
+
+  it('Chatterino Homies: the team’s lists first, then people’s own; one failing list is skipped', async () => {
+    const team = { badges: [{ tooltip: 'Homie', image1: 'https://i.imgur.com/a.png', users: ['1', ''] }] };
+    const made = { badges: [{ userId: '1', tooltip: 'My own', image1: 'https://i.imgur.com/b.png', image2: 'http://not-https' }] };
+    const m = readHomies(made, team, null);
+    expect(m.get('1')!.map((b) => b.title)).toEqual(['Homie', 'My own']);
+    expect(m.get('1')![1]!.urls).toEqual(['https://i.imgur.com/b.png', 'https://i.imgur.com/b.png', 'https://i.imgur.com/b.png']);
+    const fetch = vi.fn(async (url: string) => {
+      if (url.includes('chatterinohomies')) throw new Error('timeout');
+      return url.endsWith('badges') ? team : null;
+    });
+    expect((await homiesBadges(fetch)).get('1')!.map((b) => b.title)).toEqual(['Homie']);
+    await expect(homiesBadges(async () => Promise.reject(new Error('offline')))).rejects.toThrow();
+  });
+
+  it('only draws plain https pictures', () => {
+    expect(picture('https://x.y/a.png')).toBe(true);
+    for (const bad of ['http://x.y/a.png', 'https://x.y/a b.png', 'https://x.y/"onerror', 'data:image/png;base64,x']) expect(picture(bad), bad).toBe(false);
+  });
+});
+
+// --- More mod tools ---------------------------------------------------------------------------------
+
+describe('more mod tools', () => {
+  let sent: string[] = [];
+  const timers = () => {
+    let clock = 0;
+    return { now: () => clock, set: (fn: () => void, ms: number) => ((clock += ms), fn(), null), clear: () => {} };
+  };
+  const startMod = (settings: Settings, deps: Parameters<typeof moderation>[0] = {}) => {
+    running = moderation({ sender: () => (t) => (sent.push(t), true), timers: timers(), ...deps });
+    running.start!(ctx(settings));
+    return running;
+  };
+  const feed = (f: Feature) => {
+    for (const m of twitch.messages(document)) f.message!(m, { sender: null, login: twitch.login(m), text: twitch.body(m)?.textContent ?? '', at: now } as MessageInfo);
+  };
+  const raf = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+  beforeEach(() => {
+    sent = [];
+  });
+  const asBroadcaster = (over: Record<string, unknown> = {}) => merge({ chat: { myNames: ['chan'] }, ...over });
+
+  it('builds the role and ad break commands, Twitch only', () => {
+    expect(command('twitch', { kind: 'mod', login: 'nora' })).toBe('/mod nora');
+    expect(command('twitch', { kind: 'unvip', login: 'nora' })).toBe('/unvip nora');
+    expect(command('twitch', { kind: 'vip', login: 'no ra' })).toBeNull();
+    expect(command('twitch', { kind: 'commercial', seconds: 90 })).toBe('/commercial 90');
+    expect(command('twitch', { kind: 'commercial', seconds: 45 })).toBeNull();
+    expect(command('kick', { kind: 'mod', login: 'nora' })).toBeNull();
+    expect([supports('kick', 'pin'), supports('twitch', 'pin'), supports('kick', 'commercial')]).toEqual([false, true, false]);
+  });
+
+  it('puts mod and VIP on the card for the broadcaster, not for a mod', async () => {
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1)) + CARD('nora');
+    startMod(asBroadcaster());
+    await raf();
+    const roles = [...document.querySelectorAll('[data-cyextv-modbar] button')].map((b) => b.textContent);
+    expect(roles).toEqual(expect.arrayContaining(['Mod', 'Unmod', 'VIP', 'Un-VIP']));
+    [...document.querySelectorAll<HTMLButtonElement>('[data-cyextv-modbar] button')].find((b) => b.textContent === 'VIP')!.click();
+    expect(sent).toEqual(['/vip nora']);
+    running!.stop!();
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1)) + CARD('nora');
+    document.documentElement.dataset.cyextvRole = 'mod';
+    startMod(merge({}));
+    await raf();
+    expect([...document.querySelectorAll('[data-cyextv-modbar] button')].map((b) => b.textContent)).not.toContain('VIP');
+  });
+
+  it('offers ad breaks to the broadcaster in the mode menu', async () => {
+    document.body.innerHTML = PAGE('');
+    startMod(asBroadcaster({ modPlus: { adPresets: [30, 90] } }));
+    document.querySelector<HTMLButtonElement>('.cyextv-modes-btn')!.click();
+    const ads = [...document.querySelectorAll('.cyextv-mp button')].map((b) => b.textContent);
+    expect(ads).toEqual(expect.arrayContaining(['30s', '1m 30s']));
+    [...document.querySelectorAll<HTMLButtonElement>('.cyextv-mp button')].find((b) => b.textContent === '1m 30s')!.click();
+    expect(sent).toEqual(['/commercial 90']);
+  });
+
+  it('pins from the line button through Twitch’s own menu', async () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    const pin = vi.fn(async () => true);
+    const f = startMod(merge({ mod: { buttons: ['pin'] } }), { pin });
+    feed(f);
+    document.querySelector<HTMLButtonElement>('[data-cyextv-mod-act="pin"]')!.click();
+    await Promise.resolve();
+    expect(pin).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    expect(document.getElementById('cyextv-mod-toast')!.textContent).toBe('Pinned: nora’s message');
+  });
+
+  it('clicks Twitch’s Pin item, and clicks nothing when the menu isn’t there', async () => {
+    document.body.innerHTML = `<div id="m"><button aria-label="More options"></button></div>`;
+    const msg = document.getElementById('m')!;
+    const picked = vi.fn();
+    msg.querySelector('button')!.addEventListener('click', () => {
+      document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button role="menuitem">Reply</button><button role="menuitem">Pin</button></div>');
+      document.querySelector<HTMLElement>('[role="menu"] button:last-child')!.addEventListener('click', picked);
+    });
+    const now0 = (fn: () => void) => fn();
+    expect(await pinFromMenu(document, msg, now0)).toBe(true);
+    expect(picked).toHaveBeenCalledTimes(1);
+    document.body.innerHTML = '<div id="m"></div>';
+    expect(await pinFromMenu(document, document.getElementById('m')!, now0)).toBe(false);
+  });
+
+  it('stays out of a channel switched off, and offers to turn back on', async () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1)) + CARD('nora');
+    const save = vi.fn(async (change: (s: Settings) => Settings) => (change(merge({ modPlus: { offIn: ['chan'] } })).modPlus.offIn.length === 0));
+    const f = startMod(merge({ modPlus: { offIn: ['chan'] } }), { save });
+    feed(f);
+    await raf();
+    expect(document.querySelector('[data-cyextv-mod]')).toBeNull();
+    expect(document.querySelector('[data-cyextv-modbar]')).toBeNull();
+    document.querySelector<HTMLButtonElement>('.cyextv-modes-btn')!.click();
+    const back = [...document.querySelectorAll<HTMLButtonElement>('.cyextv-mp button')].find((b) => b.textContent === 'Turn them on here')!;
+    back.click();
+    await Promise.resolve();
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('bans from a name click only after you confirm', async () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    running = nameClicks();
+    running.start!(ctx(merge({ names: { click: { plain: 'ban' } } })));
+    const name = document.querySelector<HTMLElement>('.chat-author__display-name')!;
+    name.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    const ask = document.querySelector('.cyextv-ban-ask')!;
+    expect(ask.textContent).toContain('Ban nora?');
+    expect(document.querySelector('[data-a-target="chat-input"]')!.textContent).toBe('');
+    [...ask.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click();
+    expect(document.querySelector('.cyextv-ban-ask')).toBeNull();
+    name.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    [...document.querySelectorAll<HTMLButtonElement>('.cyextv-ban-ask button')].find((b) => b.textContent === 'Ban')!.click();
+    expect(document.querySelector('[data-a-target="chat-input"]')!.textContent).toBe('/ban nora');
+  });
+});
+
+// --- Message box ---------------------------------------------------------------------------------------
+
+describe('message box helpers', () => {
+  it('sums cheers, counts toward the limit, turns flags, reads Twitch’s notices', () => {
+    expect(cheerBits('hi Cheer100 kappa50 cheer1x nope100 chan20', 'chan')).toBe(170);
+    expect(measure('a'.repeat(10))).toEqual({ used: 10, limit: 500 });
+    expect(measure('/me 😀😀')).toEqual({ used: 2, limit: 491 });
+    expect(measure('/ban x')).toBeNull();
+    expect(flagShortcodes('go :flag_ch: :FLAG_de: :flag_xyz:')).toBe('go 🇨🇭 🇩🇪 :flag_xyz:');
+    expect(readNotice('This room is now in slow mode. You may send messages every 30 seconds.')).toEqual({ slow: 30 });
+    expect(readNotice('This room is no longer in slow mode.')).toEqual({ slow: 0 });
+    expect(readNotice('You are timed out for 10 minutes.')).toEqual({ timeout: 600 });
+    expect(readNotice('nora: hello')).toBeNull();
+  });
+
+  const enter = (target: Element) => {
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    target.dispatchEvent(e);
+    return e;
+  };
+  const store = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), map: m } as unknown as Storage & { map: Map<string, string> };
+  };
+
+  it('asks before a big cheer goes out, and lets a small one through', () => {
+    document.body.innerHTML = PAGE('');
+    running = chatBox({ storage: store() });
+    running.start!(ctx(DEFAULTS));
+    const box = document.querySelector<HTMLElement>('[data-a-target="chat-input"]')!;
+    box.textContent = 'gg Cheer500 Cheer500';
+    const e = enter(box);
+    expect(e.defaultPrevented).toBe(true);
+    expect(document.querySelector('.cyextv-cheer-ask')!.textContent).toContain('This cheers 1,000 Bits.');
+    const clicked = vi.fn();
+    document.querySelector('[data-a-target="chat-send-button"]')!.addEventListener('click', clicked);
+    [...document.querySelectorAll<HTMLButtonElement>('.cyextv-cheer-ask button')].find((b) => b.textContent === 'Send')!.click();
+    expect(clicked).toHaveBeenCalledTimes(1);
+    box.textContent = 'gg Cheer100';
+    expect(enter(box).defaultPrevented).toBe(false);
+  });
+
+  it('turns flag shortcodes into flags as the message goes', () => {
+    document.body.innerHTML = PAGE('');
+    running = chatBox({ storage: store() });
+    running.start!(ctx(DEFAULTS));
+    const box = document.querySelector<HTMLElement>('[data-a-target="chat-input"]')!;
+    box.textContent = 'hello :flag_ch:';
+    enter(box);
+    expect(box.textContent).toBe('hello 🇨🇭');
+  });
+
+  it('keeps a draft per channel and puts it back', () => {
+    document.body.innerHTML = PAGE('');
+    const s = store();
+    let channel = 'chan';
+    running = chatBox({ storage: s });
+    vi.useFakeTimers();
+    try {
+      running.start!({ ...ctx(DEFAULTS), channel: () => ({ platform: 'twitch', id: '1', login: channel }) });
+      const box = document.querySelector<HTMLElement>('[data-a-target="chat-input"]')!;
+      box.textContent = 'half a thought';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(s.map.get('cyextv-draft:chan')).toBe('half a thought');
+      channel = 'other';
+      box.textContent = '';
+      vi.advanceTimersByTime(1000);
+      expect(box.textContent).toBe('');
+      channel = 'chan';
+      vi.advanceTimersByTime(1000);
+      expect(box.textContent).toBe('half a thought');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts characters near the limit, and counts down slow mode after you send', () => {
+    document.body.innerHTML = PAGE('');
+    running = chatBox({ storage: store(), later: (fn) => fn() });
+    running.start!(ctx(DEFAULTS));
+    const box = document.querySelector<HTMLElement>('[data-a-target="chat-input"]')!;
+    box.textContent = 'a'.repeat(450);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(document.querySelector('.cyextv-boxinfo')!.textContent).toBe('450/500');
+    box.textContent = 'a'.repeat(501);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(document.querySelector('.cyextv-boxinfo')!.hasAttribute('data-over')).toBe(true);
+  });
+
+  it('starts the countdown from Twitch’s slow mode notice', async () => {
+    document.body.innerHTML = PAGE('');
+    running = chatBox({ storage: store(), later: (fn) => fn() });
+    running.start!(ctx(DEFAULTS));
+    const notice = document.createElement('div');
+    notice.className = 'chat-line__status';
+    notice.textContent = 'This room is now in slow mode. You may send messages every 30 seconds.';
+    document.querySelector('[data-test-selector="chat-scrollable-area__message-container"]')!.append(notice);
+    await Promise.resolve();
+    const box = document.querySelector<HTMLElement>('[data-a-target="chat-input"]')!;
+    box.textContent = 'hi';
+    enter(box);
+    expect(document.querySelector('.cyextv-boxinfo')!.textContent).toBe('Slow mode: 30s');
+  });
+});
+
+// --- Live alerts and the bell -------------------------------------------------------------------------
+
+describe('live alerts and the bell', () => {
+  const live = (logins: string[]) => ({ ...twitch, followedLive: () => logins.map((login) => ({ login, game: '' })) });
+
+  it('tell only about listed channels when asked to', () => {
+    vi.useFakeTimers();
+    try {
+      let on = ['nora'];
+      const site = { ...twitch, followedLive: () => on.map((login) => ({ login, game: '' })) };
+      const send = vi.fn(async () => true);
+      running = liveAlerts();
+      running.start!({ ...ctx(merge({ notify: { live: true }, alerts: { liveScope: 'listed', liveChannels: ['zed'] } }), { send }), site });
+      on = ['nora', 'zed', 'amy'];
+      vi.advanceTimersByTime(30_000);
+      expect(send.mock.calls.map((c) => (c as unknown as [{ request: { channel: string } }])[0].request.channel)).toEqual(['zed']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('plays the sound alone without sending a notification', () => {
+    const send = vi.fn(async () => true);
+    running = liveAlerts();
+    expect(running.enabled(merge({ alerts: { liveSound: true } }))).toBe(true);
+    running.start!({ ...ctx(merge({ alerts: { liveSound: true } }), { send }), site: live(['nora']) });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('notifies when the bell’s count grows, not on the first look', () => {
+    expect([bellRise(null, 3), bellRise(3, 3), bellRise(3, 5), bellRise(5, 1)]).toEqual([0, 0, 2, 0]);
+    vi.useFakeTimers();
+    try {
+      let n = 2;
+      const send = vi.fn(async () => true);
+      running = bellAlerts();
+      running.start!({ ...ctx(merge({ alerts: { bell: true } }), { send }), site: { ...twitch, bellCount: () => n } });
+      expect(send).not.toHaveBeenCalled();
+      n = 4;
+      vi.advanceTimersByTime(30_000);
+      expect(send).toHaveBeenCalledWith({ type: 'notify', request: { kind: 'bell', count: 4 } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads the bell count from Twitch’s top bar', () => {
+    document.body.innerHTML = '<nav data-a-target="top-nav-container"><button aria-label="Open Notifications (3 unread)"></button></nav>';
+    expect(twitch.bellCount!(document)).toBe(3);
+    document.body.innerHTML = '<nav><button aria-label="Notifications"><span class="tw-pill">12</span></button></nav>';
+    expect(twitch.bellCount!(document)).toBe(12);
+    document.body.innerHTML = '';
+    expect(twitch.bellCount!(document)).toBeNull();
+  });
+
+  it('shows the bell’s pop-up once across tabs', async () => {
+    expect(readNotifyRequest({ kind: 'bell', count: 0 })).toBeNull();
+    expect(readNotifyRequest({ kind: 'bell', count: 2.5 })).toBeNull();
+    const create = vi.fn(async () => '');
+    const api = { notifications: { create, clear: vi.fn(async () => true), onClicked: { addListener: vi.fn() } }, permissions: { contains: async () => true }, runtime: { getURL: (p: string) => `ext://${p}` }, tabs: {} } as unknown as ExtApi;
+    const n = createNotifier({ api: () => api, now: () => 1000 });
+    expect(await n.show({ kind: 'bell', count: 3 }, {} as ExtMessageSender)).toBe(true);
+    expect(await n.show({ kind: 'bell', count: 3 }, {} as ExtMessageSender)).toBe(false);
+    expect((create.mock.calls[0] as unknown as [string, { title: string }])[1].title).toBe('3 new on Twitch');
+  });
+});
