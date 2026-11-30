@@ -197,6 +197,46 @@ export type ModSettings = {
   flagColors: Record<ModFlag, string>;
 };
 
+/** Page features (Twitch): the player, the side bar, chat replay, whispers and drops. */
+export type VideoClick = 'none' | 'pause' | 'mute';
+/** Whisper windows and the whisper button: never hidden, only while something is full screen, or always. */
+export type WhisperHide = 'never' | 'fullscreen' | 'always';
+export type PageSettings = {
+  /** Click Twitch's own "Start watching" on a mature-content warning. */
+  skipMature: boolean;
+  /** A small latency and video overlay on the player. */
+  stats: boolean;
+  /** What a click on the video does. */
+  videoClick: VideoClick;
+  /** A stream thumbnail when the pointer rests on a live channel in the side bar. */
+  sidePreview: boolean;
+  /** The collapsed side bar opens while the pointer is on it. */
+  sideExpand: boolean;
+  /** Our emotes, badges and paints in a past broadcast's or clip's chat replay. */
+  replay: boolean;
+  whispers: WhisperHide;
+  /** Click Twitch's own claim button for a finished drop on the page you're on. */
+  claimDrops: boolean;
+};
+export const VIDEO_CLICKS: readonly VideoClick[] = ['none', 'pause', 'mute'];
+export const WHISPER_HIDES: readonly WhisperHide[] = ['never', 'fullscreen', 'always'];
+
+/** Streamer mode: when it's on, and what it hides or mutes while on. */
+export type StreamerWhen = 'auto' | 'always' | 'never';
+export type StreamerSettings = {
+  /** `auto`: while you're live on your own channel (read from the page). */
+  when: StreamerWhen;
+  /** Alt+Shift+S switches it on or off in this tab, whatever `when` says. */
+  shortcut: boolean;
+  links: boolean;
+  avatars: boolean;
+  modNotes: boolean;
+  whispers: boolean;
+  sounds: boolean;
+  notifications: boolean;
+};
+export const STREAMER_WHEN: readonly StreamerWhen[] = ['auto', 'always', 'never'];
+
 export type Settings = {
   emotes: Record<ProviderId, boolean>;
   cosmetics: { cyextv: boolean; cyexdeck: boolean; '7tv': boolean; bttv: boolean; ffz: boolean };
@@ -217,6 +257,8 @@ export type Settings = {
   notify: NotifySettings;
   translate: TranslateSettings;
   mod: ModSettings;
+  page: PageSettings;
+  streamer: StreamerSettings;
 };
 
 /** Lists are capped so the settings stay inside synced storage's 8 KB per item. */
@@ -434,6 +476,9 @@ export const DEFAULTS: Settings = {
   notify: { mentions: false, onlyUnfocused: true, live: false },
   translate: { enabled: false, to: '' },
   mod: MOD_DEFAULTS,
+  // Page features change how Twitch's own page behaves, so they start off; chat replay draws what chat does.
+  page: { skipMature: false, stats: false, videoClick: 'none', sidePreview: false, sideExpand: false, replay: true, whispers: 'never', claimDrops: false },
+  streamer: { when: 'auto', shortcut: true, links: true, avatars: true, modNotes: true, whispers: true, sounds: true, notifications: true },
 };
 
 const KEY = 'settings';
@@ -576,6 +621,38 @@ export function mergeTranslate(v: unknown): TranslateSettings {
   return { enabled: bool(o.enabled, d.enabled), to: oneOf(o.to, TRANSLATE_LANGUAGES.map(([code]) => code), d.to) };
 }
 
+export function mergePage(v: unknown): PageSettings {
+  const o = isObj(v) ? v : {};
+  const d = DEFAULTS.page;
+  const b = (k: keyof PageSettings) => bool(o[k], d[k] as boolean);
+  return {
+    skipMature: b('skipMature'),
+    stats: b('stats'),
+    videoClick: oneOf(o.videoClick, VIDEO_CLICKS, d.videoClick),
+    sidePreview: b('sidePreview'),
+    sideExpand: b('sideExpand'),
+    replay: b('replay'),
+    whispers: oneOf(o.whispers, WHISPER_HIDES, d.whispers),
+    claimDrops: b('claimDrops'),
+  };
+}
+
+export function mergeStreamer(v: unknown): StreamerSettings {
+  const o = isObj(v) ? v : {};
+  const d = DEFAULTS.streamer;
+  const b = (k: keyof StreamerSettings) => bool(o[k], d[k] as boolean);
+  return {
+    when: oneOf(o.when, STREAMER_WHEN, d.when),
+    shortcut: b('shortcut'),
+    links: b('links'),
+    avatars: b('avatars'),
+    modNotes: b('modNotes'),
+    whispers: b('whispers'),
+    sounds: b('sounds'),
+    notifications: b('notifications'),
+  };
+}
+
 /** Stored settings over the defaults; anything missing or of the wrong type falls back. */
 export function merge(stored: unknown): Settings {
   const s = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<Settings>;
@@ -607,6 +684,8 @@ export function merge(stored: unknown): Settings {
     notify: mergeNotify(s.notify),
     translate: mergeTranslate(s.translate),
     mod: mergeMod(s.mod),
+    page: mergePage(s.page),
+    streamer: mergeStreamer(s.streamer),
   };
 }
 

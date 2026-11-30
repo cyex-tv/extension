@@ -6,6 +6,7 @@ export const CHIME_GAP_MS = 1500;
 export const CHIME_WARMUP_MS = 2000;
 
 import type { Sound } from '../../settings';
+import { streamer } from '../streamer/state';
 
 /** The notes of each sound: frequency (Hz), start (s), length (s), wave. */
 export const SOUNDS: Record<Sound, { freq: number; at: number; len: number; wave: OscillatorType }[]> = {
@@ -48,7 +49,8 @@ export class Chime {
   /** Plays the chime unless one just played. Never throws. */
   play() {
     const t = this.now();
-    if (t - this.last < CHIME_GAP_MS || this.volume <= 0) return;
+    // Streamer mode mutes our sounds (the stream would carry them).
+    if (t - this.last < CHIME_GAP_MS || this.volume <= 0 || streamer.hides('sounds')) return;
     this.last = t;
     try {
       const win = this.doc.defaultView as AudioWindow | null;

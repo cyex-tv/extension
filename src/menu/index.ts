@@ -12,6 +12,7 @@ import { HAS_PERMISSION_MESSAGE, RELEASE_UNUSED_MESSAGE } from '../permissions';
 import { OPEN_PAGE_MESSAGE } from './button';
 import menuCss from './menu.css?raw';
 import { Menu } from './view';
+import { parseOthers } from './compat';
 
 export const MENU_ID = 'cyextv-menu';
 
@@ -82,6 +83,7 @@ async function build(doc: Document): Promise<Open> {
     storage: ext().storage,
     version: ext().runtime.getManifest().version,
     channel: () => channelKey(doc.location?.href),
+    others: () => parseOthers(doc.documentElement.dataset.cyextvOthers),
     openPage: (page) => void ext().runtime.sendMessage({ type: OPEN_PAGE_MESSAGE, page }).catch(() => {}),
     hasPermission: (key, next) =>
       ext()

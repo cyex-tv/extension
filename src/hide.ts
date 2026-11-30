@@ -13,6 +13,7 @@ const tOver = opt('Over chat');
 const tChat = opt('In chat');
 const tInput = opt('By the message box');
 const tPlayer = opt('Player');
+const tReplay = opt('Chat replay');
 
 /** Twitch. The first eight keys are the earlier "Clean up" switches; their names stay so stored choices carry over. */
 export const TWITCH_HIDE = [
@@ -50,6 +51,18 @@ export const TWITCH_HIDE = [
   tPlayer('celebrations', 'On-screen celebrations', 'Confetti and the like over the stream.'),
   tPlayer('playerTopBar', 'Title bar on hover', 'The bar across the top of the player.'),
   tPlayer('clipButton', 'Clip button', 'In the player controls.'),
+  // Page features (phase 5b): more parts from 7TV's list that were missing here (own words).
+  tSide('sidebarViewers', 'Viewer counts', 'The number next to each live channel in the side bar.'),
+  tSide('sidebarAvatars', 'Avatars', 'Channel pictures in the side bar. A collapsed side bar shows nothing then.'),
+  tStream('subDiscount', 'Gift sub sale banner', 'The discount banner for gifting subs.'),
+  tOver('campaigns', 'Campaigns above chat', 'Drop campaigns and community challenges over chat.'),
+  tOver('goals', 'Channel goals', 'Follower and sub goals over chat.'),
+  tOver('shoutouts', 'Shoutouts', 'The shoutout card over chat and its follow button.'),
+  tChat('combos', 'Combos', 'Twitch’s emote combo bar and its button.'),
+  tInput('chatButtons', 'Buttons below the message box', 'The row with points, chat settings and Chat. Enter still sends.'),
+  tInput('pointsBits', 'Bits on the points button', 'Your bits balance next to the channel points.'),
+  tPlayer('playerControls', 'Controls on hover', 'The play, volume and settings bar. Keys and clicks still work.'),
+  tReplay('replayTimes', 'Timestamps in chat replay', 'The video time on each line of a past broadcast’s or clip’s chat.'),
 ] as const satisfies readonly HideOption[];
 
 const kSide = opt('Side bar');

@@ -19,6 +19,8 @@ import { toast } from '../ui/toast';
 import { CHANGELOG } from './changelog';
 import { type ItemCtx, type PermissionNote, type RuleError, button, field, itemNode, pageLink, providers } from './items';
 import { hollowMark } from './mark';
+import { compatSummary } from './compat';
+import type { Other } from '../features/types';
 
 export type Route = { view: 'home' } | { view: 'changelog' } | { view: 'category'; id: string; page?: string };
 
@@ -43,6 +45,8 @@ export type MenuEnv = {
   onRoute?(route: Route): void;
   /** Draw the menu in this theme. */
   onTheme(theme: Theme): void;
+  /** Other emote extensions on the page the menu is over (absent on the options page). */
+  others?(): Other[];
 };
 
 export const WEBSITE = 'https://cyex.tv';
@@ -248,6 +252,7 @@ export class Menu {
       openPage: this.env.mode === 'dialog' ? (href) => this.env.openPage(href) : null,
       permissions: this.env.mode === 'page' ? 'request' : 'elsewhere',
       permissionNote: this.permissionNote,
+      ...(this.env.others ? { others: () => this.env.others!() } : {}),
       ...(this.env.mode === 'dialog' && this.env.hasPermission ? { hasPermission: (key: PermissionKey, next: Settings) => this.env.hasPermission!(key, next) } : {}),
       ...(this.env.mode === 'dialog' && this.env.releaseUnused ? { releaseUnused: () => this.env.releaseUnused!() } : {}),
       notePermission: (n) => {
@@ -534,6 +539,12 @@ export class Menu {
       );
     }
 
+    const compat = el(
+      'div',
+      { className: 'panel' },
+      field('Other extensions', compatSummary(this.env.others ? this.env.others() : null, s), button('Compatibility', 'btn', () => this.go({ view: 'category', id: 'extension', page: 'compat' }))),
+    );
+
     const setup = el('div', { className: 'panel' }, field('Run setup again', 'The short steps from the first install: your roles and the switches that matter most for them.', pageLink(ctx, 'onboarding.html', 'Run setup')));
 
     const part = (title: string, hint: string | null, ...body: HTMLElement[]) => {
@@ -545,6 +556,7 @@ export class Menu {
     const parts = [
       part('This channel', null, channel),
       part('Emote providers', 'Order and badges are under Emotes and badges.', providers(ctx, false)),
+      part('Compatibility', null, compat),
       part('Links', null, links),
       part('What’s new', null, news),
       part('Setup', null, setup),

@@ -73,7 +73,9 @@ describe('Kick has no badge slot and no claim button', () => {
     const hooks = Object.fromEntries(checkHooks(kick, document).map((h) => [h.key, h]));
     expect(hooks.badgeSlot?.unused).toBe(true);
     expect(hooks.claimButton?.unused).toBe(true);
-    expect(runHealth(kick, document, '1', '/x').summary.hooksTotal).toBe(checkHooks(kick, document).length - 2);
+    expect(runHealth(kick, document, '1', '/x').summary.hooksTotal).toBe(checkHooks(kick, document).filter((h) => !h.unused).length);
+    // The page features' parts are Twitch's only.
+    expect(checkHooks(kick, document).filter((h) => h.key.startsWith('page.')).every((h) => h.unused)).toBe(true);
   });
 });
 
