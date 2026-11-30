@@ -63,6 +63,13 @@ export interface Site {
   sendButton(doc: Document): HTMLElement | null;
   /** Where the cyex.tv menu button goes in the site's top bar: into `parent`, before `before`. */
   menuSlot(doc: Document): Slot | null;
+  // Chat parity (optional: a site without them just doesn't get those looks).
+  /** Whether the line is a /me message. */
+  isAction?(message: Element): boolean;
+  /** Whether the line came from another channel of a shared chat session. */
+  isShared?(message: Element): boolean;
+  /** The @mention elements the site drew in the line's text. */
+  mentions?(message: Element): Element[];
   /**
    * Page parts outside chat that the page features (player, side bar, streamer mode, drops) use,
    * several selectors each, most stable first. Every one is in the selector check. Twitch only.

@@ -21,6 +21,7 @@ import {
   stamp,
   twitchSource,
 } from '../src/features/people/card-logs';
+import { LOGS_EVENT } from '../src/features/names/clicks';
 import { LOOKING, MessageLog, buildSection, usercardMessages } from '../src/features/people/usercard';
 import type { FeatureContext } from '../src/features/types';
 import { MESSAGES_QUERY, USER_ID_QUERY, answer, findClient, listen, shapeMessages } from '../src/main/modlogs';
@@ -396,6 +397,32 @@ describe('the feature on Twitch', () => {
     expect(document.querySelector('.cyextv-uc-names')!.textContent).toContain('old_one');
     expect(fetch.mock.calls.map((c) => c[0] as string).some((u) => u.startsWith('https://logs.cyex.app/channel/chan/userid/77?'))).toBe(true);
     f.stop?.();
+  });
+
+  it('brings the card’s logs into view when a name click asks, once the card is open', async () => {
+    const f = usercardMessages();
+    f.start?.(ctx(merge({ chat: { usercardLogs: 'off', usercardNames: false } })));
+    const scrolled: string[] = [];
+    const proto = Element.prototype as { scrollIntoView?: unknown };
+    const before = proto.scrollIntoView;
+    proto.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute('data-cyextv-usercard') ?? '');
+    };
+    try {
+      document.dispatchEvent(new CustomEvent(LOGS_EVENT, { detail: { login: 'Vay' } }));
+      await raf();
+      expect(scrolled).toEqual([]);
+      document.body.innerHTML = card;
+      await raf();
+      expect(scrolled).toEqual(['vay']);
+      // Asked once: a later redraw doesn't scroll again.
+      f.message?.(document.createElement('div'), { sender: '1', login: 'vay', text: 'again', at: 2 });
+      await raf();
+      expect(scrolled).toEqual(['vay']);
+    } finally {
+      proto.scrollIntoView = before;
+      f.stop?.();
+    }
   });
 
   it('off: no lookups, only the tab’s own messages', async () => {

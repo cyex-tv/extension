@@ -253,6 +253,16 @@ export const twitch: Site = {
   sendButton(doc) {
     return doc.querySelector<HTMLElement>('[data-a-target="chat-send-button"]');
   },
+  // Chat parity: the page script's tags, then what Twitch's markup shows (a /me body is drawn in the chatter's colour).
+  isAction(message) {
+    return message.hasAttribute('data-cyextv-action') || !!message.querySelector('[data-a-target="chat-line-message-body"][style*="color"], .chat-line__message-body--action');
+  },
+  isShared(message) {
+    return message.hasAttribute('data-cyextv-shared');
+  },
+  mentions(message) {
+    return [...message.querySelectorAll('[data-a-target="chat-line-message-body"] .mention-fragment')];
+  },
   menuSlot(doc) {
     const bar = firstOf(doc, TOP_BAR);
     if (!bar) return null;

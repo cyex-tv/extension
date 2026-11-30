@@ -20,6 +20,7 @@ import {
   statsText,
   twitchChannelId,
   twitchFirst,
+  twitchKinds,
   twitchLine,
   twitchPlayerStats,
   twitchReplayChannel,
@@ -49,6 +50,10 @@ function tag(el: Element) {
     if (line.id) el.setAttribute('data-cyextv-msgid', line.id);
     if (line.badges) el.setAttribute('data-cyextv-badges', line.badges);
     if (line.flags) el.setAttribute('data-cyextv-flags', line.flags);
+    // Chat features: /me lines (`data-cyextv-action`), shared chat lines from other channels (`data-cyextv-shared`).
+    const kinds = twitchKinds(el, html.dataset.cyextvChannel ?? null);
+    if (kinds.action) el.setAttribute('data-cyextv-action', '');
+    if (kinds.shared) el.setAttribute('data-cyextv-shared', '');
   }
   if (id) el.setAttribute('data-cyextv-uid', id);
 }

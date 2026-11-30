@@ -13,6 +13,7 @@ export function itemKeys(item: Item): string[] {
       return ['cosmetics'];
     case 'notes':
     case 'hiddenEmotes':
+    case 'localList':
     case 'link':
     case 'shortcuts':
     case 'backup':

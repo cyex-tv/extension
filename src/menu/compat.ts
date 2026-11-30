@@ -17,6 +17,7 @@ export const LEFT_TO: readonly { id: string; label: string; by: readonly Other[]
   { id: 'autoClaim', label: 'Claim bonus points', by: ['7tv', 'bttv', 'ffz'] },
   { id: 'tabComplete', label: 'Tab completion', by: ['7tv', 'bttv', 'ffz'] },
   { id: 'emoteMenu', label: 'Emote menu', by: ['7tv', 'bttv', 'ffz'] },
+  { id: 'emoteSuggest', label: 'Emote suggestions while typing', by: ['7tv'] },
   { id: 'skipMature', label: 'Skip the mature-content warning', by: ['7tv'] },
   { id: 'playerStats', label: 'Video stats', by: ['7tv'] },
   { id: 'videoClick', label: 'Clicking the video', by: ['7tv'] },

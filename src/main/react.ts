@@ -125,6 +125,21 @@ export function kickBadges(el: Element): string {
 }
 
 /**
+ * Two more things a Twitch line can be, for the chat features: a /me message
+ * (`props.message.messageType` 1, Twitch's "action"), and a line from another channel of a shared
+ * chat session (a source room id on the message that isn't the channel's). The source field has
+ * no documented name, so a few are looked for: `sourceRoomID`, `sourceChannelID`, `source.roomID`.
+ */
+export function twitchKinds(el: Element, channelId: string | null): { action: boolean; shared: boolean } {
+  const m = twitchMessage(el);
+  if (!m) return { action: false, shared: false };
+  const action = m.messageType === 1 || m.type === 'action';
+  const source = isProps(m.source) ? m.source : isProps(m.sourceData) ? m.sourceData : null;
+  const room = idText(m.sourceRoomID) ?? idText(m.sourceChannelID) ?? (source ? (idText(source.roomID) ?? idText(source.channelID) ?? idText(source.sourceRoomID)) : null);
+  return { action, shared: !!room && !!channelId && room !== channelId };
+}
+
+/**
  * A chat replay line's author (past broadcasts and clips): Twitch's video comment keeps them as
  * `commenter` (`props.comment.commenter.id`, or under `message`), a numeric ID as a string.
  */

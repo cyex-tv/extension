@@ -9,6 +9,8 @@ import { DEFAULT_ORDER } from '../../providers';
 import type { ProviderId } from '../../providers/types';
 import { resolveTheme } from '../../ui/theme';
 import type { Feature, FeatureContext } from '../types';
+import { ALIAS_LENGTH, localLists } from '../composer/lists';
+import { setAlias } from '../emotes/aliases';
 
 export const HIDDEN_EMOTES_KEY = 'hiddenEmotes';
 export const HIDDEN_EMOTES_MAX = 200;
@@ -122,6 +124,8 @@ const MENU_CSS = `
 button { display: block; width: 100%; height: 34px; padding: 0 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 button:hover, button:focus-visible { background: var(--hover); outline: none; }
 button:focus-visible { box-shadow: inset 2px 0 var(--accent-text); font-weight: 600; }
+input { display: block; width: calc(100% - 16px); height: 30px; margin: 6px 8px 8px; padding: 0 8px; background: var(--hover); color: var(--text); border: 1px solid var(--border); border-radius: 3px; font: inherit; outline: none; }
+input:focus { border-color: var(--accent-text); }
 `;
 const PROVIDER_NAME: Record<ProviderId, string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 
@@ -198,6 +202,31 @@ export function hideEmotes(store: HiddenEmotesStore = hiddenEmotes): Feature {
     item.setAttribute('role', 'menuitem');
     item.textContent = hidden ? 'Show this emote' : 'Hide this emote';
     panel.append(head, item);
+    // Your own name for it (emote aliases): the item turns into a field; Enter saves, empty removes.
+    if (ctx.settings.emoteFx.aliases) {
+      const rename = doc.createElement('button');
+      rename.type = 'button';
+      rename.setAttribute('role', 'menuitem');
+      const current = localLists.aliases.list().find((a) => a.provider === emote.provider && a.id === emote.id)?.alias ?? '';
+      rename.textContent = current ? `Rename for me (now ${current})` : 'Rename for me';
+      rename.addEventListener('click', () => {
+        const field = doc.createElement('input');
+        field.type = 'text';
+        field.maxLength = ALIAS_LENGTH;
+        field.value = current;
+        field.placeholder = emote.name;
+        field.setAttribute('aria-label', `Your name for ${emote.name}`);
+        field.addEventListener('keydown', (ev) => {
+          if (ev.key !== 'Enter') return;
+          ev.preventDefault();
+          void setAlias(localLists, { provider: emote.provider, id: emote.id, name: emote.name }, field.value);
+          done();
+        });
+        rename.replaceWith(field);
+        field.focus();
+      });
+      panel.append(rename);
+    }
     root.append(css, panel);
     (doc.body ?? doc.documentElement).append(host);
     menu = host;

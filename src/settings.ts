@@ -5,6 +5,27 @@
 import { KICK_HIDE_KEYS, type KickHide, TWITCH_HIDE_KEYS, type TwitchHide } from './hide';
 import { DEFAULT_ORDER } from './providers';
 import type { ProviderId } from './providers/types';
+// Chat parity groups (names, lines, similar messages, badge highlights, message box, emote looks).
+import {
+  COMPOSER_DEFAULTS,
+  type ComposerSettings,
+  EMOTE_FX_DEFAULTS,
+  type EmoteFxSettings,
+  HIGHLIGHT_DEFAULTS,
+  type HighlightSettings,
+  LINE_DEFAULTS,
+  type LineSettings,
+  NAME_DEFAULTS,
+  type NameSettings,
+  SIMILAR_DEFAULTS,
+  type SimilarSettings,
+  mergeComposer,
+  mergeEmoteFx,
+  mergeHighlight,
+  mergeLines,
+  mergeNames,
+  mergeSimilar,
+} from './features/chat-settings';
 
 export type Animations = 'on' | 'off' | 'hover';
 /** The extension's own pages (popup, settings, welcome); the sites keep theirs. */
@@ -257,6 +278,13 @@ export type Settings = {
   notify: NotifySettings;
   translate: TranslateSettings;
   mod: ModSettings;
+  // Chat parity (src/features/chat-settings.ts).
+  names: NameSettings;
+  lines: LineSettings;
+  similar: SimilarSettings;
+  highlight: HighlightSettings;
+  composer: ComposerSettings;
+  emoteFx: EmoteFxSettings;
   page: PageSettings;
   streamer: StreamerSettings;
 };
@@ -476,6 +504,13 @@ export const DEFAULTS: Settings = {
   notify: { mentions: false, onlyUnfocused: true, live: false },
   translate: { enabled: false, to: '' },
   mod: MOD_DEFAULTS,
+  // Chat parity (src/features/chat-settings.ts).
+  names: NAME_DEFAULTS,
+  lines: LINE_DEFAULTS,
+  similar: SIMILAR_DEFAULTS,
+  highlight: HIGHLIGHT_DEFAULTS,
+  composer: COMPOSER_DEFAULTS,
+  emoteFx: EMOTE_FX_DEFAULTS,
   // Page features change how Twitch's own page behaves, so they start off; chat replay draws what chat does.
   page: { skipMature: false, stats: false, videoClick: 'none', sidePreview: false, sideExpand: false, replay: true, whispers: 'never', claimDrops: false },
   streamer: { when: 'auto', shortcut: true, links: true, avatars: true, modNotes: true, whispers: true, sounds: true, notifications: true },
@@ -684,6 +719,13 @@ export function merge(stored: unknown): Settings {
     notify: mergeNotify(s.notify),
     translate: mergeTranslate(s.translate),
     mod: mergeMod(s.mod),
+    // Chat parity (src/features/chat-settings.ts).
+    names: mergeNames(s.names),
+    lines: mergeLines(s.lines),
+    similar: mergeSimilar(s.similar),
+    highlight: mergeHighlight(s.highlight),
+    composer: mergeComposer(s.composer),
+    emoteFx: mergeEmoteFx(s.emoteFx),
     page: mergePage(s.page),
     streamer: mergeStreamer(s.streamer),
   };

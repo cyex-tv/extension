@@ -60,6 +60,7 @@ export function active(raw: unknown): Emote | null {
     const stills = images(raw.data.host, true);
     if (stills.length) emote.stills = stills;
   }
+  if (raw.data.listed === false) emote.unlisted = true;
   const owner = isObject(raw.data.owner) ? str(raw.data.owner.display_name) : undefined;
   if (owner) emote.owner = owner;
   return emote;

@@ -3,6 +3,7 @@
 // `document.querySelector`; what an item needs comes in through `ItemCtx`.
 import type { HiddenEmotesStore } from '../features/cleanup/hide-emote';
 import { regexProblem } from '../features/highlights/match';
+import { COMMAND_BODY_MAX, COMMANDS_MAX, type LocalLists, QUICK_LENGTH, QUICK_MAX } from '../features/composer/lists';
 import { NICK_MAX, NOTE_MAX, type NotesStore, splitNoteKey } from '../features/people/notes';
 import { type Imported, backupFile, readBackup, regexNotice } from '../options/model';
 import { type Item, type RuleField, getPath, pageOf, setPath } from '../options/schema';
@@ -27,6 +28,8 @@ export type ItemCtx = {
   toast(text: string, undo?: () => void): void;
   notes: NotesStore;
   hidden: HiddenEmotesStore;
+  /** Quick replies, custom commands and emote aliases, from the device's storage (absent: not drawn). */
+  lists?: LocalLists;
   /** A regex rule the menu turned down, shown under its row until the next change. */
   ruleError: RuleError | null;
   /** Shows a turned-down rule (redraws). */
@@ -305,6 +308,59 @@ function hiddenEmotesItem(ctx: ItemCtx): HTMLElement {
   return panel;
 }
 
+/** A list kept on this device (quick replies, custom commands, emote aliases), edited in place. */
+function localListItem(ctx: ItemCtx, item: Extract<Item, { kind: 'localList' }>): HTMLElement {
+  const lists = ctx.lists;
+  if (!lists) return el('p', { className: 'hint block' }, 'Not available here.');
+  const wrap = el('div', { className: 'rules' });
+  if (item.list === 'quickReplies') {
+    const all = lists.quickReplies.list();
+    all.forEach((text, i) => {
+      const input = textInput(text, 'Phrase', (v) => void lists.quickReplies.set(all.map((t, j) => (j === i ? v : t))), `Quick reply ${i + 1}`);
+      input.maxLength = QUICK_LENGTH;
+      wrap.append(el('div', { className: 'rule' }, input, removeButton('Remove this reply', () => void lists.quickReplies.set(all.filter((_, j) => j !== i)))));
+    });
+    if (all.length < QUICK_MAX) {
+      const add = textInput('', 'Add: a phrase', (v) => v.trim() && void lists.quickReplies.set([...all, v]), 'Add a quick reply');
+      add.maxLength = QUICK_LENGTH;
+      wrap.append(el('div', { className: 'rule new' }, add));
+    }
+    return wrap;
+  }
+  if (item.list === 'commands') {
+    const all = lists.commands.list();
+    all.forEach((c, i) => {
+      const name = textInput(`/${c.name}`, '/name', (v) => void lists.commands.set(all.map((x, j) => (j === i ? { ...x, name: v } : x))), `Name of /${c.name}`);
+      const body = textInput(c.body, 'What it sends', (v) => void lists.commands.set(all.map((x, j) => (j === i ? { ...x, body: v } : x))), `What /${c.name} sends`);
+      body.maxLength = COMMAND_BODY_MAX;
+      wrap.append(el('div', { className: 'rule' }, name, body, removeButton(`Remove /${c.name}`, () => void lists.commands.set(all.filter((_, j) => j !== i)))));
+    });
+    if (all.length < COMMANDS_MAX) {
+      const name = textInput('', 'Add: /name', () => {}, 'New command name');
+      const body = textInput('', 'What it sends, like: hi {1}, welcome to {channel}', () => {}, 'What the new command sends');
+      body.maxLength = COMMAND_BODY_MAX;
+      const save = () => {
+        if (!name.value.trim() || !body.value.trim()) return;
+        const before = lists.commands.list().length;
+        void lists.commands.set([...all, { name: name.value, body: body.value }]).then(() => {
+          if (lists.commands.list().length === before) ctx.toast('Command names are letters, digits, _ and -, up to 25, and each once.');
+        });
+      };
+      name.addEventListener('change', save);
+      body.addEventListener('change', save);
+      wrap.append(el('div', { className: 'rule new' }, name, body));
+    }
+    return wrap;
+  }
+  const all = lists.aliases.list();
+  if (!all.length) return el('p', { className: 'hint block' }, 'None yet. Right-click an emote in chat and pick Rename for me.');
+  all.forEach((a, i) => {
+    const input = textInput(a.alias, a.name, (v) => void lists.aliases.set(v.trim() ? all.map((x, j) => (j === i ? { ...x, alias: v } : x)) : all.filter((_, j) => j !== i)), `Your name for ${a.name}`);
+    wrap.append(el('div', { className: 'rule' }, el('span', { className: 'login' }, a.name, el('span', { className: 'hint' }, PROVIDER_LABEL[a.provider])), input, removeButton(`Remove your name for ${a.name}`, () => void lists.aliases.set(all.filter((_, j) => j !== i)))));
+  });
+  return wrap;
+}
+
 function shortcutsItem(item: Extract<Item, { kind: 'shortcuts' }>): HTMLElement {
   const dl = el('dl', { className: 'keys' });
   for (const [k, what] of item.keys) dl.append(el('dt', {}, ...k.split(/(\+|, )/).map((p) => (p === '+' || p === ', ' ? p : el('kbd', {}, p)))), el('dd', {}, what));
@@ -426,6 +482,8 @@ export function itemNode(ctx: ItemCtx, item: Item): HTMLElement {
       return hiddenEmotesItem(ctx);
     case 'shortcuts':
       return shortcutsItem(item);
+    case 'localList':
+      return localListItem(ctx, item);
     case 'backup':
       return backupItem(ctx);
     case 'compat':

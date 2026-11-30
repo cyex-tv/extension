@@ -1,0 +1,43 @@
+// How our emotes look beyond the picture: unlisted 7TV emotes blurred (the default, they show
+// on hover or focus), hidden or shown; emote effects drawn with CSS transforms from the
+// `data-fx` the renderer put on them (wide, flipped, rotated, grown, no space before); and extra
+// space around emotes. Nothing is redrawn: a settings change swaps the style sheet.
+import { EMOTE_CLASS } from '../../chat/render';
+import type { EmoteFxSettings } from '../chat-settings';
+import type { Feature } from '../types';
+
+const E = `.${EMOTE_CLASS}`;
+
+export function emoteLooksCss(fx: EmoteFxSettings): string {
+  const out: string[] = [];
+  if (fx.unlisted === 'blur') out.push(`${E}[data-unlisted]>img{filter:blur(6px)}${E}[data-unlisted]:is(:hover,:focus-within)>img{filter:none}`);
+  if (fx.unlisted === 'hide') out.push(`${E}[data-unlisted]{display:none!important}`);
+  if (fx.effects) {
+    out.push(
+      `${E}[data-fx]{transform:scale(calc(var(--fx-fx,1) * var(--fx-wx,1)),calc(var(--fx-fy,1) * var(--fx-gy,1))) rotate(var(--fx-r,0deg));transform-origin:center}`,
+      `${E}[data-fx~="h"]{--fx-fx:-1}${E}[data-fx~="v"]{--fx-fy:-1}${E}[data-fx~="w"]{--fx-wx:2;margin-inline:calc(var(--cyextv-w,28px) / 2)}`,
+      `${E}[data-fx~="grow"]{--fx-gy:1.5;--fx-wx:1.5;margin-inline:calc(var(--cyextv-w,28px) / 4)}${E}[data-fx~="r45"]{--fx-r:45deg}${E}[data-fx~="r90"]{--fx-r:90deg}`,
+      `${E}[data-fx~="z"]{margin-left:calc(var(--cyextv-w,28px) * -1)}`,
+    );
+  }
+  if (fx.spacing) out.push(`${E}:not([data-fx~="w"]):not([data-fx~="z"]){margin-left:${fx.spacing}px;margin-right:${fx.spacing}px}`);
+  return out.join('\n');
+}
+
+export function emoteLooks(): Feature {
+  let style: HTMLStyleElement | null = null;
+  return {
+    id: 'emoteLooks',
+    enabled: (s) => s.emoteFx.unlisted !== 'show' || s.emoteFx.effects || s.emoteFx.spacing !== 0,
+    start(c) {
+      style = c.doc.createElement('style');
+      style.id = 'cyextv-emote-looks';
+      style.textContent = emoteLooksCss(c.settings.emoteFx);
+      (c.doc.head ?? c.doc.documentElement).append(style);
+    },
+    stop() {
+      style?.remove();
+      style = null;
+    },
+  };
+}

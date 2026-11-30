@@ -1,0 +1,154 @@
+// What a click on a chatter's name does, per way of clicking (cyex deck's "Name clicks"): a plain
+// click, Ctrl or Cmd, Shift, or the middle button, each one of: the site's own user card (the
+// default; the click is left to the site), reply, mention, copy the name, time them out (mods
+// only, the first timeout length), open their card at its logs, or nothing. Only the click is
+// taken; the name and the site's handlers stay as they are.
+import { insertAtCaret } from '../composer/editor';
+import { command, validLogin } from '../moderation/commands';
+import { RoleWatch, isProtected } from '../moderation/roles';
+import { chatSender } from '../moderation/send';
+import { ownNames } from '../highlights/match';
+import type { ClickKey, NameClick } from '../chat-settings';
+import type { Feature, FeatureContext } from '../types';
+
+/** Asked of the user card logs (features/people) once the site's card is open: show that person's logs. */
+export const LOGS_EVENT = 'cyextv:usercard-logs';
+/** How long the site's card gets to open before the logs are asked for. */
+export const LOGS_DELAY_MS = 250;
+
+const REPLY_BUTTONS = [
+  'button[data-a-target="chat-reply-button"]',
+  'button[data-test-selector="chat-reply-button"]',
+  'button[aria-label^="Click to reply" i]',
+  'button[aria-label*="reply" i]',
+];
+
+/** Which way of clicking this is. */
+export function clickKey(e: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'shiftKey'>): ClickKey {
+  if (e.button === 1) return 'middle';
+  if (e.ctrlKey || e.metaKey) return 'ctrl';
+  if (e.shiftKey) return 'shift';
+  return 'plain';
+}
+
+/** Events we send ourselves (opening the card for "logs"): our own handler lets them through. */
+const ours = new WeakSet<Event>();
+
+export function nameClicks(): Feature {
+  let ctx: FeatureContext | null = null;
+  let roles: RoleWatch | null = null;
+  let mine = new Set<string>();
+
+  const nameAt = (target: EventTarget | null): { message: Element; name: HTMLElement; login: string } | null => {
+    if (!ctx || !(target instanceof Element)) return null;
+    const message = target.closest(ctx.site.messageSelector);
+    if (!message) return null;
+    const name = ctx.site.nameElement(message);
+    if (!name || !name.contains(target)) return null;
+    const login = ctx.site.login(message);
+    return login ? { message, name, login } : null;
+  };
+
+  /** Whether the action can run here; false leaves the click to the site. */
+  const can = (action: NameClick, message: Element): boolean => {
+    if (!ctx) return false;
+    if (action === 'card') return false;
+    if (action === 'timeout') {
+      if (!ctx.settings.mod.enabled || !roles?.role()) return false;
+      return !isProtected(ctx.site.badges(message));
+    }
+    return true;
+  };
+
+  const run = (action: NameClick, hit: { message: Element; name: HTMLElement; login: string }) => {
+    if (!ctx) return;
+    const { doc, site } = ctx;
+    switch (action) {
+      case 'none':
+        return;
+      case 'mention': {
+        const box = site.chatInput(doc);
+        if (box) insertAtCaret(doc, box, `@${hit.login} `);
+        return;
+      }
+      case 'reply': {
+        const button = REPLY_BUTTONS.flatMap((s) => [...hit.message.querySelectorAll<HTMLElement>(s)]).find((b) => !b.closest('[data-cyextv]'));
+        if (button) button.click();
+        else {
+          const box = site.chatInput(doc);
+          if (box) insertAtCaret(doc, box, `@${hit.login} `);
+        }
+        return;
+      }
+      case 'copy': {
+        const text = hit.name.textContent?.trim() || hit.login;
+        void doc.defaultView?.navigator.clipboard?.writeText(text).catch(() => {});
+        return;
+      }
+      case 'timeout': {
+        const seconds = ctx.settings.mod.timeouts[0] ?? 600;
+        if (!validLogin(site.platform, hit.login)) return;
+        const text = command(site.platform, { kind: 'timeout', login: hit.login, seconds });
+        if (text) chatSender(doc, site)(text);
+        return;
+      }
+      case 'logs': {
+        // The site's card first (a click of our own, which this handler lets through), then the logs.
+        const Ev = doc.defaultView?.MouseEvent ?? MouseEvent;
+        const open = new Ev('click', { bubbles: true, cancelable: true, button: 0 });
+        ours.add(open);
+        hit.name.dispatchEvent(open);
+        const login = hit.login;
+        setTimeout(() => doc.dispatchEvent(new CustomEvent(LOGS_EVENT, { detail: { login } })), LOGS_DELAY_MS);
+        return;
+      }
+      case 'card':
+        return;
+    }
+  };
+
+  const onClick = (e: MouseEvent) => {
+    if (!ctx || ours.has(e) || (e.type === 'click' && e.button !== 0)) return;
+    const key = clickKey(e);
+    if (e.type === 'auxclick' && key !== 'middle') return;
+    const hit = nameAt(e.target);
+    if (!hit) return;
+    const action = ctx.settings.names.click[key];
+    if (!can(action, hit.message)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    run(action, hit);
+  };
+
+  // The middle button scrolls the page by default (autoscroll); not on a name it acts on.
+  const onDown = (e: MouseEvent) => {
+    if (!ctx || e.button !== 1) return;
+    const hit = nameAt(e.target);
+    if (hit && can(ctx.settings.names.click.middle, hit.message)) e.preventDefault();
+  };
+
+  return {
+    id: 'nameClicks',
+    enabled: (s) => Object.values(s.names.click).some((a) => a !== 'card'),
+    start(c) {
+      ctx = c;
+      mine = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
+      roles = new RoleWatch(c.doc, () => mine);
+      c.doc.addEventListener('click', onClick, true);
+      c.doc.addEventListener('auxclick', onClick, true);
+      c.doc.addEventListener('mousedown', onDown, true);
+    },
+    message(message, info) {
+      if (!ctx || !roles) return;
+      roles.setChannel(ctx.channel()?.login ?? null);
+      if (info.login && mine.has(info.login)) roles.sawOwnLine(ctx.site.badges(message));
+    },
+    stop() {
+      ctx?.doc.removeEventListener('click', onClick, true);
+      ctx?.doc.removeEventListener('auxclick', onClick, true);
+      ctx?.doc.removeEventListener('mousedown', onDown, true);
+      roles = null;
+      ctx = null;
+    },
+  };
+}

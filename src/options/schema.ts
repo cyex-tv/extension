@@ -5,6 +5,8 @@
 // points at a real setting.
 import { type HideOption, KICK_HIDE, TWITCH_HIDE } from '../hide';
 import type { HighlightRule, IgnoreRule, PersonRule } from '../settings';
+import type { BadgeRule } from '../features/chat-settings';
+import { PARITY } from '../features/schema';
 import { HISTORY_SECTION } from '../features/history/schema';
 import { LINKS_SECTION } from '../features/links/schema';
 import { MODERATION_SECTIONS } from '../features/moderation/schema';
@@ -18,7 +20,7 @@ export type Item =
   | { kind: 'choice'; key: string; label: string; hint?: string; options: [string, string][] }
   | { kind: 'number'; key: string; label: string; hint?: string; min: number; max: number; unit: string; zero?: string }
   | { kind: 'names'; key: string; label: string; hint?: string; placeholder: string; raw?: boolean }
-  | { kind: 'rules'; key: string; label: string; hint?: string; fields: RuleField[]; blank: HighlightRule | PersonRule | IgnoreRule }
+  | { kind: 'rules'; key: string; label: string; hint?: string; fields: RuleField[]; blank: HighlightRule | PersonRule | IgnoreRule | BadgeRule }
   /** Drawn by the menu itself: the provider order and switches. */
   | { kind: 'providers' }
   | { kind: 'cosmetics' }
@@ -28,6 +30,8 @@ export type Item =
   | { kind: 'hiddenEmotes' }
   /** A link to another extension page, as a row with a button. */
   | { kind: 'link'; label: string; hint?: string; href: string; text: string }
+  /** Drawn by the menu: a list kept on this device (quick replies, custom commands, emote aliases). */
+  | { kind: 'localList'; list: 'quickReplies' | 'commands' | 'aliases' }
   /** A list of keys and what they do (read only). */
   | { kind: 'shortcuts'; keys: [string, string][] }
   /** Drawn by the menu: export, import and reset everything. */
@@ -194,6 +198,7 @@ export const CATEGORIES: Category[] = [
               { kind: 'toggle', key: 'chat.lastRead', label: 'Last-read line', hint: 'Marks where you were when you switched away.' },
             ],
           },
+          PARITY.lines,
           {
             title: 'Timestamps',
             hint: 'Twitch and Kick have their own timestamps too; use one or the other.',
@@ -267,6 +272,7 @@ export const CATEGORIES: Category[] = [
           },
         ],
       },
+      { id: 'similar', title: 'Similar messages', sections: [PARITY.similar] },
       // Switching these on asks the browser for access first (src/permissions.ts).
       { id: 'history', title: 'History', sections: [HISTORY_SECTION] },
       { id: 'links', title: 'Link previews', sections: [LINKS_SECTION] },
@@ -316,6 +322,8 @@ export const CATEGORIES: Category[] = [
           },
         ],
       },
+      { id: 'effects', title: 'Effects and unlisted', sections: [PARITY.emoteLooks] },
+      { id: 'aliases', title: 'Your names for emotes', sections: [PARITY.aliases] },
       {
         id: 'hidden',
         title: 'Hidden emotes',
@@ -453,6 +461,8 @@ export const CATEGORIES: Category[] = [
           },
         ],
       },
+      { id: 'badges', title: 'Badges', sections: [PARITY.badges] },
+      { id: 'look', title: 'Look', sections: [PARITY.highlightLook] },
     ],
   },
   {
@@ -531,6 +541,7 @@ export const CATEGORIES: Category[] = [
           },
         ],
       },
+      { id: 'names', title: 'Names', sections: PARITY.names },
       {
         id: 'notes',
         title: 'Nicknames and notes',
@@ -572,8 +583,11 @@ export const CATEGORIES: Category[] = [
               { kind: 'toggle', key: 'chat.mentionComma', label: 'Mention users with a comma', hint: 'Tab at the start of a message adds a comma: “@name, ”.' },
             ],
           },
+          ...PARITY.composer,
         ],
       },
+      { id: 'quick-replies', title: 'Quick replies', sections: [PARITY.quickReplies] },
+      { id: 'commands', title: 'Custom commands', sections: [PARITY.commands] },
       {
         id: 'emote-menu',
         title: 'Emote menu',
