@@ -86,7 +86,7 @@ function tagNotice(el: Element) {
 }
 
 /** Tags the chat lines (and notice rows, replay lines) in or at `root`. */
-function tagIn(root: Element | Document) {
+function tagIn(root: Element | Document, replay = !!document.querySelector(TWITCH_REPLAY_LIST)) {
   const each = (sel: string, fn: (el: Element) => void) => {
     if (root instanceof Element && root.matches(sel)) fn(root);
     root.querySelectorAll(sel).forEach(fn);
@@ -94,7 +94,7 @@ function tagIn(root: Element | Document) {
   each(kick ? KICK_MESSAGE : TWITCH_MESSAGE, tag);
   if (kick) return;
   each(TWITCH_NOTICE, tagNotice);
-  if (!document.querySelector(TWITCH_REPLAY_LIST)) return;
+  if (!replay) return;
   each(TWITCH_REPLAY, (el) => {
     if (el.hasAttribute('data-cyextv-uid')) return;
     const id = twitchReplaySender(el);
@@ -177,7 +177,8 @@ new MutationObserver((records) => {
     queued = false;
     const batch = added;
     added = [];
-    for (const n of batch) if (n.isConnected) tagIn(n);
+    const replay = !kick && !!document.querySelector(TWITCH_REPLAY_LIST);
+    for (const n of batch) if (n.isConnected) tagIn(n, replay);
     soonMeta();
   });
 }).observe(html, { childList: true, subtree: true });
