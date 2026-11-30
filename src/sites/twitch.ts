@@ -3,7 +3,7 @@
 // tags each message with its sender and <html> with the channel ID. Every Twitch selector the
 // extension uses is in this file, so a Twitch redesign is a fix here.
 import type { HideSelectors, TwitchHide } from '../hide';
-import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type PagePart, type Site, taggedBadges, taggedFlags } from './index';
+import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type NoticeKind, type PagePart, type Site, scrollerOf, taggedBadges, taggedFlags, taggedNotice } from './index';
 
 // What "Hide on Twitch" hides. Several selectors per part, most stable first (data attributes,
 // then aria labels, then class names; `[class*=]` for Twitch's hashed CSS-module names). Hiding is
@@ -118,6 +118,21 @@ const isReplay = (message: Element) => message.matches(REPLAY);
 const LOGIN = /^[a-z0-9_]{2,25}$/;
 
 const MESSAGE = '[data-a-target="chat-line-message"]';
+const CHAT_LIST = '[data-test-selector="chat-scrollable-area__message-container"]';
+const SCROLLER = '[data-a-target="chat-scroller"] .simplebar-scroll-content, .simplebar-scroll-content, [data-a-target="chat-scroller"]';
+
+// Site notice rows (subs, gifts, raids, announcements, watch streaks). Twitch draws them outside
+// the message markup; the page script names the kind from their props where it can, and the
+// markup and English wording are the fallback. Needs a live check now and then.
+const NOTICE = '[data-test-selector="user-notice-line"], .user-notice-line, [data-test-selector*="announcement" i], [class*="announcement-line"]';
+const NOTICE_HINTS: [NoticeKind, string, RegExp][] = [
+  ['announcement', '[class*="announcement" i], [data-test-selector*="announcement" i]', /^\s*announcement\b/i],
+  ['streak', '[class*="viewer-milestone" i], [class*="watch-streak" i], [data-test-selector*="milestone" i]', /\bwatch streak\b/i],
+  ['sub', '[class*="subscription" i], [data-test-selector*="sub-notice" i], [class*="gift" i]', /\b(?:re)?subscribed\b|\bgift(?:ed|ing)?\b.*\bsubs?\b/i],
+];
+const REPLY = /^\s*replying to @([a-z0-9_]{2,25})\b/i;
+const REPLY_BUTTONS = ['button[data-a-target="chat-reply-button"]', 'button[data-test-selector="chat-reply-button"]', 'button[aria-label^="Click to reply" i]', 'button[aria-label*="reply" i]'];
+const PIN_BUTTONS = ['button[data-a-target*="pin" i]', 'button[data-test-selector*="pin" i]', 'button[aria-label^="Pin" i]'];
 
 // The top bar, and the items the cyex.tv button goes between: after Get Bits, before Get Ad-Free;
 // without either (signed out, or another layout), before the first of the controls on the right.
@@ -271,6 +286,53 @@ export const twitch: Site = {
   },
   mentions(message) {
     return [...message.querySelectorAll('[data-a-target="chat-line-message-body"] .mention-fragment')];
+  },
+  // Lighter chat and deck parity.
+  chatRoots(doc) {
+    const out = new Set<Element>();
+    // The list with what sits next to it in the scroll area (our history block, the pause pill).
+    for (const list of doc.querySelectorAll(CHAT_LIST)) out.add(list.parentElement ?? list);
+    for (const replay of doc.querySelectorAll(TWITCH_PAGE.replayList.join(', '))) out.add(replay);
+    return [...out];
+  },
+  chatScroller(doc) {
+    return scrollerOf(doc.querySelector(CHAT_LIST), SCROLLER);
+  },
+  replyTo(message) {
+    const tagged = message.getAttribute('data-cyextv-reply')?.toLowerCase();
+    if (tagged) return LOGIN.test(tagged) ? tagged : null;
+    // Twitch's "Replying to @name" row above the line.
+    for (const row of message.querySelectorAll('p, [data-test-selector*="reply" i], [class*="reply" i]')) {
+      const m = REPLY.exec(row.textContent ?? '');
+      if (m?.[1]) return m[1].toLowerCase();
+    }
+    return null;
+  },
+  isRedeemed(message) {
+    return message.hasAttribute('data-cyextv-redeemed') || !!message.closest('[class*="highlighted-message" i], [class*="message-highlight" i]');
+  },
+  notices(root) {
+    const out = root instanceof Element && root.matches(NOTICE) ? [root] : [];
+    for (const n of root.querySelectorAll(NOTICE)) if (!n.parentElement?.closest(NOTICE)) out.push(n);
+    return out;
+  },
+  noticeKind(row) {
+    const tagged = taggedNotice(row);
+    if (tagged) return tagged;
+    const text = (row.textContent ?? '').slice(0, 300);
+    for (const [kind, sel, words] of NOTICE_HINTS) if (row.matches(sel) || row.querySelector(sel) || words.test(text)) return kind;
+    return null;
+  },
+  isLive(doc) {
+    if (firstOf(doc, TWITCH_PAGE.liveNow)) return true;
+    return firstOf(doc, TWITCH_PAGE.player) ? false : null;
+  },
+  siteTime(message) {
+    return message.querySelector('.chat-line__timestamp, [data-a-target="chat-timestamp"]');
+  },
+  lineButton(message, action) {
+    const list = action === 'reply' ? REPLY_BUTTONS : PIN_BUTTONS;
+    return list.flatMap((s) => [...message.querySelectorAll<HTMLElement>(s)]).find((b) => !b.closest('[data-cyextv]')) ?? null;
   },
   menuSlot(doc) {
     const bar = firstOf(doc, TOP_BAR);

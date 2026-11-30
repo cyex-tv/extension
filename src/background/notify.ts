@@ -53,7 +53,7 @@ export function createNotifier({ api, now = Date.now }: NotifyDeps) {
       if (!req || !n) return false;
       const granted = await api().permissions?.contains({ permissions: ['notifications'] }).catch(() => false);
       if (granted === false) return false;
-      const key = req.kind === 'bell' ? `bell:${req.count}` : req.kind === 'live' ? `live:${req.channel}` : `mention:${req.platform}:${req.channel}:${req.login}:${req.text}`;
+      const key = req.kind === 'bell' ? `bell:${req.count}` : req.kind === 'live' ? `live:${req.channel}` : `${req.kind}:${req.platform}:${req.channel}:${req.login}:${req.text}`;
       const at = now();
       const last = shown.get(key);
       // The bell's count from several tabs at once shows once; a later rise to the same count shows again.
@@ -63,12 +63,15 @@ export function createNotifier({ api, now = Date.now }: NotifyDeps) {
       listen();
       const id = `cyextv-${at}-${++seq}`;
       // Firefox refuses contextMessage, so the site goes in the title.
+      const where = req.kind === 'bell' || req.kind === 'live' ? '' : `${req.channel}${req.platform === 'kick' ? ' on Kick' : ''}`;
       const title =
         req.kind === 'bell'
           ? `${req.count} new on Twitch`
           : req.kind === 'live'
             ? `${req.channel} is live`
-            : `${req.login} mentioned you in ${req.channel}${req.platform === 'kick' ? ' on Kick' : ''}`;
+            : req.kind === 'highlight'
+              ? `${req.login} in ${where}`
+              : `${req.login} mentioned you in ${where}`;
       const message = req.kind === 'bell' ? 'Under the bell in Twitch’s top bar.' : req.kind === 'live' ? req.text || 'Live on Twitch now.' : req.text;
       const target: Target =
         req.kind === 'live' && CHANNEL_LOGIN.test(req.channel) ? { open: `https://www.twitch.tv/${req.channel}` } : { tabId: sender.tab?.id, windowId: sender.tab?.windowId };

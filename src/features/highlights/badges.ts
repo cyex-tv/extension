@@ -8,6 +8,9 @@ import type { BadgeRule, HighlightSettings } from '../chat-settings';
 import type { Feature, FeatureContext } from '../types';
 import { CHIME_WARMUP_MS, Chime } from './chime';
 import { ownNames } from './match';
+import { Inbox } from './inbox';
+import { MentionNotifier } from '../notify/mentions';
+import { type WhenEnv, WhenSense, holds, isSilent } from './when';
 
 export const BADGE_COLOR = '#d9822b';
 const STYLE_ID = 'cyextv-badge-hl';
@@ -17,10 +20,11 @@ const LINE_CSS = '[data-cyextv-line] { background: color-mix(in srgb, var(--cyex
 /** Rules that cover more than one badge name: `moderator` (or `mod`) also finds lead moderators, `sub` subscribers. */
 const SAME: Record<string, string[]> = { moderator: ['moderator', 'lead_moderator'], mod: ['moderator', 'lead_moderator'], sub: ['subscriber'] };
 
-/** The first rule a line's badges match, or null. */
-export function badgeMatch(rules: readonly BadgeRule[], badges: readonly string[]): BadgeRule | null {
+/** The first rule a line's badges match (whose conditions hold, given `env`), or null. */
+export function badgeMatch(rules: readonly BadgeRule[], badges: readonly string[], env?: WhenEnv): BadgeRule | null {
   if (!rules.length || !badges.length) return null;
   for (const r of rules) {
+    if (r.when && (!env || !holds(r.when, env))) continue;
     const names = SAME[r.badge] ?? [r.badge];
     if (badges.some((b) => names.includes(b))) return r;
   }
@@ -43,6 +47,9 @@ export function badgeHighlights(): Feature {
   let mine = new Set<string>();
   let never = new Set<string>();
   let startedAt = 0;
+  let sense: WhenSense | null = null;
+  let inbox: Inbox | null = null;
+  let notifier: MentionNotifier | null = null;
 
   return {
     id: 'badgeHighlights',
@@ -52,6 +59,9 @@ export function badgeHighlights(): Feature {
       startedAt = c.now();
       mine = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
       never = new Set(c.settings.chat.neverHighlight);
+      sense = new WhenSense(c.doc, c.site, c.now);
+      inbox = c.settings.chat.mentionsInbox && c.local && c.settings.highlight.badges.some((r) => r.show) ? new Inbox(c.local) : null;
+      notifier = c.settings.notify.mentions && c.send && c.settings.highlight.badges.some((r) => r.notify) ? new MentionNotifier(c.doc, c.settings.notify, c.send, c.now) : null;
       style = c.doc.createElement('style');
       style.id = STYLE_ID;
       style.textContent = LINE_CSS;
@@ -62,13 +72,18 @@ export function badgeHighlights(): Feature {
       if (!ctx || message.hasAttribute('data-cyextv-hl')) return;
       const login = info.login?.toLowerCase() ?? null;
       if (login && (never.has(login) || mine.has(login))) return;
-      const rule = badgeMatch(ctx.settings.highlight.badges, ctx.site.badges(message));
+      const channel = ctx.channel();
+      const env = sense?.env(channel?.login ?? null, ctx.site.isFirst(message));
+      const rule = badgeMatch(ctx.settings.highlight.badges, ctx.site.badges(message), env);
       if (!rule) return;
+      const silent = isSilent(ctx.settings.highlight.muted, channel?.login ?? null);
       const el = message as HTMLElement;
       el.dataset.cyextvHl = 'badge';
       el.dataset.cyextvLine = '';
       el.style.setProperty('--cyextv-hl', rule.color || BADGE_COLOR);
-      if (rule.sound && info.at > 0 && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
+      if (rule.sound && !silent && info.at > 0 && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
+      if (rule.show && inbox && info.at > 0 && login && channel) inbox.add({ platform: channel.platform, channel: channel.login, login, text: info.text, at: info.at });
+      if (rule.notify && !silent && notifier && login && channel) notifier.highlight(channel, info, false);
     },
     stop() {
       ctx?.doc.querySelectorAll<HTMLElement>('[data-cyextv-hl="badge"]').forEach((m) => {
@@ -80,6 +95,10 @@ export function badgeHighlights(): Feature {
       style = null;
       chime?.close();
       chime = null;
+      inbox?.close();
+      inbox = null;
+      notifier = null;
+      sense = null;
       ctx = null;
     },
   };

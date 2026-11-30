@@ -183,7 +183,9 @@ describe('lineStyles', () => {
   });
   it('uses the kick selector and is enabled by any option', () => {
     const f = lineStyles();
-    expect(f.enabled({ ...DEFAULTS, chat: { ...CHAT_DEFAULTS } })).toBe(false);
+    // Alternate lines are on by default (cyex deck's); with them off, nothing to draw.
+    expect(f.enabled({ ...DEFAULTS, chat: { ...CHAT_DEFAULTS } })).toBe(true);
+    expect(f.enabled({ ...DEFAULTS, chat: { ...CHAT_DEFAULTS, alternate: false } })).toBe(false);
     expect(f.enabled({ ...DEFAULTS, chat: { ...CHAT_DEFAULTS, fontSize: 18 } })).toBe(true);
     f.start!(ctxFor(kick, { fontSize: 18 }));
     expect(document.getElementById('cyextv-lineStyles')!.textContent).toContain('#chatroom-messages [data-index]{font-size:18px}');

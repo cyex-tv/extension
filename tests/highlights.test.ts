@@ -305,7 +305,11 @@ describe('ignores feature', () => {
 describe('highlights feature', () => {
   it('is enabled by any highlight setting', () => {
     const off = chat({ mentions: false, firstMessages: false, ownMessages: false });
-    expect(highlights().enabled({ ...DEFAULTS, chat: off })).toBe(false);
+    // The built-ins from cyex deck (replies, channel-point highlights) are on by default too.
+    const b = DEFAULTS.highlight.builtins;
+    const builtinsOff = { ...DEFAULTS.highlight, builtins: { ...b, replies: { ...b.replies, on: false }, redeemed: { ...b.redeemed, on: false } } };
+    expect(highlights().enabled({ ...DEFAULTS, chat: off })).toBe(true);
+    expect(highlights().enabled({ ...DEFAULTS, chat: off, highlight: builtinsOff })).toBe(false);
     expect(highlights().enabled({ ...DEFAULTS, chat: { ...off, highlights: [word('a')] } })).toBe(true);
     expect(highlights().enabled({ ...DEFAULTS, chat: { ...off, people: [{ name: 'a', color: '', sound: false }] } })).toBe(true);
     expect(highlights().enabled({ ...DEFAULTS, chat: { ...off, ownMessages: true } })).toBe(true);

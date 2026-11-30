@@ -177,3 +177,16 @@ Run in Chrome and in Firefox, each on Twitch and on Kick, before a release. Load
 
 - [ ] Offline or with a provider's API failing, chat still works and the other providers still show.
 - [ ] A busy chat (a channel with thousands of viewers) scrolls smoothly; CPU stays where it is without the extension.
+
+## Deck parity, chat (2026/11/30)
+
+- [ ] Twitch: with the pointer over chat it holds still and a pill counts new lines; leaving (or clicking the pill) goes back to live chat. Twitch's own "Chat paused" footer doesn't show at the same time. Holding Alt does the same. Scrolling up yourself while paused stays where you put it.
+- [ ] Twitch: switching channels inside the page (no reload) keeps emotes and highlights on the new chat within a second; theatre mode and the popout chat too.
+- [ ] Twitch: a reply to one of your messages, a "Highlight my message" redemption, a sub or resub, an /announce line and a shared watch streak each get their built-in colour.
+- [ ] A rule with "Only when" channels, role, first message or live/offline applies only there; a silent chat never chimes or notifies.
+- [ ] A word rule with Look-alike letters on catches the same word in Cyrillic or fancy letters.
+- [ ] A channel editor adds, removes or renames a 7TV emote: a line says so in chat within a few seconds.
+- [ ] Typing someone's name without @ underlines it (Chrome, recent Firefox); clicking it opens their card.
+- [ ] Your colour for a name (user card, "Name colour") shows on their name, and "Default" takes it off.
+- [ ] Ctrl+H hides or shows near-duplicates (a short note says which); Alt+Up picks the newest line, R replies with Twitch's own reply, M mentions, C copies, P pins (as a mod), Esc lets go.
+- [ ] Timestamps on: lines that arrive have our time and not Twitch's as well (Twitch's "Show timestamps" on too).

@@ -165,15 +165,36 @@ function namesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'names' }>): HTMLEl
 }
 
 function ruleControl(f: RuleField, rule: Record<string, unknown>, onchange: (v: unknown) => void): HTMLElement {
+  const current = getPath(rule, f.key);
+  if (f.kind === 'choice') {
+    const select = document.createElement('select');
+    select.className = 'input select';
+    for (const [value, label] of f.options ?? []) {
+      const o = document.createElement('option');
+      o.value = value;
+      o.textContent = label;
+      select.append(o);
+    }
+    select.value = typeof current === 'string' ? current : '';
+    select.setAttribute('aria-label', f.label);
+    if (f.hint) select.title = f.hint;
+    select.addEventListener('change', () => onchange(select.value));
+    return el('label', { className: 'check' }, f.label, select);
+  }
+  if (f.kind === 'list') {
+    const t = textInput(Array.isArray(current) ? current.join(', ') : '', f.placeholder ?? '', (v) => onchange(v.split(/[\s,]+/).filter(Boolean)), f.label);
+    if (f.hint) t.title = f.hint;
+    return t;
+  }
   if (f.kind === 'bool') {
-    const input = inputEl({ type: 'checkbox', checked: rule[f.key] === true });
+    const input = inputEl({ type: 'checkbox', checked: current === true });
     input.addEventListener('change', () => onchange(input.checked));
     const l = el('label', { className: 'check' }, input, f.label);
     if (f.hint) l.title = f.hint;
     return l;
   }
   if (f.kind === 'color') {
-    const value = typeof rule[f.key] === 'string' ? (rule[f.key] as string) : '';
+    const value = typeof current === 'string' ? current : '';
     // An unset swatch needs some colour to show; it is drawn faded and isn't stored.
     const input = inputEl({ type: 'color', value: value || '#ff6b6b', className: value ? 'swatch' : 'swatch unset' });
     input.setAttribute('aria-label', f.label);
@@ -183,9 +204,27 @@ function ruleControl(f: RuleField, rule: Record<string, unknown>, onchange: (v: 
     if (value) parts.push(removeButton('Default color', () => onchange('')));
     return el('span', { className: 'colour' }, ...parts);
   }
-  const t = textInput(String(rule[f.key] ?? ''), f.placeholder ?? '', (v) => onchange(v), f.label);
+  const t = textInput(String(current ?? ''), f.placeholder ?? '', (v) => onchange(v), f.label);
   if (f.hint) t.title = f.hint;
   return t;
+}
+
+/** Rule rows whose conditions are folded open (kept across redraws, which follow every change). */
+const openGroups = new Set<string>();
+
+/** How many of a group's fields are set, for its summary. */
+const setCount = (fields: RuleField[], rule: Record<string, unknown>) =>
+  fields.filter((f) => {
+    const v = getPath(rule, f.key);
+    return v === true || (typeof v === 'string' && v !== '') || (Array.isArray(v) && v.length > 0);
+  }).length;
+
+/** A fixed object's fields in one row (`flags`): each change saves that field. */
+function flagsItem(ctx: ItemCtx, item: Extract<Item, { kind: 'flags' }>): HTMLElement {
+  const obj = (getPath(ctx.settings(), item.key) as Record<string, unknown>) ?? {};
+  const row = el('span', { className: 'flags' });
+  for (const f of item.fields) row.append(ruleControl(f, obj, (v) => void set(ctx, `${item.key}.${f.key}`, v)));
+  return field(item.label, item.hint, row);
 }
 
 function rulesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'rules' }>): HTMLElement {
@@ -193,16 +232,35 @@ function rulesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'rules' }>): HTMLEl
   const wrap = el('div', { className: 'rules' });
   rules.forEach((rule, i) => {
     const row = el('div', { className: 'rule' });
+    const groups = new Map<string, HTMLElement>();
     for (const f of item.fields) {
-      row.append(
-        ruleControl(f, rule, (v) => {
-          const changed = { ...rule, [f.key]: v };
-          // A regex that can freeze chat is turned down here (and ignored if it's stored anyway).
-          const problem = changed.regex === true && typeof changed.pattern === 'string' ? regexProblem(changed.pattern) : null;
-          if (problem) return ctx.refuse({ key: item.key, index: i, text: problem });
-          void set(ctx, item.key, rules.map((r, j) => (j === i ? changed : r)));
-        }),
-      );
+      const control = ruleControl(f, rule, (v) => {
+        const changed = setPath(rule, f.key, v);
+        // A regex that can freeze chat is turned down here (and ignored if it's stored anyway).
+        const pattern = typeof changed.pattern === 'string' ? changed.pattern : typeof changed.name === 'string' ? changed.name : null;
+        const problem = changed.regex === true && pattern !== null ? regexProblem(pattern) : null;
+        if (problem) return ctx.refuse({ key: item.key, index: i, text: problem });
+        void set(ctx, item.key, rules.map((r, j) => (j === i ? changed : r)));
+      });
+      if (!f.group) {
+        row.append(control);
+        continue;
+      }
+      // Conditions fold into a "details" of their own, so the row stays short.
+      let box = groups.get(f.group);
+      if (!box) {
+        const id = `${item.key}:${i}:${f.group}`;
+        const inGroup = item.fields.filter((x) => x.group === f.group);
+        const n = setCount(inGroup, rule);
+        const details = el('details', { className: 'rule-group' }, el('summary', {}, n ? `${f.group} (${n})` : f.group));
+        details.open = openGroups.has(id);
+        details.addEventListener('toggle', () => (details.open ? openGroups.add(id) : openGroups.delete(id)));
+        box = el('div', { className: 'rule-group-body' });
+        details.append(box);
+        groups.set(f.group, box);
+        row.append(details);
+      }
+      box.append(control);
     }
     row.append(removeButton('Remove rule', () => set(ctx, item.key, rules.filter((_, j) => j !== i))));
     wrap.append(row);
@@ -264,11 +322,13 @@ function notesItem(ctx: ItemCtx): HTMLElement {
     nick.maxLength = NICK_MAX;
     const note = textInput(entry.note, 'Note', (v) => void notes.set(platform, login, { ...now(), note: v }), `Note for ${name}`);
     note.maxLength = NOTE_MAX;
+    const color = ruleControl({ key: 'color', label: `Name colour for ${name}`, kind: 'color', hint: 'Your colour for their name. Empty: theirs.' }, { color: entry.color ?? '' }, (v) => void notes.set(platform, login, { ...now(), color: String(v) }));
     row.append(
       el('span', { className: 'login' }, login, el('span', { className: 'hint' }, PLATFORM_NAME[platform])),
       nick,
       note,
-      removeButton(`Remove ${name}`, () => void notes.set(platform, login, { nick: '', note: '' })),
+      color,
+      removeButton(`Remove ${name}`, () => void notes.set(platform, login, { nick: '', note: '', color: '' })),
     );
     wrap.append(row);
   }
@@ -472,6 +532,8 @@ export function itemNode(ctx: ItemCtx, item: Item): HTMLElement {
       return namesItem(ctx, item);
     case 'rules':
       return rulesItem(ctx, item);
+    case 'flags':
+      return flagsItem(ctx, item);
     case 'providers':
       return providers(ctx);
     case 'cosmetics':

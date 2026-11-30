@@ -3,7 +3,7 @@
 // comes from Kick's public channel endpoint (same origin): cyex.tv and 7TV key Kick channels by
 // the broadcaster's user ID.
 import type { HideSelectors, KickHide } from '../hide';
-import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, firstOf, loginFromPath, type Site, taggedBadges } from './index';
+import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, firstOf, loginFromPath, type Site, scrollerOf, taggedBadges } from './index';
 
 // Every Kick selector the extension uses is in this file.
 
@@ -110,6 +110,20 @@ export const kick: Site = {
   },
   chatList(doc) {
     return doc.querySelector('#chatroom-messages');
+  },
+  // Kick's own time at the start of a line ("02:06 AM"), when its timestamps are on.
+  siteTime(message) {
+    const first = message.querySelector('span');
+    return first && /^\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]m)?\s*$/i.test(first.textContent ?? '') ? first : null;
+  },
+  // Lighter chat: only Kick's chat list is watched.
+  chatRoots(doc) {
+    const list = doc.querySelector('#chatroom-messages');
+    return list ? [list] : [];
+  },
+  chatScroller(doc) {
+    const list = doc.querySelector('#chatroom-messages');
+    return list ? (scrollerOf(list) ?? (list as HTMLElement)) : null;
   },
   chatInput(doc) {
     return doc.querySelector<HTMLElement>('[data-testid="chat-input"], #message-input');

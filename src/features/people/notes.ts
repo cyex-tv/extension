@@ -14,7 +14,8 @@ export const NICK_MAX = 25;
 export const NOTE_MAX = 500;
 
 export type NotePlatform = 'twitch' | 'kick';
-export type UserNote = { nick: string; note: string };
+/** `color`: your own colour for their name (`#rrggbb`), or empty (cyex deck's per-user colour). */
+export type UserNote = { nick: string; note: string; color?: string };
 /** Entries by `platform:login`: the same name on Twitch and on Kick is two people. */
 export type Notes = Record<string, UserNote>;
 
@@ -63,7 +64,7 @@ export function readNotes(stored: unknown): Notes {
     const key = `${parts.platform}:${parts.login}`;
     if (Object.hasOwn(out, key)) continue;
     const o = v as Record<string, unknown>;
-    const entry = clean({ nick: typeof o.nick === 'string' ? o.nick : '', note: typeof o.note === 'string' ? o.note : '' });
+    const entry = clean({ nick: typeof o.nick === 'string' ? o.nick : '', note: typeof o.note === 'string' ? o.note : '', color: typeof o.color === 'string' ? o.color : '' });
     if (entry) out[key] = entry;
   }
   return out;
@@ -84,7 +85,9 @@ export async function migrateNotes(local: ExtStorageArea): Promise<void> {
 function clean(n: UserNote): UserNote | null {
   const nick = n.nick.replace(BIDI_CONTROLS, '').replace(/\s+/g, ' ').trim().slice(0, NICK_MAX);
   const note = n.note.replace(BIDI_CONTROLS, '').trim().slice(0, NOTE_MAX);
-  return nick || note ? { nick, note } : null;
+  const color = typeof n.color === 'string' && /^#[0-9a-f]{6}$/i.test(n.color) ? n.color.toLowerCase() : '';
+  if (!nick && !note && !color) return null;
+  return color ? { nick, note, color } : { nick, note };
 }
 
 /** The notes for this content script or page: loaded once, saved on change, listeners told. */

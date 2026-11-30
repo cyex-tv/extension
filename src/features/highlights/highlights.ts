@@ -6,7 +6,8 @@ import type { Feature, FeatureContext } from '../types';
 import { CHIME_WARMUP_MS, Chime } from './chime';
 import { Inbox } from './inbox';
 import { MentionNotifier } from '../notify/mentions';
-import { type Matcher, type Rules, compileRules, ranges } from './match';
+import { type Matcher, type Rules, compileRules, ownNames, ranges } from './match';
+import { WhenSense, isSilent } from './when';
 
 const STYLE_ID = 'cyextv-highlights';
 const CSS = `
@@ -32,16 +33,21 @@ export function highlights(): Feature {
   let startedAt = 0;
   let inbox: Inbox | null = null;
   let notifier: MentionNotifier | null = null;
+  let sense: WhenSense | null = null;
+  let mine = new Set<string>();
 
   return {
     id: 'highlights',
     enabled: (s) => {
       const c = s.chat;
-      return c.mentions || c.firstMessages || c.ownMessages || c.highlights.length > 0 || c.people.length > 0;
+      const b = s.highlight.builtins;
+      return c.mentions || c.firstMessages || c.ownMessages || c.highlights.length > 0 || c.people.length > 0 || b.replies.on || b.redeemed.on;
     },
     start(c) {
       ctx = c;
-      rules = compileRules(c.settings.chat, c.site.self(c.doc));
+      rules = compileRules(c.settings.chat, c.site.self(c.doc), c.settings.highlight);
+      sense = new WhenSense(c.doc, c.site, c.now);
+      mine = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
       startedAt = c.now();
       inbox = c.settings.chat.mentionsInbox && c.local ? new Inbox(c.local) : null;
       notifier = c.settings.notify.mentions && c.send ? new MentionNotifier(c.doc, c.settings.notify, c.send, c.now) : null;
@@ -52,8 +58,12 @@ export function highlights(): Feature {
       c.doc.head.append(style);
     },
     message(message, info) {
-      if (!ctx || !rules) return;
-      const v = rules.classify(info, ctx.site.isFirst(message));
+      if (!ctx || !rules || !sense) return;
+      const channel = ctx.channel();
+      if (info.login && mine.has(info.login)) sense.sawOwn(ctx.site.badges(message));
+      const first = ctx.site.isFirst(message);
+      const who = { ...info, replyTo: ctx.site.replyTo?.(message) ?? null, redeemed: ctx.site.isRedeemed?.(message) ?? false };
+      const v = rules.classify(who, first, sense.env(channel?.login ?? null, first));
       if (!v) return;
       const el = message as HTMLElement;
       el.dataset.cyextvHl = v.kind;
@@ -73,15 +83,20 @@ export function highlights(): Feature {
           if (splits.length > 500) splits = splits.filter((x) => x.pieces[0]?.isConnected);
         }
       }
+      // Silent chats (deck's): no sound and no notification there.
+      const silent = isSilent(ctx.settings.highlight.muted, channel?.login ?? null);
       // History lines and the backlog (at 0) never chime.
-      if (v.sound && info.at > 0 && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
-      // Only live mentions, not the backlog already on the page at load.
-      const channel = ctx.channel();
-      if (v.kind === 'mention' && inbox && info.at > 0 && info.login && channel && !inboxed.has(message)) {
+      if (v.sound && !silent && info.at > 0 && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
+      // Only live ones, not the backlog already on the page at load. Your name always goes to the
+      // list; other rules when they say so.
+      if (v.show && inbox && info.at > 0 && info.login && channel && !inboxed.has(message)) {
         inboxed.add(message);
         inbox.add({ platform: channel.platform, channel: channel.login, login: info.login, text: info.text, at: info.at });
       }
-      if (v.kind === 'mention' && notifier && info.login && channel) notifier.mention(channel, info, info.login === ctx.site.self(ctx.doc));
+      if (!silent && notifier && info.login && channel) {
+        if (v.kind === 'mention') notifier.mention(channel, info, info.login === ctx.site.self(ctx.doc));
+        else if (v.notify) notifier.highlight(channel, info, mine.has(info.login));
+      }
     },
     stop() {
       const doc = ctx?.doc;
@@ -107,6 +122,7 @@ export function highlights(): Feature {
       inbox = null;
       notifier = null;
       rules = null;
+      sense = null;
       ctx = null;
     },
   };

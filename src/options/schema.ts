@@ -4,7 +4,7 @@
 // (src/menu/view.ts) draws it, in the page's dialog and on the options page; tests check every key
 // points at a real setting.
 import { type HideOption, KICK_HIDE, TWITCH_HIDE } from '../hide';
-import type { HighlightRule, IgnoreRule, PersonRule } from '../settings';
+import type { HiddenIn, HighlightRule, IgnoreRule, PersonRule } from '../settings';
 import type { BadgeRule } from '../features/chat-settings';
 import { PARITY } from '../features/schema';
 import { HISTORY_SECTION } from '../features/history/schema';
@@ -12,18 +12,34 @@ import { LINKS_SECTION } from '../features/links/schema';
 import { MODERATION_SECTIONS } from '../features/moderation/schema';
 import { NOTIFY_SECTIONS } from '../features/notify/schema';
 import { TRANSLATE_SECTION } from '../features/translate/schema';
+// Deck parity, chat part.
+import { CHAT_EXTRAS_SECTION, SCROLL_SECTION } from '../features/scroll/schema';
+import { ALERT_FIELDS, BUILTIN_SECTION, HIDDEN_IN_SECTION, LOOKALIKE_SECTION, SILENT_SECTION, WHEN_FIELDS } from '../features/highlights/schema';
 // Deck tools (user card, extra badge sets, message box helpers).
 import { BADGE_SETS_SECTION, BOX_SECTION, USERCARD_SECTIONS } from '../features/tools-schema';
 import type { CardButton } from '../features/tools-settings';
 
-export type RuleField = { key: string; label: string; kind: 'text' | 'bool' | 'color'; hint?: string; placeholder?: string };
+export type RuleField = {
+  /** The field in the rule; dotted for nested ones (`when.channels`). */
+  key: string;
+  label: string;
+  /** `choice` is a short list (`options`); `list` is words split at commas and spaces. */
+  kind: 'text' | 'bool' | 'color' | 'choice' | 'list';
+  hint?: string;
+  placeholder?: string;
+  options?: [string, string][];
+  /** Fields with the same group fold into one "details" under the row (rule conditions). */
+  group?: string;
+};
 
 export type Item =
   | { kind: 'toggle'; key: string; label: string; hint?: string }
   | { kind: 'choice'; key: string; label: string; hint?: string; options: [string, string][] }
   | { kind: 'number'; key: string; label: string; hint?: string; min: number; max: number; unit: string; zero?: string }
   | { kind: 'names'; key: string; label: string; hint?: string; placeholder: string; raw?: boolean }
-  | { kind: 'rules'; key: string; label: string; hint?: string; fields: RuleField[]; blank: HighlightRule | PersonRule | IgnoreRule | BadgeRule | CardButton }
+  | { kind: 'rules'; key: string; label: string; hint?: string; fields: RuleField[]; blank: HighlightRule | PersonRule | IgnoreRule | BadgeRule | HiddenIn | CardButton }
+  /** One fixed object's fields in a row (a built-in highlight: on, colour, sound, list, notify). */
+  | { kind: 'flags'; key: string; label: string; hint?: string; fields: RuleField[] }
   /** Drawn by the menu itself: the provider order and switches. */
   | { kind: 'providers' }
   | { kind: 'cosmetics' }
@@ -202,9 +218,11 @@ export const CATEGORIES: Category[] = [
             ],
           },
           PARITY.lines,
+          CHAT_EXTRAS_SECTION,
+          SCROLL_SECTION,
           {
             title: 'Timestamps',
-            hint: 'Twitch and Kick have their own timestamps too; use one or the other.',
+            hint: 'Where ours show, the site’s own time is hidden, so a line never has two.',
             items: [
               { kind: 'toggle', key: 'chat.timestamps', label: 'Show timestamps', hint: 'Looks like 14:03.' },
               { kind: 'toggle', key: 'chat.seconds', label: 'Seconds' },
@@ -411,6 +429,8 @@ export const CATEGORIES: Category[] = [
               { kind: 'number', key: 'chat.volume', label: 'Volume', min: 0, max: 100, unit: '%' },
             ],
           },
+          BUILTIN_SECTION,
+          SILENT_SECTION,
         ],
       },
       {
@@ -430,8 +450,11 @@ export const CATEGORIES: Category[] = [
                   { key: 'matchCase', label: 'Match case', kind: 'bool', hint: 'Only matches the same capital and small letters.' },
                   { key: 'regex', label: 'Regex', kind: 'bool', hint: 'The pattern is a regular expression.' },
                   { key: 'wordsOnly', label: 'Color only the matched words', kind: 'bool', hint: 'The line stays plain; just the matching words get the color.' },
+                  { key: 'lookalikes', label: 'Look-alike letters', kind: 'bool', hint: 'Also matches Cyrillic а for a, fullwidth and fancy letters, and accents.' },
                   { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays the chime.' },
+                  ...ALERT_FIELDS,
                   { key: 'color', label: 'Color', kind: 'color', hint: COLOR_HINT },
+                  ...WHEN_FIELDS,
                 ],
                 blank: { pattern: '', regex: false, wholeWord: true, matchCase: false, color: '', sound: false, wordsOnly: false },
               },
@@ -451,9 +474,12 @@ export const CATEGORIES: Category[] = [
                 key: 'chat.people',
                 label: 'People',
                 fields: [
-                  { key: 'name', label: 'Name', kind: 'text', placeholder: 'Username' },
+                  { key: 'name', label: 'Name', kind: 'text', placeholder: 'Username, or a regex' },
+                  { key: 'regex', label: 'Regex', kind: 'bool', hint: 'The name is a regular expression over logins, like ^bot_ (any case).' },
                   { key: 'sound', label: 'Sound', kind: 'bool' },
+                  ...ALERT_FIELDS,
                   { key: 'color', label: 'Color', kind: 'color', hint: COLOR_HINT },
+                  ...WHEN_FIELDS,
                 ],
                 blank: { name: '', color: '', sound: false },
               },
@@ -493,11 +519,13 @@ export const CATEGORIES: Category[] = [
                   { key: 'regex', label: 'Regex', kind: 'bool' },
                   { key: 'hide', label: 'Hide message', kind: 'bool', hint: 'Hides the whole message. Off: only the matching words are swapped.' },
                   { key: 'swap', label: 'Swap for', kind: 'text', placeholder: '***', hint: 'What the matching words turn into.' },
+                  ...WHEN_FIELDS,
                 ],
                 blank: { pattern: '', regex: false, matchCase: false, hide: false, swap: '***' },
               },
             ],
           },
+          LOOKALIKE_SECTION,
         ],
       },
       {
@@ -508,6 +536,7 @@ export const CATEGORIES: Category[] = [
             title: 'Hidden for you',
             items: [{ kind: 'names', key: 'chat.hiddenPeople', label: 'People', hint: 'Their messages don’t show, in every chat.', placeholder: 'Username' }],
           },
+          HIDDEN_IN_SECTION,
         ],
       },
     ],
@@ -550,7 +579,7 @@ export const CATEGORIES: Category[] = [
       {
         id: 'notes',
         title: 'Nicknames and notes',
-        sections: [{ title: 'Nicknames and notes', hint: 'Kept on this device only; Twitch and Kick never see them.', items: [{ kind: 'notes' }] }],
+        sections: [{ title: 'Nicknames and notes', hint: 'Nicknames, notes and your colour for their name. On this device only; Twitch and Kick never see them.', items: [{ kind: 'notes' }] }],
       },
     ],
   },
@@ -611,7 +640,7 @@ export const CATEGORIES: Category[] = [
           {
             title: 'Keyboard',
             items: [
-              { kind: 'toggle', key: 'chat.shortcuts', label: 'Shortcuts', hint: 'Alt+E and / below. Tab completion has its own switch under Message box.' },
+              { kind: 'toggle', key: 'chat.shortcuts', label: 'Shortcuts', hint: 'The keys below. Tab completion has its own switch under Message box.' },
               {
                 kind: 'shortcuts',
                 keys: [
@@ -622,6 +651,13 @@ export const CATEGORIES: Category[] = [
                   ['Esc', 'Close the emote menu'],
                   ['Arrows, Enter', 'Move in the emote menu and add the emote'],
                   ['Right-click', 'Favorite an emote in the menu'],
+                  ['Ctrl+H', 'Hide or show near-duplicates in this tab'],
+                  ['Alt+Up, Alt+Down', 'Pick a chat line (chat holds still)'],
+                  ['R or Enter', 'Reply to the picked line'],
+                  ['M', 'Mention its sender in the message box'],
+                  ['C', 'Copy the picked line'],
+                  ['P', 'Pin the picked line (mods, Twitch)'],
+                  ['Esc', 'Let go of the picked line'],
                 ],
               },
             ],

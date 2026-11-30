@@ -4,6 +4,7 @@
 import { textNodes } from '../../chat/render';
 import type { Feature, FeatureContext } from '../types';
 import { type IgnoreRules, compileIgnores } from './match';
+import { WhenSense } from './when';
 
 const STYLE_ID = 'cyextv-ignores';
 const HIDDEN = 'data-cyextv-hidden';
@@ -12,21 +13,24 @@ const CSS = `[${HIDDEN}] { display: none !important; }`;
 export function ignores(): Feature {
   let ctx: FeatureContext | null = null;
   let rules: IgnoreRules | null = null;
+  let sense: WhenSense | null = null;
 
   return {
     id: 'ignores',
-    enabled: (s) => s.chat.ignores.length > 0 || s.chat.hiddenPeople.length > 0,
+    enabled: (s) => s.chat.ignores.length > 0 || s.chat.hiddenPeople.length > 0 || s.chat.hiddenIn.length > 0,
     start(c) {
       ctx = c;
-      rules = compileIgnores(c.settings.chat, c.site.self(c.doc));
+      rules = compileIgnores(c.settings.chat, c.site.self(c.doc), { lookalikes: c.settings.highlight.lookalikes });
+      sense = new WhenSense(c.doc, c.site, c.now);
       const style = c.doc.createElement('style');
       style.id = STYLE_ID;
       style.textContent = CSS;
       c.doc.head.append(style);
     },
     prepare(message, info) {
-      if (!ctx || !rules) return;
-      if (rules.hides(info)) {
+      if (!ctx || !rules || !sense) return;
+      const env = sense.env(ctx.channel()?.login ?? null, ctx.site.isFirst(message));
+      if (rules.hides(info, env)) {
         message.setAttribute(HIDDEN, 'ignore');
         return false;
       }
@@ -36,7 +40,7 @@ export function ignores(): Feature {
       let changed = false;
       for (const node of textNodes(body, ctx.site.skip)) {
         const text = node.nodeValue ?? '';
-        const swapped = rules.swap(text);
+        const swapped = rules.swap(text, env);
         if (swapped !== text) {
           node.nodeValue = swapped;
           changed = true;
@@ -48,6 +52,7 @@ export function ignores(): Feature {
       ctx?.doc.getElementById(STYLE_ID)?.remove();
       ctx?.doc.querySelectorAll(`[${HIDDEN}="ignore"]`).forEach((m) => m.removeAttribute(HIDDEN));
       rules = null;
+      sense = null;
       ctx = null;
     },
   };

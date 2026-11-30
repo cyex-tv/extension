@@ -519,7 +519,7 @@ describe('optional permissions', () => {
 
 describe('settings', () => {
   it('start off (each needs a permission), with cyex deck’s sources', () => {
-    expect(DEFAULTS.history).toEqual({ enabled: false, lines: 100, fromLogs: true });
+    expect(DEFAULTS.history).toEqual({ enabled: false, lines: 500, fromLogs: true });
     expect(DEFAULTS.links).toEqual({ enabled: false, thumbnails: 'medium', resolver: 'cyex' });
     expect(DEFAULTS.notify).toEqual({ mentions: false, onlyUnfocused: true, live: false });
     expect(DEFAULTS.translate).toEqual({ enabled: false, to: '' });
@@ -531,7 +531,7 @@ describe('settings', () => {
     expect(m.links).toEqual({ enabled: true, thumbnails: 'medium', resolver: 'cyex' });
     expect(m.notify.live).toBe(false);
     expect(m.translate).toEqual({ enabled: true, to: '' });
-    expect(merge({ history: { lines: -3 } }).history.lines).toBe(1);
+    expect(merge({ history: { lines: -3 } }).history.lines).toBe(50);
     expect(merge({ links: { resolver: 'chatterino' } }).links.resolver).toBe('chatterino');
   });
 

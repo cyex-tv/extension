@@ -4,6 +4,7 @@
 // and anything the sites already do themselves starts off too.
 import { KICK_HIDE_KEYS, type KickHide, TWITCH_HIDE_KEYS, type TwitchHide } from './hide';
 import { DEFAULT_ORDER } from './providers';
+import { type When, readWhen } from './features/highlights/when';
 import type { ProviderId } from './providers/types';
 // Chat parity groups (names, lines, similar messages, badge highlights, message box, emote looks).
 import {
@@ -58,6 +59,9 @@ export type Repeats = 'off' | 'count' | 'dim';
 export type HiddenEmoteStyle = 'text' | 'none';
 export type Sound = 'chime' | 'ping' | 'pop';
 export type UsercardLogs = 'twitch-logs' | 'twitch' | 'off';
+/** A key that stops chat while it is held (cyex deck's "Pause while holding"). */
+export type PauseKey = 'none' | 'ctrl' | 'alt' | 'shift';
+export const PAUSE_KEYS: readonly PauseKey[] = ['none', 'ctrl', 'alt', 'shift'];
 
 /** A word rule (cyex deck's Highlights → Words). */
 export type HighlightRule = {
@@ -70,10 +74,25 @@ export type HighlightRule = {
   sound: boolean;
   /** Colour only the matched words; the line stays plain. */
   wordsOnly: boolean;
+  /** Look-alike letters count (Cyrillic a, fancy maths letters). */
+  lookalikes?: boolean;
+} & RuleExtras;
+
+/**
+ * What any highlight rule can add (cyex deck's per-rule alert and conditions). Only stored when
+ * set, so rules stay small in synced storage.
+ */
+export type RuleExtras = {
+  /** Also keep the message in the mentions list. */
+  show?: boolean;
+  /** A desktop notification too (needs Notifications → mentions on, which holds the permission). */
+  notify?: boolean;
+  /** Only applies while these hold. */
+  when?: When;
 };
 
-/** A people rule (Highlights → People): messages from this login. */
-export type PersonRule = { name: string; color: string; sound: boolean };
+/** A people rule (Highlights → People): messages from this login, or logins matching a regex. */
+export type PersonRule = { name: string; color: string; sound: boolean; regex?: boolean } & RuleExtras;
 
 /** An ignore rule (Ignores → Words). */
 export type IgnoreRule = {
@@ -83,7 +102,12 @@ export type IgnoreRule = {
   /** Hide the whole message; off swaps the matched words for `swap`. */
   hide: boolean;
   swap: string;
+  /** Only applies while these hold. */
+  when?: When;
 };
+
+/** Someone hidden in one chat only (Filters → Hidden people). */
+export type HiddenIn = { name: string; channel: string };
 
 /** Parts of Twitch's page that can be hidden (see src/hide.ts); Kick's are `hideKick`. */
 export const CLUTTER = TWITCH_HIDE_KEYS;
@@ -136,6 +160,8 @@ export type ChatSettings = {
   // Ignores
   ignores: IgnoreRule[];
   hiddenPeople: string[];
+  /** People hidden in one chat only. */
+  hiddenIn: HiddenIn[];
   // Writing
   tabComplete: boolean;
   mentionComma: boolean;
@@ -163,12 +189,24 @@ export type ChatSettings = {
   usercardNotes: boolean;
   // Keyboard
   shortcuts: boolean;
+  // Scrolling (cyex deck's pause)
+  /** Chat stops moving while the pointer is over it. */
+  pauseOnHover: boolean;
+  /** Once the pointer rests over chat this long (seconds), chat moves on; 0: only when it leaves. */
+  pauseStill: number;
+  pauseKey: PauseKey;
+  /** Lines kept: our History block gives up its oldest lines once it and live chat hold more. */
+  scrollback: number;
+  /** A line in chat when a channel's emotes change (cyex.tv, 7TV live; BTTV and FFZ on the same reload). */
+  emoteChanges: boolean;
+  /** A name typed without @ opens that person's card, when they chatted here. */
+  plainNames: boolean;
 };
 
 /** Recent chat history when a Twitch chat opens (recent-messages.zneix.eu, as cyex deck). */
 export type HistorySettings = {
   enabled: boolean;
-  /** How many earlier lines, 1 to HISTORY_MAX. */
+  /** How many earlier lines, HISTORY_MIN to HISTORY_MAX (cyex deck's range and default). */
   lines: number;
   /** When the history service has nothing, logs.cyex.app stands in (cyex deck's default: on). */
   fromLogs: boolean;
@@ -318,8 +356,16 @@ export const MAX_RULES = 40;
 export const MAX_NAMES = 100;
 /** Channels the extension can be switched off in. */
 export const MAX_CHANNELS = 200;
-/** Earlier chat lines asked for at most; the service keeps 800 per channel. */
-export const HISTORY_MAX = 800;
+/** The longest "pause lasts" after the pointer rests, in seconds (cyex deck: 60 s, in tenths). */
+export const MAX_PAUSE_STILL = 60;
+/** Earlier chat lines asked for (cyex deck's range); the service keeps 800 per channel, logs.cyex.app fills the rest. */
+export const HISTORY_MIN = 50;
+export const HISTORY_MAX = 2000;
+/** History service's own limit per channel. */
+export const HISTORY_SERVICE_MAX = 800;
+/** Lines our History block and live chat keep together (cyex deck's "Messages kept"). */
+export const SCROLLBACK_MIN = 100;
+export const SCROLLBACK_MAX = 8000;
 /** Languages the Translate action can translate into (Google Translate codes). Empty: the browser's. */
 export const TRANSLATE_LANGUAGES: readonly [string, string][] = [
   ['', 'Like the browser'],
@@ -363,7 +409,8 @@ function offAll<K extends string>(keys: readonly K[]): Record<K, boolean> {
 export const CHAT_DEFAULTS: ChatSettings = {
   deleted: 'strike',
   readableColors: true,
-  alternate: false,
+  // cyex deck's defaults (2026/11/30). Stored settings are a diff, so only untouched ones move.
+  alternate: true,
   separators: false,
   fontSize: 0,
   font: 'site',
@@ -377,7 +424,8 @@ export const CHAT_DEFAULTS: ChatSettings = {
   cleanZalgo: true,
   lastRead: true,
   repeats: 'off',
-  timestamps: false,
+  // Ours replace the site's own on the lines we time (src/features/looks/timestamps.ts).
+  timestamps: true,
   seconds: false,
   clock: '24h',
   mentions: true,
@@ -393,6 +441,7 @@ export const CHAT_DEFAULTS: ChatSettings = {
   neverHighlight: [],
   ignores: [],
   hiddenPeople: [],
+  hiddenIn: [],
   tabComplete: true,
   mentionComma: false,
   emoteMenu: true,
@@ -406,6 +455,12 @@ export const CHAT_DEFAULTS: ChatSettings = {
   nicknames: true,
   usercardNotes: true,
   shortcuts: true,
+  pauseOnHover: true,
+  pauseStill: 0,
+  pauseKey: 'alt',
+  scrollback: 1000,
+  emoteChanges: true,
+  plainNames: true,
 };
 
 /** Twitch's longest timeout: 14 days. */
@@ -426,7 +481,8 @@ export const MOD_DEFAULTS: ModSettings = {
   cardHighlight: false,
   modesMenu: true,
   slowPresets: [3, 5, 10, 20, 30, 60, 120],
-  followerPresets: [0, 10, 30, 60, 1440, 10080],
+  // cyex deck's: 10 minutes to 3 months, with "any follower" (0) first.
+  followerPresets: [0, 10, 30, 60, 1440, 10080, 43200, 129600],
   nuke: false,
   nukeAction: 'timeout',
   nukeDuration: 60,
@@ -523,7 +579,7 @@ export const DEFAULTS: Settings = {
   theme: 'system',
   chat: CHAT_DEFAULTS,
   // Everything below needs a permission the user grants when switching it on, so it starts off.
-  history: { enabled: false, lines: 100, fromLogs: true },
+  history: { enabled: false, lines: 500, fromLogs: true },
   links: { enabled: false, thumbnails: 'medium', resolver: 'cyex' },
   notify: { mentions: false, onlyUnfocused: true, live: false },
   translate: { enabled: false, to: '' },
@@ -573,6 +629,12 @@ function list<T>(v: unknown, item: (o: Obj) => T | null): T[] {
   }).slice(0, MAX_RULES);
 }
 
+/** A rule's extras, only the ones set. */
+export function ruleExtras(o: Obj): RuleExtras {
+  const when = readWhen(o.when);
+  return { ...(o.show === true ? { show: true } : {}), ...(o.notify === true ? { notify: true } : {}), ...(when ? { when } : {}) };
+}
+
 export function highlightRule(o: Obj): HighlightRule | null {
   const pattern = str(o.pattern)?.trim();
   if (!pattern) return null;
@@ -584,18 +646,35 @@ export function highlightRule(o: Obj): HighlightRule | null {
     color: color(o.color),
     sound: bool(o.sound, false),
     wordsOnly: bool(o.wordsOnly, false),
+    ...(o.lookalikes === true ? { lookalikes: true } : {}),
+    ...ruleExtras(o),
   };
 }
 
 export function personRule(o: Obj): PersonRule | null {
-  const name = names([o.name])[0];
-  return name ? { name, color: color(o.color), sound: bool(o.sound, false) } : null;
+  // A regex rule keeps its pattern as typed (RE2, any case); a plain one is a login.
+  const regex = o.regex === true;
+  const name = regex ? str(o.name)?.trim() : names([o.name])[0];
+  return name ? { name, color: color(o.color), sound: bool(o.sound, false), ...(regex ? { regex: true } : {}), ...ruleExtras(o) } : null;
 }
 
 export function ignoreRule(o: Obj): IgnoreRule | null {
   const pattern = str(o.pattern)?.trim();
   if (!pattern) return null;
-  return { pattern, regex: bool(o.regex, false), matchCase: bool(o.matchCase, false), hide: bool(o.hide, false), swap: str(o.swap, 60) ?? '***' };
+  const when = readWhen(o.when);
+  return { pattern, regex: bool(o.regex, false), matchCase: bool(o.matchCase, false), hide: bool(o.hide, false), swap: str(o.swap, 60) ?? '***', ...(when ? { when } : {}) };
+}
+
+/** Someone hidden in one chat; "nora in lumen_fox" (or "nora #lumen_fox") typed as the name works too. */
+export function hiddenInRule(o: Obj): HiddenIn | null {
+  let rawName = o.name;
+  let rawChannel = o.channel;
+  const both = typeof rawName === 'string' && !(typeof rawChannel === 'string' && rawChannel.trim()) ? /^\s*@?(\S+)\s+(?:in\s+)?#?(\S+)\s*$/i.exec(rawName) : null;
+  if (both) [rawName, rawChannel] = [both[1], both[2]];
+  const name = names([rawName])[0];
+  const channel = names([typeof rawChannel === 'string' ? rawChannel.trim().replace(/^#/, '') : rawChannel])[0];
+  const login = /^[a-z0-9_]{2,25}$/;
+  return name && channel && login.test(name) && login.test(channel) ? { name, channel } : null;
 }
 
 export function mergeChat(stored: unknown): ChatSettings {
@@ -645,6 +724,7 @@ export function mergeChat(stored: unknown): ChatSettings {
     neverHighlight: names(c.neverHighlight),
     ignores: list(c.ignores, ignoreRule),
     hiddenPeople: names(c.hiddenPeople),
+    hiddenIn: list(c.hiddenIn, hiddenInRule),
     tabComplete: b('tabComplete'),
     mentionComma: b('mentionComma'),
     emoteMenu: b('emoteMenu'),
@@ -658,13 +738,19 @@ export function mergeChat(stored: unknown): ChatSettings {
     nicknames: b('nicknames'),
     usercardNotes: b('usercardNotes'),
     shortcuts: b('shortcuts'),
+    pauseOnHover: b('pauseOnHover'),
+    pauseStill: typeof c.pauseStill === 'number' && Number.isFinite(c.pauseStill) ? Math.min(MAX_PAUSE_STILL, Math.max(0, Math.round(c.pauseStill))) : d.pauseStill,
+    pauseKey: oneOf(c.pauseKey, PAUSE_KEYS, d.pauseKey),
+    scrollback: typeof c.scrollback === 'number' && Number.isFinite(c.scrollback) ? Math.min(SCROLLBACK_MAX, Math.max(SCROLLBACK_MIN, Math.round(c.scrollback))) : d.scrollback,
+    emoteChanges: b('emoteChanges'),
+    plainNames: b('plainNames'),
   };
 }
 
 export function mergeHistory(v: unknown): HistorySettings {
   const o = isObj(v) ? v : {};
   const d = DEFAULTS.history;
-  const lines = typeof o.lines === 'number' && Number.isFinite(o.lines) ? Math.min(HISTORY_MAX, Math.max(1, Math.round(o.lines))) : d.lines;
+  const lines = typeof o.lines === 'number' && Number.isFinite(o.lines) ? Math.min(HISTORY_MAX, Math.max(HISTORY_MIN, Math.round(o.lines))) : d.lines;
   return { enabled: bool(o.enabled, d.enabled), lines, fromLogs: bool(o.fromLogs, d.fromLogs) };
 }
 
@@ -776,7 +862,8 @@ export async function load(area: ExtStorageArea): Promise<Settings> {
  * most of the switches stay as they are). `merge` fills the rest back in.
  */
 export function compact(settings: Settings): Record<string, unknown> {
-  return (diff(settings, DEFAULTS) ?? {}) as Record<string, unknown>;
+  // Checked first: a rule's unset extras (a switched-off "notify", empty conditions) aren't stored.
+  return (diff(merge(settings), DEFAULTS) ?? {}) as Record<string, unknown>;
 }
 
 function diff(value: unknown, base: unknown): unknown {

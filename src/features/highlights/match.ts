@@ -3,8 +3,11 @@
 // throws, so one typo in the settings can't stop chat. Regex rules run on RE2 (linear time).
 import { RE2JS } from 're2js';
 import type { ChatSettings, IgnoreRule } from '../../settings';
+import { BUILTIN_COLORS, type HighlightSettings } from '../chat-settings';
+import { fold, lookalikeMatcher } from './lookalike';
+import { type When, type WhenEnv, holds } from './when';
 
-export type Kind = 'mention' | 'person' | 'word' | 'first' | 'own';
+export type Kind = 'mention' | 'reply' | 'person' | 'word' | 'redeemed' | 'first' | 'own';
 
 export type Verdict = {
   kind: Kind;
@@ -17,17 +20,33 @@ export type Verdict = {
   ranges: [number, number][];
   /** The winning word rule's matcher, for marking words inside separate text nodes. */
   matcher: Matcher | null;
+  /** Also keep it in the mentions list (your name always is, while the list is on). */
+  show: boolean;
+  /** A desktop notification too. */
+  notify: boolean;
 };
 
-export type Who = { login: string | null; text: string };
+export type Who = {
+  login: string | null;
+  text: string;
+  /** The login the line replies to (built-in "Replies to you"). */
+  replyTo?: string | null;
+  /** Highlighted with channel points (built-in "Highlighted with points"). */
+  redeemed?: boolean;
+};
 
 export const COLORS: Record<Kind, string> = {
   mention: '#3d7bff',
+  reply: BUILTIN_COLORS.replies,
   word: '#ff6b6b',
   person: '#a970ff',
+  redeemed: BUILTIN_COLORS.redeemed,
   first: '#33d68f',
   own: '#2a6aff',
 };
+
+/** Where a rule is judged when no page is around (tests, the settings page): conditions with a channel or role don't hold. */
+const NO_ENV: WhenEnv = { channel: null, role: null, live: null, first: false };
 
 /** Text handed to a regex rule is cut to this many characters, so even a large pattern stays cheap. */
 export const REGEX_TEXT_MAX = 200;
@@ -116,8 +135,13 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * A rule's pattern as a matcher, or null when it can't be compiled. Plain text matches whole words
  * (an escaped literal on the browser's engine, which can't backtrack badly); a regex runs on RE2.
  */
-export function compilePattern(pattern: string, opts: { regex: boolean; wholeWord: boolean; matchCase: boolean }): Matcher | null {
+export function compilePattern(pattern: string, opts: { regex: boolean; wholeWord: boolean; matchCase: boolean; lookalikes?: boolean }): Matcher | null {
   if (!pattern) return null;
+  if (opts.lookalikes) {
+    // The text is folded before matching, so a plain pattern is folded too ("café" finds "cafe").
+    const inner = compilePattern(opts.regex ? pattern : fold(pattern), { ...opts, lookalikes: false });
+    return inner ? lookalikeMatcher(inner) : null;
+  }
   if (opts.regex) return re2Matcher(pattern, opts.matchCase);
   const body = escape(pattern);
   try {
@@ -138,20 +162,33 @@ export function ownNames(self: string | null, myNames: readonly string[]): Set<s
 }
 
 export type Rules = {
-  /** What lights a message up (one colour, the first match), or null. */
-  classify(who: Who, isFirst: boolean): Verdict | null;
+  /** What lights a message up (one colour, the first match), or null. `env`: where it is, for rule conditions. */
+  classify(who: Who, isFirst: boolean, env?: WhenEnv): Verdict | null;
 };
 
-export function compileRules(chat: ChatSettings, self: string | null): Rules {
+type PersonEntry = { color: string; sound: boolean; show?: boolean; notify?: boolean; when?: When };
+
+export function compileRules(chat: ChatSettings, self: string | null, highlight?: Pick<HighlightSettings, 'builtins'>): Rules {
   const mine = ownNames(self, chat.myNames);
   const never = new Set(chat.neverHighlight.map((n) => n.toLowerCase()));
   const mention = chat.mentions && mine.size ? new RegExp(`(?<!${NOT_WORD})@?(?:${[...mine].map(escape).join('|')})(?!${NOT_WORD})`, 'iu') : null;
-  const people = new Map<string, { color: string; sound: boolean }>();
-  for (const p of chat.people) if (!people.has(p.name.toLowerCase())) people.set(p.name.toLowerCase(), p);
+  // Plain people rules by login (several may differ by condition); regex ones in order.
+  const people = new Map<string, PersonEntry[]>();
+  const peopleRe: { re: Matcher; rule: PersonEntry }[] = [];
+  for (const p of chat.people) {
+    if (p.regex) {
+      const re = re2Matcher(p.name, false);
+      if (re) peopleRe.push({ re, rule: p });
+      continue;
+    }
+    const key = p.name.toLowerCase();
+    people.set(key, [...(people.get(key) ?? []), p]);
+  }
   const words = chat.highlights.flatMap((rule) => {
     const re = compilePattern(rule.pattern, rule);
     return re ? [{ rule, re }] : [];
   });
+  const b = highlight?.builtins;
   const verdict = (kind: Kind, color: string, sound: boolean, extra: Partial<Verdict> = {}): Verdict => ({
     kind,
     color: color || COLORS[kind],
@@ -159,21 +196,35 @@ export function compileRules(chat: ChatSettings, self: string | null): Rules {
     wordsOnly: false,
     ranges: [],
     matcher: null,
+    show: false,
+    notify: false,
     ...extra,
   });
+  const alert = (r: { show?: boolean; notify?: boolean }) => ({ show: r.show === true, notify: r.notify === true });
 
   return {
-    classify(who, isFirst) {
+    classify(who, isFirst, env = NO_ENV) {
       const login = who.login?.toLowerCase() ?? null;
       if (login && never.has(login)) return null;
       const isOwn = !!login && mine.has(login);
-      if (mention && !isOwn && mention.test(who.text)) return verdict('mention', '', chat.mentionSound);
-      const person = login ? people.get(login) : undefined;
-      if (person) return verdict('person', person.color, person.sound);
-      for (const { rule, re } of words) {
-        const found = ranges(re, who.text);
-        if (found.length) return verdict('word', rule.color, rule.sound, { wordsOnly: rule.wordsOnly, ranges: found, matcher: re });
+      const here = { ...env, first: isFirst };
+      if (mention && !isOwn && mention.test(who.text)) return verdict('mention', '', chat.mentionSound, { show: true });
+      // Replies to one of your messages (deck: always in the mentions list while on).
+      const reply = b?.replies;
+      if (reply?.on && !isOwn && who.replyTo && mine.has(who.replyTo.toLowerCase())) return verdict('reply', reply.color, reply.sound, { show: true, notify: reply.notify });
+      const person = login ? (people.get(login) ?? []).find((p) => holds(p.when, here)) : undefined;
+      if (person) return verdict('person', person.color, person.sound, alert(person));
+      if (login) {
+        const hit = peopleRe.find(({ re, rule }) => re.ranges(login).length > 0 && holds(rule.when, here));
+        if (hit) return verdict('person', hit.rule.color, hit.rule.sound, alert(hit.rule));
       }
+      for (const { rule, re } of words) {
+        if (!holds(rule.when, here)) continue;
+        const found = ranges(re, who.text);
+        if (found.length) return verdict('word', rule.color, rule.sound, { wordsOnly: rule.wordsOnly, ranges: found, matcher: re, ...alert(rule) });
+      }
+      const points = b?.redeemed;
+      if (points?.on && who.redeemed) return verdict('redeemed', points.color, points.sound, { show: points.show, notify: points.notify });
       if (chat.firstMessages && isFirst) return verdict('first', '', false);
       if (chat.ownMessages && isOwn) return verdict('own', '', false);
       return null;
@@ -182,21 +233,23 @@ export function compileRules(chat: ChatSettings, self: string | null): Rules {
 }
 
 export type IgnoreRules = {
-  /** Whether the whole message should be hidden (a hidden person, or a "hide" word rule). */
-  hides(who: Who): boolean;
+  /** Whether the whole message should be hidden (a hidden person, or a "hide" word rule). `env`: where it is. */
+  hides(who: Who, env?: WhenEnv): boolean;
   /** `text` with the "swap" rules' matches replaced; the same string when nothing matched. */
-  swap(text: string): string;
+  swap(text: string, env?: WhenEnv): string;
   /** Whether any swap rule exists. */
   swaps: boolean;
   /** Whether this login is you (never ignored). */
   isOwn(login: string | null): boolean;
 };
 
-export function compileIgnores(chat: ChatSettings, self: string | null): IgnoreRules {
+export function compileIgnores(chat: ChatSettings, self: string | null, opts: { lookalikes?: boolean } = {}): IgnoreRules {
   const mine = ownNames(self, chat.myNames);
   const hidden = new Set(chat.hiddenPeople.map((n) => n.toLowerCase()));
+  // People hidden in one chat only: `channel login`.
+  const hiddenIn = new Set((chat.hiddenIn ?? []).map((h) => `${h.channel} ${h.name}`));
   const compiled = chat.ignores.flatMap((rule: IgnoreRule) => {
-    const re = compilePattern(rule.pattern, { regex: rule.regex, wholeWord: true, matchCase: rule.matchCase });
+    const re = compilePattern(rule.pattern, { regex: rule.regex, wholeWord: true, matchCase: rule.matchCase, lookalikes: opts.lookalikes === true });
     return re ? [{ rule, re }] : [];
   });
   const hide = compiled.filter((c) => c.rule.hide);
@@ -205,14 +258,17 @@ export function compileIgnores(chat: ChatSettings, self: string | null): IgnoreR
   return {
     swaps: swap.length > 0,
     isOwn,
-    hides(who) {
+    hides(who, env = NO_ENV) {
       if (isOwn(who.login)) return false;
-      if (who.login && hidden.has(who.login.toLowerCase())) return true;
-      return hide.some(({ re }) => ranges(re, who.text).length > 0);
+      const login = who.login?.toLowerCase();
+      if (login && hidden.has(login)) return true;
+      if (login && env.channel && hiddenIn.has(`${env.channel} ${login}`)) return true;
+      return hide.some(({ rule, re }) => holds(rule.when, env) && ranges(re, who.text).length > 0);
     },
-    swap(text) {
+    swap(text, env = NO_ENV) {
       let out = text;
       for (const { rule, re } of swap) {
+        if (!holds(rule.when, env)) continue;
         const found = ranges(re, out);
         if (!found.length) continue;
         let next = '';

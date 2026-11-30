@@ -1,6 +1,7 @@
 // The settings page's items for the chat parity features (src/features/chat-settings.ts), in the
 // page's own item types. src/options/schema.ts puts each section on its sub-page.
 import type { Section } from '../options/schema';
+import { ALERT_FIELDS, WHEN_FIELDS } from './highlights/schema';
 
 const CLICKS: [string, string][] = [
   ['card', 'User card'],
@@ -48,7 +49,7 @@ const lines: Section = {
 
 const similar: Section = {
   title: 'Similar messages',
-  hint: 'Messages very like one sent just before. Never yours or highlighted ones.',
+  hint: 'Messages very like one sent just before. Never highlighted ones, nor yours unless you say so.',
   items: [
     {
       kind: 'choice',
@@ -61,9 +62,10 @@ const similar: Section = {
       ],
     },
     { kind: 'number', key: 'similar.threshold', label: 'How alike', hint: 'In percent of the letters.', min: 50, max: 100, unit: '%' },
-    { kind: 'number', key: 'similar.maxAge', label: 'Within', min: 1, max: 60, unit: 's' },
+    { kind: 'number', key: 'similar.maxAge', label: 'Within', hint: 'Up to 10 minutes.', min: 1, max: 600, unit: 's' },
     { kind: 'number', key: 'similar.depth', label: 'Compared with', hint: 'How many of the latest messages.', min: 1, max: 20, unit: 'messages' },
     { kind: 'toggle', key: 'similar.sameUser', label: 'Same chatter only', hint: 'Only someone repeating themself.' },
+    { kind: 'toggle', key: 'similar.own', label: 'Check your own messages', hint: 'Your lines count too. Ctrl+H hides or shows near-duplicates in this tab.' },
   ],
 };
 
@@ -108,7 +110,9 @@ const badges: Section = {
       fields: [
         { key: 'badge', label: 'Badge', kind: 'text', placeholder: 'Badge, like vip' },
         { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays the chime.' },
+        ...ALERT_FIELDS,
         { key: 'color', label: 'Color', kind: 'color', hint: 'Tints the message. Empty goes back to amber.' },
+        ...WHEN_FIELDS,
       ],
       blank: { badge: '', color: '', sound: false },
     },
