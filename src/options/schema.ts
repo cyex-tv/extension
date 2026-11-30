@@ -634,7 +634,7 @@ export const CATEGORIES: Category[] = [
           {
             title: 'Keyboard',
             items: [
-              { kind: 'toggle', key: 'chat.shortcuts', label: 'Shortcuts', hint: 'Alt+E and / below. Tab completion has its own switch under Message box.' },
+              { kind: 'toggle', key: 'chat.shortcuts', label: 'Shortcuts', hint: 'The keys below. Tab completion has its own switch under Message box.' },
               {
                 kind: 'shortcuts',
                 keys: [
@@ -645,6 +645,13 @@ export const CATEGORIES: Category[] = [
                   ['Esc', 'Close the emote menu'],
                   ['Arrows, Enter', 'Move in the emote menu and add the emote'],
                   ['Right-click', 'Favorite an emote in the menu'],
+                  ['Ctrl+H', 'Hide or show near-duplicates in this tab'],
+                  ['Alt+Up, Alt+Down', 'Pick a chat line (chat holds still)'],
+                  ['R or Enter', 'Reply to the picked line'],
+                  ['M', 'Mention its sender in the message box'],
+                  ['C', 'Copy the picked line'],
+                  ['P', 'Pin the picked line (mods, Twitch)'],
+                  ['Esc', 'Let go of the picked line'],
                 ],
               },
             ],

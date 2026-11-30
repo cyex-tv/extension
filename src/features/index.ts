@@ -32,6 +32,7 @@ import { noticeHighlights } from './highlights/notices';
 import { emoteChanges } from './emotes/changes';
 import { plainNameLinks } from './names/plain';
 import { userColors } from './people/colors';
+import { lineSelect } from './scroll/select';
 // Chat parity (names, lines, similar messages, badge highlights, message box, emote looks).
 import { badgeHighlights, highlightLook } from './highlights/badges';
 import { nameClicks } from './names/clicks';
@@ -106,4 +107,5 @@ export const FEATURES: FeatureFactory[] = [
   // After the names are drawn (nicknames, display): plain names read them, your colours go on them.
   plainNameLinks,
   () => userColors(),
+  lineSelect,
 ];

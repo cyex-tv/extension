@@ -714,3 +714,92 @@ describe('settings shape', () => {
     expect(JSON.stringify(merge(DEFAULTS))).toBe(JSON.stringify(DEFAULTS));
   });
 });
+
+// --- Hotkeys: Ctrl+H, picking lines ------------------------------------------------------------------
+import { shortcuts } from '../src/features/people/shortcuts';
+import { lineSelect } from '../src/features/scroll/select';
+
+describe('hotkeys', () => {
+  const key = (k: string, extra: KeyboardEventInit = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k.length === 1 ? `Key${k.toUpperCase()}` : k, bubbles: true, cancelable: true, ...extra }));
+
+  it('Ctrl+H flips near-duplicates for the tab and says so', () => {
+    document.body.innerHTML = LIST;
+    const f = shortcuts();
+    f.start!(fctx());
+    key('h', { ctrlKey: true });
+    expect(document.documentElement.hasAttribute(SIMILAR_FLIP)).toBe(true);
+    expect(document.getElementById('cyextv-shortcut-note')!.textContent).toBe('Near-duplicates hidden');
+    key('h', { ctrlKey: true });
+    expect(document.documentElement.hasAttribute(SIMILAR_FLIP)).toBe(false);
+    expect(document.getElementById('cyextv-shortcut-note')!.textContent).toBe('Near-duplicates shown');
+    f.stop!();
+  });
+
+  it('Alt+Up picks the newest line, then older ones; chat holds still meanwhile', () => {
+    document.body.innerHTML = LIST + '<div data-a-target="chat-input" contenteditable="true"></div>';
+    const pause = chatPause();
+    pause.start!(fctx());
+    const f = lineSelect();
+    f.start!(fctx());
+    const a = say(f, 'first', 'a');
+    const b = say(f, 'second', 'b');
+    key('ArrowUp', { altKey: true });
+    expect(b.hasAttribute('data-cyextv-selected')).toBe(true);
+    key('ArrowUp', { altKey: true });
+    expect(a.hasAttribute('data-cyextv-selected')).toBe(true);
+    expect(b.hasAttribute('data-cyextv-selected')).toBe(false);
+    key('ArrowDown', { altKey: true });
+    key('ArrowDown', { altKey: true });
+    expect(document.querySelector('[data-cyextv-selected]')).toBeNull();
+    key('ArrowUp', { altKey: true });
+    key('Escape');
+    expect(document.querySelector('[data-cyextv-selected]')).toBeNull();
+    f.stop!();
+    pause.stop!();
+  });
+
+  it('R replies with the site’s own button, M mentions, C copies, P pins for mods only', async () => {
+    document.body.innerHTML = LIST + '<div data-a-target="chat-input" contenteditable="true"></div>';
+    const f = lineSelect();
+    f.start!(fctx());
+    const m = say(f, 'hello there', 'nora');
+    m.insertAdjacentHTML('beforeend', '<button data-a-target="chat-reply-button"></button><button aria-label="Pin message"></button>');
+    const reply = vi.fn();
+    m.querySelector('[data-a-target="chat-reply-button"]')!.addEventListener('click', reply);
+    key('ArrowUp', { altKey: true });
+    key('r');
+    expect(reply).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-cyextv-selected]')).toBeNull();
+    key('ArrowUp', { altKey: true });
+    key('m');
+    expect(document.querySelector('[data-a-target="chat-input"]')!.textContent).toContain('@nora ');
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    (document.activeElement as HTMLElement | null)?.blur();
+    key('ArrowUp', { altKey: true });
+    key('c');
+    expect(writeText).toHaveBeenCalledWith('hello there');
+    const pin = vi.fn();
+    m.querySelector('[aria-label="Pin message"]')!.addEventListener('click', pin);
+    key('ArrowUp', { altKey: true });
+    key('p');
+    expect(pin).not.toHaveBeenCalled();
+    document.documentElement.dataset.cyextvRole = 'mod';
+    key('p');
+    expect(pin).toHaveBeenCalledTimes(1);
+    delete document.documentElement.dataset.cyextvRole;
+    f.stop!();
+  });
+
+  it('leaves Alt+Up to another text field that has focus', () => {
+    document.body.innerHTML = LIST + '<input id="other">';
+    const f = lineSelect();
+    f.start!(fctx());
+    say(f, 'hi', 'nora');
+    const other = document.getElementById('other') as HTMLInputElement;
+    other.focus();
+    key('ArrowUp', { altKey: true });
+    expect(document.querySelector('[data-cyextv-selected]')).toBeNull();
+    f.stop!();
+  });
+});
