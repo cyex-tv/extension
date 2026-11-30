@@ -803,3 +803,54 @@ describe('hotkeys', () => {
     f.stop!();
   });
 });
+
+// --- Defaults moved to cyex deck's ---------------------------------------------------------------------
+import { timestamps } from '../src/features/looks/timestamps';
+import { kick } from '../src/sites/kick';
+
+describe('defaults as cyex deck', () => {
+  it('alternate lines, timestamps, name clicks, same chatter only, follower presets, history 500', () => {
+    expect(DEFAULTS.chat.alternate).toBe(true);
+    expect(DEFAULTS.chat.timestamps).toBe(true);
+    expect(DEFAULTS.names.click).toEqual({ plain: 'card', ctrl: 'card', shift: 'card', middle: 'none' });
+    expect(DEFAULTS.similar.sameUser).toBe(true);
+    expect(DEFAULTS.mod.followerPresets).toEqual([0, 10, 30, 60, 1440, 10080, 43200, 129600]);
+    expect(DEFAULTS.chat.pauseOnHover).toBe(true);
+    expect(DEFAULTS.chat.pauseKey).toBe('alt');
+    // Sounds and permission features stay off.
+    expect(DEFAULTS.chat.mentionSound).toBe(false);
+    expect(DEFAULTS.history.enabled).toBe(false);
+    expect(DEFAULTS.notify).toEqual({ mentions: false, onlyUnfocused: true, live: false });
+  });
+  it('what someone changed stays: settings are kept as a diff from the defaults', () => {
+    const before = { chat: { alternate: false, timestamps: false }, names: { click: { ctrl: 'mention', middle: 'card' } } };
+    const s = merge(before);
+    expect(s.chat.alternate).toBe(false);
+    expect(s.chat.timestamps).toBe(false);
+    expect(s.names.click).toEqual({ plain: 'card', ctrl: 'mention', shift: 'card', middle: 'card' });
+  });
+  it('ours replace the site’s own time on the lines we time, and give it back on stop', () => {
+    document.body.innerHTML = LIST;
+    const f = timestamps();
+    f.start!(fctx());
+    chatList().insertAdjacentHTML('beforeend', line('hi').replace('<span class="chat-line__username-container">', '<span class="chat-line__timestamp">9:05</span><span class="chat-line__username-container">'));
+    const m = chatList().lastElementChild!;
+    f.message!(m, { sender: null, login: 'nora', text: 'hi', at: clock });
+    expect(m.querySelector('.cyextv-time')).not.toBeNull();
+    expect(m.querySelector('.chat-line__timestamp')!.hasAttribute('data-cyextv-site-time')).toBe(true);
+    // A line from before we started keeps the site's (we have no time for it).
+    chatList().insertAdjacentHTML('beforeend', line('old').replace('<span class="chat-line__username-container">', '<span class="chat-line__timestamp">9:00</span><span class="chat-line__username-container">'));
+    const old = chatList().lastElementChild!;
+    f.message!(old, { sender: null, login: 'nora', text: 'old', at: 0 });
+    expect(old.querySelector('.chat-line__timestamp')!.hasAttribute('data-cyextv-site-time')).toBe(false);
+    f.stop!();
+    expect(m.querySelector('.chat-line__timestamp')!.hasAttribute('data-cyextv-site-time')).toBe(false);
+  });
+  it('finds Kick’s own time at the start of a line', () => {
+    document.body.innerHTML = '<div id="chatroom-messages"><div data-index="0"><div><span>02:06 AM</span><div><button title="nora">nora</button></div><span class="font-normal">hi</span></div></div></div>';
+    const m = document.querySelector('[data-index]')!;
+    expect(kick.siteTime!(m)!.textContent).toBe('02:06 AM');
+    m.querySelector('span')!.textContent = 'not a time';
+    expect(kick.siteTime!(m)).toBeNull();
+  });
+});

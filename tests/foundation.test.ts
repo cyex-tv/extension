@@ -35,7 +35,8 @@ describe('chat settings', () => {
 
   it('start with sounds off and site-duplicating features off', () => {
     expect(CHAT_DEFAULTS.mentionSound).toBe(false);
-    expect(CHAT_DEFAULTS.timestamps).toBe(false);
+    // cyex deck's default: on. Ours stand in for the site's own on the lines they time.
+    expect(CHAT_DEFAULTS.timestamps).toBe(true);
     expect(CHAT_DEFAULTS.autoClaim).toBe(false);
     expect(Object.values(CHAT_DEFAULTS.hide).every((v) => v === false)).toBe(true);
   });

@@ -318,6 +318,9 @@ export const twitch: Site = {
     if (firstOf(doc, TWITCH_PAGE.liveNow)) return true;
     return firstOf(doc, TWITCH_PAGE.player) ? false : null;
   },
+  siteTime(message) {
+    return message.querySelector('.chat-line__timestamp, [data-a-target="chat-timestamp"]');
+  },
   lineButton(message, action) {
     const list = action === 'reply' ? REPLY_BUTTONS : PIN_BUTTONS;
     return list.flatMap((s) => [...message.querySelectorAll<HTMLElement>(s)]).find((b) => !b.closest('[data-cyextv]')) ?? null;

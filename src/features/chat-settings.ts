@@ -26,7 +26,8 @@ export type ClickKey = 'plain' | 'ctrl' | 'shift' | 'middle';
 export const CLICK_KEYS: readonly ClickKey[] = ['plain', 'ctrl', 'shift', 'middle'];
 
 export type NameSettings = { display: NameDisplay; click: Record<ClickKey, NameClick> };
-export const NAME_DEFAULTS: NameSettings = { display: 'both', click: { plain: 'card', ctrl: 'mention', shift: 'card', middle: 'card' } };
+/** cyex deck's: the card for a click with or without Ctrl or Shift, nothing for the middle button. */
+export const NAME_DEFAULTS: NameSettings = { display: 'both', click: { plain: 'card', ctrl: 'card', shift: 'card', middle: 'none' } };
 
 export function mergeNames(v: unknown): NameSettings {
   const o = isObj(v) ? v : {};
@@ -88,7 +89,7 @@ export type SimilarSettings = {
   own: boolean;
 };
 export const SIMILAR_MAX_AGE = 600;
-export const SIMILAR_DEFAULTS: SimilarSettings = { mode: 'off', threshold: 90, maxAge: 5, depth: 3, sameUser: false, own: false };
+export const SIMILAR_DEFAULTS: SimilarSettings = { mode: 'off', threshold: 90, maxAge: 5, depth: 3, sameUser: true, own: false };
 
 export function mergeSimilar(v: unknown): SimilarSettings {
   const o = isObj(v) ? v : {};

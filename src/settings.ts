@@ -385,7 +385,8 @@ function offAll<K extends string>(keys: readonly K[]): Record<K, boolean> {
 export const CHAT_DEFAULTS: ChatSettings = {
   deleted: 'strike',
   readableColors: true,
-  alternate: false,
+  // cyex deck's defaults (2026/11/30). Stored settings are a diff, so only untouched ones move.
+  alternate: true,
   separators: false,
   fontSize: 0,
   font: 'site',
@@ -399,7 +400,8 @@ export const CHAT_DEFAULTS: ChatSettings = {
   cleanZalgo: true,
   lastRead: true,
   repeats: 'off',
-  timestamps: false,
+  // Ours replace the site's own on the lines we time (src/features/looks/timestamps.ts).
+  timestamps: true,
   seconds: false,
   clock: '24h',
   mentions: true,
@@ -455,7 +457,8 @@ export const MOD_DEFAULTS: ModSettings = {
   cardHighlight: false,
   modesMenu: true,
   slowPresets: [3, 5, 10, 20, 30, 60, 120],
-  followerPresets: [0, 10, 30, 60, 1440, 10080],
+  // cyex deck's: 10 minutes to 3 months, with "any follower" (0) first.
+  followerPresets: [0, 10, 30, 60, 1440, 10080, 43200, 129600],
   nuke: false,
   nukeAction: 'timeout',
   nukeDuration: 60,

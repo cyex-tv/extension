@@ -67,7 +67,7 @@ describe('roles and presets', () => {
 
   it('streamer: counted repeats, the live hide set, faded deletes, still when unfocused, first messages', () => {
     const out = finish(picked('streamer'));
-    expect(out.chat).toMatchObject({ readableColors: true, repeats: 'count', deleted: 'faded', firstMessages: true, timestamps: false, mentionSound: false });
+    expect(out.chat).toMatchObject({ readableColors: true, repeats: 'count', deleted: 'faded', firstMessages: true, timestamps: true, mentionSound: false });
     expect(out.animateOnlyFocused).toBe(true);
     for (const k of STREAMER_HIDE) expect(out.chat.hide[k], k).toBe(true);
     // Streamers react to these, so they stay.
@@ -409,7 +409,8 @@ describe('the page', () => {
     expect(title()).toBe('Check what changes');
     expect(document.body.textContent).toContain('Change later in the cyex.tv menu: the button in the top bar.');
     const rows = () => [...document.querySelectorAll('.row')].map((r) => r.textContent);
-    expect(rows().some((r) => r!.startsWith('Show timestamps'))).toBe(false);
+    // On by default now (cyex deck's), so switching it off by hand is a change to list.
+    expect(rows()).toContain('Show timestampsOff');
     expect(rows()).toContain('Tab completionOn, with a comma');
     // Take Clean Twitch off; focus stays in the list; Undo puts it back, then take it off again.
     const remove = document.querySelector<HTMLButtonElement>('[aria-label="Leave Clean Twitch as it is"]')!;

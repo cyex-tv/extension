@@ -17,7 +17,9 @@ export function fullTime(date: Date): string {
   return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
-const CSS = '.cyextv-time{color:color-mix(in srgb,currentColor 60%,transparent);font-variant-numeric:tabular-nums;margin-right:4px}';
+/** On the site's own time where ours is drawn: hidden, so a line never shows two. */
+const SITE_TIME = 'data-cyextv-site-time';
+const CSS = `.cyextv-time{color:color-mix(in srgb,currentColor 60%,transparent);font-variant-numeric:tabular-nums;margin-right:4px}[${SITE_TIME}]{display:none!important}`;
 
 export function timestamps(): Feature {
   let style: HTMLStyleElement | null = null;
@@ -43,11 +45,14 @@ export function timestamps(): Feature {
       span.textContent = formatTime(at, ctx.settings.chat.clock, ctx.settings.chat.seconds);
       span.title = fullTime(at);
       slot.before(span);
+      // The site's own time (its "Show timestamps" setting) goes while ours is there.
+      ctx.site.siteTime?.(message)?.setAttribute(SITE_TIME, '');
     },
     stop() {
       style?.remove();
       style = null;
       ctx?.doc.querySelectorAll('.cyextv-time').forEach((e) => e.remove());
+      ctx?.doc.querySelectorAll(`[${SITE_TIME}]`).forEach((e) => e.removeAttribute(SITE_TIME));
       ctx = null;
     },
   };

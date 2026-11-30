@@ -219,7 +219,7 @@ export const CATEGORIES: Category[] = [
           SCROLL_SECTION,
           {
             title: 'Timestamps',
-            hint: 'Twitch and Kick have their own timestamps too; use one or the other.',
+            hint: 'Where ours show, the site’s own time is hidden, so a line never has two.',
             items: [
               { kind: 'toggle', key: 'chat.timestamps', label: 'Show timestamps', hint: 'Looks like 14:03.' },
               { kind: 'toggle', key: 'chat.seconds', label: 'Seconds' },

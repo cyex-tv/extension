@@ -95,6 +95,8 @@ export interface Site {
   notices?(root: ParentNode): Element[];
   /** Whether the channel is live: true, false, or null where the page doesn't tell. */
   isLive?(doc: Document): boolean | null;
+  /** The site's own time on a line, hidden while ours is drawn there (no doubles). */
+  siteTime?(message: Element): Element | null;
   /** The line's own buttons that act on it (reply, pin), found in its hover row or menu. */
   lineButton?(message: Element, action: 'reply' | 'pin'): HTMLElement | null;
 }
