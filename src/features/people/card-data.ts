@@ -1,0 +1,188 @@
+// The user card's outside facts, as cyex deck reads them: api.ivr.fi (public, no account) for the
+// account (created, followers, Staff / Partner / Affiliate, verified bot, chat colour, badges, the
+// last stream) and the sub status in a channel (months, tier, who gifted it, follow age); roles.tv
+// for where someone is mod, VIP, founder or artist elsewhere; 7tv.io for their 7TV profile. Every
+// call goes through the background's fetch (timeouts, caching, the optional host permissions);
+// anything shaped oddly is dropped, and only digits and Twitch logins ever go into an address.
+import { type FetchJson, arr, isObject, num, str } from '../../providers/types';
+
+export const IVR = 'https://api.ivr.fi/v2/twitch';
+export const ROLES = 'https://roles.tv/api';
+const LOGIN = /^[a-z0-9_]{1,25}$/;
+const DIGITS = /^\d{1,20}$/;
+const HEX = /^#[0-9a-f]{6}$/i;
+
+const text = (v: unknown, max = 200): string | null => {
+  const s = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, ' ').trim() : '';
+  return s ? s.slice(0, max) : null;
+};
+const time = (v: unknown): number | null => {
+  const t = typeof v === 'string' ? Date.parse(v) : NaN;
+  return Number.isFinite(t) ? t : null;
+};
+
+export type IvrUser = {
+  id: string | null;
+  createdAt: number | null;
+  followers: number | null;
+  staff: boolean;
+  partner: boolean;
+  affiliate: boolean;
+  verifiedBot: boolean;
+  chatColor: string | null;
+  /** Their global badges' titles. */
+  badges: string[];
+  lastLive: number | null;
+  lastTitle: string | null;
+  /** Live now (that stream is the last one). */
+  live: boolean;
+};
+
+/** `/v2/twitch/user?login=` answers a list; an unknown login gives `[]` (null here). */
+export function readIvrUser(raw: unknown): IvrUser | null {
+  const u = arr(raw)[0];
+  if (!isObject(u)) return null;
+  const roles = isObject(u.roles) ? u.roles : {};
+  const last = isObject(u.lastBroadcast) ? u.lastBroadcast : {};
+  const lastLive = time(last.startedAt);
+  const id = str(u.id);
+  const color = str(u.chatColor);
+  const followers = num(u.followers);
+  return {
+    id: id && DIGITS.test(id) ? id : null,
+    createdAt: time(u.createdAt),
+    followers: followers !== undefined && followers >= 0 ? Math.round(followers) : null,
+    staff: roles.isStaff === true,
+    partner: roles.isPartner === true,
+    affiliate: roles.isAffiliate === true,
+    verifiedBot: u.verifiedBot === true,
+    chatColor: color && HEX.test(color) ? color.toLowerCase() : null,
+    badges: arr(u.badges).flatMap((b) => (isObject(b) ? (text(b.title, 60) ?? []) : [])).slice(0, 20),
+    lastLive,
+    lastTitle: lastLive !== null ? text(last.title) : null,
+    live: lastLive !== null && u.stream !== null && u.stream !== undefined,
+  };
+}
+
+export type SubStatus = {
+  /** They hide it; nothing else is known. */
+  hidden: boolean;
+  followedAt: number | null;
+  months: number;
+  active: boolean;
+  /** `1`, `2`, `3` or `prime`, while active. */
+  tier: string | null;
+  gift: boolean;
+  /** Who gifted it (display name, else login); null for an anonymous gift or none. */
+  gifter: string | null;
+};
+
+export function readSubAge(raw: unknown): SubStatus | null {
+  if (!isObject(raw)) return null;
+  const meta = isObject(raw.meta) ? raw.meta : null;
+  const gift = meta && isObject(meta.giftMeta) ? meta.giftMeta : null;
+  const g = gift && isObject(gift.gifter) ? gift.gifter : null;
+  const months = isObject(raw.cumulative) ? num(raw.cumulative.months) : undefined;
+  const tier = meta ? (meta.type === 'prime' ? 'prime' : (str(meta.tier)?.match(/^[123]$/)?.[0] ?? '1')) : null;
+  return {
+    hidden: raw.statusHidden === true,
+    followedAt: time(raw.followedAt),
+    months: months !== undefined && months > 0 ? Math.round(months) : 0,
+    active: !!meta,
+    tier,
+    gift: !!gift,
+    gifter: g ? (text(g.displayName, 25) ?? text(g.login, 25)) : null,
+  };
+}
+
+export async function ivrUser(fetch: FetchJson, login: string): Promise<IvrUser | null> {
+  if (!LOGIN.test(login)) return null;
+  return readIvrUser(await fetch(`${IVR}/user?login=${login}`));
+}
+
+export async function subAge(fetch: FetchJson, login: string, channel: string): Promise<SubStatus | null> {
+  if (!LOGIN.test(login) || !LOGIN.test(channel)) return null;
+  return readSubAge(await fetch(`${IVR}/subage/${login}/${channel}`));
+}
+
+// --- roles.tv -----------------------------------------------------------------------------------
+
+export type OtherRole = 'mod' | 'vip' | 'founder' | 'artist';
+export const OTHER_ROLES: readonly OtherRole[] = ['mod', 'vip', 'founder', 'artist'];
+const ROLE_PATH: Record<OtherRole, string> = { mod: 'moderators', vip: 'vips', founder: 'founders', artist: 'artists' };
+export type RoleCounts = Record<OtherRole, number>;
+export type RoleChannel = { login: string; name: string; active: boolean };
+export type RolePage = { channels: RoleChannel[]; total: number };
+
+export function readRoleCounts(raw: unknown): RoleCounts {
+  const data = isObject(raw) && isObject(raw.data) ? raw.data : {};
+  const r = isObject(data.roles) ? data.roles : {};
+  const n = (v: unknown) => Math.max(0, Math.round(num(v) ?? 0));
+  return { mod: n(r.moderators), vip: n(r.vips), founder: n(r.founders), artist: n(r.artists) };
+}
+
+export function readRolePage(raw: unknown): RolePage {
+  const o = isObject(raw) ? raw : {};
+  const channels = arr(o.data).flatMap((c): RoleChannel[] => {
+    if (!isObject(c)) return [];
+    const login = str(c.login)?.toLowerCase();
+    if (!login || !LOGIN.test(login)) return [];
+    return [{ login, name: text(c.displayName, 25) ?? login, active: c.active !== false }];
+  });
+  return { channels, total: Math.max(channels.length, Math.round(num(o.total) ?? 0)) };
+}
+
+export async function roleCounts(fetch: FetchJson, id: string): Promise<RoleCounts | null> {
+  if (!DIGITS.test(id)) return null;
+  const raw = await fetch(`${ROLES}/user/id/${id}`);
+  return raw === null ? null : readRoleCounts(raw);
+}
+
+export async function rolePage(fetch: FetchJson, id: string, role: OtherRole, perPage = 20): Promise<RolePage> {
+  if (!DIGITS.test(id)) return { channels: [], total: 0 };
+  return readRolePage(await fetch(`${ROLES}/stats/user/${ROLE_PATH[role]}/id/${id}?per_page=${perPage}`));
+}
+
+// --- 7TV profile ----------------------------------------------------------------------------------
+
+const SEVENTV_ID = /^[0-9A-Za-z]{10,40}$/;
+
+/** Their 7TV profile's address, when they have a 7TV account. */
+export async function seventvProfile(fetch: FetchJson, twitchId: string): Promise<string | null> {
+  if (!DIGITS.test(twitchId)) return null;
+  const raw = await fetch(`https://7tv.io/v3/users/twitch/${twitchId}`);
+  const id = isObject(raw) && isObject(raw.user) ? str(raw.user.id) : undefined;
+  return id && SEVENTV_ID.test(id) ? `https://7tv.app/users/${id}` : null;
+}
+
+// --- Formats ------------------------------------------------------------------------------------
+
+/** 12345 → "12,345". */
+export const count = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/** How long ago, roughly: "3 years", "5 months", "12 days", "4 hours". */
+export function ago(ms: number, now: number): string {
+  const s = Math.max(0, (now - ms) / 1000);
+  const units: [number, string][] = [
+    [31_536_000, 'year'],
+    [2_592_000, 'month'],
+    [86_400, 'day'],
+    [3600, 'hour'],
+    [60, 'minute'],
+  ];
+  for (const [size, unit] of units) {
+    const n = Math.floor(s / size);
+    if (n >= 1) return `${n} ${unit}${n === 1 ? '' : 's'}`;
+  }
+  return 'moments';
+}
+
+/** "Tier 1, 14 months, gift from x" or "Not subscribed, 38 months before". */
+export function subText(s: SubStatus, withGifter: boolean): string {
+  if (s.hidden) return 'Hidden by them';
+  if (!s.active) return s.months ? `Not now, ${s.months} month${s.months === 1 ? '' : 's'} before` : 'Not subscribed';
+  const tier = s.tier === 'prime' ? 'Prime' : `Tier ${s.tier ?? '1'}`;
+  const months = s.months ? `, ${s.months} month${s.months === 1 ? '' : 's'}` : '';
+  const gift = s.gift && withGifter ? `, gift from ${s.gifter ?? 'someone anonymous'}` : s.gift ? ', a gift' : '';
+  return `${tier}${months}${gift}`;
+}

@@ -1,0 +1,481 @@
+// More on the site's user card (Twitch), as cyex deck's usercard shows it, each item with its own
+// switch (Settings > Users > Usercard): Staff / Partner / Affiliate and Verified bot chips, the
+// 7TV or cyex.tv paint's name, every badge on their latest line, their user id and chat colour
+// with copy buttons, the 7TV profile, a way to follow where Twitch's card has no button, account
+// age, followers, last live, sub status with who gifted it, follow age, roles in other channels,
+// and buttons of your own. What the page already shows (their latest line) is read from it; the
+// rest is asked of api.ivr.fi and roles.tv, each only once switched on (and granted), and of
+// 7tv.io for the profile. Text goes in with textContent only.
+import { OPEN_PAGE_MESSAGE } from '../../menu/button';
+import { type CardButton, type CardSettings, ivrNeeds } from '../tools-settings';
+import { expandBody, expandTyped } from '../composer/commands';
+import { type LocalLists, localLists } from '../composer/lists';
+import { chatSender } from '../moderation/send';
+import type { Feature, FeatureContext } from '../types';
+import {
+  type IvrUser,
+  OTHER_ROLES,
+  type OtherRole,
+  type RoleCounts,
+  type RolePage,
+  type SubStatus,
+  ago,
+  count,
+  ivrUser,
+  roleCounts,
+  rolePage,
+  seventvProfile,
+  subAge,
+  subText,
+} from './card-data';
+import { day } from './card-logs';
+
+const ATTR = 'data-cyextv-cardfacts';
+export const SETTINGS_PAGE = 'options.html#users/usercard';
+const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
+const CSS = `
+[${ATTR}]{color:inherit;font-size:12px;padding:8px 10px;border-top:1px solid ${BORDER};text-align:left;display:grid;gap:6px}
+[${ATTR}] .cyextv-cf-chips,[${ATTR}] .cyextv-cf-badges,[${ATTR}] .cyextv-cf-buttons{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+[${ATTR}] .cyextv-cf-chip{padding:0 6px;border:1px solid ${BORDER};border-radius:3px;line-height:18px;white-space:nowrap}
+[${ATTR}] .cyextv-cf-badges img{height:18px;width:auto}
+[${ATTR}] .cyextv-cf-grid{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 10px;align-items:baseline}
+[${ATTR}] .cyextv-cf-key{opacity:.6}
+[${ATTR}] .cyextv-cf-val{min-width:0;overflow-wrap:anywhere;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+[${ATTR}] .cyextv-cf-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;border:1px solid ${BORDER};vertical-align:middle}
+[${ATTR}] .cyextv-cf-note{opacity:.6}
+[${ATTR}] .cyextv-cf-btn{font:inherit;color:inherit;background:transparent;border:1px solid ${BORDER};border-radius:3px;padding:2px 8px;cursor:pointer;text-decoration:none;display:inline-block}
+[${ATTR}] .cyextv-cf-btn:hover{background:color-mix(in srgb, currentColor 8%, transparent)}
+[${ATTR}] .cyextv-cf-btn:active{opacity:.6;transition:none}
+[${ATTR}] .cyextv-cf-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+[${ATTR}] .cyextv-cf-mini{border:0;padding:0 2px;text-decoration:underline;opacity:.75}
+[${ATTR}] .cyextv-cf-list{max-height:120px;overflow-y:auto;overscroll-behavior:contain}
+[${ATTR}] .cyextv-cf-off{opacity:.5;text-decoration:line-through}
+`;
+
+/** A lookup's state: not asked (switched off), on its way, an answer, nothing known, or why not. */
+export type Ask<T> = { state: 'off' } | { state: 'loading' } | { state: 'ok'; value: T } | { state: 'none' } | { state: 'error'; why: 'permission' | 'failed' };
+
+export type CardBadge = { src: string; alt: string };
+
+/** Everything the section draws for one person. */
+export type Facts = {
+  login: string;
+  channel: string | null;
+  self: boolean;
+  id: string | null;
+  color: string | null;
+  badges: CardBadge[];
+  paint: string | null;
+  followMissing: boolean;
+  seventv: Ask<string>;
+  ivr: Ask<IvrUser>;
+  sub: Ask<SubStatus>;
+  roles: Ask<RoleCounts>;
+  /** The role whose channels are open, and that page. */
+  rolesOpen: { role: OtherRole; page: Ask<RolePage> } | null;
+};
+
+export type FactsHooks = {
+  now: number;
+  copy: (text: string) => void;
+  run: (b: CardButton) => void;
+  openRole: (role: OtherRole) => void;
+  openSettings?: () => void;
+};
+
+const ROLE_LABEL: Record<OtherRole, string> = { mod: 'Mod', vip: 'VIP', founder: 'Founder', artist: 'Artist' };
+
+const el = <K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] => {
+  const e = doc.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+function btn(doc: Document, text: string, onclick: () => void, cls = 'cyextv-cf-btn', label?: string): HTMLButtonElement {
+  const b = el(doc, 'button', cls, text);
+  b.type = 'button';
+  if (label) {
+    b.title = label;
+    b.setAttribute('aria-label', label);
+  }
+  b.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onclick();
+  });
+  return b;
+}
+
+function link(doc: Document, text: string, href: string, label: string): HTMLAnchorElement {
+  const a = el(doc, 'a', 'cyextv-cf-btn', text);
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noreferrer noopener';
+  a.title = label;
+  return a;
+}
+
+const WHY: Record<'permission' | 'failed', string> = { permission: 'needs your OK in the browser', failed: 'didn’t answer' };
+
+/** (Re)draws the section for `f` under the settings `c`. */
+export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: FactsHooks): void {
+  const doc = root.ownerDocument;
+  const s = c.show;
+  const parts: HTMLElement[] = [];
+  const user = f.ivr.state === 'ok' ? f.ivr.value : null;
+
+  // Chips: Staff, Partner, Affiliate, Verified bot.
+  const chips = el(doc, 'div', 'cyextv-cf-chips');
+  if (user && s.chips) for (const [on, t] of [[user.staff, 'Staff'], [user.partner, 'Partner'], [user.affiliate, 'Affiliate']] as const) if (on) chips.append(el(doc, 'span', 'cyextv-cf-chip', t));
+  if (user && s.verifiedBot && user.verifiedBot) chips.append(el(doc, 'span', 'cyextv-cf-chip', 'Verified bot'));
+  if (chips.childNodes.length) parts.push(chips);
+
+  // Every badge on their latest line here, then their global ones Twitch lists.
+  if (s.badges && (f.badges.length || user?.badges.length)) {
+    const row = el(doc, 'div', 'cyextv-cf-badges');
+    for (const b of f.badges) {
+      const img = el(doc, 'img', '');
+      img.src = b.src;
+      img.alt = b.alt;
+      img.title = b.alt;
+      img.decoding = 'async';
+      row.append(img);
+    }
+    if (!f.badges.length && user) row.append(el(doc, 'span', 'cyextv-cf-note', user.badges.join(', ')));
+    parts.push(row);
+  }
+
+  const grid = el(doc, 'div', 'cyextv-cf-grid');
+  const fact = (key: string, ...value: (Node | string)[]) => {
+    const v = el(doc, 'span', 'cyextv-cf-val');
+    v.append(...value);
+    grid.append(el(doc, 'span', 'cyextv-cf-key', key), v);
+  };
+  const copy = (what: string, value: string) => btn(doc, 'Copy', () => hooks.copy(value), 'cyextv-cf-btn cyextv-cf-mini', `Copy ${what}`);
+
+  if (s.paint && f.paint) fact('Paint', f.paint);
+  if (s.userId && f.id) fact('User ID', f.id, copy('user ID', f.id));
+  const color = f.color ?? user?.chatColor ?? null;
+  if (s.chatColor && color) {
+    const sw = el(doc, 'span', 'cyextv-cf-swatch');
+    sw.style.background = color;
+    fact('Chat colour', sw, color, copy('chat colour', color));
+  }
+  if (user) {
+    if (s.created && user.createdAt !== null) fact('Created', `${day(user.createdAt)} (${ago(user.createdAt, hooks.now)})`);
+    if (s.followers && user.followers !== null) fact('Followers', count(user.followers));
+    if (s.lastLive) {
+      if (user.live) fact('Live', user.lastTitle ? `now: ${user.lastTitle}` : 'now');
+      else if (user.lastLive !== null) fact('Last live', `${ago(user.lastLive, hooks.now)} ago${user.lastTitle ? `: ${user.lastTitle}` : ''}`);
+      else fact('Last live', 'never, as far as Twitch says');
+    }
+  }
+  const sub = f.sub.state === 'ok' ? f.sub.value : null;
+  if (sub && !f.self) {
+    if (s.sub) fact('Sub', subText(sub, s.gifter));
+    else if (s.gifter && sub.gift) fact('Gift from', sub.gifter ?? 'someone anonymous');
+    if (s.followAge) fact('Follows', sub.followedAt !== null ? `since ${day(sub.followedAt)} (${ago(sub.followedAt, hooks.now)})` : 'not following');
+  }
+  if (f.roles.state === 'ok') {
+    const counts = f.roles.value;
+    const held = OTHER_ROLES.filter((r) => counts[r] > 0);
+    if (!held.length) fact('Elsewhere', 'no roles roles.tv knows of');
+    else
+      fact(
+        'Elsewhere',
+        ...held.map((r) => {
+          const open = f.rolesOpen?.role === r;
+          const b = btn(doc, `${ROLE_LABEL[r]} in ${count(counts[r])}`, () => hooks.openRole(r), 'cyextv-cf-btn cyextv-cf-mini', `Channels where they are ${ROLE_LABEL[r]}, from roles.tv`);
+          b.setAttribute('aria-expanded', String(open));
+          return b;
+        }),
+      );
+  }
+  if (grid.childNodes.length) parts.push(grid);
+
+  const open = f.rolesOpen;
+  if (open) {
+    const list = el(doc, 'div', 'cyextv-cf-list');
+    if (open.page.state === 'loading') list.textContent = 'Looking on roles.tv…';
+    else if (open.page.state === 'ok') {
+      const p = open.page.value;
+      p.channels.forEach((ch, i) => {
+        const a = el(doc, 'span', ch.active ? '' : 'cyextv-cf-off', ch.name.toLowerCase() === ch.login ? ch.name : `${ch.name} (${ch.login})`);
+        if (!ch.active) a.title = 'Taken away since';
+        list.append(a);
+        if (i < p.channels.length - 1) list.append(', ');
+      });
+      if (p.total > p.channels.length) list.append(` and ${count(p.total - p.channels.length)} more`);
+      if (!p.channels.length) list.textContent = 'None listed.';
+    } else list.textContent = 'roles.tv didn’t answer.';
+    parts.push(list);
+  }
+
+  // Lookups still on their way, or that couldn't be made.
+  const notes: string[] = [];
+  const pending = [f.ivr, f.sub, f.roles].some((a) => a.state === 'loading');
+  if (pending) notes.push('Looking them up…');
+  let permission = false;
+  for (const [ask, host] of [
+    [f.ivr, 'api.ivr.fi'],
+    [f.sub, 'api.ivr.fi'],
+    [f.roles, 'roles.tv'],
+  ] as const) {
+    if (ask.state !== 'error') continue;
+    const t = `${host} ${WHY[ask.why]}.`;
+    if (!notes.includes(t)) notes.push(t);
+    if (ask.why === 'permission') permission = true;
+  }
+  if (notes.length) {
+    const n = el(doc, 'div', 'cyextv-cf-note', notes.join(' '));
+    n.setAttribute('role', 'status');
+    if (permission && hooks.openSettings) n.append(' ', btn(doc, 'Open settings', hooks.openSettings, 'cyextv-cf-btn cyextv-cf-mini'));
+    parts.push(n);
+  }
+
+  const buttons = el(doc, 'div', 'cyextv-cf-buttons');
+  if (s.seventvProfile && f.seventv.state === 'ok') buttons.append(link(doc, '7TV profile', f.seventv.value, `${f.login} on 7TV`));
+  if (s.follow && f.followMissing && !f.self) buttons.append(link(doc, 'Follow on their page', `https://www.twitch.tv/${f.login}`, 'Twitch’s card has no follow button here; their channel page does'));
+  for (const b of c.buttons) buttons.append(btn(doc, b.label, () => hooks.run(b), 'cyextv-cf-btn', b.command));
+  if (buttons.childNodes.length) parts.push(buttons);
+
+  root.replaceChildren(...parts);
+  root.hidden = parts.length === 0;
+}
+
+const DIGITS = /^\d{1,20}$/;
+const SAFE_SRC = /^https:\/\/[^\s"'<>\\`]{1,2000}$/;
+
+/** `rgb(1, 2, 3)` (or a hex) as `#010203`; null for anything see-through or odd. */
+export function hexColor(css: string): string | null {
+  const t = css.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(t)) return t;
+  const m = /^rgba?\(\s*(\d{1,3})[,\s]+(\d{1,3})[,\s]+(\d{1,3})(?:[,\s/]+([\d.]+%?))?\s*\)$/.exec(t);
+  if (!m) return null;
+  if (m[4] !== undefined && parseFloat(m[4]) === 0) return null;
+  return `#${[m[1], m[2], m[3]].map((n) => Math.min(255, Number(n)).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** What their latest line on the page says: id, colour, badges, paint. */
+export function fromLine(ctx: Pick<FeatureContext, 'doc' | 'site'>, login: string): { id: string | null; color: string | null; badges: CardBadge[]; paint: string | null } {
+  const none = { id: null, color: null, badges: [], paint: null };
+  const list = ctx.site.chatList(ctx.doc);
+  if (!list) return none;
+  const lines = ctx.site.messages(list);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = lines[i]!;
+    if (ctx.site.login(m) !== login) continue;
+    const sender = ctx.site.sender(m);
+    const name = ctx.site.nameElement(m);
+    const badges: CardBadge[] = [];
+    for (const img of m.querySelectorAll<HTMLImageElement>('img.chat-badge, [data-a-target="chat-badge"] img, .cyextv-badges img')) {
+      const src = img.getAttribute('src') ?? '';
+      const alt = (img.getAttribute('alt') ?? '').slice(0, 80);
+      if (SAFE_SRC.test(src) && !badges.some((b) => b.src === src)) badges.push({ src, alt });
+      if (badges.length >= 20) break;
+    }
+    const paint = name?.dataset.cyextvPaintName?.slice(0, 80) ?? null;
+    // A paint owns the colour then: the site's own colour is under it, else unknown.
+    const color = name ? hexColor(name.style.color) : null;
+    return { id: sender && DIGITS.test(sender) ? sender : null, color: name?.dataset.cyextvPaint ? null : color, badges, paint };
+  }
+  return none;
+}
+
+const FOLLOW_BUTTONS = '[data-a-target="follow-button"], [data-a-target="unfollow-button"], [data-test-selector="follow-button"], [data-test-selector="unfollow-button"], button[aria-label^="Follow" i], button[aria-label^="Unfollow" i]';
+
+const whyOf = (e: unknown): 'permission' | 'failed' => (e instanceof Error && /no_permission/.test(e.message) ? 'permission' : 'failed');
+
+async function ask<T>(p: () => Promise<T | null>): Promise<Ask<T>> {
+  try {
+    const v = await p();
+    return v === null ? { state: 'none' } : { state: 'ok', value: v };
+  } catch (e) {
+    return { state: 'error', why: whyOf(e) };
+  }
+}
+
+/** The text a card button sends: {user} is the card's person, {channel} this chat; your own commands expanded. */
+export function buttonText(b: CardButton, vars: { user: string; channel: string; self: string }, lists: LocalLists, platform: 'twitch' | 'kick'): string | null {
+  const text = expandBody(b.command, { user: vars.user, channel: vars.channel, args: [] });
+  if (!text) return null;
+  const custom = expandTyped(text, platform, lists.commands.list(), { user: vars.self, channel: vars.channel });
+  return (custom ?? text) || null;
+}
+
+export type CardFactsDeps = { sender?: (ctx: FeatureContext) => (text: string) => boolean; lists?: LocalLists };
+
+export function cardFacts(deps: CardFactsDeps = {}): Feature {
+  let ctx: FeatureContext | null = null;
+  let observer: MutationObserver | null = null;
+  let style: HTMLStyleElement | null = null;
+  let frame = 0;
+  let shown: { el: HTMLElement; key: string; facts: Facts; sig: string } | null = null;
+  const lists = deps.lists ?? localLists;
+
+  const schedule = () => {
+    if (frame || !ctx) return;
+    const win = ctx.doc.defaultView;
+    if (win) frame = win.requestAnimationFrame(sync);
+    else sync();
+  };
+
+  const signature = (f: Facts) => JSON.stringify([f.id, f.color, f.badges.length, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state]);
+
+  function hooks(c: FeatureContext, f: Facts): FactsHooks {
+    return {
+      now: c.now(),
+      copy: (t) => void c.doc.defaultView?.navigator.clipboard?.writeText(t).catch(() => {}),
+      run: (b) => {
+        const text = buttonText(b, { user: f.login, channel: f.channel ?? '', self: c.site.self(c.doc) ?? '' }, lists, c.site.platform);
+        if (text) (deps.sender ? deps.sender(c) : chatSender(c.doc, c.site))(text);
+      },
+      openRole: (role) => {
+        if (f.rolesOpen?.role === role) f.rolesOpen = null;
+        else if (f.id && c.fetch) {
+          const open: Facts['rolesOpen'] = { role, page: { state: 'loading' } };
+          f.rolesOpen = open;
+          void ask(() => rolePage(c.fetch!, f.id!, role)).then((page) => {
+            if (f.rolesOpen !== open) return;
+            open.page = page;
+            schedule();
+          });
+        }
+        schedule();
+      },
+      ...(c.send ? { openSettings: () => void c.send!({ type: OPEN_PAGE_MESSAGE, page: SETTINGS_PAGE }).catch(() => {}) } : {}),
+    };
+  }
+
+  /** Starts the lookups the settings ask for. */
+  function begin(c: FeatureContext, login: string, card: Element): Facts {
+    const cs = c.settings.card;
+    const channel = c.channel()?.login ?? null;
+    const self = c.site.self(c.doc) === login;
+    const line = fromLine(c, login);
+    const needs = ivrNeeds(cs);
+    const f: Facts = {
+      login,
+      channel,
+      self,
+      ...line,
+      followMissing: !card.querySelector(FOLLOW_BUTTONS),
+      seventv: { state: 'off' },
+      ivr: needs.user && c.fetch ? { state: 'loading' } : { state: 'off' },
+      sub: needs.subage && c.fetch && channel && !self ? { state: 'loading' } : { state: 'off' },
+      roles: cs.roles && c.fetch ? { state: 'loading' } : { state: 'off' },
+      rolesOpen: null,
+    };
+    const fetch = c.fetch;
+    if (!fetch) return f;
+    const current = () => shown?.facts === f && ctx === c;
+    const done = () => current() && schedule();
+    // The id: their line's, else api.ivr.fi's (when it is asked anyway).
+    const userAsk = f.ivr.state === 'loading' ? ask(() => ivrUser(fetch, login)) : null;
+    const idNow = async (): Promise<string | null> => {
+      if (f.id) return f.id;
+      const u = userAsk ? await userAsk : null;
+      return u?.state === 'ok' ? u.value.id : null;
+    };
+    if (userAsk)
+      void userAsk.then((r) => {
+        f.ivr = r;
+        if (r.state === 'ok' && !f.id && r.value.id) f.id = r.value.id;
+        done();
+      });
+    if (f.sub.state === 'loading')
+      void ask(() => subAge(fetch, login, channel!)).then((r) => {
+        f.sub = r;
+        done();
+      });
+    if (f.roles.state === 'loading')
+      void idNow().then(async (id) => {
+        f.roles = id ? await ask(() => roleCounts(fetch, id)) : { state: 'none' };
+        done();
+      });
+    if (cs.show.seventvProfile)
+      void idNow().then(async (id) => {
+        if (!id) return;
+        f.seventv = await ask(() => seventvProfile(fetch, id));
+        done();
+      });
+    return f;
+  }
+
+  function sync(): void {
+    frame = 0;
+    const c = ctx;
+    if (!c) return;
+    const found = c.site.userCard(c.doc);
+    if (!found) {
+      shown = null;
+      return;
+    }
+    const key = `${c.channel()?.id ?? ''}:${found.login}`;
+    let el = found.card.querySelector<HTMLElement>(`[${ATTR}]`);
+    if (shown && shown.key === key && el && shown.el === el) {
+      // Their line may have arrived since: id, colour, badges.
+      const f = shown.facts;
+      if (!f.id || !f.badges.length) {
+        const l = fromLine(c, found.login);
+        if (l.badges.length) f.badges = l.badges;
+        f.id ??= l.id;
+        f.color ??= l.color;
+        f.paint ??= l.paint;
+      }
+      const sig = signature(shown.facts);
+      if (sig === shown.sig) return;
+      shown.sig = sig;
+      fillFacts(el, shown.facts, c.settings.card, hooks(c, shown.facts));
+      return;
+    }
+    el?.remove();
+    el = c.doc.createElement('div');
+    el.setAttribute(ATTR, found.login);
+    el.setAttribute('data-cyextv', '');
+    // Ahead of our other parts of the card (mod bar, notes, messages).
+    const first = found.card.querySelector('[data-cyextv-modbar], [data-cyextv-usercard-notes], [data-cyextv-usercard]');
+    if (first) first.before(el);
+    else found.card.append(el);
+    const reuse = shown?.key === key ? shown.facts : null;
+    shown = { el, key, facts: reuse ?? ({} as Facts), sig: '' };
+    if (!reuse) shown.facts = begin(c, found.login, found.card);
+    shown.sig = signature(shown.facts);
+    fillFacts(el, shown.facts, c.settings.card, hooks(c, shown.facts));
+  }
+
+  return {
+    id: 'cardFacts',
+    enabled: (s) => s.card.ivr || s.card.roles || s.card.buttons.length > 0 || Object.values(s.card.show).some(Boolean),
+    start(c) {
+      if (c.site.platform !== 'twitch') return;
+      ctx = c;
+      style = c.doc.createElement('style');
+      style.id = 'cyextv-cardfacts';
+      style.textContent = CSS;
+      c.doc.head.append(style);
+      observer = new MutationObserver((records) => {
+        const list = c.site.chatList(c.doc);
+        for (const r of records) {
+          if (list && list.contains(r.target)) continue;
+          if (shown?.el.contains(r.target)) continue;
+          if (r.addedNodes.length || r.removedNodes.length) return schedule();
+        }
+      });
+      observer.observe(c.doc.body, { childList: true, subtree: true });
+      schedule();
+    },
+    stop() {
+      observer?.disconnect();
+      observer = null;
+      if (frame) ctx?.doc.defaultView?.cancelAnimationFrame(frame);
+      frame = 0;
+      ctx?.doc.querySelectorAll(`[${ATTR}]`).forEach((n) => n.remove());
+      style?.remove();
+      style = null;
+      shown = null;
+      ctx = null;
+    },
+  };
+}
