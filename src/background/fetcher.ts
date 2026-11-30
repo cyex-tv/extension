@@ -20,11 +20,13 @@ export const FETCH_TIMEOUT_MS = 5000;
 
 /**
  * Hosts reached only once the user switched their feature on (optional host permissions), each
- * on the one path the feature uses: chat history, its gap fill from logs.cyex.app, translation.
+ * on the paths the features use: chat history, logs.cyex.app (history gap fill and the user
+ * card's earlier messages under /channel/, earlier names under /namehistory/), translation.
  */
 const OPTIONAL: { host: string; path: string; origin: string }[] = [
   { host: 'recent-messages.zneix.eu', path: '/api/v2/recent-messages/', origin: HISTORY_ORIGIN },
   { host: 'logs.cyex.app', path: '/channel/', origin: LOGS_ORIGIN },
+  { host: 'logs.cyex.app', path: '/namehistory/', origin: LOGS_ORIGIN },
   { host: 'translate.googleapis.com', path: '/translate_a/single', origin: TRANSLATE_ORIGIN },
 ];
 

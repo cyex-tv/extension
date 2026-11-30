@@ -1,6 +1,28 @@
 // Usercard messages: the latest messages of whoever's card is open, added to the site's own card.
-// Kept in memory for this session only, per channel.
+// The messages seen in this tab (kept in memory for this session only, per channel) show at
+// once; on Twitch their earlier messages are then looked up (Twitch's mod view, then
+// logs.cyex.app, as the user picked; see ./card-logs.ts) and replace them, with "Load more" for
+// older pages, and their earlier names from logs.cyex.app under them.
+import type { Find } from '../../chat/tokenize';
+import { OPEN_PAGE_MESSAGE } from '../../menu/button';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
+import {
+  type CardLine,
+  type LineSource,
+  type NameChange,
+  type SourceId,
+  FROM_TEXT,
+  day,
+  emptyText,
+  firstPage,
+  lineRow,
+  loadNames,
+  logsSource,
+  pageAsk,
+  sourceOrder,
+  stamp,
+  twitchSource,
+} from './card-logs';
 
 export type Entry = { time: number; text: string };
 
@@ -12,6 +34,7 @@ export const SHOWN = 10;
 export class MessageLog {
   // A Map keeps insertion order, so re-inserting on each message makes the first key the stalest.
   private users = new Map<string, Entry[]>();
+  private ids = new Map<string, string>();
 
   constructor(
     private perUser = PER_USER,
@@ -32,6 +55,17 @@ export class MessageLog {
     return (this.users.get(login) ?? []).slice(-n).reverse();
   }
 
+  /** The sender's platform id, when a message from them said it. */
+  idOf(login: string): string | null {
+    return this.ids.get(login) ?? null;
+  }
+
+  setId(login: string, id: string): void {
+    this.ids.delete(login);
+    this.ids.set(login, id);
+    if (this.ids.size > this.maxUsers) this.ids.delete(this.ids.keys().next().value as string);
+  }
+
   count(login: string): number {
     return this.users.get(login)?.length ?? 0;
   }
@@ -42,6 +76,7 @@ export class MessageLog {
 
   clear(): void {
     this.users.clear();
+    this.ids.clear();
   }
 }
 
@@ -54,55 +89,148 @@ export function clock(ms: number): string {
 const STYLE_ID = 'cyextv-usercardMessages';
 const SECTION = 'data-cyextv-usercard';
 const EMPTY = 'No messages from them since you opened this chat.';
+export const LOOKING = 'Looking for earlier messages…';
+export const SETTINGS_PAGE = 'options.html#users/usercard';
 
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
 [${SECTION}]{color:inherit;font-size:12px;padding:8px 10px;border-top:1px solid ${BORDER};text-align:left}
 [${SECTION}] .cyextv-uc-head{display:flex;align-items:center;gap:6px;font-weight:600;margin-bottom:6px}
 [${SECTION}] .cyextv-uc-count{font-weight:400;padding:0 6px;border:1px solid ${BORDER};border-radius:3px;font-variant-numeric:tabular-nums}
-[${SECTION}] .cyextv-uc-list{max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:3px}
+[${SECTION}] .cyextv-uc-list{max-height:180px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:3px}
 [${SECTION}] .cyextv-uc-row{display:flex;gap:8px;line-height:1.35}
 [${SECTION}] .cyextv-uc-time{flex:none;opacity:.6;font-variant-numeric:tabular-nums}
+[${SECTION}] .cyextv-uc-dated .cyextv-uc-time{min-width:6.4em}
 [${SECTION}] .cyextv-uc-text{min-width:0;overflow-wrap:anywhere}
+[${SECTION}] .cyextv-uc-row[data-deleted] .cyextv-uc-text{text-decoration:line-through;opacity:.6}
+[${SECTION}] .cyextv-uc-text .cyextv-emote img,[${SECTION}] .cyextv-uc-emote{height:20px;width:auto;vertical-align:middle;margin:-3px 0}
 [${SECTION}] .cyextv-uc-empty{opacity:.6}
+[${SECTION}] .cyextv-uc-foot{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:6px}
+[${SECTION}] .cyextv-uc-from{flex:1 1 auto;min-width:0;opacity:.6}
+[${SECTION}] .cyextv-uc-btn{font:inherit;color:inherit;background:transparent;border:1px solid ${BORDER};border-radius:3px;padding:2px 8px;cursor:pointer}
+[${SECTION}] .cyextv-uc-btn:hover{background:color-mix(in srgb, currentColor 8%, transparent)}
+[${SECTION}] .cyextv-uc-btn:active{opacity:.6;transition:none}
+[${SECTION}] .cyextv-uc-btn:disabled{opacity:.5;cursor:default}
+[${SECTION}] .cyextv-uc-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+[${SECTION}] .cyextv-uc-link{border:0;padding:0;text-decoration:underline}
+[${SECTION}] .cyextv-uc-names{margin-top:6px;opacity:.75;overflow-wrap:anywhere}
 `;
 
+/** What the card shows besides the messages seen in this tab. */
+export type CardView = {
+  /** Still asking the first source. */
+  loading: boolean;
+  /** Lines from a source (newest first), once one had some. */
+  lines: CardLine[] | null;
+  from: SourceId | null;
+  /** More, older lines to load. */
+  more: boolean;
+  /** Loading the next page. */
+  busy: boolean;
+  /** A quiet line instead of the source (nothing found, an error), with a way to settings. */
+  note: { text: string; settings: boolean } | null;
+  names: NameChange[] | null;
+};
+
+export type SectionHooks = {
+  find: Find;
+  opts: { animations: FeatureContext['settings']['animations']; tooltips: boolean };
+  now: number;
+  loadMore?: () => void;
+  openSettings?: () => void;
+};
+
+const div = (doc: Document, className: string, text?: string) => {
+  const d = doc.createElement('div');
+  d.className = className;
+  if (text !== undefined) d.textContent = text;
+  return d;
+};
+
+function btn(doc: Document, className: string, text: string, onclick: () => void): HTMLButtonElement {
+  const b = doc.createElement('button');
+  b.type = 'button';
+  b.className = className;
+  b.textContent = text;
+  b.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onclick();
+  });
+  return b;
+}
+
 /** Builds the section for a login. Text goes in with textContent only. */
-export function buildSection(doc: Document, login: string, log: MessageLog): HTMLElement {
+export function buildSection(doc: Document, login: string, log: MessageLog, view?: CardView, hooks?: SectionHooks): HTMLElement {
   const el = doc.createElement('div');
   el.setAttribute(SECTION, login);
-  const head = doc.createElement('div');
-  head.className = 'cyextv-uc-head';
+  fillSection(el, login, log, view, hooks);
+  return el;
+}
+
+/** (Re)draws the section's contents: the fetched lines once there are some, else the ones seen here. */
+export function fillSection(el: HTMLElement, login: string, log: MessageLog, view?: CardView, hooks?: SectionHooks): void {
+  const doc = el.ownerDocument;
+  const fetched = view?.lines?.length && hooks ? view.lines : null;
+  const head = div(doc, 'cyextv-uc-head');
   const title = doc.createElement('span');
   title.textContent = 'Messages';
   const count = doc.createElement('span');
   count.className = 'cyextv-uc-count';
-  count.textContent = String(log.count(login));
+  count.textContent = fetched ? `${fetched.length}${view!.more ? '+' : ''}` : String(log.count(login));
   head.append(title, count);
-  const list = doc.createElement('div');
-  list.className = 'cyextv-uc-list';
-  const entries = log.latest(login, SHOWN);
-  if (!entries.length) {
-    const empty = doc.createElement('div');
-    empty.className = 'cyextv-uc-empty';
-    empty.textContent = EMPTY;
-    list.append(empty);
+  const list = div(doc, 'cyextv-uc-list');
+  if (fetched && hooks) {
+    const today = stamp(hooks.now, hooks.now).text;
+    if (fetched.some((l) => stamp(l.at, hooks.now).text !== today)) list.classList.add('cyextv-uc-dated');
+    for (const l of fetched) list.append(lineRow(doc, l, hooks.find, hooks.opts, hooks.now));
+  } else {
+    const entries = log.latest(login, SHOWN);
+    if (!entries.length) list.append(div(doc, 'cyextv-uc-empty', EMPTY));
+    for (const e of entries) {
+      const row = div(doc, 'cyextv-uc-row');
+      const t = doc.createElement('span');
+      t.className = 'cyextv-uc-time';
+      t.textContent = clock(e.time);
+      const x = doc.createElement('span');
+      x.className = 'cyextv-uc-text';
+      x.textContent = e.text;
+      row.append(t, x);
+      list.append(row);
+    }
   }
-  for (const e of entries) {
-    const row = doc.createElement('div');
-    row.className = 'cyextv-uc-row';
-    const t = doc.createElement('span');
-    t.className = 'cyextv-uc-time';
-    t.textContent = clock(e.time);
-    const x = doc.createElement('span');
-    x.className = 'cyextv-uc-text';
-    x.textContent = e.text;
-    row.append(t, x);
-    list.append(row);
+  el.replaceChildren(head, list);
+  if (!view) return;
+  const foot = div(doc, 'cyextv-uc-foot');
+  const status = div(doc, 'cyextv-uc-from');
+  status.setAttribute('role', 'status');
+  if (view.loading) status.textContent = LOOKING;
+  else if (fetched && view.from) status.textContent = view.note ? `${FROM_TEXT[view.from]}. ${view.note.text}` : FROM_TEXT[view.from];
+  else if (view.note) status.textContent = view.note.text;
+  if (status.textContent) foot.append(status);
+  if (view.note?.settings && hooks?.openSettings) foot.append(btn(doc, 'cyextv-uc-btn cyextv-uc-link', 'Open settings', hooks.openSettings));
+  if (fetched && view.more && hooks?.loadMore) {
+    const more = btn(doc, 'cyextv-uc-btn cyextv-uc-more', view.busy ? 'Loading…' : 'Load more', hooks.loadMore);
+    more.disabled = view.busy;
+    foot.append(more);
   }
-  el.append(head, list);
-  return el;
+  if (foot.childNodes.length) el.append(foot);
+  if (view.names?.length) {
+    const names = view.names.map((n) => `${n.login} (${day(n.last)})`).join(', ');
+    const line = div(doc, 'cyextv-uc-names', `Earlier names: ${names}`);
+    line.title = 'From logs.cyex.app. The date is when they last used the name.';
+    el.append(line);
+  }
 }
+
+/** The open card's lookups: one person in one channel, with the settings they were made under. */
+type Lookup = {
+  key: string;
+  login: string;
+  view: CardView;
+  source: LineSource | null;
+  next: string | null;
+};
 
 export function usercardMessages(): Feature {
   let ctx: FeatureContext | null = null;
@@ -111,25 +239,127 @@ export function usercardMessages(): Feature {
   let observer: MutationObserver | null = null;
   let frame = 0;
   let style: HTMLStyleElement | null = null;
-  // The section in the open card and the count it was drawn with (to redraw when it changes).
-  let shown: { el: HTMLElement; login: string; count: number } | null = null;
+  // The section in the open card and what it was drawn with (to redraw when that changes).
+  let shown: { el: HTMLElement; login: string; sig: string } | null = null;
+  let lookup: Lookup | null = null;
+
+  const wantsLookup = (c: FeatureContext) => c.site.platform === 'twitch' && (c.settings.chat.usercardLogs !== 'off' || c.settings.chat.usercardNames);
+
+  function hooks(c: FeatureContext, l: Lookup | null): SectionHooks {
+    const id = l ? log.idOf(l.login) : null;
+    return {
+      find: (w) => c.index.find(w, id ?? undefined),
+      opts: { animations: c.settings.animations, tooltips: c.settings.tooltips },
+      now: c.now(),
+      loadMore: () => void more(),
+      ...(c.send ? { openSettings: () => void c.send!({ type: OPEN_PAGE_MESSAGE, page: SETTINGS_PAGE }).catch(() => {}) } : {}),
+    };
+  }
+
+  const signature = (login: string, l: Lookup | null) =>
+    l?.login === login
+      ? `${l.view.lines ? `f${l.view.lines.length}` : `s${log.count(login)}`}:${l.view.loading}:${l.view.busy}:${l.view.more}:${l.view.note?.text ?? ''}:${l.view.names?.length ?? -1}`
+      : `s${log.count(login)}`;
+
+  /** Starts the lookups for `login` (once per person, channel and settings). */
+  function begin(c: FeatureContext, login: string): Lookup | null {
+    if (!wantsLookup(c)) return null;
+    const ch = c.channel();
+    if (!ch) return null;
+    const s = c.settings.chat;
+    const key = `${ch.id}:${ch.login}:${login}:${s.usercardLogs}:${s.usercardNames}`;
+    if (lookup?.key === key) return lookup;
+    const twitch = twitchSource(pageAsk(c.doc), ch.id, login, log.idOf(login));
+    const idNow = () => twitch.userId() ?? log.idOf(login);
+    const fetch = c.fetch;
+    const sources: LineSource[] = sourceOrder(s.usercardLogs).flatMap((id): LineSource[] =>
+      id === 'twitch' ? [twitch] : fetch ? [logsSource(fetch, ch.login, { login, id: idNow }, c.now)] : [],
+    );
+    const l: Lookup = { key, login, source: null, next: null, view: { loading: sources.length > 0, lines: null, from: null, more: false, busy: false, note: null, names: null } };
+    lookup = l;
+    const current = () => lookup === l && ctx === c;
+    void (async () => {
+      if (sources.length) {
+        const got = await firstPage(sources);
+        if (!current()) return;
+        l.view.loading = false;
+        if (got.source) {
+          l.source = got.source;
+          l.next = got.next;
+          l.view.lines = got.lines;
+          l.view.from = got.source.id;
+          l.view.more = got.next !== null;
+        } else l.view.note = emptyText(got.why);
+        schedule();
+      }
+      if (!s.usercardNames || !fetch) return;
+      // The id from Twitch's answer or a message seen here; else Twitch's own lookup of it.
+      let id = idNow();
+      if (!id && !sources.includes(twitch)) {
+        await twitch.page(null).catch(() => null);
+        id = twitch.userId();
+      }
+      const names = id ? await loadNames(fetch, id, login) : null;
+      if (!current()) return;
+      l.view.names = names;
+      schedule();
+    })();
+    return l;
+  }
+
+  async function more(): Promise<void> {
+    const l = lookup;
+    const c = ctx;
+    if (!l || !c || !l.source || l.next === null || l.view.busy || !l.view.lines) return;
+    l.view.busy = true;
+    schedule();
+    const r = await l.source.page(l.next).catch(() => ({ kind: 'error' as const, reason: 'failed' as const }));
+    if (lookup !== l || ctx !== c) return;
+    l.view.busy = false;
+    if (r.kind === 'lines') {
+      const seen = new Set(l.view.lines.map((x) => x.id));
+      l.view.lines = [...l.view.lines, ...r.lines.filter((x) => !x.id || !seen.has(x.id))];
+      l.next = r.next;
+      l.view.more = r.next !== null;
+      l.view.note = null;
+    } else if (r.kind === 'none') {
+      l.next = null;
+      l.view.more = false;
+    } else l.view.note = { text: 'Couldn’t load more.', settings: false };
+    schedule();
+  }
 
   function sync(): void {
     frame = 0;
-    if (!ctx) return;
-    const found = ctx.site.userCard(ctx.doc);
+    const c = ctx;
+    if (!c) return;
+    const found = c.site.userCard(c.doc);
     if (!found) {
       shown = null;
       return;
     }
+    const l = begin(c, found.login);
+    const view = l?.login === found.login ? l.view : undefined;
     const existing = found.card.querySelector<HTMLElement>(`[${SECTION}]`);
-    const count = log.count(found.login);
-    if (existing && shown?.el === existing && shown.login === found.login && shown.count === count) return;
-    // Another login in the same card element, or new messages: draw it again.
+    const sig = signature(found.login, l);
+    if (existing && shown?.el === existing && shown.login === found.login) {
+      if (shown.sig === sig) return;
+      // Same person, new content: redraw in place, keeping the list's scroll and the focus.
+      const top = existing.querySelector('.cyextv-uc-list')?.scrollTop ?? 0;
+      const active = c.doc.activeElement;
+      const focused = !!active && existing.contains(active) && active.classList.contains('cyextv-uc-more');
+      fillSection(existing, found.login, log, view, hooks(c, l));
+      const list = existing.querySelector<HTMLElement>('.cyextv-uc-list');
+      if (list) list.scrollTop = top;
+      if (focused) (existing.querySelector<HTMLElement>('.cyextv-uc-more') ?? list)?.focus({ preventScroll: true });
+      shown.sig = sig;
+      return;
+    }
+    // Another login in the same card element, or a new card: draw it again.
     existing?.remove();
-    const el = buildSection(ctx.doc, found.login, log);
+    const el = buildSection(c.doc, found.login, log, view, hooks(c, l));
     found.card.append(el);
-    shown = { el, login: found.login, count };
+    shown = { el, login: found.login, sig };
   }
 
   function schedule(): void {
@@ -146,15 +376,17 @@ export function usercardMessages(): Feature {
       ctx = c;
       log.clear();
       channelId = null;
+      lookup = null;
       style = c.doc.createElement('style');
       style.id = STYLE_ID;
       style.textContent = CSS;
       c.doc.head.append(style);
-      // Only a node added outside the chat list can be a card (chat itself changes constantly).
+      // Only a node added outside the chat list (and outside our own section) can be a card.
       observer = new MutationObserver((records) => {
         const list = c.site.chatList(c.doc);
         for (const r of records) {
           if (list && list.contains(r.target)) continue;
+          if (shown?.el.contains(r.target)) continue;
           for (const n of r.addedNodes) {
             if (n instanceof Element) return schedule();
           }
@@ -169,9 +401,11 @@ export function usercardMessages(): Feature {
       if (id !== channelId) {
         channelId = id;
         log.clear();
+        lookup = null;
         shown = null;
       }
       log.add(info.login, info.text, ctx.now());
+      if (info.sender && /^\d{1,20}$/.test(info.sender)) log.setId(info.login, info.sender);
       // While a card is open: its count, or the person it shows, may have changed.
       if (shown) schedule();
     },
@@ -184,6 +418,7 @@ export function usercardMessages(): Feature {
       style?.remove();
       style = null;
       shown = null;
+      lookup = null;
       ctx = null;
       log.clear();
     },

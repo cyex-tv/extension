@@ -513,6 +513,18 @@ export const CATEGORIES: Category[] = [
             title: 'Usercard',
             items: [
               { kind: 'toggle', key: 'chat.usercardMessages', label: 'Messages', hint: 'Their latest messages in this chat since you opened it.' },
+              {
+                kind: 'choice',
+                key: 'chat.usercardLogs',
+                label: 'Earlier messages',
+                hint: 'Twitch only. Twitch’s mod view answers for mods, the broadcaster and your own card; logs.cyex.app has the rest. logs.cyex.app asks for access once.',
+                options: [
+                  ['twitch-logs', 'Twitch, then logs.cyex.app'],
+                  ['twitch', 'Twitch only'],
+                  ['off', 'Off'],
+                ],
+              },
+              { kind: 'toggle', key: 'chat.usercardNames', label: 'Earlier names', hint: 'From logs.cyex.app. Asks for access to logs.cyex.app.' },
               { kind: 'toggle', key: 'chat.usercardNotes', label: 'Nickname and note', hint: 'Fields on the card to name someone your way and keep a note.' },
               { kind: 'toggle', key: 'chat.nicknames', label: 'Show nicknames in chat', hint: 'Instead of their display name. Hover the name for the real one and your note.' },
             ],
@@ -709,7 +721,7 @@ export const CATEGORIES: Category[] = [
         sections: [
           {
             title: 'Welcome',
-            items: [{ kind: 'link', label: 'Welcome page', hint: 'The short steps from the first install, to pick emotes and a starting look again.', href: 'onboarding.html', text: 'Show the welcome page' }],
+            items: [{ kind: 'link', label: 'Welcome page', hint: 'The short steps from the first install, to pick your roles and their switches again.', href: 'onboarding.html', text: 'Show the welcome page' }],
           },
         ],
       },

@@ -47,30 +47,41 @@ describe('the welcome page patches', () => {
   afterEach(() => vi.unstubAllGlobals());
   const press = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('#step button')].find((b) => b.textContent === text)!.click();
 
+  const pick = (label: string) => [...document.querySelectorAll<HTMLLabelElement>('.role')].find((l) => l.textContent!.startsWith(label))!.querySelector('input')!.click();
+  /** Through the roles and their steps to the review. */
+  async function toReview(...roles: string[]) {
+    press('Get started');
+    await flush();
+    for (const r of roles) pick(r);
+    press('Continue');
+    await flush();
+    for (let i = 0; i < roles.length; i++) {
+      press('Continue');
+      await flush();
+    }
+    expect(document.querySelector('h1')!.textContent).toBe('Check what changes');
+  }
+
   it('keeps a setting that was synced or changed after the page opened', async () => {
     // Another machine's settings arrive (or the popup changes one) while the page is open.
     sync[STORAGE_KEY] = { tooltips: false, theme: 'light', chat: { timestamps: true, hide: { sidebar: true } } };
-    [...document.querySelectorAll<HTMLInputElement>('.switch')][2]!.click();
-    press('Next');
-    await flush();
-    document.querySelector<HTMLInputElement>('input[value="clean"]')!.click();
-    press('Save and finish');
+    await toReview('Viewer and chatter');
+    press('Finish');
     await wait();
     const s = stored(sync);
     expect(s.tooltips).toBe(false);
     expect(s.theme).toBe('light');
     expect(s.chat.hide.sidebar).toBe(true);
     expect(s.chat.hide.topPrime).toBe(true);
-    expect(s.emotes[s.order[2]!]).toBe(false);
+    expect(s.chat.autoClaim).toBe(true);
   });
 
   it('on a fresh machine writes only what was chosen, no defaults for the keys left alone', async () => {
-    [...document.querySelectorAll<HTMLInputElement>('.switch')][0]!.click();
-    press('Next');
-    await flush();
-    press('Save and finish');
+    await toReview('Streamer');
+    document.querySelector<HTMLButtonElement>('[aria-label="Leave Hide what distracts while live as it is"]')!.click();
+    press('Finish');
     await wait();
-    expect(sync[STORAGE_KEY]).toEqual({ emotes: { [DEFAULTS.order[0]!]: false } });
+    expect(sync[STORAGE_KEY]).toEqual({ animateOnlyFocused: true, chat: { repeats: 'count', deleted: 'faded' } });
   });
 });
 

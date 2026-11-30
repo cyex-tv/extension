@@ -1,0 +1,530 @@
+// @vitest-environment jsdom
+// The user card's earlier messages and names: the page script's query and its answer, the checks
+// on what crosses into the content script, the source order, logs.cyex.app, the card's list, the
+// settings, and the menu's permission questions to the background.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EmoteIndex } from '../src/chat/index';
+import { answerHasPermission, createOptionsOpener, releaseSaved } from '../src/background/pages';
+import { allowed, optionalOrigin } from '../src/background/fetcher';
+import {
+  type LineSource,
+  type PageResult,
+  emptyText,
+  failure,
+  firstPage,
+  lineRow,
+  logsSource,
+  logsUserUrl,
+  readLogLines,
+  readNames,
+  sourceOrder,
+  stamp,
+  twitchSource,
+} from '../src/features/people/card-logs';
+import { LOOKING, MessageLog, buildSection, usercardMessages } from '../src/features/people/usercard';
+import type { FeatureContext } from '../src/features/types';
+import { MESSAGES_QUERY, USER_ID_QUERY, answer, findClient, listen, shapeMessages } from '../src/main/modlogs';
+import { MENU_ID, openMenu, resetMenuForTests } from '../src/menu/index';
+import { MODLOGS_REPLY, MODLOGS_REQUEST, askPage, isoMs, readReply, readRequest } from '../src/modlogs';
+import { LOGS_ORIGIN, needsFor, needsPermission } from '../src/permissions';
+import { DEFAULTS, STORAGE_KEY, merge } from '../src/settings';
+import { twitch } from '../src/sites/twitch';
+
+const UUID1 = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+const UUID2 = '1a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+
+const edge = (id: string, sentAt: string, text: string, extra: Record<string, unknown> = {}) => ({
+  cursor: 'c1',
+  node: { __typename: 'ViewerCardModLogsChatMessage', id, sentAt, isDeleted: false, content: { text, fragments: [{ text, content: null }] }, ...extra },
+});
+
+describe('the page script', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('writes the query as a syntax tree with one operation and its variables', () => {
+    const op = MESSAGES_QUERY.definitions[0]!;
+    expect(MESSAGES_QUERY.kind).toBe('Document');
+    expect(MESSAGES_QUERY.definitions).toHaveLength(1);
+    expect(op.operation).toBe('query');
+    expect(op.variableDefinitions.map((v) => (v as { variable: { name: { value: string } } }).variable.name.value)).toEqual(['channelID', 'senderID', 'cursor']);
+    const root = op.selectionSet.selections[0] as { name: { value: string }; arguments: { name: { value: string } }[] };
+    expect(root.name.value).toBe('viewerCardModLogs');
+    expect(root.arguments.map((a) => a.name.value)).toEqual(['channelID', 'targetID']);
+    expect(JSON.stringify(MESSAGES_QUERY)).not.toMatch(/token|authorization|oauth/i);
+    expect(USER_ID_QUERY.definitions[0]!.operation).toBe('query');
+  });
+
+  it('finds the Apollo client on a provider above an element, and nothing else', () => {
+    const client = { query: vi.fn(), watchQuery: vi.fn(), cache: {} };
+    const el = document.createElement('div');
+    (el as unknown as Record<string, unknown>)['__reactFiber$x'] = { memoizedProps: {}, return: { memoizedProps: { value: { client } }, return: null } };
+    expect(findClient(document, [el])).toBe(client);
+    const lookalike = document.createElement('div');
+    (lookalike as unknown as Record<string, unknown>)['__reactFiber$x'] = { memoizedProps: { client: { query: () => 0 } }, return: null };
+    expect(findClient(document, [lookalike, null])).toBeNull();
+  });
+
+  it('shapes Twitch’s answer: chat messages only, emote ids, the cursor and whether there is more', () => {
+    const data = {
+      viewerCardModLogs: {
+        messages: {
+          edges: [
+            edge(UUID1, '2026-08-22T10:16:21.180548189Z', 'hi Kappa', { isDeleted: true, content: { text: 'hi Kappa', fragments: [{ text: 'hi ', content: null }, { text: 'Kappa', content: { __typename: 'Emote', id: '25' } }] } }),
+            { cursor: 'c1', node: { __typename: 'ViewerCardModLogsModActionsMessage' } },
+          ],
+          pageInfo: { hasNextPage: true },
+        },
+      },
+    };
+    const page = shapeMessages(data)!;
+    expect(page.cursor).toBe('c1');
+    expect(page.more).toBe(true);
+    expect(page.lines).toEqual([{ id: UUID1, sentAt: '2026-08-22T10:16:21.180548189Z', text: 'hi Kappa', deleted: true, parts: [{ text: 'hi ' }, { text: 'Kappa', emote: '25' }] }]);
+    expect(shapeMessages({ viewerCardModLogs: null })).toBeNull();
+    expect(shapeMessages(null)).toBeNull();
+  });
+
+  it('asks the id first when it isn’t known, never caches in Twitch’s store, and never throws', async () => {
+    const query = vi.fn(async (o: { query: unknown; variables: unknown; fetchPolicy: string }) =>
+      o.query === USER_ID_QUERY ? { data: { user: { id: '77' } } } : { data: { viewerCardModLogs: { messages: { edges: [edge(UUID1, '2026-08-22T10:00:00Z', 'first')], pageInfo: { hasNextPage: false } } } } },
+    );
+    const client = { query };
+    const r = await answer(client, { rid: 'r1', channelID: '1', login: 'vay', targetID: null, cursor: null });
+    expect(r).toMatchObject({ rid: 'r1', ok: true, userId: '77', more: false });
+    expect(query).toHaveBeenCalledTimes(2);
+    for (const call of query.mock.calls) expect((call[0] as { fetchPolicy: string }).fetchPolicy).toBe('no-cache');
+    expect((query.mock.calls[1]![0] as { variables: unknown }).variables).toEqual({ channelID: '1', senderID: '77', cursor: null });
+    expect(await answer(null, { rid: 'r2', channelID: '1', login: 'vay', targetID: '77', cursor: null })).toEqual({ rid: 'r2', ok: false, error: 'no-client', userId: '77' });
+    const failing = { query: vi.fn(async () => Promise.reject(new Error('forbidden'))) };
+    expect(await answer(failing, { rid: 'r3', channelID: '1', login: 'vay', targetID: '77', cursor: null })).toMatchObject({ ok: false, error: 'failed' });
+  });
+
+  it('turns down malformed requests', () => {
+    expect(readRequest(JSON.stringify({ rid: 'a1', channelID: '12', login: 'vay', targetID: null, cursor: null }))).not.toBeNull();
+    expect(readRequest(JSON.stringify({ rid: 'a1', channelID: '12x', login: 'vay' }))).toBeNull();
+    expect(readRequest(JSON.stringify({ rid: 'a1', channelID: '12', login: '<b>' }))).toBeNull();
+    expect(readRequest({ rid: 'a1' })).toBeNull();
+    expect(readRequest('{')).toBeNull();
+    expect(readRequest(JSON.stringify({ rid: 'a1', channelID: '12', login: 'vay', targetID: '1; drop', cursor: 'a b' }))).toMatchObject({ targetID: null, cursor: null });
+  });
+
+  it('answers a request on the page with no client found, round trip through the events', async () => {
+    const stop = listen(document);
+    const r = await askPage(document, { channelID: '12', login: 'vay', targetID: '77', cursor: null }, 1000);
+    stop();
+    expect(r).toEqual(expect.objectContaining({ ok: false, error: 'no-client' }));
+  });
+});
+
+describe('what crosses into the content script', () => {
+  const reply = (over: Record<string, unknown> = {}, line: Record<string, unknown> = {}) =>
+    JSON.stringify({ rid: 'r1', ok: true, userId: '77', cursor: 'c1', more: true, lines: [{ id: UUID1, sentAt: '2026-08-22T10:16:21.180548189Z', text: 'hi', deleted: false, parts: [{ text: 'hi' }], ...line }], ...over });
+
+  it('takes plain text, UUID ids, ISO times, digit ids and a short cursor', () => {
+    const r = readReply(reply())!;
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.lines[0]).toEqual({ id: UUID1, at: Date.parse('2026-08-22T10:16:21.180Z'), text: 'hi', deleted: false, parts: [{ text: 'hi' }] });
+    expect(r.cursor).toBe('c1');
+  });
+
+  it('drops lines with a bad id or time, bad emote ids, and markup stays text', () => {
+    const r = readReply(
+      JSON.stringify({
+        rid: 'r1',
+        ok: true,
+        userId: '77',
+        cursor: null,
+        more: true,
+        lines: [
+          { id: 'not-a-uuid', sentAt: '2026-08-22T10:00:00Z', text: 'x' },
+          { id: UUID1, sentAt: 'yesterday', text: 'x' },
+          { id: UUID2, sentAt: '2026-08-22T10:00:00Z', text: '<img src=x onerror=1>‮', parts: [{ text: 'a', emote: '../../evil' }, { text: 'b', emote: 'emotesv2_ab12' }, 5] },
+        ],
+      }),
+    )!;
+    expect(r.ok && r.lines).toEqual([{ id: UUID2, at: Date.parse('2026-08-22T10:00:00Z'), text: '<img src=x onerror=1>', deleted: false, parts: [{ text: 'a' }, { text: 'b', emote: 'emotesv2_ab12' }] }]);
+    // No cursor: no "more".
+    expect(r.ok && r.more).toBe(false);
+  });
+
+  it('turns down what isn’t a reply', () => {
+    expect(readReply(reply({ rid: 'R!' }))).toBeNull();
+    expect(readReply(reply({ userId: '7a' }))).toBeNull();
+    expect(readReply(reply({ lines: 'x' }))).toBeNull();
+    expect(readReply({ rid: 'r1' })).toBeNull();
+    expect(readReply('not json')).toBeNull();
+    expect(readReply(reply({ cursor: 'has space' }))).toMatchObject({ cursor: null, more: false });
+    expect(readReply(JSON.stringify({ rid: 'r1', ok: false, error: 'whatever', userId: 'x' }))).toEqual({ rid: 'r1', ok: false, error: 'failed', userId: null });
+  });
+
+  it('reads ISO times with nanoseconds or an offset, and nothing else', () => {
+    expect(isoMs('2026-08-22T10:16:21.180548189Z')).toBe(Date.parse('2026-08-22T10:16:21.180Z'));
+    expect(isoMs('2026-08-22T10:16:21+02:00')).toBe(Date.parse('2026-08-22T08:16:21Z'));
+    expect(isoMs('2026-08-22')).toBeNull();
+    expect(isoMs(1)).toBeNull();
+  });
+
+  it('a reply for another request, or none at all, isn’t taken', async () => {
+    const pending = askPage(document, { channelID: '12', login: 'vay', targetID: null, cursor: null }, 50);
+    document.dispatchEvent(new CustomEvent(MODLOGS_REPLY, { detail: reply({ rid: 'other' }) }));
+    expect(await pending).toBeNull();
+  });
+
+  it('sends only the channel id, the login, the id and the cursor', async () => {
+    let sent: unknown = null;
+    const on = (e: Event) => {
+      sent = JSON.parse((e as CustomEvent<string>).detail);
+      const rid = (sent as { rid: string }).rid;
+      document.dispatchEvent(new CustomEvent(MODLOGS_REPLY, { detail: reply({ rid }) }));
+    };
+    document.addEventListener(MODLOGS_REQUEST, on);
+    const r = await askPage(document, { channelID: '12', login: 'vay', targetID: '77', cursor: null }, 500);
+    document.removeEventListener(MODLOGS_REQUEST, on);
+    expect(r?.ok).toBe(true);
+    expect(Object.keys(sent as object).sort()).toEqual(['channelID', 'cursor', 'login', 'rid', 'targetID']);
+  });
+});
+
+describe('sources', () => {
+  const src = (id: 'twitch' | 'logs', result: PageResult): LineSource & { calls: number } => {
+    const s = { id, calls: 0, page: async () => (s.calls++, result) };
+    return s;
+  };
+  const line = { id: UUID1, at: 1, parts: [{ text: 'x' }], deleted: false };
+
+  it('follow the picked order', () => {
+    expect(sourceOrder('twitch-logs')).toEqual(['twitch', 'logs']);
+    expect(sourceOrder('twitch')).toEqual(['twitch']);
+    expect(sourceOrder('off')).toEqual([]);
+  });
+
+  it('Twitch first; logs.cyex.app only when Twitch has nothing', async () => {
+    const t = src('twitch', { kind: 'lines', lines: [line], next: 'c' });
+    const l = src('logs', { kind: 'lines', lines: [line], next: null });
+    const got = await firstPage([t, l]);
+    expect(got.source?.id).toBe('twitch');
+    expect(l.calls).toBe(0);
+    const t2 = src('twitch', { kind: 'error', reason: 'failed' });
+    const got2 = await firstPage([t2, l]);
+    expect(got2.source?.id).toBe('logs');
+    const t3 = src('twitch', { kind: 'lines', lines: [], next: null });
+    expect((await firstPage([t3, l])).source?.id).toBe('logs');
+  });
+
+  it('nothing anywhere: the most telling reason', async () => {
+    const none = await firstPage([src('twitch', { kind: 'error', reason: 'failed' }), src('logs', { kind: 'error', reason: 'permission' })]);
+    expect(none.source).toBeNull();
+    if (none.source) return;
+    expect(emptyText(none.why)).toEqual({ text: 'Earlier messages from logs.cyex.app need your OK.', settings: true });
+    expect(emptyText([{ id: 'twitch', result: { kind: 'none' } }, { id: 'logs', result: { kind: 'error', reason: 'opted-out' } }]).text).toMatch(/asked logs.cyex.app not to keep/);
+    expect(emptyText([{ id: 'twitch', result: { kind: 'error', reason: 'failed' } }]).text).toMatch(/mods, the broadcaster/);
+    expect(emptyText([{ id: 'twitch', result: { kind: 'none' } }, { id: 'logs', result: { kind: 'none' } }]).text).toBe('No earlier messages found.');
+    expect(emptyText([{ id: 'twitch', result: { kind: 'none' } }, { id: 'logs', result: { kind: 'error', reason: 'failed' } }]).text).toBe('Couldn’t load earlier messages.');
+  });
+
+  it('a source that throws counts as failed', async () => {
+    const bad: LineSource = { id: 'twitch', page: async () => Promise.reject(new Error('x')) };
+    const got = await firstPage([bad]);
+    expect(got.source === null && got.why[0]!.result).toEqual({ kind: 'error', reason: 'failed' });
+  });
+
+  it('Twitch’s source keeps the id Twitch said, and pages by cursor', async () => {
+    const ask = vi.fn(async (req: { cursor: string | null }) => ({ rid: 'r', ok: true as const, userId: '77', lines: [{ id: UUID1, at: 5, text: 'x', deleted: false, parts: [{ text: 'x' }] }], cursor: req.cursor ? null : 'c1', more: !req.cursor }));
+    const t = twitchSource(ask, '12', 'vay', null);
+    expect(await t.page(null)).toMatchObject({ kind: 'lines', next: 'c1' });
+    expect(t.userId()).toBe('77');
+    expect(await t.page('c1')).toMatchObject({ kind: 'lines', next: null });
+    expect(ask.mock.calls[1]![0]).toEqual({ channelID: '12', login: 'vay', targetID: '77', cursor: 'c1' });
+    expect(await twitchSource(async () => null, '12', 'vay', null).page(null)).toEqual({ kind: 'error', reason: 'failed' });
+  });
+});
+
+describe('logs.cyex.app', () => {
+  const raw = (id: string, ts: number, text: string) => `@emotes=25:0-4;id=${id};tmi-sent-ts=${ts};user-id=77;display-name=Vay :vay!vay@vay.tmi.twitch.tv PRIVMSG #chan :${text}`;
+
+  it('uses cyex deck’s endpoints: by id, else by login, newest first, 50 a page by offset', () => {
+    const url = new URL(logsUserUrl('chan', { id: '77', login: 'vay' }, 50, Date.UTC(2026, 0, 2)));
+    expect(url.origin + url.pathname).toBe('https://logs.cyex.app/channel/chan/userid/77');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ from: '2015-01-01T00:00:00Z', to: '2026-01-02T00:00:00.000Z', json: '1', reverse: '1', limit: '50', offset: '50' });
+    expect(logsUserUrl('chan', { id: null, login: 'vay' }, 0, 0)).toMatch(/^https:\/\/logs\.cyex\.app\/channel\/chan\/user\/vay\?/);
+    expect(optionalOrigin('https://logs.cyex.app/namehistory/77')).toBe(LOGS_ORIGIN);
+    expect(allowed('https://logs.cyex.app/namehistory/77')).toBe(true);
+    expect(allowed('https://logs.cyex.app/list')).toBe(false);
+  });
+
+  it('reads the IRC lines into card lines with Twitch emotes', () => {
+    const { lines, count } = readLogLines({ messages: [{ raw: raw(UUID1, 1764500000000, 'Kappa hi') }, { raw: 'junk' }, 5] });
+    expect(count).toBe(3);
+    expect(lines).toEqual([{ id: UUID1, at: 1764500000000, deleted: false, parts: [{ text: 'Kappa', emote: '25' }, { text: ' hi' }] }]);
+    expect(readLogLines(null).lines).toEqual([]);
+  });
+
+  it('pages, says none for 404, and tells a missing permission or an opt-out apart', async () => {
+    const full = { messages: Array.from({ length: 50 }, (_, i) => ({ raw: raw(UUID1, 1764500000000 + i, 'hi') })) };
+    const fetch = vi.fn(async (url: string) => (url.includes('offset=0') ? full : { messages: [] }));
+    const s = logsSource(fetch, 'chan', { login: 'vay', id: () => '77' }, () => 0);
+    expect(await s.page(null)).toMatchObject({ kind: 'lines', next: '50' });
+    expect(await s.page('50')).toEqual({ kind: 'lines', lines: [], next: null });
+    expect(await logsSource(async () => null, 'chan', { login: 'vay', id: () => null }, () => 0).page(null)).toEqual({ kind: 'none' });
+    const denied = logsSource(async () => Promise.reject(new Error('no_permission (0) for x')), 'chan', { login: 'vay', id: () => null }, () => 0);
+    expect(await denied.page(null)).toEqual({ kind: 'error', reason: 'permission' });
+    expect(failure(new Error('http (403) for x'))).toBe('opted-out');
+    expect(failure(new Error('timeout (0) for x'))).toBe('failed');
+  });
+
+  it('reads earlier names, newest first, leaving out empty ones and bad dates', () => {
+    const names = readNames([
+      { user_login: 'old_one', first_timestamp: '2021-03-04T00:00:00Z', last_timestamp: '2022-01-01T00:00:00Z' },
+      { user_login: ' ', first_timestamp: '2021-03-04T00:00:00Z', last_timestamp: '2022-01-01T00:00:00Z' },
+      { user_login: 'vay', first_timestamp: '2022-01-02T00:00:00Z', last_timestamp: '2026-01-01T00:00:00Z' },
+      { user_login: '<b>', first_timestamp: '2021-03-04T00:00:00Z' },
+      { user_login: 'x', first_timestamp: 'soon' },
+    ]);
+    expect(names.map((n) => n.login)).toEqual(['vay', 'old_one']);
+    expect(readNames({})).toEqual([]);
+  });
+});
+
+describe('the card’s list', () => {
+  it('draws text with textContent, our emotes from the index, Twitch emotes by checked id', () => {
+    const index = new EmoteIndex(['7tv']);
+    index.setSets([{ provider: '7tv', scope: 'channel', id: 's', emotes: [{ provider: '7tv', id: 'e1', name: 'catJAM', animated: false, images: [{ scale: 1, url: 'https://cdn.7tv.app/emote/e1/1x.webp', width: 28, height: 28 }] }] } as never]);
+    const now = new Date(2026, 0, 2, 12, 0).getTime();
+    const row = lineRow(
+      document,
+      { id: UUID1, at: new Date(2026, 0, 1, 9, 5).getTime(), deleted: true, parts: [{ text: '<b>bold</b> catJAM ' }, { text: 'Kappa', emote: '25' }, { text: 'x', emote: '../evil' }] },
+      (w) => index.find(w),
+      { animations: 'on', tooltips: true },
+      now,
+    );
+    expect(row.querySelector('b')).toBeNull();
+    expect(row.querySelector('.cyextv-uc-text')!.textContent).toContain('<b>bold</b>');
+    expect(row.querySelector('.cyextv-emote img')!.getAttribute('src')).toContain('cdn.7tv.app');
+    const twitchImg = row.querySelector<HTMLImageElement>('.cyextv-uc-emote')!;
+    expect(twitchImg.src).toBe('https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0');
+    expect(row.querySelectorAll('.cyextv-uc-emote')).toHaveLength(1);
+    expect(row.querySelector('.cyextv-uc-time')!.textContent).toBe('2026/01/01');
+    expect(row.hasAttribute('data-deleted')).toBe(true);
+    expect(stamp(now, now).text).toBe('12:00');
+  });
+
+  it('shows where the lines came from, Load more, the names, and the way to settings', () => {
+    const log = new MessageLog();
+    const opened = vi.fn();
+    const more = vi.fn();
+    const hooks = { find: () => undefined, opts: { animations: 'on' as const, tooltips: true }, now: 0, loadMore: more, openSettings: opened };
+    const el = buildSection(document, 'vay', log, { loading: false, lines: [{ id: UUID1, at: 1, parts: [{ text: 'hi' }], deleted: false }], from: 'twitch', more: true, busy: false, note: null, names: [{ login: 'old_one', first: 0, last: Date.UTC(2022, 0, 1, 12) }] }, hooks);
+    expect(el.querySelector('.cyextv-uc-from')!.textContent).toBe('From Twitch’s mod view');
+    expect(el.querySelector('.cyextv-uc-count')!.textContent).toBe('1+');
+    el.querySelector<HTMLButtonElement>('.cyextv-uc-more')!.click();
+    expect(more).toHaveBeenCalled();
+    expect(el.querySelector('.cyextv-uc-names')!.textContent).toBe('Earlier names: old_one (2022/01/01)');
+    const note = buildSection(document, 'vay', log, { loading: false, lines: null, from: null, more: false, busy: false, note: { text: 'Earlier messages from logs.cyex.app need your OK.', settings: true }, names: null }, hooks);
+    expect(note.querySelector('.cyextv-uc-empty')).not.toBeNull();
+    note.querySelector<HTMLButtonElement>('.cyextv-uc-link')!.click();
+    expect(opened).toHaveBeenCalled();
+    const loading = buildSection(document, 'vay', log, { loading: true, lines: null, from: null, more: false, busy: false, note: null, names: null }, hooks);
+    expect(loading.querySelector('.cyextv-uc-from')!.textContent).toBe(LOOKING);
+  });
+});
+
+describe('the feature on Twitch', () => {
+  let time = new Date(2026, 0, 1, 9, 5).getTime();
+  const raf = async () => {
+    await new Promise((r) => setTimeout(r, 30));
+  };
+  const ctx = (settings = DEFAULTS, fetch?: FeatureContext['fetch']): FeatureContext => ({
+    doc: document,
+    site: twitch,
+    settings,
+    index: new EmoteIndex([]),
+    now: () => time,
+    channel: () => ({ platform: 'twitch', id: '12', login: 'chan' }),
+    others: () => [],
+    local: null,
+    ...(fetch ? { fetch } : {}),
+  });
+  let onRequest: ((e: Event) => void) | null = null;
+  afterEach(() => {
+    if (onRequest) document.removeEventListener(MODLOGS_REQUEST, onRequest);
+    onRequest = null;
+    document.body.innerHTML = '';
+  });
+  const twitchAnswers = (ok: boolean) => {
+    onRequest = (e) => {
+      const req = JSON.parse((e as CustomEvent<string>).detail) as { rid: string };
+      const detail = ok
+        ? JSON.stringify({ rid: req.rid, ok: true, userId: '77', cursor: null, more: false, lines: [{ id: UUID1, sentAt: '2026-01-01T08:00:00Z', text: 'from twitch', parts: [{ text: 'from twitch' }] }] })
+        : JSON.stringify({ rid: req.rid, ok: false, error: 'failed', userId: '77' });
+      queueMicrotask(() => document.dispatchEvent(new CustomEvent(MODLOGS_REPLY, { detail })));
+    };
+    document.addEventListener(MODLOGS_REQUEST, onRequest);
+  };
+  const card = '<div data-a-target="viewer-card"><h4><a href="/vay">V</a></h4></div>';
+
+  it('shows Twitch’s lines with the source, after the tab’s own first', async () => {
+    twitchAnswers(true);
+    const fetch = vi.fn(async () => []);
+    const f = usercardMessages();
+    f.start?.(ctx(merge({ chat: { usercardNames: false } }), fetch));
+    f.message?.(document.createElement('div'), { sender: '77', login: 'vay', text: 'seen here', at: 1 });
+    document.body.innerHTML = card;
+    await raf();
+    await raf();
+    expect(document.querySelector('.cyextv-uc-text')!.textContent).toBe('from twitch');
+    expect(document.querySelector('.cyextv-uc-from')!.textContent).toBe('From Twitch’s mod view');
+    expect(fetch).not.toHaveBeenCalled();
+    f.stop?.();
+  });
+
+  it('falls back to logs.cyex.app and loads earlier names', async () => {
+    twitchAnswers(false);
+    const fetch = vi.fn(async (url: string) =>
+      url.includes('/namehistory/')
+        ? [{ user_login: 'old_one', first_timestamp: '2021-03-04T00:00:00Z', last_timestamp: '2022-01-01T00:00:00Z' }]
+        : { messages: [{ raw: `@id=${UUID2};tmi-sent-ts=1767254400000;user-id=77 :vay!vay@vay.tmi.twitch.tv PRIVMSG #chan :from logs` }] },
+    );
+    const f = usercardMessages();
+    f.start?.(ctx(DEFAULTS, fetch));
+    document.body.innerHTML = card;
+    for (let i = 0; i < 4; i++) await raf();
+    expect(document.querySelector('.cyextv-uc-text')!.textContent).toBe('from logs');
+    expect(document.querySelector('.cyextv-uc-from')!.textContent).toBe('From logs.cyex.app');
+    expect(document.querySelector('.cyextv-uc-names')!.textContent).toContain('old_one');
+    expect(fetch.mock.calls.map((c) => c[0] as string).some((u) => u.startsWith('https://logs.cyex.app/channel/chan/userid/77?'))).toBe(true);
+    f.stop?.();
+  });
+
+  it('off: no lookups, only the tab’s own messages', async () => {
+    const fetch = vi.fn(async () => null);
+    let asked = 0;
+    onRequest = () => asked++;
+    document.addEventListener(MODLOGS_REQUEST, onRequest);
+    const f = usercardMessages();
+    f.start?.(ctx(merge({ chat: { usercardLogs: 'off', usercardNames: false } }), fetch));
+    document.body.innerHTML = card;
+    await raf();
+    expect(asked).toBe(0);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(document.querySelector('.cyextv-uc-foot')).toBeNull();
+    f.stop?.();
+  });
+});
+
+describe('settings', () => {
+  it('default to Twitch then logs.cyex.app, with earlier names, and check every value', () => {
+    expect(DEFAULTS.chat.usercardLogs).toBe('twitch-logs');
+    expect(DEFAULTS.chat.usercardNames).toBe(true);
+    expect(merge({ chat: { usercardLogs: 'evil', usercardNames: 'yes' } }).chat).toMatchObject({ usercardLogs: 'twitch-logs', usercardNames: true });
+    expect(merge({ chat: { usercardLogs: 'twitch', usercardNames: false } }).chat).toMatchObject({ usercardLogs: 'twitch', usercardNames: false });
+  });
+
+  it('need logs.cyex.app only for logs.cyex.app’s parts', () => {
+    expect(needsFor('chat.usercardLogs', merge({ chat: { usercardLogs: 'twitch-logs', usercardNames: false } })).origins).toEqual([LOGS_ORIGIN]);
+    expect(needsFor('chat.usercardLogs', merge({ chat: { usercardLogs: 'twitch', usercardNames: false } })).origins).toEqual([]);
+    expect(needsFor('chat.usercardNames', merge({ chat: { usercardLogs: 'off', usercardNames: true } })).origins).toEqual([LOGS_ORIGIN]);
+    expect(needsFor('chat.usercardMessages', merge({ chat: { usercardMessages: false } })).origins).toEqual([]);
+  });
+});
+
+describe('the background, for the menu over a site', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('has-permission answers only for known keys, with checked settings', async () => {
+    const check = vi.fn(async () => true);
+    expect(await answerHasPermission({ key: 'history.enabled', settings: { history: { enabled: true } } }, check)).toBe(true);
+    expect(check).toHaveBeenCalledWith('history.enabled', expect.objectContaining({ history: expect.objectContaining({ enabled: true }) }));
+    for (const key of ['emotes', 'chat.usercardNotes', '__proto__', 5, undefined]) expect(await answerHasPermission({ key, settings: {} }, check)).toBe(false);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(needsPermission('chat.usercardLogs')).toBe(true);
+    expect(await answerHasPermission({ key: 'history.enabled' }, async () => Promise.reject(new Error('x')))).toBe(false);
+  });
+
+  it('release-unused gives back by the saved settings, not the asker’s', async () => {
+    const area: ExtStorageArea = { get: async () => ({ [STORAGE_KEY]: { history: { enabled: true } } }), set: async () => {} };
+    const release = vi.fn(async () => {});
+    await releaseSaved(area, release);
+    expect(release).toHaveBeenCalledWith(expect.objectContaining({ history: expect.objectContaining({ enabled: true }) }));
+  });
+
+  it('opens the options page and tells an open one where to go; a new one asks once', async () => {
+    const openOptionsPage = vi.fn(async () => {});
+    let open = true;
+    const sendMessage = vi.fn(async () => (open ? true : Promise.reject(new Error('no receiver'))));
+    let t = 0;
+    const o = createOptionsOpener({ openOptionsPage, sendMessage, now: () => t });
+    await o.open('options.html#users/usercard');
+    expect(openOptionsPage).toHaveBeenCalled();
+    expect(sendMessage).toHaveBeenCalledWith({ type: 'options-route', hash: '#users/usercard' });
+    expect(o.take()).toBeNull();
+    open = false;
+    await o.open('options.html#chat/history');
+    expect(o.take()).toBe('#chat/history');
+    expect(o.take()).toBeNull();
+    await o.open('options.html#chat/history');
+    t = 60_000;
+    expect(o.take()).toBeNull();
+    await o.open('https://example.com/#x');
+    expect(openOptionsPage).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('the menu over a site', () => {
+  type Data = Record<string, unknown>;
+  const area = (d: Data): ExtStorageArea => ({
+    get: async (k) => (typeof k === 'string' ? (k in d ? { [k]: d[k] } : {}) : { ...d }),
+    set: async (items) => void Object.assign(d, items),
+  });
+  const flush = async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  };
+  let sync: Data;
+  let sendMessage: ReturnType<typeof vi.fn>;
+  function stub(granted: boolean) {
+    sendMessage = vi.fn(async (m: { type: string }) => (m.type === 'has-permission' ? granted : undefined));
+    vi.stubGlobal('chrome', {
+      runtime: { id: 'x', getURL: (p: string) => p, getManifest: () => ({ version: '0.1.0' }), sendMessage, openOptionsPage: vi.fn(), onMessage: { addListener() {} } },
+      tabs: { query: async () => [], create: vi.fn() },
+      storage: { sync: area(sync), local: area({}), onChanged: { addListener() {} } },
+    });
+  }
+  beforeEach(() => {
+    resetMenuForTests();
+    document.body.innerHTML = '<button id="opener">open</button>';
+    sync = {};
+  });
+  afterEach(() => {
+    resetMenuForTests();
+    vi.unstubAllGlobals();
+  });
+  const shadow = () => document.getElementById(MENU_ID)!.shadowRoot!;
+  async function open() {
+    await openMenu({ opener: document.querySelector<HTMLButtonElement>('#opener') });
+    shadow().querySelector<HTMLButtonElement>('[data-fk="nav:chat"]')!.click();
+  }
+  const historySwitch = () => shadow().querySelector<HTMLInputElement>('#sp-chat-history .switch')!;
+
+  it('saves straight away when the background says it is granted already', async () => {
+    stub(true);
+    await open();
+    historySwitch().click();
+    await flush();
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'has-permission', key: 'history.enabled' }));
+    expect(merge(sync[STORAGE_KEY]).history.enabled).toBe(true);
+    expect(shadow().querySelector('.perm-note')).toBeNull();
+  });
+
+  it('switching off saves and asks the background to give back what is unused', async () => {
+    sync[STORAGE_KEY] = { history: { enabled: true } };
+    stub(false);
+    await open();
+    historySwitch().click();
+    await flush();
+    expect(merge(sync[STORAGE_KEY]).history.enabled).toBe(false);
+    expect(sendMessage).toHaveBeenCalledWith({ type: 'release-unused' });
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'has-permission' }));
+  });
+});

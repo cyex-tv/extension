@@ -2,6 +2,7 @@
 // dialog chrome). The open view is kept in the address (`#highlights/words`), so a link or a
 // reload lands on it; the page's earlier ids (`#usercard`, `#ignores`, `#about`) still work.
 import { ext } from '../ext';
+import { OPTIONS_PENDING_MESSAGE, OPTIONS_ROUTE_MESSAGE } from '../menu/button';
 import { Menu, type Route } from '../menu/view';
 import { useTheme } from '../ui/theme';
 import { findCategory } from './schema';
@@ -13,6 +14,9 @@ export function routeFromHash(hash: string): Route {
   if (!c) return { view: 'home' };
   return page && c.pages.some((p) => p.id === page) ? { view: 'category', id: c.id, page } : { view: 'category', id: c.id };
 }
+
+/** A route the background may send: a category and an optional sub-page, ids only. */
+export const ROUTE_HASH = /^#[a-z0-9-]+(\/[a-z0-9-]+)?$/;
 
 export function hashOf(r: Route): string {
   if (r.view === 'category') return `#${r.id}${r.page ? `/${r.page}` : ''}`;
@@ -47,7 +51,16 @@ async function main() {
       menu.focusSearch();
     }
   });
-  await menu.start(routeFromHash(location.hash));
+  // The menu on a site sent us to a setting: this tab was open already (the background focused it), or just opened.
+  api.runtime.onMessage?.addListener((message, sender, reply) => {
+    const m = message as { type?: unknown; hash?: unknown } | null;
+    if (sender.id !== api.runtime.id || m?.type !== OPTIONS_ROUTE_MESSAGE || typeof m.hash !== 'string' || !ROUTE_HASH.test(m.hash)) return false;
+    menu.go(routeFromHash(m.hash), true);
+    reply(true);
+    return false;
+  });
+  const pending = await Promise.resolve(api.runtime.sendMessage?.({ type: OPTIONS_PENDING_MESSAGE })).catch(() => null);
+  await menu.start(routeFromHash(typeof pending === 'string' && ROUTE_HASH.test(pending) ? pending : location.hash));
 }
 
 void main();

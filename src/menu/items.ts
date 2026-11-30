@@ -6,7 +6,7 @@ import { regexProblem } from '../features/highlights/match';
 import { NICK_MAX, NOTE_MAX, type NotesStore, splitNoteKey } from '../features/people/notes';
 import { type Imported, backupFile, readBackup, regexNotice } from '../options/model';
 import { type Item, type RuleField, getPath, pageOf, setPath } from '../options/schema';
-import { needsFor, needsPermission, releaseUnused, requestFor } from '../permissions';
+import { type PermissionKey, addedFor, needsPermission, releaseUnused, requestFor } from '../permissions';
 import { COSMETIC_LABEL, PROVIDER_LABEL, move, setCosmetics, setEmotes } from '../popup/model';
 import type { ProviderId } from '../providers/types';
 import { DEFAULTS, type Settings, merge } from '../settings';
@@ -39,6 +39,10 @@ export type ItemCtx = {
    */
   permissions: 'request' | 'elsewhere';
   permissionNote: PermissionNote | null;
+  /** Over a site: asks the background whether what `next` needs for `key` is granted already. */
+  hasPermission?: (key: PermissionKey, next: Settings) => Promise<boolean>;
+  /** Over a site: asks the background to give back what the saved settings don't use. */
+  releaseUnused?: () => void;
   /** Shows a change held back for a permission (redraws, so the control shows what is stored). */
   notePermission(n: PermissionNote): void;
   /** Other emote extensions on the page the menu is over; absent on the options page. */
@@ -56,16 +60,25 @@ export const PERMISSION_DENIED = 'The browser didn’t allow it, so nothing chan
  * A switch or choice whose change can need an optional permission (src/permissions.ts). On the
  * options page the browser is asked straight from the click, before any await (it only prompts
  * for a user gesture), and the change is saved only once granted; then whatever nothing uses any
- * more is given back. Over a site's page nothing can be asked: the change waits, with a way to
- * the options page. A change that needs nothing (switching off) saves as usual.
+ * more is given back. Over a site's page the browser can't be asked: a change that needs nothing
+ * new (switching off) saves and the background gives back what is unused; one that needs more
+ * saves when the background says it is granted already, else it waits, with a way to the
+ * options page.
  */
 function setGuarded(ctx: ItemCtx, key: string, value: unknown): void {
   if (!needsPermission(key)) return void set(ctx, key, value);
-  const next = setPath(ctx.settings(), key, value);
+  const before = ctx.settings();
+  const next = setPath(before, key, value);
   if (ctx.permissions === 'elsewhere') {
-    const want = needsFor(key, next);
-    if (want.permissions.length || want.origins.length) return ctx.notePermission({ key, text: PERMISSION_ELSEWHERE, open: pageOf(key) ?? undefined });
-    return void set(ctx, key, value);
+    const added = addedFor(key, before, next);
+    const wait = () => ctx.notePermission({ key, text: PERMISSION_ELSEWHERE, open: pageOf(key) ?? undefined });
+    const save = async () => {
+      if (await ctx.update(next)) ctx.releaseUnused?.();
+    };
+    if (!added.permissions.length && !added.origins.length) return void save();
+    if (!ctx.hasPermission) return wait();
+    void ctx.hasPermission(key, next).then((granted) => (granted ? save() : wait()), wait);
+    return;
   }
   const asked = requestFor(key, next);
   void asked.then(async (granted) => {

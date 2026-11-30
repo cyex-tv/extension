@@ -18,6 +18,7 @@ export type Repeats = 'off' | 'count' | 'dim';
 /** What a hidden emote shows as: its name, or nothing. */
 export type HiddenEmoteStyle = 'text' | 'none';
 export type Sound = 'chime' | 'ping' | 'pop';
+export type UsercardLogs = 'twitch-logs' | 'twitch' | 'off';
 
 /** A word rule (cyex deck's Highlights → Words). */
 export type HighlightRule = {
@@ -102,6 +103,14 @@ export type ChatSettings = {
   emoteMenu: boolean;
   // Usercard
   usercardMessages: boolean;
+  /**
+   * Their earlier messages on the card (Twitch): from Twitch's mod view first (mods, the
+   * broadcaster, your own card), then logs.cyex.app; Twitch's only; or none (the messages seen
+   * in this tab only).
+   */
+  usercardLogs: UsercardLogs;
+  /** Their earlier names on the card, from logs.cyex.app. */
+  usercardNames: boolean;
   // Hide on Twitch, Hide on Kick
   hide: Record<TwitchHide, boolean>;
   hideKick: Record<KickHide, boolean>;
@@ -336,6 +345,8 @@ export const CHAT_DEFAULTS: ChatSettings = {
   mentionComma: false,
   emoteMenu: true,
   usercardMessages: true,
+  usercardLogs: 'twitch-logs',
+  usercardNames: true,
   hide: offAll(TWITCH_HIDE_KEYS),
   hideKick: offAll(KICK_HIDE_KEYS),
   autoClaim: false,
@@ -573,6 +584,8 @@ export function mergeChat(stored: unknown): ChatSettings {
     mentionComma: b('mentionComma'),
     emoteMenu: b('emoteMenu'),
     usercardMessages: b('usercardMessages'),
+    usercardLogs: oneOf(c.usercardLogs, ['twitch-logs', 'twitch', 'off'] as const, d.usercardLogs),
+    usercardNames: b('usercardNames'),
     hide: flags(TWITCH_HIDE_KEYS, c.hide, d.hide),
     hideKick: flags(KICK_HIDE_KEYS, c.hideKick, d.hideKick),
     autoClaim: b('autoClaim'),
