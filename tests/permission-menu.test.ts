@@ -157,7 +157,10 @@ describe('in the menu over a site', () => {
     expect(note.textContent).toContain(PERMISSION_ELSEWHERE);
     const go = note.querySelector<HTMLButtonElement>('button')!;
     expect(go.textContent).toBe('Open settings');
-    expect(sendMessage).not.toHaveBeenCalled();
+    // The background was asked whether it is granted already (it isn't here), nothing opened yet.
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect((sendMessage.mock.calls[0] as unknown as [{ type: string; key: string }])[0]).toMatchObject({ type: 'has-permission', key: 'history.enabled' });
+    sendMessage.mockClear();
     go.click();
     expect(sendMessage).toHaveBeenCalledWith({ type: 'open-page', page: 'options.html#chat/history' });
   });

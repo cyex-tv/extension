@@ -8,6 +8,7 @@ import { channelKey } from '../popup/model';
 import type { Theme } from '../settings';
 import popupCss from '../popup/popup.css?raw';
 import { resolveTheme } from '../ui/theme';
+import { HAS_PERMISSION_MESSAGE, RELEASE_UNUSED_MESSAGE } from '../permissions';
 import { OPEN_PAGE_MESSAGE } from './button';
 import menuCss from './menu.css?raw';
 import { Menu } from './view';
@@ -82,6 +83,11 @@ async function build(doc: Document): Promise<Open> {
     version: ext().runtime.getManifest().version,
     channel: () => channelKey(doc.location?.href),
     openPage: (page) => void ext().runtime.sendMessage({ type: OPEN_PAGE_MESSAGE, page }).catch(() => {}),
+    hasPermission: (key, next) =>
+      ext()
+        .runtime.sendMessage({ type: HAS_PERMISSION_MESSAGE, key, settings: next })
+        .then((r) => r === true, () => false),
+    releaseUnused: () => void ext().runtime.sendMessage({ type: RELEASE_UNUSED_MESSAGE }).catch(() => {}),
     close: () => closeMenu(),
     onTheme: (t) => {
       theme = t;

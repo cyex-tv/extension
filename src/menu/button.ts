@@ -12,6 +12,10 @@ export const BUTTON_LABEL = 'cyex.tv settings';
 export const OPEN_PAGE_MESSAGE = 'open-page';
 /** The options page at one category or sub-page (`options.html#chat/history`): ids only, nothing else. */
 export const OPTIONS_DEEP_LINK = /^options\.html#[a-z0-9-]+(\/[a-z0-9-]+)?$/;
+/** Background to the options page: show this route (`#chat/history`); the page answers true. */
+export const OPTIONS_ROUTE_MESSAGE = 'options-route';
+/** Options page to background, once loaded: the route it was opened for, if any. */
+export const OPTIONS_PENDING_MESSAGE = 'options-route-pending';
 /** How long the bar may be busy before the button is checked again (the sites redraw it often). */
 export const RECHECK_MS = 250;
 
