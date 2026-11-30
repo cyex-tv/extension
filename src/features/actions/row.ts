@@ -1,4 +1,4 @@
-// A small row of buttons at the end of a chat line, shown while the pointer is on the line or a
+// A small row of buttons over a chat line's top right corner, shown while the pointer is on the line or a
 // button in it has focus (so Tab reaches them). Features add their own button with `addAction`;
 // one row per line, kept in order of the features. Our own node only: the site's are untouched.
 export const ROW_CLASS = 'cyextv-actions';
@@ -6,8 +6,13 @@ const STYLE_ID = 'cyextv-actions-style';
 
 export function actionsCss(messageSelector: string): string {
   return `
-.${ROW_CLASS} { display: inline-flex; gap: 2px; margin-left: 6px; vertical-align: middle; opacity: 0; transition: opacity .12s ease; }
-:is(${messageSelector}, [data-cyextv-history]):hover .${ROW_CLASS}, .${ROW_CLASS}:focus-within { opacity: 1; }
+/* The row floats over the line's top right (left of the site's own hover icons) and never takes layout space, so
+   lines keep their height; hidden until the line is hovered or a button in it has focus. */
+:is(${messageSelector}, [data-cyextv-history]):has(> .${ROW_CLASS}) { position: relative; }
+.${ROW_CLASS} { position: absolute; top: 2px; right: 44px; z-index: 2; display: inline-flex; gap: 2px; padding: 1px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 4px;
+  background: var(--color-background-base, var(--color-background-body, #18181b)); opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+:is(${messageSelector}, [data-cyextv-history]):hover .${ROW_CLASS}, .${ROW_CLASS}:focus-within { opacity: 1; pointer-events: auto; }
 .${ROW_CLASS} button { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid transparent; border-radius: 3px; background: none; color: inherit; cursor: pointer; opacity: .75; }
 .${ROW_CLASS} button:hover { opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent); }
 .${ROW_CLASS} button:focus-visible { opacity: 1; outline: 2px solid color-mix(in srgb, currentColor 70%, transparent); outline-offset: 1px; }
