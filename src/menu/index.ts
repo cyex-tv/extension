@@ -31,7 +31,7 @@ export function shadowCss(...sheets: string[]): string {
   return `${host}\n${body}`;
 }
 
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([hidden]), a[href], [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([hidden]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 export type OpenOptions = {
   /** The button that opened it; focus goes back there on close. */

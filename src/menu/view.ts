@@ -78,6 +78,9 @@ export function pickInView(tops: number[], scrollTop: number, clientHeight: numb
 }
 
 const subId = (c: string, p: string) => `sp-${c}-${p}`;
+/** Where the folded sub-pages are remembered (this device): a list of `category/page`. */
+export const FOLDED_KEY = 'menuFolded';
+const CHEVRON = 'm6 9 6 6 6-6';
 const isNarrow = (doc: Document) => doc.defaultView?.matchMedia?.(NARROW).matches ?? false;
 const reduced = (doc: Document) => doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -106,6 +109,8 @@ export class Menu {
   /** While a jump scrolls smoothly, the spy waits, so the rail doesn't flick through the pages passed. */
   private jumping: ReturnType<typeof setTimeout> | null = null;
   private drawnView = '';
+  /** The sub-pages folded shut (`category/page`). */
+  private folded = new Set<string>();
 
   constructor(private readonly env: MenuEnv) {
     const { doc } = env;
@@ -191,6 +196,8 @@ export class Menu {
     this.hidden.subscribe(() => this.render());
     await loadLists(this.lists, storage.local);
     for (const l of [this.lists.quickReplies, this.lists.commands, this.lists.aliases] as { subscribe(fn: () => void): unknown }[]) l.subscribe(() => this.render());
+    const kept = (await storage.local.get(FOLDED_KEY).catch(() => ({}) as Record<string, unknown>))[FOLDED_KEY];
+    if (Array.isArray(kept)) this.folded = new Set(kept.filter((k): k is string => typeof k === 'string').slice(0, 200));
     if (route) this.route = route;
     this.ready = true;
     this.render();
@@ -402,6 +409,8 @@ export class Menu {
     }
     const target = this.content.querySelector<HTMLElement>(`#${subId(category, page)}`);
     if (!target) return;
+    // Going to a folded sub-page opens it.
+    if (this.folded.has(`${category}/${page}`)) this.fold(target, `${category}/${page}`, false);
     this.mark(page);
     if (this.jumping) clearTimeout(this.jumping);
     const top = target.offsetTop;
@@ -415,14 +424,14 @@ export class Menu {
     } else {
       this.content.scrollTop = top;
     }
-    target.querySelector<HTMLElement>('.sub-head h2')?.focus({ preventScroll: true });
+    target.querySelector<HTMLElement>('.sub-head .fold')?.focus({ preventScroll: true });
   }
 
   // --- Content -------------------------------------------------------------------------------
 
   /** Gives each focusable control a stable name, so focus survives a redraw. */
   private nameControls(root: Element, prefix: string) {
-    root.querySelectorAll<HTMLElement>('button, input, a[href], [tabindex]').forEach((c, i) => (c.dataset.fk = `${prefix}#${i}`));
+    root.querySelectorAll<HTMLElement>('button, input, select, a[href], [tabindex]').forEach((c, i) => (c.dataset.fk = `${prefix}#${i}`));
   }
 
   private resetButton(c: Category, s: Section): HTMLElement | null {
@@ -467,11 +476,27 @@ export class Menu {
     return sec;
   }
 
-  /** One sub-page: a sticky head, then its sections. A sub-page of one section puts that section's Reset in the head. */
+  /** Folds one sub-page shut or open, and remembers it. */
+  private fold(node: HTMLElement, key: string, shut: boolean): void {
+    if (shut) this.folded.add(key);
+    else this.folded.delete(key);
+    node.toggleAttribute('data-closed', shut);
+    node.querySelector('.fold')?.setAttribute('aria-expanded', String(!shut));
+    void this.env.storage.local.set({ [FOLDED_KEY]: [...this.folded] }).catch(() => {});
+    this.spySoon();
+  }
+
+  /** One sub-page: a sticky head that folds it, then its sections. A sub-page of one section puts that section's Reset in the head. */
   private subPageNode(c: Category, p: SubPage): HTMLElement {
-    const h2 = el('h2', { tabIndex: -1 }, p.title);
-    const head = el('div', { className: 'sub-head' }, h2);
+    const key = `${c.id}/${p.id}`;
+    const h2 = el('h2', {}, p.title);
+    const fold = el('button', { type: 'button', className: 'fold' }, icon(CHEVRON), h2);
+    fold.dataset.fk = `fold:${key}`;
+    fold.setAttribute('aria-expanded', String(!this.folded.has(key)));
+    const head = el('div', { className: 'sub-head' }, fold);
     const node = el('section', { className: 'sub-page', id: subId(c.id, p.id) }, head);
+    fold.addEventListener('click', () => this.fold(node, key, !this.folded.has(key)));
+    node.toggleAttribute('data-closed', this.folded.has(key));
     node.dataset.page = p.id;
     node.setAttribute('aria-labelledby', (h2.id = `${subId(c.id, p.id)}-title`));
     if (p.hint) node.append(el('p', { className: 'hint' }, p.hint));

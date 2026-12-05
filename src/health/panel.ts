@@ -9,9 +9,9 @@ export const PANEL_ID = 'cyextv-health';
 
 const CSS = `
 :host { all: initial; position: fixed; top: 12px; right: 12px; z-index: 2147483000; }
-:host { --bg:#1e1f23; --surface:#26272c; --hover:#2d2e34; --border:#34353c; --strong:#43454d; --text:#e8e8ea; --muted:#b4b5bb; --dim:#9fa1a9; --accent:#145aff; --accent-text:#7ea4ff; --accent-ink:#fff;
+:host { --bg:#1e1f23; --surface:#26272c; --hover:#2d2e34; --border:#34353c; --strong:#43454d; --text:#e8e8ea; --muted:#b4b5bb; --dim:#9fa1a9; --accent:#145aff; --accent-text:#e8e8ea; --accent-ink:#fff;
   --font: 'IBM Plex Sans','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; --mono: 'IBM Plex Mono',ui-monospace,Consolas,monospace; }
-:host([data-theme='light']) { --bg:#f3f3f4; --surface:#fff; --hover:#f6f6f7; --border:#dcdde1; --strong:#c4c6cc; --text:#1b1c20; --muted:#4f515a; --dim:#6b6d76; --accent:#14e6ff; --accent-text:#046a82; --accent-ink:#00232b; }
+:host([data-theme='light']) { --bg:#f3f3f4; --surface:#fff; --hover:#f6f6f7; --border:#dcdde1; --strong:#c4c6cc; --text:#1b1c20; --muted:#4f515a; --dim:#6b6d76; --accent:#145aff; --accent-text:#1b1c20; --accent-ink:#00232b; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .panel { display: flex; flex-direction: column; width: min(380px, calc(100vw - 24px)); max-height: min(640px, calc(100vh - 24px)); background: var(--bg); color: var(--text);
@@ -31,7 +31,7 @@ h2 { margin: 0; flex: 1; font-size: .95rem; font-weight: 700; }
 .seg { display: flex; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--strong); border-radius: 3px; }
 .seg button { flex: 1; height: 26px; border: 0; border-radius: 2px; background: none; color: var(--muted); font-size: .8rem; font-weight: 400; cursor: pointer; }
 .seg button:hover { background: var(--hover); color: var(--text); }
-.seg button[aria-pressed='true'] { color: var(--accent-text); font-weight: 700; }
+.seg button[aria-pressed='true'] { background: var(--hover); color: var(--text); font-weight: 700; }
 .list { overflow: auto; overscroll-behavior: contain; flex: 1; min-height: 0; }
 .group { margin: 0; padding: 10px 14px 4px; font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); position: sticky; top: 0; background: var(--bg); }
 ul { margin: 0; padding: 0; list-style: none; background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }

@@ -78,6 +78,10 @@ const ICON = {
   users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
   writing: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   layout: 'M3 3h18v18H3zM9 3v18M14 9h4M14 13h4',
+  // The sites' own marks, redrawn as one-colour outlines for the Layout group: Twitch's speech
+  // bubble with its two strokes, Kick's stepped K.
+  twitch: 'M5 3h15v10l-4 4h-4l-3 3v-3H5zM11 7v4M15.5 7v4',
+  kick: 'M4 3h6v5h2V5.5h2V3h6v6h-2v2h-2v2h2v2h2v6h-6v-2.5h-2V16h-2v5H4z',
   moderation: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
   notifications: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
   channels: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
@@ -669,7 +673,7 @@ export const CATEGORIES: Category[] = [
   {
     id: 'twitch',
     group: 'Layout',
-    icon: ICON.layout,
+    icon: ICON.twitch,
     title: 'Twitch',
     hint: `Hide parts of Twitch you don’t use. ${HIDE_HINT}`,
     pages: [
@@ -691,7 +695,7 @@ export const CATEGORIES: Category[] = [
   {
     id: 'kick',
     group: 'Layout',
-    icon: ICON.layout,
+    icon: ICON.kick,
     title: 'Kick',
     hint: `Hide parts of Kick you don’t use. ${HIDE_HINT}`,
     pages: [

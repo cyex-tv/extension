@@ -152,7 +152,15 @@ export function barSlot(after: Element | null, before: Element | null, others: E
   const anchor = after ?? before;
   if (!anchor) return null;
   const partner = after && before ? before : others.find((o) => o !== anchor && !o.contains(anchor) && !anchor.contains(o));
-  const row = partner ? commonAncestor(anchor, partner) : anchor.parentElement;
+  if (!partner) {
+    // The anchor alone (the bar is still filling in): out of its own wrappers, as far as they hold
+    // nothing else, so the button isn't put inside the item.
+    let item = anchor;
+    while (item.parentElement && [...item.parentElement.children].filter((c) => !c.hasAttribute('data-cyextv')).length === 1) item = item.parentElement;
+    if (!item.parentElement) return null;
+    return after ? { parent: item.parentElement, before: item.nextSibling } : { parent: item.parentElement, before: item };
+  }
+  const row = commonAncestor(anchor, partner);
   if (!row) return null;
   if (after) return { parent: row, before: childOf(row, after).nextSibling };
   return { parent: row, before: childOf(row, before!) };

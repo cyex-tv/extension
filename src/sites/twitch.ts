@@ -17,8 +17,10 @@ export const TWITCH_HIDE_SELECTORS: Record<TwitchHide, HideSelectors> = {
   sidebarAlsoWatch: ['.side-nav-section[aria-label*="lso watch" i]', `${SIDE} [aria-label*="also watch" i]`],
   sidebarStories: ['[class*="storiesLeftNavSection"]', `${SIDE} [data-a-target*="stories"]`],
   topPrime: ['.top-nav__prime', '[class*="top-nav__prime"]', '[data-a-target="prime-offers-icon"]'],
-  topBits: ['[data-a-target="top-nav-get-bits-button"]', 'nav button[aria-label="Get Bits"]'],
-  topAdFree: ['[data-a-target*="turbo-button"]', 'nav a[href*="/turbo"]', 'button[aria-label*="Ad-Free"]', 'a[aria-label*="Ad-Free"]'],
+  // Bits: the button and the wrapper it shares with its "new" dot, or the dot stays behind alone.
+  topBits: ['[data-a-target="top-nav-get-bits-button"]', 'nav button[aria-label="Get Bits"]', 'nav div:has(> div > [data-a-target="top-nav-get-bits-button"])'],
+  // Ad-Free: its own hooks, and the mark menuSlot puts on it when only its words give it away.
+  topAdFree: ['[data-cyextv-ad-free]', '[data-a-target*="turbo-button"]', 'nav a[href*="/turbo"]', 'button[aria-label*="Ad-Free"]', 'a[aria-label*="Ad-Free"]'],
   whispers: ['.whispers-open-threads', '[data-a-target="whisper-thread"]'],
   viewerCount: ['[data-a-target="animated-channel-viewers-count"]', '[data-a-target="channel-viewers-count"]'],
   subButtons: ['[data-a-target="subscribe-button"]', '[data-a-target="gift-button"]', '[data-a-target="sub-gift-button"]'],
@@ -340,7 +342,11 @@ export const twitch: Site = {
     if (!bar) return null;
     const right = allOf(bar, TOP_RIGHT);
     const bits = firstOf(bar, TWITCH_HIDE_SELECTORS.topBits ?? []);
-    const turbo = firstOf(bar, TWITCH_HIDE_SELECTORS.topAdFree ?? []);
+    // The Ad-Free button has had no target or label of its own at times: its words find it then.
+    const worded = [...bar.querySelectorAll('button, a')].find((b) => !b.closest('[data-cyextv]') && /\bad-free\b|\bturbo\b/i.test(b.textContent ?? '')) ?? null;
+    // Marked, so "Hide Ad-Free" (a stylesheet) can find it too.
+    if (worded && !worded.hasAttribute('data-cyextv-ad-free')) worded.setAttribute('data-cyextv-ad-free', '');
+    const turbo = worded ?? firstOf(bar, (TWITCH_HIDE_SELECTORS.topAdFree ?? []).slice(1));
     return barSlot(bits, turbo ?? right[0] ?? null, [...(turbo ? [turbo] : []), ...right]);
   },
 };

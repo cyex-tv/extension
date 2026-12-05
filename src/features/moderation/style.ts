@@ -31,12 +31,12 @@ export function modCss(m: ModSettings): string {
 .cyextv-mod-grip:hover{opacity:1;background:${HAIR}}
 .cyextv-mod-grip svg{stroke-width:3}
 [data-cyextv-sliding]{position:relative}
-.cyextv-mod-slide{position:absolute;inset:0 auto 0 0;z-index:2;display:flex;align-items:center;justify-content:flex-end;padding:0 8px;box-sizing:border-box;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;border-radius:0 3px 3px 0;background:color-mix(in srgb,${ACCENT} 30%,transparent);box-shadow:inset -2px 0 0 ${ACCENT};font:600 12px/1 ${FONT};color:inherit;pointer-events:none}
+.cyextv-mod-slide{position:absolute;inset:0 auto 0 0;z-index:2;display:flex;align-items:center;justify-content:flex-end;padding:0 8px;box-sizing:border-box;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;border-radius:0 3px 3px 0;background:color-mix(in srgb,currentColor 22%,transparent);box-shadow:inset -2px 0 0 currentColor;font:600 12px/1 ${FONT};color:inherit;pointer-events:none}
 .cyextv-mod-slide[data-pick="ban"]{background:color-mix(in srgb,${DANGER} 35%,transparent);box-shadow:inset -2px 0 0 ${DANGER}}
 .cyextv-mod-slide[data-pick="none"]{background:${HAIR};box-shadow:none}
 .cyextv-mod-note{margin-left:4px;font-size:.85em;color:color-mix(in srgb,currentColor 55%,transparent)}
 .cyextv-mod-flag{display:inline-block;margin-right:4px;padding:0 4px;border:1px solid ${HAIR};border-radius:3px;font-size:.75em;line-height:1.5;vertical-align:middle;color:inherit}
-[data-cyextv-carded]{background:color-mix(in srgb,${ACCENT} 16%,transparent);box-shadow:inset 2px 0 0 ${ACCENT}}
+[data-cyextv-carded]{background:color-mix(in srgb,currentColor 10%,transparent)}
 ${flags}
 
 [data-cyextv-modbar]{display:grid;gap:6px;padding:8px 10px;border-top:1px solid ${HAIR};font-size:12px;text-align:left;color:inherit}
@@ -59,14 +59,14 @@ ${flags}
 .cyextv-mp-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .cyextv-mp button{border-color:${STRONG};background:${SURFACE};color:${TEXT}}
 .cyextv-mp button:hover{background:${STRONG}}
-.cyextv-mp button.cyextv-mp-primary{background:${ACCENT};border-color:${ACCENT};color:#fff}
+.cyextv-mp button.cyextv-mp-primary{background:var(--color-text-base,#efeff1);border-color:var(--color-text-base,#efeff1);color:var(--color-background-base,#0e0e10)}
 .cyextv-mp button.cyextv-mp-danger{background:${DANGER};border-color:${DANGER};color:#fff}
 .cyextv-mp button[data-armed]{border-color:${DANGER};color:${DANGER}}
 .cyextv-mp input{height:28px;padding:0 8px;background:${SURFACE};color:${TEXT};border:1px solid ${STRONG};border-radius:3px;font:inherit;outline:none;width:100%}
-.cyextv-mp input:focus{border-color:${ACCENT}}
+.cyextv-mp input:focus{border-color:currentColor}
 .cyextv-mp-names{color:${MUTED};font-size:.78rem;overflow-wrap:anywhere}
 .cyextv-mp-bar{height:4px;border-radius:999px;background:${SURFACE};overflow:hidden}
-.cyextv-mp-bar>span{display:block;height:100%;background:${ACCENT};transition:width .12s ease-out}
+.cyextv-mp-bar>span{display:block;height:100%;background:currentColor;transition:width .12s ease-out}
 .cyextv-mp-modes{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
 #cyextv-mod-toast{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:2147483646;display:flex;gap:10px;align-items:center;padding:6px 10px;border:1px solid ${STRONG};border-radius:3px;background:${SURFACE};color:${TEXT};font:600 12px/1.4 ${FONT};box-shadow:0 8px 24px rgba(0,0,0,.45)}
 #cyextv-mod-toast button{all:unset;cursor:pointer;color:${TEXT};text-decoration:underline;text-underline-offset:2px}

@@ -73,7 +73,7 @@ const CSS = `
 .cyextv-cheer-ask{position:fixed;z-index:2147483000;display:grid;gap:8px;max-width:min(320px,calc(100vw - 16px));padding:10px 12px;border-radius:3px;background:#1e1f23;color:#e8e8ea;border:1px solid #43454d;box-shadow:0 8px 24px rgba(0,0,0,.45);font:13px/1.45 system-ui,sans-serif}
 .cyextv-cheer-ask div{display:flex;gap:6px}
 .cyextv-cheer-ask button{font:inherit;color:inherit;background:transparent;border:1px solid #43454d;border-radius:3px;padding:3px 10px;cursor:pointer}
-.cyextv-cheer-ask button.cyextv-cheer-yes{background:#145aff;border-color:#145aff;color:#fff}
+.cyextv-cheer-ask button.cyextv-cheer-yes{background:var(--color-text-base,#efeff1);border-color:var(--color-text-base,#efeff1);color:var(--color-background-base,#0e0e10)}
 .cyextv-cheer-ask button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 `;
 
