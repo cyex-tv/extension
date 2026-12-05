@@ -7,8 +7,10 @@ const STYLE_ID = 'cyextv-actions-style';
 export function actionsCss(messageSelector: string): string {
   return `
 /* The row floats over the line's top right (left of the site's own hover icons) and never takes layout space, so
-   lines keep their height; hidden until the line is hovered or a button in it has focus. */
-:is(${messageSelector}, [data-cyextv-history]):has(> .${ROW_CLASS}) { position: relative; }
+   lines keep their height; hidden until the line is hovered or a button in it has focus. A line the
+   site doesn't position itself is marked by addAction and made the row's anchor here; one the site
+   positions (Kick's list places every line with position: absolute) is left exactly as it is. */
+[data-cyextv-anchor] { position: relative; }
 .${ROW_CLASS} { position: absolute; top: 2px; right: 44px; z-index: 2; display: inline-flex; gap: 2px; padding: 1px;
   border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 4px;
   background: var(--color-background-base, var(--color-background-body, #18181b)); opacity: 0; pointer-events: none; transition: opacity .12s ease; }
@@ -52,6 +54,8 @@ export function addAction(message: Element, action: Action): HTMLButtonElement {
     row = doc.createElement('span');
     row.className = ROW_CLASS;
     row.setAttribute('data-cyextv', '');
+    const position = doc.defaultView?.getComputedStyle(message).position ?? '';
+    if (position === '' || position === 'static') message.setAttribute('data-cyextv-anchor', '');
     message.append(row);
   }
   const old = row.querySelector<HTMLButtonElement>(`[data-action="${action.id}"]`);
