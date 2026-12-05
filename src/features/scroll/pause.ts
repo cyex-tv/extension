@@ -20,7 +20,7 @@ export const AT_BOTTOM_PX = 30;
 const CSS = `
 .${PILL}{position:sticky;bottom:0;height:0;display:flex;justify-content:center;z-index:3;pointer-events:none}
 .${PILL}>button{pointer-events:auto;transform:translateY(calc(-100% - 8px));padding:4px 10px;border:0;border-radius:3px;font:600 12px/1.4 inherit;color:#fff;background:rgba(20,20,22,.88);box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
-.${PILL}>button:focus-visible{outline:2px solid #145aff;outline-offset:2px}
+.${PILL}>button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 html[${ATTR}] :is(.chat-paused-footer,[data-a-target="chat-paused-footer"],[class*="chat-paused-footer"]){display:none!important}
 `;
 

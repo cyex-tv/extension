@@ -514,13 +514,34 @@ export function pageLink(ctx: ItemCtx, href: string, text: string, className = '
   return el('a', { className, href, target: '_blank', rel: 'noreferrer' }, text);
 }
 
+/** Past this many options, or this many letters in them, a choice is a list to pick from: a row of buttons would be wider than the page. */
+const MANY_OPTIONS = 4;
+const MANY_LETTERS = 44;
+
+/** One of a few: a segmented control, or a select when the options wouldn't fit in the row. */
+function choiceControl(label: string, options: [string, string][], value: string, onpick: (v: string) => void): HTMLElement {
+  if (options.length <= MANY_OPTIONS && options.reduce((n, [, text]) => n + text.length, 0) <= MANY_LETTERS) return segmented(label, options, value, onpick);
+  const select = document.createElement('select');
+  select.className = 'input select';
+  for (const [v, text] of options) {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = text;
+    select.append(o);
+  }
+  select.value = value;
+  select.setAttribute('aria-label', label);
+  select.addEventListener('change', () => onpick(select.value));
+  return select;
+}
+
 export function itemNode(ctx: ItemCtx, item: Item): HTMLElement {
   const s = ctx.settings();
   switch (item.kind) {
     case 'toggle':
       return withPermissionNote(ctx, item.key, toggle(item.label, getPath(s, item.key) === true, (on) => setGuarded(ctx, item.key, on), item.hint));
     case 'choice':
-      return withPermissionNote(ctx, item.key, field(item.label, item.hint, segmented(item.label, item.options, String(getPath(s, item.key)), (v) => setGuarded(ctx, item.key, v))));
+      return withPermissionNote(ctx, item.key, field(item.label, item.hint, choiceControl(item.label, item.options, String(getPath(s, item.key)), (v) => setGuarded(ctx, item.key, v))));
     case 'number': {
       const value = Number(getPath(s, item.key)) || 0;
       const input = inputEl({ type: 'number', min: String(item.min), max: String(item.max), value: value || !item.zero ? String(value) : '', placeholder: item.zero ?? '', className: 'input num' });

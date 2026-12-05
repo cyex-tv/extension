@@ -112,8 +112,8 @@ export function hiddenEmoteCss(list: readonly HiddenEmote[], style: 'text' | 'no
 const HOST_ID = 'cyextv-emote-menu';
 const MENU_CSS = `
 :host { all: initial; position: fixed; z-index: 2147483000; }
-:host { --surface:#26272c; --hover:#2d2e34; --border:#43454d; --text:#e8e8ea; --dim:#9fa1a9; --accent-text:#7ea4ff; --font:'IBM Plex Sans','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; }
-:host([data-theme='light']) { --surface:#fff; --hover:#f6f6f7; --border:#c4c6cc; --text:#1b1c20; --dim:#6b6d76; --accent-text:#046a82; }
+:host { --surface:#26272c; --hover:#2d2e34; --border:#43454d; --text:#e8e8ea; --dim:#9fa1a9; --accent-text:#e8e8ea; --font:'IBM Plex Sans','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; }
+:host([data-theme='light']) { --surface:#fff; --hover:#f6f6f7; --border:#c4c6cc; --text:#1b1c20; --dim:#6b6d76; --accent-text:#1b1c20; }
 * { box-sizing: border-box; }
 .menu { min-width: 190px; max-width: 260px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.35); font: 13px/1.4 var(--font); overflow: hidden; }
 .head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
@@ -123,9 +123,9 @@ const MENU_CSS = `
 .who span { color: var(--dim); font-size: .75rem; }
 button { display: block; width: 100%; height: 34px; padding: 0 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 button:hover, button:focus-visible { background: var(--hover); outline: none; }
-button:focus-visible { box-shadow: inset 2px 0 var(--accent-text); font-weight: 600; }
+button:focus-visible { font-weight: 600; }
 input { display: block; width: calc(100% - 16px); height: 30px; margin: 6px 8px 8px; padding: 0 8px; background: var(--hover); color: var(--text); border: 1px solid var(--border); border-radius: 3px; font: inherit; outline: none; }
-input:focus { border-color: var(--accent-text); }
+input:focus { border-color: var(--dim); }
 `;
 const PROVIDER_NAME: Record<ProviderId, string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 

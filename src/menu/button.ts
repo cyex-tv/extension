@@ -20,13 +20,13 @@ export const OPTIONS_PENDING_MESSAGE = 'options-route-pending';
 /** How long the bar may be busy before the button is checked again (the sites redraw it often). */
 export const RECHECK_MS = 250;
 
-// Twitch's top-bar icon buttons: 30px, 4px corners, a text-button hover from its own tokens.
+// Twitch's top-bar icon buttons: 32px with 4px either side, 4px corners, a text-button hover from its own tokens.
 // Fallbacks (no Twitch variables) are drawn from the text colour, never a colour of our own.
 const TWITCH_CSS = `
-:host { display: flex; align-items: center; flex: none; position: relative; height: 100%; padding: 0 5px; }
+:host { display: flex; align-items: center; align-self: center; flex: none; position: relative; margin: 0 4px; }
 button { --hover: var(--color-background-button-text-hover, color-mix(in srgb, currentColor 14%, transparent));
   --active: var(--color-background-button-text-active, color-mix(in srgb, currentColor 22%, transparent));
-  width: 30px; height: 30px; border-radius: var(--border-radius-medium, 4px); color: var(--color-fill-button-icon, currentColor); }
+  width: 32px; height: 32px; border-radius: var(--border-radius-medium, 4px); color: var(--color-fill-button-icon, currentColor); }
 button:hover { color: var(--color-fill-button-icon-hover, currentColor); }
 .tip { top: calc(100% + 2px); background: var(--color-background-tooltip, CanvasText); color: var(--color-text-tooltip, Canvas);
   border-radius: var(--border-radius-medium, 4px); font-size: 13px; font-weight: 600; line-height: 1.2; padding: 3px 6px; }
@@ -91,27 +91,33 @@ export const buttonOf = (host: Element | null): HTMLButtonElement | null => host
 
 /**
  * Puts the button in the site's top bar and keeps it there: the sites redraw the bar as you move
- * around (single-page apps), so a mutation anywhere checks again, at most every RECHECK_MS, and
- * only does any work while the button is out of the page. Some sites keep a second top bar for
- * narrow windows and hide one by width (Kick): a resize checks that the button's bar is still drawn.
+ * around (single-page apps) and fill it in piece by piece while they load, so a mutation anywhere
+ * checks the slot again, at most every RECHECK_MS, and the button moves when its slot did (a bar
+ * that had only the avatar at first gets its other items a moment later). Some sites keep a second
+ * top bar for narrow windows and hide one by width (Kick): a resize checks again too.
  */
 export function startMenuButton(site: Site, doc: Document, onpress: (button: HTMLElement) => void): { place(): boolean; stop(): void } {
   let host: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const place = (): boolean => {
     timer = null;
-    if (host?.isConnected && shown(host)) return true;
     const slot = site.menuSlot(doc);
     if (!slot) return !!host?.isConnected;
     host ??= menuButton(doc, site.platform, onpress);
-    if (slot.parent !== host.parentNode || slot.before !== host.nextSibling) slot.parent.insertBefore(host, slot.before);
+    // The slot is worked out with the button in the page: "before the button" is where it is.
+    const before = slot.before === host ? host.nextSibling : slot.before;
+    if (slot.parent === host.parentNode && before === host.nextSibling && shown(host)) return true;
+    slot.parent.insertBefore(host, before);
     return true;
   };
   const later = () => {
     if (!timer) timer = setTimeout(place, RECHECK_MS);
   };
-  const observer = new MutationObserver(() => {
-    if (!host?.isConnected) later();
+  // Our own move is a mutation too; it must not ask for another check, or the checks never end.
+  const observer = new MutationObserver((records) => {
+    const ours = (n: Node) => n === host;
+    if (host?.isConnected && records.every((r) => [...r.addedNodes].every(ours) && [...r.removedNodes].every(ours))) return;
+    later();
   });
   observer.observe(doc.documentElement, { childList: true, subtree: true });
   const view = doc.defaultView;

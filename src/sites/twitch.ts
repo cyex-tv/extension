@@ -340,7 +340,8 @@ export const twitch: Site = {
     if (!bar) return null;
     const right = allOf(bar, TOP_RIGHT);
     const bits = firstOf(bar, TWITCH_HIDE_SELECTORS.topBits ?? []);
-    const turbo = firstOf(bar, TWITCH_HIDE_SELECTORS.topAdFree ?? []);
+    // The Ad-Free button has had no target or label of its own at times: its words find it then.
+    const turbo = firstOf(bar, TWITCH_HIDE_SELECTORS.topAdFree ?? []) ?? [...bar.querySelectorAll('button, a')].find((b) => !b.closest('[data-cyextv]') && /ad-free|turbo/i.test(b.textContent ?? '')) ?? null;
     return barSlot(bits, turbo ?? right[0] ?? null, [...(turbo ? [turbo] : []), ...right]);
   },
 };
