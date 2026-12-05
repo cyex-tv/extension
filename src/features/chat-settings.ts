@@ -206,7 +206,7 @@ export type ComposerSettings = {
   emoji: boolean;
 };
 export const COMPOSER_DEFAULTS: ComposerSettings = {
-  quickReplies: true,
+  quickReplies: false,
   commands: true,
   ctrlEnter: true,
   bypassDuplicate: false,

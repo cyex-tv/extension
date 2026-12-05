@@ -1,15 +1,28 @@
-// The emote menu: a button by the message box and a panel with a search box, a tab per
-// provider, favourites and the most used emotes. Styled like cyex deck (dark, 3px corners).
+// The emote menu: a button by the message box and a panel with a search box, a tab for the
+// site's own emotes (Twitch: the ones you can use in this channel, see src/site-emotes.ts), a
+// tab per provider, favourites and the most used emotes. With Twitch's emotes in it, Twitch's
+// own emote button is hidden, so there is one. Styled like cyex deck (dark, 3px corners).
 import type { Emote, EmoteImage, ProviderId } from '../../providers/types';
 import { cdnUrl } from '../../providers/cdn';
 import { PROVIDER_LABEL } from '../../popup/model';
 import type { Feature, FeatureContext } from '../types';
 import { type Saved, insertAtCaret, restoreCaret, saveCaret } from './editor';
 import { search } from './rank';
+import { type SiteEmoteSet, askSiteEmotes, siteEmoteUrl } from '../../site-emotes';
 import { type Store, emoteKey, storeFor } from './store';
 
 export const MENU_EVENT = 'cyextv:emote-menu';
 const FAV_TAB = 'fav';
+const SITE_TAB = 'twitch';
+/** How often Twitch is asked again while the answer hasn't come, and how long one is kept. */
+const SITE_RETRY_MS = 4000;
+const SITE_TRIES = 8;
+const SITE_FRESH_MS = 5 * 60_000;
+/** On the page while Twitch's emotes are in our menu (and its own button may go). */
+const SITE_ATTR = 'cyextvSiteEmotes';
+
+/** One pick in the menu: a provider's emote, or one of the site's own (`site` is its id). */
+type Item = { key: string; name: string; emote?: Emote; site?: string };
 const MOST_USED = 30;
 const MAX_RESULTS = 120;
 const CHECK_MS = 1000;
@@ -24,12 +37,12 @@ const CSS = `
 .cyextv-em-search{margin:8px 8px 0;height:30px;padding:0 8px;background:#26272c;color:#e8e8ea;border:1px solid #34353c;border-radius:3px;font:inherit;outline:none}
 .cyextv-em-search::placeholder{color:#9fa1a9}
 .cyextv-em-search:focus{border-color:#9fa1a9}
-.cyextv-em-tabs{display:flex;gap:2px;padding:8px 8px 0;border-bottom:1px solid #34353c;overflow-x:auto;flex:none}
+.cyextv-em-tabs{display:flex;flex-wrap:wrap;gap:2px;padding:8px 8px 0;border-bottom:1px solid #34353c;flex:none}
 .cyextv-em-tab{all:unset;box-sizing:border-box;padding:5px 9px;color:#9fa1a9;cursor:pointer;border-radius:3px 3px 0 0;border-bottom:2px solid transparent;white-space:nowrap;font:inherit}
 .cyextv-em-tab:hover{color:#e8e8ea;background:#26272c}
 .cyextv-em-tab[aria-selected="true"]{color:#e8e8ea;border-bottom-color:#e8e8ea}
 .cyextv-em-tab:focus-visible{outline:2px solid #e8e8ea;outline-offset:-2px}
-.cyextv-em-body{flex:1;overflow-y:auto;padding:4px 8px 8px;min-height:0}
+.cyextv-em-body{flex:1;overflow-y:auto;padding:4px 8px 8px;min-height:0;scrollbar-width:thin;scrollbar-color:#43454d transparent}
 .cyextv-em-title{margin:10px 0 4px;color:#9fa1a9;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .cyextv-em-grid{display:flex;flex-wrap:wrap;gap:2px}
 .cyextv-em-cell{all:unset;box-sizing:border-box;position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:3px;cursor:pointer}
@@ -38,6 +51,7 @@ const CSS = `
 .cyextv-em-cell img{max-width:32px;max-height:32px;object-fit:contain}
 .cyextv-em-fav::after{content:"\\2605";position:absolute;top:-1px;right:1px;font-size:10px;color:#e8e8ea}
 .cyextv-em-empty{padding:16px 4px;color:#9fa1a9}
+html[data-cyextv-site-emotes] [data-a-target="emote-picker-button"]{display:none!important}
 `;
 
 const ICON =
@@ -68,6 +82,12 @@ export function emoteMenu(): Feature {
   let tab = FAV_TAB;
   let saved: Saved = null;
   let channelId: string | null = null;
+  let siteSets: SiteEmoteSet[] = [];
+  let siteFor: string | null = null;
+  let siteAt = 0;
+  let siteTries = 0;
+  let siteNext = 0;
+  let asking = false;
 
   const field = () => ctx!.site.chatInput(ctx!.doc);
 
@@ -77,6 +97,7 @@ export function emoteMenu(): Feature {
     const id = ctx.channel()?.id ?? null;
     if (panel && id !== channelId) close();
     channelId = id;
+    loadSite();
     const slot = ctx.site.inputButtonSlot(ctx.doc);
     if (!slot?.parentNode) return;
     // Kick's slot is "the element after the input", which becomes our own button once placed.
@@ -99,31 +120,77 @@ export function emoteMenu(): Feature {
 
   const emotes = () => ctx!.index.all();
 
+  function markSite() {
+    if (!ctx) return;
+    const root = ctx.doc.documentElement;
+    if (siteSets.length && ctx.settings.chat.emoteMenuOnly) root.dataset[SITE_ATTR] = '';
+    else delete root.dataset[SITE_ATTR];
+  }
+
+  /** Asks the page for Twitch's emotes of this channel: again while none came, and when they are old. */
+  function loadSite(force = false) {
+    if (!ctx || ctx.site.platform !== 'twitch' || asking) return;
+    const id = channelId;
+    if (id !== siteFor) {
+      siteFor = id;
+      siteSets = [];
+      siteAt = siteTries = siteNext = 0;
+      markSite();
+    }
+    if (!id) return;
+    const now = Date.now();
+    if (siteAt ? !(force && now - siteAt > SITE_FRESH_MS) : siteTries >= SITE_TRIES || now < siteNext) return;
+    asking = true;
+    siteTries++;
+    siteNext = now + SITE_RETRY_MS;
+    void askSiteEmotes(ctx.doc, id).then((sets) => {
+      asking = false;
+      if (!ctx || siteFor !== id || !sets?.length) return;
+      siteSets = sets;
+      siteAt = Date.now();
+      markSite();
+      render();
+    });
+  }
+
+  const siteItem = (e: { id: string; name: string }): Item => ({ key: `${SITE_TAB}:${e.id}`, name: e.name, site: e.id });
+  const item = (e: Emote): Item => ({ key: emoteKey(e), name: e.name, emote: e });
+  const siteItems = () => siteSets.flatMap((s) => s.emotes.map(siteItem));
+  /** Everything the menu offers: the providers' emotes, then the site's own. */
+  const items = () => [...emotes().map(item), ...siteItems()];
+
   function providers(): ProviderId[] {
     const have = new Set(emotes().map((e) => e.provider));
     return ctx!.settings.order.filter((p) => have.has(p));
   }
 
-  function cell(e: Emote): HTMLButtonElement {
+  function cell(it: Item): HTMLButtonElement {
     const b = el(ctx!.doc, 'button', 'cyextv-em-cell');
     b.type = 'button';
     b.tabIndex = -1;
-    b.title = e.name;
-    b.dataset.key = emoteKey(e);
-    if (store.isFavorite(b.dataset.key)) b.classList.add('cyextv-em-fav');
-    const still = e.animated && ctx!.settings.animations !== 'on' && e.stills?.length ? e.stills : null;
-    const shown = still ?? e.images;
+    b.title = it.name;
+    b.dataset.key = it.key;
+    if (store.isFavorite(it.key)) b.classList.add('cyextv-em-fav');
     const img = ctx!.doc.createElement('img');
-    img.src = cdnUrl(shown[0]!.url);
-    img.srcset = srcset(shown);
-    img.alt = e.name;
+    const e = it.emote;
+    if (e) {
+      const still = e.animated && ctx!.settings.animations !== 'on' && e.stills?.length ? e.stills : null;
+      const shown = still ?? e.images;
+      img.src = cdnUrl(shown[0]!.url);
+      img.srcset = srcset(shown);
+    } else if (it.site) {
+      const still = ctx!.settings.animations !== 'on';
+      img.src = siteEmoteUrl(it.site, 1, still);
+      img.srcset = `${img.src} 1x, ${siteEmoteUrl(it.site, 2, still)} 2x`;
+    }
+    img.alt = it.name;
     img.loading = 'lazy';
     img.decoding = 'async';
     b.append(img);
     return b;
   }
 
-  function section(title: string, list: Emote[]) {
+  function section(title: string, list: Item[]) {
     if (list.length === 0) return;
     body.append(el(ctx!.doc, 'div', 'cyextv-em-title', title));
     const grid = el(ctx!.doc, 'div', 'cyextv-em-grid');
@@ -131,20 +198,20 @@ export function emoteMenu(): Feature {
     body.append(grid);
   }
 
-  const byKey = () => new Map(emotes().map((e) => [emoteKey(e), e]));
+  const byKey = () => new Map(items().map((i) => [i.key, i]));
 
   function render() {
     if (!panel || !ctx) return;
     const doc = ctx.doc;
     const top = body.scrollTop;
     body.replaceChildren();
-    const all = emotes();
-    const shown = providers();
-    if (tab !== FAV_TAB && !shown.includes(tab as ProviderId)) tab = FAV_TAB;
+    const all = items();
+    const shown: string[] = [...(siteSets.length ? [SITE_TAB] : []), ...providers()];
+    if (tab !== FAV_TAB && !shown.includes(tab)) tab = FAV_TAB;
 
     tabsBar.replaceChildren();
     for (const id of [FAV_TAB, ...shown]) {
-      const t = el(doc, 'button', 'cyextv-em-tab', id === FAV_TAB ? '★ Favorites' : PROVIDER_LABEL[id as ProviderId]);
+      const t = el(doc, 'button', 'cyextv-em-tab', id === FAV_TAB ? '★ Favorites' : id === SITE_TAB ? 'Twitch' : PROVIDER_LABEL[id as ProviderId]);
       t.type = 'button';
       t.setAttribute('role', 'tab');
       t.setAttribute('aria-selected', String(id === tab));
@@ -153,10 +220,10 @@ export function emoteMenu(): Feature {
     }
 
     const q = searchBox.value.trim();
-    const keys = byKey();
+    const keys = new Map(all.map((i) => [i.key, i]));
     const favs = store.favorites.flatMap((k) => keys.get(k) ?? []);
     if (q) {
-      const found = search(q, all, (e) => store.count(emoteKey(e)), MAX_RESULTS);
+      const found = search(q, all, (i) => store.count(i.key), MAX_RESULTS);
       if (found.length) section('Results', found);
       else body.append(el(doc, 'div', 'cyextv-em-empty', 'No emote matches.'));
     } else if (tab === FAV_TAB) {
@@ -167,23 +234,40 @@ export function emoteMenu(): Feature {
       section('Favorites', favs);
       section('Most used', used);
       if (favs.length + used.length === 0) body.append(el(doc, 'div', 'cyextv-em-empty', 'Right-click an emote to favorite it. The ones you use most show up here.'));
+    } else if (tab === SITE_TAB) {
+      section('Favorites', favs.filter((i) => i.site));
+      // This channel's own first, then the other channels you can use emotes of, then Twitch's.
+      const owned = new Map<string, { name: string; list: Item[] }>();
+      const global: Item[] = [];
+      for (const s of siteSets) {
+        if (!s.owner) global.push(...s.emotes.map(siteItem));
+        else {
+          const g = owned.get(s.owner.id) ?? { name: s.owner.name, list: [] };
+          g.list.push(...s.emotes.map(siteItem));
+          owned.set(s.owner.id, g);
+        }
+      }
+      const here = channelId ? owned.get(channelId) : undefined;
+      if (here) section(here.name, here.list);
+      for (const g of [...owned.values()].filter((g) => g !== here).sort((a, b) => a.name.localeCompare(b.name))) section(g.name, g.list);
+      section('Global', global);
     } else {
-      const mine = all.filter((e) => e.provider === tab);
-      section('Favorites', favs.filter((e) => e.provider === tab));
-      section('Channel', mine.filter((e) => ctx!.index.isChannel(e)));
-      section('Global', mine.filter((e) => !ctx!.index.isChannel(e)));
+      const mine = all.filter((i) => i.emote?.provider === tab);
+      section('Favorites', favs.filter((i) => i.emote?.provider === tab));
+      section('Channel', mine.filter((i) => ctx!.index.isChannel(i.emote!)));
+      section('Global', mine.filter((i) => !ctx!.index.isChannel(i.emote!)));
     }
     body.scrollTop = top;
   }
 
   const cells = () => [...body.querySelectorAll<HTMLElement>('.cyextv-em-cell')];
 
-  function pick(e: Emote, keepOpen: boolean) {
+  function pick(e: Item, keepOpen: boolean) {
     const f = field();
     if (!f || !ctx) return;
     restoreCaret(ctx.doc, f, saved);
     insertAtCaret(ctx.doc, f, `${e.name} `);
-    store.bump(emoteKey(e));
+    store.bump(e.key);
     if (keepOpen) saved = saveCaret(ctx.doc, f);
     else close(false);
   }
@@ -307,6 +391,7 @@ export function emoteMenu(): Feature {
     tab = store.tab ?? FAV_TAB;
     doc.body.append(panel);
 
+    loadSite(true);
     const w = Math.min(340, win.innerWidth - 16);
     const h = Math.min(400, win.innerHeight - 16);
     const anchor = (button?.isConnected ? button : f)?.getBoundingClientRect();
@@ -370,6 +455,11 @@ export function emoteMenu(): Feature {
       if (!ctx) return;
       ctx.doc.removeEventListener(MENU_EVENT, onEvent);
       delete ctx.doc.documentElement.dataset.cyextvEmoteMenu;
+      delete ctx.doc.documentElement.dataset[SITE_ATTR];
+      siteSets = [];
+      siteFor = null;
+      siteAt = siteTries = siteNext = 0;
+      asking = false;
       if (timer) clearInterval(timer);
       timer = null;
       close(false);

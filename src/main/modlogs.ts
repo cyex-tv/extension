@@ -49,7 +49,7 @@ export function findClient(doc: Document, from: (Element | null)[]): ApolloLike 
 
 const name = (value: string) => ({ kind: 'Name', value });
 const set = (selections: unknown[]) => ({ kind: 'SelectionSet', selections });
-const field = (n: string, selections?: unknown[], args: unknown[] = []) => ({
+export const field = (n: string, selections?: unknown[], args: unknown[] = []) => ({
   kind: 'Field',
   name: name(n),
   arguments: args,
@@ -57,13 +57,13 @@ const field = (n: string, selections?: unknown[], args: unknown[] = []) => ({
   ...(selections ? { selectionSet: set(selections) } : {}),
 });
 const on = (type: string, selections: unknown[]) => ({ kind: 'InlineFragment', typeCondition: { kind: 'NamedType', name: name(type) }, directives: [], selectionSet: set(selections) });
-const varArg = (n: string, v: string) => ({ kind: 'Argument', name: name(n), value: { kind: 'Variable', name: name(v) } });
+export const varArg = (n: string, v: string) => ({ kind: 'Argument', name: name(n), value: { kind: 'Variable', name: name(v) } });
 const intArg = (n: string, v: number) => ({ kind: 'Argument', name: name(n), value: { kind: 'IntValue', value: String(v) } });
-const varDef = (n: string, type: string, required: boolean) => {
+export const varDef = (n: string, type: string, required: boolean) => {
   const named = { kind: 'NamedType', name: name(type) };
   return { kind: 'VariableDefinition', variable: { kind: 'Variable', name: name(n) }, type: required ? { kind: 'NonNullType', type: named } : named, directives: [] };
 };
-const doc = (op: string, vars: unknown[], selections: unknown[]) => ({
+export const doc = (op: string, vars: unknown[], selections: unknown[]) => ({
   kind: 'Document',
   definitions: [{ kind: 'OperationDefinition', operation: 'query', name: name(op), variableDefinitions: vars, directives: [], selectionSet: set(selections) }],
 });

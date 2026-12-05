@@ -3,6 +3,7 @@
 // `execCommand('insertText')` (the sites' editors take that as typing), and is sent with an Enter
 // key press on the box; when the editor doesn't take the Enter (nothing called preventDefault),
 // the site's send button is clicked instead.
+import { askInsert } from '../composer/insert-event';
 import type { Site } from '../../sites/index';
 
 const isField = (el: HTMLElement): el is HTMLTextAreaElement | HTMLInputElement => el.tagName === 'TEXTAREA' || el.tagName === 'INPUT';
@@ -27,6 +28,8 @@ export function setBox(doc: Document, box: HTMLElement, text: string): void {
     fire(box, text);
     return;
   }
+  // Twitch's editor takes it itself (the page script); typing into its empty box doesn't reach it.
+  if (askInsert(doc, box, text, false, 'all')) return;
   const sel = doc.getSelection();
   if (sel) {
     const range = doc.createRange();

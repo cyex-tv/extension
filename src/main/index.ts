@@ -34,6 +34,8 @@ import {
   twitchViewerRole,
 } from './react';
 import { listen } from './modlogs';
+import { listenInsert } from './insert';
+import { listen as listenEmotes } from './site-emotes';
 
 const TWITCH_MESSAGE = '[data-a-target="chat-line-message"]';
 const KICK_MESSAGE = '#chatroom-messages [data-index]';
@@ -197,4 +199,8 @@ const timer = setInterval(() => {
   if (++checks >= 12) clearInterval(timer);
 }, 5000);
 html.dataset.cyextvOthers = others();
-if (!kick) listen(document);
+if (!kick) {
+  listen(document);
+  listenEmotes(document);
+  listenInsert(document);
+}

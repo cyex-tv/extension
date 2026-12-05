@@ -166,6 +166,8 @@ export type ChatSettings = {
   tabComplete: boolean;
   mentionComma: boolean;
   emoteMenu: boolean;
+  /** Hide Twitch's own emote button once its emotes are in ours. */
+  emoteMenuOnly: boolean;
   // Usercard
   usercardMessages: boolean;
   /**
@@ -445,6 +447,7 @@ export const CHAT_DEFAULTS: ChatSettings = {
   tabComplete: true,
   mentionComma: false,
   emoteMenu: true,
+  emoteMenuOnly: true,
   usercardMessages: true,
   usercardLogs: 'twitch-logs',
   usercardNames: true,
@@ -728,6 +731,7 @@ export function mergeChat(stored: unknown): ChatSettings {
     tabComplete: b('tabComplete'),
     mentionComma: b('mentionComma'),
     emoteMenu: b('emoteMenu'),
+    emoteMenuOnly: b('emoteMenuOnly'),
     usercardMessages: b('usercardMessages'),
     usercardLogs: oneOf(c.usercardLogs, ['twitch-logs', 'twitch', 'off'] as const, d.usercardLogs),
     usercardNames: b('usercardNames'),

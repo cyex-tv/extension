@@ -1,6 +1,8 @@
 // Reading and writing the message box, which is a textarea or a contenteditable (Twitch's and
 // Kick's editors). Text goes in through `execCommand('insertText')` so their editors see it as
 // typing; jsdom and odd editors fall back to editing the DOM and sending an input event.
+import { askInsert } from './insert-event';
+
 type TextField = HTMLInputElement | HTMLTextAreaElement;
 
 const isTextField = (el: HTMLElement): el is TextField => el.tagName === 'TEXTAREA' || el.tagName === 'INPUT';
@@ -75,6 +77,8 @@ export function replaceBefore(doc: Document, field: HTMLElement, caret: Caret, l
   }
   const sel = doc.getSelection();
   if (!sel || !caret.node) return;
+  // Twitch's editor replaces it itself (the page script), so what it sends is what the box shows.
+  if (askInsert(doc, field, text, false, Math.min(length, caret.offset))) return;
   const range = doc.createRange();
   range.setStart(caret.node, Math.max(0, caret.offset - length));
   range.setEnd(caret.node, caret.offset);
@@ -125,6 +129,11 @@ export function restoreCaret(doc: Document, field: HTMLElement, saved: Saved) {
 
 /** Types `text` at the caret, with a space first when the character before isn't one. */
 export function insertAtCaret(doc: Document, field: HTMLElement, text: string) {
+  // Twitch's editor takes it itself (the page script); typing into its empty box doesn't reach it.
+  if (!isTextField(field)) {
+    field.focus?.();
+    if (askInsert(doc, field, text, true)) return;
+  }
   const caret = caretOf(doc, field);
   const prev = caret ? caret.before.slice(-1) : (field.textContent ?? '').slice(-1);
   const out = prev && !SPACE.test(prev) ? ` ${text}` : text;
