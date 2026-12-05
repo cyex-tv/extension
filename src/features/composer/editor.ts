@@ -77,6 +77,8 @@ export function replaceBefore(doc: Document, field: HTMLElement, caret: Caret, l
   }
   const sel = doc.getSelection();
   if (!sel || !caret.node) return;
+  // Twitch's editor replaces it itself (the page script), so what it sends is what the box shows.
+  if (askInsert(doc, field, text, false, Math.min(length, caret.offset))) return;
   const range = doc.createRange();
   range.setStart(caret.node, Math.max(0, caret.offset - length));
   range.setEnd(caret.node, caret.offset);

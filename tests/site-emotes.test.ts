@@ -191,6 +191,12 @@ describe('putting text into Twitch’s editor', () => {
       start: () => ({ path: [0, 0], offset: 0 }),
       end: () => ({ path: [0, 0], offset: e.text.length }),
       string: (r: { focus: { offset: number } }) => e.text.slice(0, r.focus.offset),
+      delete(o: { distance: number }) {
+        e.text = e.text.slice(0, -o.distance);
+      },
+      deleteFragment() {
+        e.text = '';
+      },
     };
     return e;
   };
@@ -206,6 +212,13 @@ describe('putting text into Twitch’s editor', () => {
     const plain = fakeEditor('hello');
     insert(plain, '!', false);
     expect(plain.text).toBe('hello!');
+    const done = fakeEditor('hi Kapp');
+    insert(done, 'KappaCool ', false, 4);
+    expect(done.text).toBe('hi KappaCool ');
+    insert(done, '/ban someone', false, 'all');
+    expect(done.text).toBe('/ban someone');
+    expect(insert(done, '', false, 'all')).toBe(true);
+    expect(done.text).toBe('');
     const broken = { ...fakeEditor(), insertText: () => { throw new Error('x'); } };
     expect(insert(broken, 'a', true)).toBe(false);
   });
@@ -220,11 +233,13 @@ describe('putting text into Twitch’s editor', () => {
     document.addEventListener(INSERT_EVENT, on);
     expect(askInsert(document, a, 'x', true)).toBe(false);
     insertAtCaret(document, b, 'Kappa ');
-    expect(got).toEqual([{ text: 'Kappa ', spaced: true }]);
+    expect(got).toEqual([{ text: 'Kappa ', spaced: true, replace: 0 }]);
     expect(b.textContent).toBe('');
     document.removeEventListener(INSERT_EVENT, on);
     expect(askInsert(document, b, 'x', true)).toBe(false);
     expect(readInsert(JSON.stringify({ text: 'a\nb' }))).toBeNull();
     expect(readInsert(JSON.stringify({ text: '' }))).toBeNull();
+    expect(readInsert(JSON.stringify({ text: '', replace: 'all' }))).toEqual({ text: '', spaced: false, replace: 'all' });
+    expect(readInsert(JSON.stringify({ text: 'a', replace: 3 }))).toEqual({ text: 'a', spaced: false, replace: 3 });
   });
 });

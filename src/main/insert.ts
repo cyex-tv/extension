@@ -14,11 +14,13 @@ type SlateLike = {
   start(at: number[]): Point;
   end(at: number[]): Point;
   string(at: unknown): string;
+  delete(options?: unknown): void;
+  deleteFragment(): void;
 };
 type Fiber = { memoizedProps?: unknown; return?: Fiber | null };
 
 const isEditor = (v: unknown): v is SlateLike =>
-  typeof v === 'object' && v !== null && ['insertText', 'select', 'start', 'end', 'string'].every((k) => typeof (v as Record<string, unknown>)[k] === 'function') && Array.isArray((v as { children?: unknown }).children);
+  typeof v === 'object' && v !== null && ['insertText', 'select', 'start', 'end', 'string', 'delete', 'deleteFragment'].every((k) => typeof (v as Record<string, unknown>)[k] === 'function') && Array.isArray((v as { children?: unknown }).children);
 
 /** The editor of the message box, from the props above it. */
 export function editorOf(box: Element): SlateLike | null {
@@ -31,10 +33,20 @@ export function editorOf(box: Element): SlateLike | null {
   return null;
 }
 
-/** Inserts at the editor's caret (its end when it has none), with a space first when `spaced` and the character before isn't one. */
-export function insert(editor: SlateLike, text: string, spaced: boolean): boolean {
+/**
+ * Inserts at the editor's caret (its end when it has none), with a space first when `spaced` and
+ * the character before isn't one. `replace` first removes that many characters before the caret,
+ * or everything in the box.
+ */
+export function insert(editor: SlateLike, text: string, spaced: boolean, replace: number | 'all' = 0): boolean {
   try {
+    if (replace === 'all') {
+      editor.select({ anchor: editor.start([]), focus: editor.end([]) });
+      editor.deleteFragment();
+      if (!text) return true;
+    }
     if (!editor.selection) editor.select(editor.end([]));
+    if (typeof replace === 'number' && replace > 0) editor.delete({ distance: replace, reverse: true, unit: 'character' });
     const at = editor.selection?.focus;
     if (!at) return false;
     const prev = spaced ? editor.string({ anchor: editor.start([]), focus: at }).slice(-1) : '';
@@ -51,7 +63,7 @@ export function listenInsert(d: Document): () => void {
     const req = readInsert((e as CustomEvent<unknown>).detail);
     const box = d.querySelector('[data-a-target="chat-input"][data-slate-editor]');
     const editor = req && box ? editorOf(box) : null;
-    if (req && editor && insert(editor, req.text, req.spaced)) e.preventDefault();
+    if (req && editor && insert(editor, req.text, req.spaced, req.replace)) e.preventDefault();
   };
   d.addEventListener(INSERT_EVENT, on);
   return () => d.removeEventListener(INSERT_EVENT, on);
