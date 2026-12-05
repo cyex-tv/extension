@@ -34,7 +34,7 @@ import {
   twitchViewerRole,
 } from './react';
 import { listen } from './modlogs';
-import { listenInsert } from './insert';
+import { listenInsert, listenKickInsert } from './insert';
 import { listen as listenEmotes } from './site-emotes';
 
 const TWITCH_MESSAGE = '[data-a-target="chat-line-message"]';
@@ -203,4 +203,4 @@ if (!kick) {
   listen(document);
   listenEmotes(document);
   listenInsert(document);
-}
+} else listenKickInsert(document);

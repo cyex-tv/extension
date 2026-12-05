@@ -166,7 +166,7 @@ export type ChatSettings = {
   tabComplete: boolean;
   mentionComma: boolean;
   emoteMenu: boolean;
-  /** Hide Twitch's own emote button once its emotes are in ours. */
+  /** Hide the site's own emote button (Twitch, Kick) once its emotes are in ours. */
   emoteMenuOnly: boolean;
   // Usercard
   usercardMessages: boolean;

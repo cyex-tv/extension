@@ -1,4 +1,6 @@
-// Twitch's own emotes for the emote menu: the protocol between the content script and the
+// The site's own emotes for the emote menu. Kick's come from its public emote list for the channel
+// (`readKickEmotes`, asked by the content script like the channel lookup in src/sites/kick.ts).
+// Twitch's own emotes: the protocol between the content script and the
 // page-world script (src/main/site-emotes.ts). The page script asks Twitch which emote sets you
 // can use in this channel, through the page's own GraphQL client, as in src/modlogs.ts: we never
 // see, copy or send a token. Both directions are DOM events on `document` with a JSON string as
@@ -12,8 +14,11 @@ export const SITE_EMOTES_REQUEST = 'cyextv:site-emotes';
 export const SITE_EMOTES_REPLY = 'cyextv:site-emotes-reply';
 
 export type SiteEmote = { id: string; name: string };
-/** One of Twitch's emote sets; `owner` is the channel it belongs to, null for Twitch's own. */
-export type SiteEmoteSet = { owner: { id: string; name: string } | null; emotes: SiteEmote[] };
+/**
+ * One of the site's emote sets; `owner` is the channel it belongs to, null for the site's own,
+ * which may carry a `title` (Kick's "Emojis"); without one it is "Global".
+ */
+export type SiteEmoteSet = { owner: { id: string; name: string } | null; title?: string; emotes: SiteEmote[] };
 
 export type SiteEmotesRequest = { rid: string; channelID: string };
 export type SiteEmotesReply = { rid: string; ok: true; sets: SiteEmoteSet[] } | { rid: string; ok: false };
@@ -43,6 +48,64 @@ function readEmote(v: unknown): SiteEmote | null {
 /** The picture of a Twitch emote, from its checked id. `still` asks for the unmoving one. */
 export function siteEmoteUrl(id: string, scale: 1 | 2, still: boolean): string {
   return EMOTE_ID.test(id) ? `https://static-cdn.jtvnw.net/emoticons/v2/${id}/${still ? 'static' : 'default'}/dark/${scale}.0` : '';
+}
+
+/** The picture of a Kick emote, from its checked id (Kick serves one size). */
+export function kickEmoteUrl(id: string): string {
+  return DIGITS.test(id) ? `https://files.kick.com/emotes/${id}/fullsize` : '';
+}
+
+const KICK_SLUG = /^[A-Za-z0-9_-]{1,40}$/;
+
+/**
+ * Kick's emote list for a channel (`/emotes/<slug>`) as sets: the channel's emotes anyone can
+ * use, its subscriber emotes under their own title (Kick decides at sending who may use them),
+ * then Kick's own groups by name.
+ */
+export function readKickEmotes(v: unknown): SiteEmoteSet[] {
+  if (!Array.isArray(v)) return [];
+  const sets: SiteEmoteSet[] = [];
+  const seen = new Set<string>();
+  let left = MAX_EMOTES;
+  const take = (list: unknown[], want: (e: Record<string, unknown>) => boolean): SiteEmote[] => {
+    const out: SiteEmote[] = [];
+    for (const e of list) {
+      if (left <= 0) break;
+      if (!isObj(e) || !want(e)) continue;
+      const id = typeof e.id === 'number' && Number.isSafeInteger(e.id) && e.id > 0 ? String(e.id) : '';
+      if (!id || seen.has(id) || typeof e.name !== 'string' || !/^[A-Za-z0-9_-]{1,60}$/.test(e.name)) continue;
+      seen.add(id);
+      out.push({ id, name: e.name });
+      left--;
+    }
+    return out;
+  };
+  for (const g of v.slice(0, MAX_SETS)) {
+    if (!isObj(g) || !Array.isArray(g.emotes)) continue;
+    const user = isObj(g.user) && typeof g.user.username === 'string' ? cleanText(g.user.username).trim().slice(0, 50) : '';
+    if (user && (typeof g.id === 'number' || typeof g.id === 'string') && DIGITS.test(String(g.id))) {
+      const free = take(g.emotes, (e) => e.subscribers_only !== true);
+      if (free.length) sets.push({ owner: { id: String(g.id), name: user }, emotes: free });
+      const subs = take(g.emotes, (e) => e.subscribers_only === true);
+      if (subs.length) sets.push({ owner: null, title: `${user} subscribers`, emotes: subs });
+    } else {
+      const title = typeof g.name === 'string' ? cleanText(g.name).trim().slice(0, 30) : '';
+      const emotes = take(g.emotes, () => true);
+      if (emotes.length) sets.push(title && title !== 'Global' ? { owner: null, title, emotes } : { owner: null, emotes });
+    }
+  }
+  return sets;
+}
+
+/** Asks Kick for the channel's emote list (content-script side); null when it doesn't answer. */
+export async function fetchKickEmotes(slug: string, get: typeof fetch = fetch): Promise<SiteEmoteSet[] | null> {
+  if (!KICK_SLUG.test(slug)) return null;
+  try {
+    const res = await get(`/emotes/${encodeURIComponent(slug)}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    return res.ok ? readKickEmotes(await res.json()) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The page's reply, checked field by field; null when it isn't one. */

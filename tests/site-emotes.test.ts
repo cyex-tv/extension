@@ -5,11 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
 import { COMPOSER_DEFAULTS } from '../src/features/chat-settings';
 import { emoteMenu, MENU_EVENT } from '../src/features/composer';
+import { INSERT_EVENT, readInsert } from '../src/features/composer/insert-event';
 import type { Feature, FeatureContext } from '../src/features/types';
 import { answer, shapeSets } from '../src/main/site-emotes';
 import { DEFAULT_ORDER } from '../src/providers';
 import { DEFAULTS, type Settings } from '../src/settings';
-import { SITE_EMOTES_REPLY, SITE_EMOTES_REQUEST, readSiteEmotes, readSiteEmotesRequest, siteEmoteUrl } from '../src/site-emotes';
+import { SITE_EMOTES_REPLY, SITE_EMOTES_REQUEST, fetchKickEmotes, kickEmoteUrl, readKickEmotes, readSiteEmotes, readSiteEmotesRequest, siteEmoteUrl } from '../src/site-emotes';
 import { kick } from '../src/sites/kick';
 import type { Site } from '../src/sites/index';
 import { twitch } from '../src/sites/twitch';
@@ -69,6 +70,12 @@ describe('the protocol', () => {
     expect(shapeSets({ channel: { self: null } })).toBeNull();
   });
 });
+
+const KICK_RAW = [
+  { id: 668, slug: 'somechannel', user: { id: 9, username: 'Some Channel' }, emotes: [{ id: 11, name: 'someHi', subscribers_only: false }, { id: 12, name: 'someSub', subscribers_only: true }] },
+  { name: 'Global', id: 'Global', emotes: [{ id: 37, name: 'KEKW', subscribers_only: false }, { id: 37, name: 'Dupe' }, { id: 'x', name: 'Bad' }, { id: 38, name: 'has space' }] },
+  { name: 'Emojis', id: 'Emoji', emotes: [{ id: 1730752, name: 'emojiAngel', subscribers_only: false }] },
+];
 
 const COMPOSER = `
 <div class="chat-input"><div data-a-target="chat-input" role="textbox" contenteditable="true"></div></div>
@@ -149,7 +156,8 @@ describe('Twitch’s emotes in the emote menu', () => {
     f.start!(context(twitch));
     await tick();
     expect('cyextvSiteEmotes' in document.documentElement.dataset).toBe(true);
-    expect(document.getElementById('cyextv-emoteMenu')!.textContent).toContain('html[data-cyextv-site-emotes] [data-a-target="emote-picker-button"]{display:none!important}');
+    expect(document.getElementById('cyextv-emoteMenu')!.textContent).toContain('html[data-cyextv-site-emotes] [data-cyextv-site-picker]{display:none!important}');
+    expect(document.querySelector('[data-a-target="emote-picker-button"]')!.hasAttribute('data-cyextv-site-picker')).toBe(true);
     f.stop!();
     expect('cyextvSiteEmotes' in document.documentElement.dataset).toBe(false);
 
@@ -161,12 +169,40 @@ describe('Twitch’s emotes in the emote menu', () => {
     expect(tabs().map((t) => t.textContent)).toContain('Twitch');
   });
 
-  it('asks nothing on Kick', async () => {
-    document.body.innerHTML = '<div class="composer"><div><div id="message-input" data-testid="chat-input" contenteditable="true"></div></div><div class="actions"><button>send</button></div></div>';
+  it('shows Kick’s emotes on Kick, puts one in as an emote and hides Kick’s own button', async () => {
+    document.body.innerHTML = '<div id="chat-input-wrapper"><div><div data-testid="chat-input" data-lexical-editor="true" contenteditable="true"></div></div><button id="own">smile</button></div>';
     pageAnswers();
-    f.start!(context(kick));
-    await tick();
-    expect(asked).toEqual([]);
+    const urls: string[] = [];
+    const before = window.fetch;
+    window.fetch = (async (url: string) => (urls.push(url), { ok: true, json: async () => KICK_RAW })) as unknown as typeof fetch;
+    const got: unknown[] = [];
+    const onInsert = (e: Event) => (got.push(JSON.parse((e as CustomEvent<string>).detail)), e.preventDefault());
+    document.addEventListener(INSERT_EVENT, onInsert);
+    try {
+      f.start!(context(kick));
+      await tick();
+      await tick();
+      expect(asked).toEqual([]);
+      expect(urls).toEqual(['/emotes/somechannel']);
+      open();
+      expect(tabs().map((t) => t.textContent)).toEqual(['★ Favorites', 'Kick']);
+      tabs()[1]!.click();
+      expect(titles()).toEqual(['Some Channel', 'Some Channel subscribers', 'Global', 'Emojis']);
+      expect(cells().map((c) => c.title)).toEqual(['someHi', 'someSub', 'KEKW', 'emojiAngel']);
+      expect(cells()[0]!.querySelector('img')!.src).toBe('https://files.kick.com/emotes/11/fullsize');
+      cells()[2]!.click();
+      expect(got).toEqual([{ emote: { id: '37', name: 'KEKW' } }]);
+      expect(document.getElementById('own')!.hasAttribute('data-cyextv-site-picker')).toBe(true);
+      expect('cyextvSiteEmotes' in document.documentElement.dataset).toBe(true);
+      // The editor doesn't take it: the emote's code goes in as text.
+      document.removeEventListener(INSERT_EVENT, onInsert);
+      open();
+      cells().find((c) => c.title === 'KEKW')!.click();
+      expect(kick.chatInput(document)!.textContent).toBe('[emote:37:KEKW] ');
+    } finally {
+      document.removeEventListener(INSERT_EVENT, onInsert);
+      window.fetch = before;
+    }
   });
 });
 
@@ -241,5 +277,46 @@ describe('putting text into Twitch’s editor', () => {
     expect(readInsert(JSON.stringify({ text: '' }))).toBeNull();
     expect(readInsert(JSON.stringify({ text: '', replace: 'all' }))).toEqual({ text: '', spaced: false, replace: 'all' });
     expect(readInsert(JSON.stringify({ text: 'a', replace: 3 }))).toEqual({ text: 'a', spaced: false, replace: 3 });
+  });
+});
+
+describe('Kick’s emotes', () => {
+  it('reads Kick’s list into sets with checked ids and names', () => {
+    expect(readKickEmotes(KICK_RAW)).toEqual([
+      { owner: { id: '668', name: 'Some Channel' }, emotes: [{ id: '11', name: 'someHi' }] },
+      { owner: null, title: 'Some Channel subscribers', emotes: [{ id: '12', name: 'someSub' }] },
+      { owner: null, emotes: [{ id: '37', name: 'KEKW' }] },
+      { owner: null, title: 'Emojis', emotes: [{ id: '1730752', name: 'emojiAngel' }] },
+    ]);
+    expect(readKickEmotes({})).toEqual([]);
+    expect(kickEmoteUrl('37')).toBe('https://files.kick.com/emotes/37/fullsize');
+    expect(kickEmoteUrl('3/7')).toBe('');
+  });
+
+  it('asks only for a well-formed channel and gives null when Kick doesn’t answer', async () => {
+    const urls: string[] = [];
+    const get = (async (u: string) => (urls.push(u), { ok: false, json: async () => [] })) as unknown as typeof fetch;
+    expect(await fetchKickEmotes('../x', get)).toBeNull();
+    expect(await fetchKickEmotes('some_channel', get)).toBeNull();
+    expect(urls).toEqual(['/emotes/some_channel']);
+  });
+
+  it('puts an emote into Kick’s editor as its own emote node, at the end without a caret', async () => {
+    const { insertKickEmote } = await import('../src/main/insert');
+    const made: unknown[] = [];
+    const log: string[] = [];
+    const sel = { insertNodes: (n: unknown[]) => void log.push(`nodes:${n.length}`), insertText: (t: string) => void log.push(`text:${t}`) };
+    const state = { _selection: null as typeof sel | null, _nodeMap: new Map([['root', { selectEnd: () => void (state._selection = sel) }]]) };
+    const editor = {
+      update: (fn: () => void) => fn(),
+      _nodes: new Map([['custom-emote', { klass: { importJSON: (j: unknown) => (made.push(j), j) } }]]),
+      _pendingEditorState: state,
+    };
+    expect(insertKickEmote(editor, { id: '37', name: 'KEKW' })).toBe(true);
+    expect(made).toEqual([{ emoteId: '37', emoteName: 'KEKW', type: 'custom-emote', version: 1 }]);
+    expect(log).toEqual(['nodes:1', 'text: ']);
+    expect(insertKickEmote({ ...editor, _nodes: new Map() }, { id: '37', name: 'KEKW' })).toBe(false);
+    expect(readInsert(JSON.stringify({ emote: { id: '37', name: 'KEKW' } }))).toEqual({ text: '', spaced: true, replace: 0, emote: { id: '37', name: 'KEKW' } });
+    expect(readInsert(JSON.stringify({ emote: { id: '37', name: 'a]b' } }))).toBeNull();
   });
 });
