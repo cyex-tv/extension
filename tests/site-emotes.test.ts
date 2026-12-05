@@ -1,0 +1,177 @@
+// @vitest-environment jsdom
+// Twitch's own emotes in the one emote menu: the page protocol, the Twitch tab, and Twitch's own
+// emote button going away once its emotes are in ours. Quick replies are off until switched on.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { EmoteIndex } from '../src/chat/index';
+import { COMPOSER_DEFAULTS } from '../src/features/chat-settings';
+import { emoteMenu, MENU_EVENT } from '../src/features/composer';
+import type { Feature, FeatureContext } from '../src/features/types';
+import { answer, shapeSets } from '../src/main/site-emotes';
+import { DEFAULT_ORDER } from '../src/providers';
+import { DEFAULTS, type Settings } from '../src/settings';
+import { SITE_EMOTES_REPLY, SITE_EMOTES_REQUEST, readSiteEmotes, readSiteEmotesRequest, siteEmoteUrl } from '../src/site-emotes';
+import { kick } from '../src/sites/kick';
+import type { Site } from '../src/sites/index';
+import { twitch } from '../src/sites/twitch';
+
+const RAW = {
+  channel: {
+    id: '12345678',
+    self: {
+      availableEmoteSets: [
+        { id: '0', owner: null, emotes: [{ id: '25', token: 'Kappa', type: 'GLOBALS' }, { id: '1', token: '\\:-?\\)', type: 'SMILIES' }, { id: '999', token: '\\:-?x', type: 'SMILIES' }] },
+        { id: '77', owner: { id: '555', displayName: 'Zed' }, emotes: [{ id: 'emotesv2_aa', token: 'zedHi', type: 'SUBSCRIPTIONS' }] },
+        { id: '78', owner: { id: '12345678', displayName: 'Some Channel' }, emotes: [{ id: 'emotesv2_bb', token: 'someLove', type: 'FOLLOWER' }, { id: '25', token: 'Dupe', type: 'GLOBALS' }] },
+        { id: '79', owner: null, emotes: [{ id: '../x', token: 'Bad', type: 'GLOBALS' }, { id: '30', token: 'has space', type: 'GLOBALS' }] },
+      ],
+    },
+  },
+};
+const reply = (rid: string, data: unknown = RAW) => JSON.stringify({ rid, ok: true, sets: shapeSets(data) });
+
+describe('the protocol', () => {
+  it('keeps only checked ids and codes, maps the classic smilies and drops doubles', () => {
+    const r = readSiteEmotes(reply('e1'));
+    expect(r).toEqual({
+      rid: 'e1',
+      ok: true,
+      sets: [
+        { owner: null, emotes: [{ id: '25', name: 'Kappa' }, { id: '1', name: ':)' }] },
+        { owner: { id: '555', name: 'Zed' }, emotes: [{ id: 'emotesv2_aa', name: 'zedHi' }] },
+        { owner: { id: '12345678', name: 'Some Channel' }, emotes: [{ id: 'emotesv2_bb', name: 'someLove' }] },
+      ],
+    });
+  });
+
+  it('turns down what is not an answer', () => {
+    expect(readSiteEmotes('{')).toBeNull();
+    expect(readSiteEmotes({})).toBeNull();
+    expect(readSiteEmotes(JSON.stringify({ rid: 'BAD RID', ok: true, sets: [] }))).toBeNull();
+    expect(readSiteEmotes(JSON.stringify({ rid: 'e1', ok: true, sets: 'x' }))).toEqual({ rid: 'e1', ok: false });
+    expect(readSiteEmotesRequest(JSON.stringify({ rid: 'e1', channelID: '12a' }))).toBeNull();
+    expect(readSiteEmotesRequest(JSON.stringify({ rid: 'e1', channelID: '12' }))).toEqual({ rid: 'e1', channelID: '12' });
+  });
+
+  it('builds picture addresses on Twitch’s CDN from a checked id only', () => {
+    expect(siteEmoteUrl('emotesv2_aa', 2, false)).toBe('https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_aa/default/dark/2.0');
+    expect(siteEmoteUrl('25', 1, true)).toBe('https://static-cdn.jtvnw.net/emoticons/v2/25/static/dark/1.0');
+    expect(siteEmoteUrl('../../x', 1, false)).toBe('');
+  });
+
+  it('asks through the page’s client and never throws', async () => {
+    const seen: unknown[] = [];
+    const client = { query: async (o: { variables: Record<string, unknown>; fetchPolicy: string }) => (seen.push(o.variables, o.fetchPolicy), { data: RAW }) };
+    const ok = await answer(client, { rid: 'e1', channelID: '12345678' });
+    expect(ok.ok && ok.sets.length).toBe(4);
+    expect(seen).toEqual([{ channelID: '12345678' }, 'no-cache']);
+    expect(await answer(null, { rid: 'e1', channelID: '1' })).toEqual({ rid: 'e1', ok: false });
+    expect(await answer({ query: async () => Promise.reject(new Error('x')) }, { rid: 'e1', channelID: '1' })).toEqual({ rid: 'e1', ok: false });
+    expect(shapeSets({ channel: { self: null } })).toBeNull();
+  });
+});
+
+const COMPOSER = `
+<div class="chat-input"><div data-a-target="chat-input" role="textbox" contenteditable="true"></div></div>
+<div class="buttons"><div><button data-a-target="emote-picker-button">smile</button></div></div>`;
+
+function context(site: Site, settings: Settings = DEFAULTS): FeatureContext {
+  return { doc: document, site, settings, index: new EmoteIndex(DEFAULT_ORDER), now: () => 0, channel: () => ({ platform: site.platform, id: '12345678', login: 'somechannel' }), others: () => [], local: null };
+}
+
+describe('Twitch’s emotes in the emote menu', () => {
+  let f: Feature;
+  let asked: string[] = [];
+  let page: ((e: Event) => void) | null = null;
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const tabs = () => [...document.querySelectorAll<HTMLElement>('.cyextv-em-tab')];
+  const titles = () => [...document.querySelectorAll('.cyextv-em-title')].map((t) => t.textContent);
+  const cells = () => [...document.querySelectorAll<HTMLElement>('.cyextv-em-cell')];
+  const open = () => document.dispatchEvent(new CustomEvent(MENU_EVENT, { detail: { open: true } }));
+  /** Stands in for the page script: answers each request with `data`. */
+  function pageAnswers(data: unknown = RAW) {
+    page = (e) => {
+      const req = readSiteEmotesRequest((e as CustomEvent<unknown>).detail)!;
+      asked.push(req.channelID);
+      document.dispatchEvent(new CustomEvent(SITE_EMOTES_REPLY, { detail: reply(req.rid, data) }));
+    };
+    document.addEventListener(SITE_EMOTES_REQUEST, page);
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = COMPOSER;
+    asked = [];
+    f = emoteMenu();
+  });
+  afterEach(() => {
+    f.stop?.();
+    if (page) document.removeEventListener(SITE_EMOTES_REQUEST, page);
+    page = null;
+  });
+
+  it('adds a Twitch tab with this channel first, then other channels, then Twitch’s own', async () => {
+    pageAnswers();
+    f.start!(context(twitch));
+    await tick();
+    expect(asked).toEqual(['12345678']);
+    open();
+    expect(tabs().map((t) => t.textContent)).toEqual(['★ Favorites', 'Twitch']);
+    tabs()[1]!.click();
+    expect(titles()).toEqual(['Some Channel', 'Zed', 'Global']);
+    expect(cells().map((c) => c.title)).toEqual(['someLove', 'zedHi', 'Kappa', ':)']);
+    const img = cells()[0]!.querySelector('img')!;
+    expect(img.src).toBe('https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_bb/default/dark/1.0');
+    expect(img.srcset).toContain('/emotesv2_bb/default/dark/2.0 2x');
+  });
+
+  it('puts a picked Twitch emote into the message box, finds it in search and keeps it as a favorite', async () => {
+    pageAnswers();
+    f.start!(context(twitch));
+    await tick();
+    open();
+    const box = document.querySelector<HTMLInputElement>('.cyextv-em-search')!;
+    box.value = 'zed';
+    box.dispatchEvent(new Event('input'));
+    expect(cells().map((c) => c.title)).toEqual(['zedHi']);
+    cells()[0]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(cells()[0]!.classList.contains('cyextv-em-fav')).toBe(true);
+    cells()[0]!.click();
+    expect(twitch.chatInput(document)!.textContent).toBe('zedHi ');
+  });
+
+  it('hides Twitch’s own emote button only once its emotes are in ours, and not when switched off', async () => {
+    f.start!(context(twitch));
+    await tick();
+    expect('cyextvSiteEmotes' in document.documentElement.dataset).toBe(false);
+    f.stop!();
+
+    pageAnswers();
+    f = emoteMenu();
+    f.start!(context(twitch));
+    await tick();
+    expect('cyextvSiteEmotes' in document.documentElement.dataset).toBe(true);
+    expect(document.getElementById('cyextv-emoteMenu')!.textContent).toContain('html[data-cyextv-site-emotes] [data-a-target="emote-picker-button"]{display:none!important}');
+    f.stop!();
+    expect('cyextvSiteEmotes' in document.documentElement.dataset).toBe(false);
+
+    f = emoteMenu();
+    f.start!(context(twitch, { ...DEFAULTS, chat: { ...DEFAULTS.chat, emoteMenuOnly: false } }));
+    await tick();
+    expect('cyextvSiteEmotes' in document.documentElement.dataset).toBe(false);
+    open();
+    expect(tabs().map((t) => t.textContent)).toContain('Twitch');
+  });
+
+  it('asks nothing on Kick', async () => {
+    document.body.innerHTML = '<div class="composer"><div><div id="message-input" data-testid="chat-input" contenteditable="true"></div></div><div class="actions"><button>send</button></div></div>';
+    pageAnswers();
+    f.start!(context(kick));
+    await tick();
+    expect(asked).toEqual([]);
+  });
+});
+
+describe('quick replies', () => {
+  it('are off until switched on', () => {
+    expect(COMPOSER_DEFAULTS.quickReplies).toBe(false);
+  });
+});

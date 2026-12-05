@@ -633,7 +633,10 @@ export const CATEGORIES: Category[] = [
         sections: [
           {
             title: 'Emote menu',
-            items: [{ kind: 'toggle', key: 'chat.emoteMenu', label: 'Emote menu', hint: 'A button by the message box with every emote, favorites and the ones you use most.' }],
+            items: [
+              { kind: 'toggle', key: 'chat.emoteMenu', label: 'Emote menu', hint: "A button by the message box with every emote, Twitch's own included, favorites and the ones you use most." },
+              { kind: 'toggle', key: 'chat.emoteMenuOnly', label: "Hide Twitch's own emote button", hint: "One emote button instead of two. Twitch's button stays until its emotes are in ours." },
+            ],
           },
         ],
       },

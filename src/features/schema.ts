@@ -182,7 +182,7 @@ const composer: Section[] = [
 
 const quickReplies: Section = {
   title: 'Quick replies',
-  hint: 'Up to 20 phrases, kept on this device. A button by the message box puts one in.',
+  hint: 'Phrases you type often (a greeting, a link, a rule). Save up to 20 on this device; the button by the message box puts one into the box, and you send it yourself.',
   items: [{ kind: 'toggle', key: 'composer.quickReplies', label: 'Quick replies button' }, { kind: 'localList', list: 'quickReplies' }],
 };
 
