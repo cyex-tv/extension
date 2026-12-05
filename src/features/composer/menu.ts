@@ -42,7 +42,7 @@ const CSS = `
 .cyextv-em-tab:hover{color:#e8e8ea;background:#26272c}
 .cyextv-em-tab[aria-selected="true"]{color:#e8e8ea;border-bottom-color:#e8e8ea}
 .cyextv-em-tab:focus-visible{outline:2px solid #e8e8ea;outline-offset:-2px}
-.cyextv-em-body{flex:1;overflow-y:auto;padding:4px 8px 8px;min-height:0}
+.cyextv-em-body{flex:1;overflow-y:auto;padding:4px 8px 8px;min-height:0;scrollbar-width:thin;scrollbar-color:#43454d transparent}
 .cyextv-em-title{margin:10px 0 4px;color:#9fa1a9;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .cyextv-em-grid{display:flex;flex-wrap:wrap;gap:2px}
 .cyextv-em-cell{all:unset;box-sizing:border-box;position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:3px;cursor:pointer}

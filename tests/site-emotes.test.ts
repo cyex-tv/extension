@@ -175,3 +175,56 @@ describe('quick replies', () => {
     expect(COMPOSER_DEFAULTS.quickReplies).toBe(false);
   });
 });
+
+describe('putting text into Twitch’s editor', () => {
+  const fakeEditor = (text = '', selected = true) => {
+    const e = {
+      children: [],
+      text,
+      selection: selected ? { anchor: { path: [0, 0], offset: text.length }, focus: { path: [0, 0], offset: text.length } } : null,
+      insertText(t: string) {
+        e.text += t;
+      },
+      select(p: { path: number[]; offset: number }) {
+        e.selection = { anchor: p, focus: p };
+      },
+      start: () => ({ path: [0, 0], offset: 0 }),
+      end: () => ({ path: [0, 0], offset: e.text.length }),
+      string: (r: { focus: { offset: number } }) => e.text.slice(0, r.focus.offset),
+    };
+    return e;
+  };
+
+  it('inserts at the caret, with a space first only after a word, and at the end without a caret', async () => {
+    const { insert } = await import('../src/main/insert');
+    const empty = fakeEditor();
+    expect(insert(empty, 'Kappa ', true)).toBe(true);
+    expect(empty.text).toBe('Kappa ');
+    const word = fakeEditor('hello', false);
+    insert(word, 'Kappa ', true);
+    expect(word.text).toBe('hello Kappa ');
+    const plain = fakeEditor('hello');
+    insert(plain, '!', false);
+    expect(plain.text).toBe('hello!');
+    const broken = { ...fakeEditor(), insertText: () => { throw new Error('x'); } };
+    expect(insert(broken, 'a', true)).toBe(false);
+  });
+
+  it('asks only a Slate box, and the page script’s "done" stops our own typing', async () => {
+    const { askInsert, INSERT_EVENT, readInsert } = await import('../src/features/composer/insert-event');
+    const { insertAtCaret } = await import('../src/features/composer/editor');
+    document.body.innerHTML = '<div id="a" contenteditable="true"></div><div id="b" data-slate-editor="true" contenteditable="true"></div>';
+    const [a, b] = [document.getElementById('a')!, document.getElementById('b')!];
+    const got: unknown[] = [];
+    const on = (e: Event) => (got.push(readInsert((e as CustomEvent<unknown>).detail)), e.preventDefault());
+    document.addEventListener(INSERT_EVENT, on);
+    expect(askInsert(document, a, 'x', true)).toBe(false);
+    insertAtCaret(document, b, 'Kappa ');
+    expect(got).toEqual([{ text: 'Kappa ', spaced: true }]);
+    expect(b.textContent).toBe('');
+    document.removeEventListener(INSERT_EVENT, on);
+    expect(askInsert(document, b, 'x', true)).toBe(false);
+    expect(readInsert(JSON.stringify({ text: 'a\nb' }))).toBeNull();
+    expect(readInsert(JSON.stringify({ text: '' }))).toBeNull();
+  });
+});
