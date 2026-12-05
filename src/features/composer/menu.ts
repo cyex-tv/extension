@@ -1,25 +1,28 @@
 // The emote menu: a button by the message box and a panel with a search box, a tab for the
-// site's own emotes (Twitch: the ones you can use in this channel, see src/site-emotes.ts), a
-// tab per provider, favourites and the most used emotes. With Twitch's emotes in it, Twitch's
-// own emote button is hidden, so there is one. Styled like cyex deck (dark, 3px corners).
+// site's own emotes (Twitch: the ones you can use in this channel; Kick: the channel's and
+// Kick's, see src/site-emotes.ts), a tab per provider, favourites and the most used emotes.
+// With the site's emotes in it, the site's own emote button is hidden, so there is one. Styled like cyex deck (dark, 3px corners).
 import type { Emote, EmoteImage, ProviderId } from '../../providers/types';
 import { cdnUrl } from '../../providers/cdn';
 import { PROVIDER_LABEL } from '../../popup/model';
 import type { Feature, FeatureContext } from '../types';
 import { type Saved, insertAtCaret, restoreCaret, saveCaret } from './editor';
 import { search } from './rank';
-import { type SiteEmoteSet, askSiteEmotes, siteEmoteUrl } from '../../site-emotes';
+import { type SiteEmoteSet, askSiteEmotes, fetchKickEmotes, kickEmoteUrl, siteEmoteUrl } from '../../site-emotes';
+import { askEmote } from './insert-event';
 import { type Store, emoteKey, storeFor } from './store';
 
 export const MENU_EVENT = 'cyextv:emote-menu';
 const FAV_TAB = 'fav';
-const SITE_TAB = 'twitch';
-/** How often Twitch is asked again while the answer hasn't come, and how long one is kept. */
+/** How often the site is asked again while the answer hasn't come, and how long one is kept. */
 const SITE_RETRY_MS = 4000;
 const SITE_TRIES = 8;
 const SITE_FRESH_MS = 5 * 60_000;
-/** On the page while Twitch's emotes are in our menu (and its own button may go). */
+/** On the page while the site's emotes are in our menu (and its own button may go). */
 const SITE_ATTR = 'cyextvSiteEmotes';
+/** On the site's own emote button, so the rule below finds it. */
+const PICKER_ATTR = 'data-cyextv-site-picker';
+const SITE_LABEL = { twitch: 'Twitch', kick: 'Kick' } as const;
 
 /** One pick in the menu: a provider's emote, or one of the site's own (`site` is its id). */
 type Item = { key: string; name: string; emote?: Emote; site?: string };
@@ -51,7 +54,7 @@ const CSS = `
 .cyextv-em-cell img{max-width:32px;max-height:32px;object-fit:contain}
 .cyextv-em-fav::after{content:"\\2605";position:absolute;top:-1px;right:1px;font-size:10px;color:#e8e8ea}
 .cyextv-em-empty{padding:16px 4px;color:#9fa1a9}
-html[data-cyextv-site-emotes] [data-a-target="emote-picker-button"]{display:none!important}
+html[data-cyextv-site-emotes] [data-cyextv-site-picker]{display:none!important}
 `;
 
 const ICON =
@@ -93,6 +96,11 @@ export function emoteMenu(): Feature {
 
   /** Keeps the button right before the site's slot, putting it back when the site re-renders. */
   function ensureButton() {
+    placeButton();
+    markPicker();
+  }
+
+  function placeButton() {
     if (!ctx) return;
     const id = ctx.channel()?.id ?? null;
     if (panel && id !== channelId) close();
@@ -118,6 +126,13 @@ export function emoteMenu(): Feature {
     slot.parentNode.insertBefore(button, slot);
   }
 
+  /** The site's own emote button: Twitch names it; Kick's is the one after ours. */
+  function markPicker() {
+    if (!ctx) return;
+    const own = ctx.site.platform === 'twitch' ? ctx.doc.querySelector('[data-a-target="emote-picker-button"]') : button?.isConnected ? button.nextElementSibling : null;
+    if (own && own.tagName === 'BUTTON' && !own.hasAttribute(PICKER_ATTR)) own.setAttribute(PICKER_ATTR, '');
+  }
+
   const emotes = () => ctx!.index.all();
 
   function markSite() {
@@ -127,9 +142,10 @@ export function emoteMenu(): Feature {
     else delete root.dataset[SITE_ATTR];
   }
 
-  /** Asks the page for Twitch's emotes of this channel: again while none came, and when they are old. */
+  /** Asks for the site's emotes of this channel: again while none came, and when they are old. */
   function loadSite(force = false) {
-    if (!ctx || ctx.site.platform !== 'twitch' || asking) return;
+    if (!ctx || asking) return;
+    const login = ctx.channel()?.login ?? '';
     const id = channelId;
     if (id !== siteFor) {
       siteFor = id;
@@ -143,7 +159,7 @@ export function emoteMenu(): Feature {
     asking = true;
     siteTries++;
     siteNext = now + SITE_RETRY_MS;
-    void askSiteEmotes(ctx.doc, id).then((sets) => {
+    void (ctx.site.platform === 'twitch' ? askSiteEmotes(ctx.doc, id) : fetchKickEmotes(login, ctx.doc.defaultView?.fetch?.bind(ctx.doc.defaultView))).then((sets) => {
       asking = false;
       if (!ctx || siteFor !== id || !sets?.length) return;
       siteSets = sets;
@@ -153,7 +169,8 @@ export function emoteMenu(): Feature {
     });
   }
 
-  const siteItem = (e: { id: string; name: string }): Item => ({ key: `${SITE_TAB}:${e.id}`, name: e.name, site: e.id });
+  const siteTab = () => ctx!.site.platform;
+  const siteItem = (e: { id: string; name: string }): Item => ({ key: `${siteTab()}:${e.id}`, name: e.name, site: e.id });
   const item = (e: Emote): Item => ({ key: emoteKey(e), name: e.name, emote: e });
   const siteItems = () => siteSets.flatMap((s) => s.emotes.map(siteItem));
   /** Everything the menu offers: the providers' emotes, then the site's own. */
@@ -178,6 +195,8 @@ export function emoteMenu(): Feature {
       const shown = still ?? e.images;
       img.src = cdnUrl(shown[0]!.url);
       img.srcset = srcset(shown);
+    } else if (it.site && siteTab() === 'kick') {
+      img.src = kickEmoteUrl(it.site);
     } else if (it.site) {
       const still = ctx!.settings.animations !== 'on';
       img.src = siteEmoteUrl(it.site, 1, still);
@@ -206,12 +225,13 @@ export function emoteMenu(): Feature {
     const top = body.scrollTop;
     body.replaceChildren();
     const all = items();
+    const SITE_TAB: string = siteTab();
     const shown: string[] = [...(siteSets.length ? [SITE_TAB] : []), ...providers()];
     if (tab !== FAV_TAB && !shown.includes(tab)) tab = FAV_TAB;
 
     tabsBar.replaceChildren();
     for (const id of [FAV_TAB, ...shown]) {
-      const t = el(doc, 'button', 'cyextv-em-tab', id === FAV_TAB ? '★ Favorites' : id === SITE_TAB ? 'Twitch' : PROVIDER_LABEL[id as ProviderId]);
+      const t = el(doc, 'button', 'cyextv-em-tab', id === FAV_TAB ? '★ Favorites' : id === SITE_TAB ? SITE_LABEL[siteTab()] : PROVIDER_LABEL[id as ProviderId]);
       t.type = 'button';
       t.setAttribute('role', 'tab');
       t.setAttribute('aria-selected', String(id === tab));
@@ -236,11 +256,11 @@ export function emoteMenu(): Feature {
       if (favs.length + used.length === 0) body.append(el(doc, 'div', 'cyextv-em-empty', 'Right-click an emote to favorite it. The ones you use most show up here.'));
     } else if (tab === SITE_TAB) {
       section('Favorites', favs.filter((i) => i.site));
-      // This channel's own first, then the other channels you can use emotes of, then Twitch's.
+      // This channel's own first, then the other channels you can use emotes of, then the site's.
       const owned = new Map<string, { name: string; list: Item[] }>();
-      const global: Item[] = [];
+      const titled = new Map<string, Item[]>();
       for (const s of siteSets) {
-        if (!s.owner) global.push(...s.emotes.map(siteItem));
+        if (!s.owner) titled.set(s.title ?? 'Global', [...(titled.get(s.title ?? 'Global') ?? []), ...s.emotes.map(siteItem)]);
         else {
           const g = owned.get(s.owner.id) ?? { name: s.owner.name, list: [] };
           g.list.push(...s.emotes.map(siteItem));
@@ -250,7 +270,7 @@ export function emoteMenu(): Feature {
       const here = channelId ? owned.get(channelId) : undefined;
       if (here) section(here.name, here.list);
       for (const g of [...owned.values()].filter((g) => g !== here).sort((a, b) => a.name.localeCompare(b.name))) section(g.name, g.list);
-      section('Global', global);
+      for (const [title, list] of titled) section(title, list);
     } else {
       const mine = all.filter((i) => i.emote?.provider === tab);
       section('Favorites', favs.filter((i) => i.emote?.provider === tab));
@@ -266,7 +286,9 @@ export function emoteMenu(): Feature {
     const f = field();
     if (!f || !ctx) return;
     restoreCaret(ctx.doc, f, saved);
-    insertAtCaret(ctx.doc, f, `${e.name} `);
+    // One of Kick's own goes in as an emote; its code as text is the way out when the editor won't take it.
+    if (!(e.site && siteTab() === 'kick')) insertAtCaret(ctx.doc, f, `${e.name} `);
+    else if (!askEmote(ctx.doc, f, e.site, e.name)) insertAtCaret(ctx.doc, f, `[emote:${e.site}:${e.name}] `);
     store.bump(e.key);
     if (keepOpen) saved = saveCaret(ctx.doc, f);
     else close(false);
@@ -456,6 +478,7 @@ export function emoteMenu(): Feature {
       ctx.doc.removeEventListener(MENU_EVENT, onEvent);
       delete ctx.doc.documentElement.dataset.cyextvEmoteMenu;
       delete ctx.doc.documentElement.dataset[SITE_ATTR];
+      for (const el of ctx.doc.querySelectorAll(`[${PICKER_ATTR}]`)) el.removeAttribute(PICKER_ATTR);
       siteSets = [];
       siteFor = null;
       siteAt = siteTries = siteNext = 0;

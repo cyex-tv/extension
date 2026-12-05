@@ -1,18 +1,23 @@
 // How the content script asks the page script (src/main/insert.ts) to put text into Twitch's
 // message box through its editor. A cancelable DOM event with a JSON string as `detail`; the
-// page script cancels it when the text is in.
+// page script cancels it when the text is in. On Kick the same event carries one of Kick's own
+// emotes (`emote`), which goes into its editor as an emote, not as its `[emote:id:name]` code.
 export const INSERT_EVENT = 'cyextv:insert';
 export const MAX_INSERT = 2000;
 
 /** `replace`: how many characters before the caret go first, or 'all' for the whole box (then `text` may be empty). */
-export type InsertRequest = { text: string; spaced: boolean; replace: number | 'all' };
+export type InsertRequest = { text: string; spaced: boolean; replace: number | 'all'; emote?: { id: string; name: string } };
 
 export function readInsert(detail: unknown): InsertRequest | null {
   if (typeof detail !== 'string' || detail.length > MAX_INSERT + 100) return null;
   try {
     const v: unknown = JSON.parse(detail);
     if (typeof v !== 'object' || v === null) return null;
-    const { text, spaced, replace } = v as Record<string, unknown>;
+    const { text, spaced, replace, emote } = v as Record<string, unknown>;
+    if (typeof emote === 'object' && emote !== null) {
+      const { id, name } = emote as Record<string, unknown>;
+      return typeof id === 'string' && /^\d{1,20}$/.test(id) && typeof name === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(name) ? { text: '', spaced: true, replace: 0, emote: { id, name } } : null;
+    }
     const rep = replace === 'all' ? 'all' : typeof replace === 'number' && Number.isInteger(replace) && replace > 0 && replace <= MAX_INSERT ? replace : 0;
     if (typeof text !== 'string' || text.length > MAX_INSERT || /[\r\n]/.test(text) || (text.length === 0 && rep !== 'all')) return null;
     return { text, spaced: spaced === true, replace: rep };
@@ -26,4 +31,11 @@ export function askInsert(doc: Document, field: HTMLElement, text: string, space
   if (!field.hasAttribute('data-slate-editor')) return false;
   const Ev = (doc.defaultView?.CustomEvent ?? CustomEvent) as typeof CustomEvent;
   return !doc.dispatchEvent(new Ev(INSERT_EVENT, { detail: JSON.stringify({ text, spaced, replace }), cancelable: true }));
+}
+
+/** True when Kick's editor took the emote (as an emote, with a space after it). */
+export function askEmote(doc: Document, field: HTMLElement, id: string, name: string): boolean {
+  if (!field.hasAttribute('data-lexical-editor')) return false;
+  const Ev = (doc.defaultView?.CustomEvent ?? CustomEvent) as typeof CustomEvent;
+  return !doc.dispatchEvent(new Ev(INSERT_EVENT, { detail: JSON.stringify({ emote: { id, name } }), cancelable: true }));
 }

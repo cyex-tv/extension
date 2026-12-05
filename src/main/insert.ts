@@ -61,9 +61,57 @@ export function insert(editor: SlateLike, text: string, spaced: boolean, replace
 export function listenInsert(d: Document): () => void {
   const on = (e: Event) => {
     const req = readInsert((e as CustomEvent<unknown>).detail);
+    if (req?.emote) return;
     const box = d.querySelector('[data-a-target="chat-input"][data-slate-editor]');
     const editor = req && box ? editorOf(box) : null;
     if (req && editor && insert(editor, req.text, req.spaced, req.replace)) e.preventDefault();
+  };
+  d.addEventListener(INSERT_EVENT, on);
+  return () => d.removeEventListener(INSERT_EVENT, on);
+}
+
+// --- Kick: one of its own emotes into its editor (Lexical), as the emote its own picker puts in.
+
+type LexicalNode = { clear?(): void; selectEnd?(): void };
+type LexicalSelection = { insertNodes(nodes: unknown[]): void; insertText(text: string): void };
+type LexicalLike = {
+  update(fn: () => void): void;
+  _nodes: Map<string, { klass: { importJSON(json: unknown): unknown } }>;
+  _pendingEditorState: { _selection: LexicalSelection | null; _nodeMap: Map<string, LexicalNode> } | null;
+};
+
+const isLexical = (v: unknown): v is LexicalLike =>
+  typeof v === 'object' && v !== null && typeof (v as LexicalLike).update === 'function' && (v as LexicalLike)._nodes instanceof Map;
+
+/** Inserts the emote at the editor's caret (its end when it has none), then a space. */
+export function insertKickEmote(editor: LexicalLike, emote: { id: string; name: string }): boolean {
+  const klass = editor._nodes.get('custom-emote')?.klass;
+  if (typeof klass?.importJSON !== 'function') return false;
+  let done = false;
+  try {
+    editor.update(() => {
+      const state = editor._pendingEditorState;
+      if (!state) return;
+      if (!state._selection) state._nodeMap.get('root')?.selectEnd?.();
+      const sel = state._selection;
+      if (!sel || typeof sel.insertNodes !== 'function') return;
+      sel.insertNodes([klass.importJSON({ emoteId: emote.id, emoteName: emote.name, type: 'custom-emote', version: 1 })]);
+      state._selection?.insertText(' ');
+      done = true;
+    });
+  } catch {
+    return false;
+  }
+  return done;
+}
+
+/** Listens for the content script's emote inserts (Kick pages only); returns the way to stop. */
+export function listenKickInsert(d: Document): () => void {
+  const on = (e: Event) => {
+    const req = readInsert((e as CustomEvent<unknown>).detail);
+    const box = d.querySelector('[data-testid="chat-input"][data-lexical-editor], #message-input[data-lexical-editor]');
+    const editor = box ? (box as unknown as { __lexicalEditor?: unknown }).__lexicalEditor : null;
+    if (req?.emote && isLexical(editor) && insertKickEmote(editor, req.emote)) e.preventDefault();
   };
   d.addEventListener(INSERT_EVENT, on);
   return () => d.removeEventListener(INSERT_EVENT, on);
