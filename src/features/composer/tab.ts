@@ -7,6 +7,7 @@ import { type Cand, complete } from './rank';
 import { type Store, emoteKey, storeFor } from './store';
 import { commandNames } from './commands';
 import { localLists } from './lists';
+import { completions } from '../../chat/modifiers';
 import { RoleWatch } from '../moderation/roles';
 import { ownNames } from '../highlights/match';
 
@@ -57,6 +58,12 @@ export function tabComplete(): Feature {
       if (!first || !ctx.settings.composer.commandCompletion) return [];
       const names = commandNames(ctx.site.platform, !!roles?.role(), ctx.settings.composer.commands ? localLists.commands.list() : []);
       return complete(query, names.map((name) => ({ name, kind: 'command' as const })), ctx.settings.order).filter((c) => c.name.toLowerCase().startsWith(query.toLowerCase()));
+    }
+    // "Name+" with Name an emote: the modifier codes after it.
+    if (!mention && ctx.settings.emoteFx.modifiers && query.includes('+')) {
+      const known = completions(query, (n) => !!ctx!.index.find(n));
+      const emote = ctx.index.find(query.split('+')[0]!);
+      if (known.length && emote) return known.map((c) => ({ name: c.word, kind: 'emote' as const, provider: emote.provider }));
     }
     const items: Item[] = [];
     const aliased: Item[] = [];

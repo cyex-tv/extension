@@ -196,6 +196,7 @@ const emoteLooks: Section = {
   title: 'Effects and unlisted',
   items: [
     { kind: 'toggle', key: 'emoteFx.effects', label: 'Emote effects', hint: 'BTTV’s w! h! v! z! before an emote, and FFZ’s flip, rotate and grow emotes.' },
+    { kind: 'toggle', key: 'emoteFx.modifiers', label: 'Emote modifiers', hint: 'cyex.tv�s KEKW+w, catJAM+f+rb: flip, stretch, spin and more, when the channel allows them.' },
     {
       kind: 'choice',
       key: 'emoteFx.unlisted',

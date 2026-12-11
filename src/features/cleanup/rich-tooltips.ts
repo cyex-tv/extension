@@ -90,6 +90,13 @@ export function richTooltips(): Feature {
           part.append(name, by);
           el.append(part);
         }
+        const mods = target.dataset.modNames;
+        if (mods) {
+          const line = doc.createElement('div');
+          line.className = 'cyextv-tip-by';
+          line.textContent = mods;
+          el.append(line);
+        }
         doc.body.append(el);
         const view = doc.defaultView;
         const box = el.getBoundingClientRect();
