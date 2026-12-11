@@ -3,10 +3,11 @@
 // Links and `code` are never touched. A zero-width emote, or an FFZ modifier, after an emote
 // sits on top of it instead of taking its own place, together with the space between them.
 import type { Emote } from '../providers/types';
+import { type Budget, type ModifierCode, type ModifierMode, allowed, parseModifiers } from './modifiers';
 
 export type Token =
   | { kind: 'text'; text: string }
-  | { kind: 'emote'; emote: Emote; text: string; overlays: Emote[]; /** BTTV-style effects typed before it (w, h, v, z). */ effects?: string[] };
+  | { kind: 'emote'; emote: Emote; text: string; overlays: Emote[]; /** Modifier codes (`Name+w`) shown on the emote. */ mods?: ModifierCode[]; /** Modifier codes of each overlay, by its place in `overlays` (`Name+o`). */ overlayMods?: Record<number, ModifierCode[]>; /** BTTV-style effects typed before it (w, h, v, z). */ effects?: string[] };
 
 /** BTTV's effect words, typed before an emote: wide, flipped across, flipped over, no space before. */
 const EFFECT_WORDS = /(^|\s)((?:[whvz]!\s+)+)$/;
@@ -47,7 +48,7 @@ function pushText(out: Token[], text: string) {
 }
 
 /** `text` as tokens. `find` says which emote a word is, if any. */
-export function tokenize(text: string, find: Find, opts: { effects?: boolean } = {}): Token[] {
+export function tokenize(text: string, find: Find, opts: { effects?: boolean; modifiers?: { mode: ModifierMode; budget: Budget } } = {}): Token[] {
   const out: Token[] = [];
   // Split into code spans and the rest; code spans stay text.
   const parts = text.split(/(`[^`\n]+`)/);
@@ -62,10 +63,38 @@ export function tokenize(text: string, find: Find, opts: { effects?: boolean } =
         pushText(out, piece);
         continue;
       }
-      const emote = find(piece);
+      let emote = find(piece);
+      let mods: ModifierCode[] = [];
+      let over = false;
+      if (!emote && opts.modifiers && opts.modifiers.mode !== 'off' && piece.includes('+')) {
+        const parsed = parseModifiers(piece);
+        const base = parsed && find(parsed.base);
+        // Past the message's cap they stay plain text, like any word that isn't a modifier.
+        if (parsed && base && opts.modifiers.budget.left > 0) {
+          opts.modifiers.budget.left--;
+          emote = base;
+          const kept = allowed(parsed.codes, opts.modifiers.mode);
+          over = kept.includes('o');
+          mods = kept.filter((c) => c !== 'o');
+        }
+      }
       if (!emote) {
         pushText(out, piece);
         continue;
+      }
+      if (over) {
+        // On top of the emote before it; with nothing before it, an emote of its own.
+        const last = out.at(-1);
+        const before = out.at(-2);
+        const target = last?.kind === 'emote' ? last : last?.kind === 'text' && /^\s+$/.test(last.text) && before?.kind === 'emote' ? before : null;
+        if (target) {
+          if (target !== last) out.pop();
+          target.overlayMods = { ...target.overlayMods, [target.overlays.length]: mods };
+          target.overlays.push(emote);
+          target.text += (target !== last ? (last as { text: string }).text : '') + piece;
+          continue;
+        }
+        mods = [];
       }
       if (emote.zeroWidth) {
         // On top of the emote before it, when only whitespace separates them.
@@ -79,7 +108,7 @@ export function tokenize(text: string, find: Find, opts: { effects?: boolean } =
           continue;
         }
       }
-      out.push({ kind: 'emote', emote, text: piece, overlays: [] });
+      out.push({ kind: 'emote', emote, text: piece, overlays: [], ...(mods.length ? { mods } : {}) });
     }
   }
   return opts.effects ? takeEffects(out) : out;

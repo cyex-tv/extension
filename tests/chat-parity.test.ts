@@ -492,7 +492,7 @@ describe('emote effects', () => {
     expect(css).toContain('filter:blur(6px)');
     expect(css).toContain('transform:scale(');
     expect(emoteLooksCss({ ...EMOTE_FX_DEFAULTS, unlisted: 'hide', effects: false })).toBe(`.${EMOTE_CLASS}[data-unlisted]{display:none!important}`);
-    expect(emoteLooksCss({ unlisted: 'show', effects: false, aliases: false, spacing: 4 })).toContain('margin-left:4px');
+    expect(emoteLooksCss({ unlisted: 'show', effects: false, modifiers: true, aliases: false, spacing: 4 })).toContain('margin-left:4px');
   });
 });
 

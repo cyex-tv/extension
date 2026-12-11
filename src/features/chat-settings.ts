@@ -240,12 +240,14 @@ export type EmoteFxSettings = {
   unlisted: UnlistedStyle;
   /** BTTV's w! h! v! z! and FFZ's modifier emotes (flip, rotate, wide, grow). */
   effects: boolean;
+  /** cyex.tv's emote modifiers: `KEKW+w`, `catJAM+f+rb`. */
+  modifiers: boolean;
   /** Your own names for emotes (tooltips, completion). */
   aliases: boolean;
   /** Extra space either side of an emote in px, -6 to 10; 0 keeps it. */
   spacing: number;
 };
-export const EMOTE_FX_DEFAULTS: EmoteFxSettings = { unlisted: 'blur', effects: true, aliases: true, spacing: 0 };
+export const EMOTE_FX_DEFAULTS: EmoteFxSettings = { unlisted: 'blur', effects: true, modifiers: true, aliases: true, spacing: 0 };
 
 export function mergeEmoteFx(v: unknown): EmoteFxSettings {
   const o = isObj(v) ? v : {};
@@ -253,6 +255,7 @@ export function mergeEmoteFx(v: unknown): EmoteFxSettings {
   return {
     unlisted: oneOf(o.unlisted, ['blur', 'hide', 'show'] as const, d.unlisted),
     effects: bool(o.effects, d.effects),
+    modifiers: bool(o.modifiers, d.modifiers),
     aliases: bool(o.aliases, d.aliases),
     spacing: int(o.spacing, -6, 10, d.spacing),
   };

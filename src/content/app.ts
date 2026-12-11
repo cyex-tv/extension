@@ -13,9 +13,10 @@ import { BADGE_SETS } from '../features/tools-settings';
 import { CyexCosmetics, type PaintCss, USERS_MAX, loadCatalog, lookupUsers, paintCss } from '../cosmetics/cyextv';
 import { CosmeticsLive } from '../live/cosmetics';
 import { isActive, placeMotion, setPaused } from '../chat/motion';
+import type { ModifierMode } from '../chat/modifiers';
 import { EMOTE_CLASS, STYLES, type RenderOptions, renderEmotes } from '../chat/render';
 import { PROVIDERS } from '../providers';
-import { EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, allowsPersonal, chatterSets, eventSetsById } from '../providers/cyextv';
+import { EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, allowsPersonal, channelModifiers, chatterSets, eventSetsById } from '../providers/cyextv';
 import type { EmoteSet, FetchJson, ProviderId } from '../providers/types';
 import { FEATURES } from '../features/index';
 import { EMOTE_CHANGES_EVENT, emoteChange } from '../features/emotes/changes';
@@ -83,6 +84,8 @@ export class App {
   /** A redraw of the messages on screen is queued (sets arrived after they were drawn). */
   private redrawQueued = false;
   private allowPersonal = false;
+  /** What the channel allows of emote modifiers (cyex.tv's channel setting; `all` until read). */
+  private modifierMode: ModifierMode = 'all';
   private personalSeen = new Map<string, number>();
   private personalQueue = new Set<string>();
   private personalTimer: ReturnType<typeof setTimeout> | null = null;
@@ -155,7 +158,7 @@ export class App {
 
   private renderOptions(): RenderOptions {
     const s = this.settings;
-    return { animations: s.animations, tooltips: s.tooltips, pausable: s.animateOnlyFocused, paused: !this.moving(), effects: s.emoteFx.effects };
+    return { animations: s.animations, tooltips: s.tooltips, pausable: s.animateOnlyFocused, paused: !this.moving(), effects: s.emoteFx.effects, modifiers: s.emoteFx.modifiers ? this.modifierMode : 'off' };
   }
 
   /** Freezes or releases the moving pictures and the cyex.tv image paints when the window's focus changes. */
@@ -273,6 +276,7 @@ export class App {
     this.seventvLooks = null;
     this.channelSets = new Map();
     this.allowPersonal = false;
+    this.modifierMode = 'all';
     this.personalSeen.clear();
     this.chatterPersonal.clear();
     this.chatterEvents.clear();
@@ -288,6 +292,11 @@ export class App {
     const allow = this.enabled().includes('cyextv') ? await allowsPersonal(this.deps.fetch, ch.platform, ch.id).catch(() => false) : false;
     if (this.stopped || this.channel !== ch) return;
     this.allowPersonal = allow;
+    if (this.enabled().includes('cyextv')) {
+      const mode = await channelModifiers(this.deps.fetch, ch.platform, ch.id).catch(() => 'all' as const);
+      if (this.stopped || this.channel !== ch) return;
+      this.modifierMode = mode;
+    }
     this.watchLive(ch);
   }
 

@@ -5,6 +5,7 @@
 // Matching is "starts with" (default) or "includes"; names that start with it come first.
 import type { Emote } from '../../providers/types';
 import { cdnUrl } from '../../providers/cdn';
+import { completions } from '../../chat/modifiers';
 import { PROVIDER_LABEL } from '../../popup/model';
 import type { ColonMode, MatchMode } from '../chat-settings';
 import type { Feature, FeatureContext } from '../types';
@@ -51,6 +52,14 @@ export function suggestions(
     .sort((a, b) => starts(a.s) - starts(b.s) || a.s.label.length - b.s.label.length || a.i - b.i)
     .slice(0, SUGGEST_MAX)
     .map((x) => x.s);
+}
+
+/** After `Name+` (Name a known emote): the codes, with their names. Null when the word isn't that. */
+export function modifierSuggestions(word: string, find: (name: string) => Emote | undefined): Suggestion[] | null {
+  const list = completions(word, (n) => !!find(n));
+  if (!list.length) return null;
+  const emote = find(word.split('+')[0]!);
+  return list.map((c) => ({ label: c.word, insert: c.word, ...(emote ? { emote } : {}), note: c.name }));
 }
 
 export function emoteSuggest(lists: LocalLists = localLists): Feature {
@@ -124,9 +133,10 @@ export function emoteSuggest(lists: LocalLists = localLists): Feature {
     if (!box || !caret) return close();
     const word = caret.before.split(SPACE).pop() ?? '';
     const c = ctx.settings.composer;
-    const q = queryOf(word, c.colon);
-    if (!q) return close();
-    shown = suggestions(q.query, { emotes: ctx.index.all(), aliases: ctx.settings.emoteFx.aliases ? lists.aliases.list() : [], emoji: c.emoji, match: c.match, colon: q.colon });
+    const mods = ctx.settings.emoteFx.modifiers ? modifierSuggestions(word, (n) => ctx!.index.find(n)) : null;
+    const q = mods ? null : queryOf(word, c.colon);
+    if (!q && !mods) return close();
+    shown = mods ?? suggestions(q!.query, { emotes: ctx.index.all(), aliases: ctx.settings.emoteFx.aliases ? lists.aliases.list() : [], emoji: c.emoji, match: c.match, colon: q!.colon });
     if (!shown.length) return close();
     wordLength = word.length;
     pickIndex = 0;

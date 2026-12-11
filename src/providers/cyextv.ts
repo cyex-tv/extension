@@ -17,6 +17,7 @@ import {
   str,
 } from './types';
 import { cdnUrl } from './cdn';
+import { type ModifierMode, modeOf } from '../chat/modifiers';
 import { API_ORIGIN, LOCAL_API } from '../env';
 
 export const API = `${API_ORIGIN}/v1`;
@@ -96,6 +97,17 @@ export async function allowsPersonal(fetch: FetchJson, platform: Platform, chann
   if (!isPlatformId(channelId)) return true;
   const ch = await fetch(`${API}/channels/${platform}/${encodeURIComponent(channelId)}`);
   return !isObject(ch) || ch.allow_personal_emotes !== false;
+}
+
+/**
+ * The channel's emote-modifier setting (`all`, `still` or `off`), from the same channel read.
+ * The API's field name lives here only; a missing or unknown value means `all`.
+ */
+export const MODIFIERS_FIELD = 'modifiers';
+export async function channelModifiers(fetch: FetchJson, platform: Platform, channelId: string): Promise<ModifierMode> {
+  if (!isPlatformId(channelId)) return 'all';
+  const ch = await fetch(`${API}/channels/${platform}/${encodeURIComponent(channelId)}`);
+  return modeOf(isObject(ch) ? ch[MODIFIERS_FIELD] : undefined);
 }
 
 /** Event sets one lookup may bring, and one chatter may hold shown, at most (the API sends far fewer). */
