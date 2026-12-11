@@ -19,6 +19,8 @@ interface ExtMessageSender {
 interface ExtPermissions {
   permissions?: string[];
   origins?: string[];
+  /** Firefox 140+ only: data categories from the manifest's optional data_collection_permissions. */
+  data_collection?: string[];
 }
 
 interface ExtApi {

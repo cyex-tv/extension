@@ -74,7 +74,7 @@ export const needsPermission = (key: string): key is PermissionKey => (PERMISSIO
 export const HAS_PERMISSION_MESSAGE = 'has-permission';
 export const RELEASE_UNUSED_MESSAGE = 'release-unused';
 
-type Group = 'history' | 'links' | 'notify' | 'translate' | 'usercard' | 'card' | 'badgeSets';
+export type Group = 'history' | 'links' | 'notify' | 'translate' | 'usercard' | 'card' | 'badgeSets';
 const groupOf = (key: PermissionKey): Group => {
   if (key.startsWith('chat.usercard')) return 'usercard';
   // The bell's pop-ups are desktop notifications like the others.
@@ -82,8 +82,11 @@ const groupOf = (key: PermissionKey): Group => {
   return key.split('.')[0] as Group;
 };
 
+/** Host and API permissions (the data consent is separate: `dataNeeds`). */
+type Needs = { permissions: string[]; origins: string[] };
+
 /** What one feature needs under `s` (nothing while it is off). */
-export function groupNeeds(group: Group, s: Settings): Required<ExtPermissions> {
+export function groupNeeds(group: Group, s: Settings): Needs {
   const none = { permissions: [], origins: [] };
   switch (group) {
     case 'history':
@@ -106,8 +109,33 @@ export function groupNeeds(group: Group, s: Settings): Required<ExtPermissions> 
   }
 }
 
+/** The features that send what's on the page (a link, a message, a name) to another service. */
+const CONTENT_GROUPS: readonly Group[] = ['links', 'translate', 'usercard', 'card'];
+/** Firefox's optional data category for that (scripts/manifest.mjs declares it). */
+export const CONTENT_DATA = 'websiteContent';
+
+/** Firefox's data consent a feature needs under `s`: website content while a content feature is on. */
+export function dataNeeds(group: Group, s: Settings): string[] {
+  return CONTENT_GROUPS.includes(group) && groupNeeds(group, s).origins.length ? [CONTENT_DATA] : [];
+}
+
+/** Only Firefox has built-in data consent; Chrome refuses the unknown key. */
+const firefox = () => {
+  try {
+    return ext().runtime.getURL('').startsWith('moz-extension:');
+  } catch {
+    return false;
+  }
+};
+
+/** `p` plus, on Firefox, the data consent `group` needs under `s`. */
+function withData(p: ExtPermissions, group: Group, s: Settings): ExtPermissions {
+  const data = firefox() ? dataNeeds(group, s) : [];
+  return data.length ? { ...p, data_collection: data } : p;
+}
+
 /** Everything `s` needs, all features together. */
-export function allNeeds(s: Settings): Required<ExtPermissions> {
+export function allNeeds(s: Settings): Needs {
   const groups: Group[] = ['history', 'links', 'notify', 'translate', 'usercard', 'card', 'badgeSets'];
   const parts = groups.map((g) => groupNeeds(g, s));
   return { permissions: [...new Set(parts.flatMap((p) => p.permissions))], origins: [...new Set(parts.flatMap((p) => p.origins))] };
@@ -117,7 +145,7 @@ export function allNeeds(s: Settings): Required<ExtPermissions> {
 export const needsFor = (key: PermissionKey, next: Settings) => groupNeeds(groupOf(key), next);
 
 /** What `next` needs for `key`'s feature that `before` didn't: nothing when a change only takes away. */
-export function addedFor(key: PermissionKey, before: Settings, next: Settings): Required<ExtPermissions> {
+export function addedFor(key: PermissionKey, before: Settings, next: Settings): Needs {
   const was = needsFor(key, before);
   const now = needsFor(key, next);
   return { permissions: now.permissions.filter((p) => !was.permissions.includes(p)), origins: now.origins.filter((o) => !was.origins.includes(o)) };
@@ -134,7 +162,7 @@ export function requestFor(key: PermissionKey, next: Settings): Promise<boolean>
   if (!want.permissions.length && !want.origins.length) return Promise.resolve(true);
   const api = ext().permissions;
   if (!api) return Promise.resolve(false);
-  return api.request(trim(want)).catch(() => false);
+  return api.request(withData(trim(want), groupOf(key), next)).catch(() => false);
 }
 
 /** Whether everything `s` needs for `key`'s feature is granted (the user can take it back in the browser). */
@@ -143,7 +171,7 @@ export async function hasFor(key: PermissionKey, s: Settings): Promise<boolean> 
   if (!want.permissions.length && !want.origins.length) return true;
   const api = ext().permissions;
   if (!api) return false;
-  return api.contains(trim(want)).catch(() => false);
+  return api.contains(withData(trim(want), groupOf(key), s)).catch(() => false);
 }
 
 /** The optional permissions `s` doesn't need. */
@@ -156,7 +184,10 @@ export function unused(s: Settings): ExtPermissions {
 export async function releaseUnused(s: Settings): Promise<void> {
   const api = ext().permissions;
   const give = unused(s);
-  if (!api || (!give.permissions && !give.origins)) return;
+  // Website content goes back with the last feature that sent it (Firefox only).
+  const content = CONTENT_GROUPS.some((g) => dataNeeds(g, s).length);
+  if (firefox() && !content) give.data_collection = [CONTENT_DATA];
+  if (!api || (!give.permissions && !give.origins && !give.data_collection)) return;
   await api.remove(give).catch(() => false);
 }
 

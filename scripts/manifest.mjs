@@ -24,6 +24,13 @@ export const OPTIONAL_HOSTS = [
   'https://chatterinohomies.com/*',
   'https://itzalex.github.io/*',
 ];
+/**
+ * Firefox's data declaration (owner decision 2026/12/11). Required: browsing activity, because
+ * loading a channel's emotes tells api.cyex.tv, 7TV, BTTV and FFZ which channel is open. Optional:
+ * website content, asked for with the switch of a feature that sends what's on the page elsewhere
+ * (link previews, Translate, the user card's lookups); src/permissions.ts asks for it.
+ */
+export const DATA_COLLECTION = { required: ['browsingActivity'], optional: ['websiteContent'] };
 /** Desktop notifications (mentions, a followed channel going live, the bell), asked for on the switch. */
 export const OPTIONAL_PERMISSIONS = ['notifications'];
 
@@ -65,6 +72,13 @@ export function manifest(target, version, { beta = false, api = '' } = {}) {
   return {
     ...base,
     background: { scripts: ['background.js'] },
-    browser_specific_settings: { gecko: { id: beta ? 'extension-beta@cyex.tv' : 'extension@cyex.tv', strict_min_version: '128.0' } },
+    browser_specific_settings: {
+      gecko: {
+        id: beta ? 'extension-beta@cyex.tv' : 'extension@cyex.tv',
+        // 140: the first Firefox with built-in data consent (and the current ESR).
+        strict_min_version: '140.0',
+        data_collection_permissions: DATA_COLLECTION,
+      },
+    },
   };
 }

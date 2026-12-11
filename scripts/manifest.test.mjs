@@ -53,4 +53,11 @@ describe('optional permissions', () => {
       for (const h of m.optional_host_permissions) expect(h).toMatch(/^https:\/\/[a-z0-9.-]+\/\*$/);
     });
   }
+
+  it('declares its data for Firefox, and only for Firefox', () => {
+    const gecko = manifest('firefox', '0.1.0').browser_specific_settings.gecko;
+    expect(gecko.data_collection_permissions).toEqual({ required: ['browsingActivity'], optional: ['websiteContent'] });
+    expect(gecko.strict_min_version).toBe('140.0');
+    expect(manifest('chrome', '0.1.0').browser_specific_settings).toBeUndefined();
+  });
 });
