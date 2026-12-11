@@ -12,15 +12,26 @@ Emotes, badges and name paints from cyex.tv, 7TV, BTTV and FFZ in Twitch and Kic
 
 ## Description
 
-Shows the emotes people type in Twitch and Kick chat, from cyex.tv, 7TV, BetterTTV and FrankerFaceZ, as pictures instead of words.
+Shows the emotes people type in Twitch and Kick chat, from cyex.tv, 7TV, BetterTTV and FrankerFaceZ, as pictures instead of words, and adds the chat tools of cyex deck to the browser.
 
-What it does:
+Emotes:
 - Global and channel emotes from cyex.tv, 7TV, BTTV and FFZ, matched as whole words. Links, mentions and the sites' own emotes are left alone.
+- Kick's own emotes and the channel's, in the emote menu next to the others.
 - Personal cyex.tv emotes in their owner's own messages, where the channel allows them.
-- Zero-width emotes on top of the emote before them.
-- Badges from cyex deck supporters, 7TV, BTTV and FFZ, and 7TV name paints.
+- Zero-width emotes on top of the emote before them, and cyex.tv emote modifiers: type KEKW+w for a wide emote, +f to flip it, +rb for a rainbow. The channel decides whether they show.
 - Changes to a channel's cyex.tv or 7TV emotes show up within seconds, without a reload.
-- Hovering an emote or badge shows its name, where it comes from and who made it.
+- Hovering an emote shows its name, where it comes from and who made it.
+
+Badges and name paints:
+- cyex.tv badges and name paints, cyex deck supporter badges, 7TV, BTTV and FFZ badges, and 7TV paints, updated live.
+- Optional extra badge sets: FFZ:AP, Chatsen, DankChat and Chatterino Homies.
+
+Chat tools (each with its own switch):
+- Highlights, ignores, nicknames and notes on people, kept in your browser.
+- A fuller user card: badges, chat colour, and optional lookups of account facts and roles in other channels.
+- Recent chat history when you open a channel, link previews, a Translate button on each line, and desktop notifications for mentions and channels going live.
+- Mod tools: buttons on each line, ban on a name click, mod and VIP buttons, ad breaks.
+- Streamer mode, hides for the parts of Twitch and Kick you don't use, player stats and chat replay on past broadcasts.
 
 Your choices:
 - Switch each provider's emotes, and each provider's badges, on or off.
@@ -31,8 +42,8 @@ Your choices:
 
 Privacy:
 - No account, no sign-in, no tracking, no analytics.
-- It asks the providers' public APIs (api.cyex.tv, 7tv.io, api.betterttv.net, api.frankerfacez.com, and api.cyex.app for cyex deck badges) for emote and badge lists, without cookies.
-- Recent history, link previews, translation and desktop notifications are off until you switch them on; each says in its setting what it sends where.
+- To load the right emotes and badges, it asks the providers' public APIs (api.cyex.tv, 7tv.io, api.betterttv.net, api.frankerfacez.com, and api.cyex.app for cyex deck badges) for the open channel's lists and the badges of the people chatting, without cookies.
+- Recent history, link previews, translation, user card lookups, extra badge sets and desktop notifications are off until you switch them on; each asks the browser for its own permission then, and says in its setting what it sends where.
 - Your settings stay in your browser's own storage.
 
 Free and open source (AGPL-3.0): https://github.com/cyex-tv/extension
@@ -63,6 +74,12 @@ Optional, asked for only when you switch the feature on in the settings (nothing
 ## Single purpose (Chrome)
 
 Shows third-party chat emotes, badges and name paints in Twitch and Kick chat.
+
+## Data declaration (Firefox manifest)
+
+Built into the manifest by `scripts/manifest.mjs` (owner decision 2026/12/11), shown by Firefox 140+ at install:
+- Required: `browsingActivity`. Loading a channel's emotes tells the providers which channel is open.
+- Optional: `websiteContent`. It is asked for with the switch of link previews, Translate or the user card lookups (each sends what's on the page to another service), and given back when the last of them goes off.
 
 ## Data use (Chrome's privacy form)
 
