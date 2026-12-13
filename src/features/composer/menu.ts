@@ -10,6 +10,7 @@ import { type Saved, insertAtCaret, restoreCaret, saveCaret } from './editor';
 import { search } from './rank';
 import { type SiteEmoteSet, askSiteEmotes, fetchKickEmotes, kickEmoteUrl, siteEmoteUrl } from '../../site-emotes';
 import { askEmote } from './insert-event';
+import { svg } from '../moderation/style';
 import { type Store, emoteKey, storeFor } from './store';
 
 export const MENU_EVENT = 'cyextv:emote-menu';
@@ -57,8 +58,8 @@ const CSS = `
 html[data-cyextv-site-emotes] [data-cyextv-site-picker]{display:none!important}
 `;
 
-const ICON =
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M8 14.2c1 1.5 2.4 2.3 4 2.3s3-.8 4-2.3"/><path d="M9 9.5v.5M15 9.5v.5"/></svg>';
+/** A smiling face: the circle, the mouth and the eyes as one path. */
+const ICON = 'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0zM8 14.2c1 1.5 2.4 2.3 4 2.3s3-.8 4-2.3M9 9.5v.5M15 9.5v.5';
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
   const e = doc.createElement(tag);
@@ -118,7 +119,7 @@ export function emoteMenu(): Feature {
       button.setAttribute('data-cyextv', '');
       button.setAttribute('aria-haspopup', 'dialog');
       button.setAttribute('aria-expanded', 'false');
-      button.innerHTML = ICON;
+      button.append(svg(ctx.doc, ICON));
       // Keep the message box focused and its caret where it was.
       button.addEventListener('mousedown', (e) => e.preventDefault());
       button.addEventListener('click', () => toggle());
