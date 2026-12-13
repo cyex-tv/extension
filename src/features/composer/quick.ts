@@ -3,6 +3,7 @@
 // the caret, without sending. "Save this message" keeps what the box holds as a new phrase;
 // the × removes one (with the rest editable on the settings page, Writing → Quick replies).
 import { boxText } from '../moderation/send';
+import { svg } from '../moderation/style';
 import type { Feature, FeatureContext } from '../types';
 import { insertAtCaret, restoreCaret, saveCaret, type Saved } from './editor';
 import { type LocalLists, QUICK_LENGTH, QUICK_MAX, localLists } from './lists';
@@ -17,7 +18,8 @@ const BUTTON_CSS = `
 .cyextv-qr-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 `;
 // Lucide "message-square-text".
-const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7M17 12H7"/></svg>';
+/** A speech bubble with two lines of text, as one path. */
+const ICON = 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM13 8H7M17 12H7';
 
 export function quickReplies(lists: LocalLists = localLists): Feature {
   let ctx: FeatureContext | null = null;
@@ -43,7 +45,7 @@ export function quickReplies(lists: LocalLists = localLists): Feature {
       button.setAttribute('data-cyextv', '');
       button.setAttribute('aria-haspopup', 'menu');
       button.setAttribute('aria-expanded', 'false');
-      button.innerHTML = ICON;
+      button.append(svg(ctx.doc, ICON));
       // The message box keeps its focus and caret.
       button.addEventListener('mousedown', (e) => e.preventDefault());
       button.addEventListener('click', () => (pop ? close(true) : open()));

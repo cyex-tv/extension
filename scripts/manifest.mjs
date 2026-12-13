@@ -79,6 +79,9 @@ export function manifest(target, version, { beta = false, api = '' } = {}) {
         strict_min_version: '140.0',
         data_collection_permissions: DATA_COLLECTION,
       },
+      // Firefox for Android only reads data_collection_permissions from 142 on. Not offered
+      // there yet; this keeps the add-on validator from flagging the key.
+      gecko_android: { strict_min_version: '142.0' },
     },
   };
 }
