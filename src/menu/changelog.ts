@@ -5,6 +5,14 @@ export type ChangelogEntry = { version: string; date: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.2',
+    date: '2026/12/14',
+    items: [
+      'Available from the Chrome Web Store and Firefox Add-ons, and updates itself from there.',
+      'Small fixes from the stores’ automatic checks.',
+    ],
+  },
+  {
     version: '0.1.0',
     date: '2026/11/30',
     items: [
