@@ -3,7 +3,7 @@
 // allowed, only over https. Answers are kept for a while and revalidated with `If-None-Match`,
 // so a busy chat doesn't hit the APIs again for every channel switch.
 import { API_HOSTS } from '../providers';
-import { onLocalApi } from '../env';
+import { API_ORIGIN, onLocalApi } from '../env';
 import { HISTORY_ORIGIN, LOGS_ORIGIN, TRANSLATE_ORIGIN } from '../permissions';
 import { CHATSEN_ORIGIN, DANKCHAT_ORIGIN, FFZAP_ORIGIN, HOMIES_ORIGIN, HOMIES_TEAM_ORIGIN, IVR_ORIGIN, ROLES_ORIGIN } from '../permissions';
 
@@ -16,6 +16,7 @@ type Cached = { at: number; etag: string | null; data: unknown };
 /** How long an answer is used without asking again. */
 export const FRESH_MS = 5 * 60_000;
 const MAX_ENTRIES = 500;
+const MISSING_CHANNEL_MS = 30_000;
 /** A provider that hasn't answered (headers and body) by then counts as down, so chat never waits on it. */
 export const FETCH_TIMEOUT_MS = 5000;
 
@@ -73,16 +74,38 @@ export function allowed(raw: string): boolean {
  */
 export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number = Date.now, timeoutMs = FETCH_TIMEOUT_MS, granted?: (origin: string) => Promise<boolean>) {
   const cache = new Map<string, Cached>();
+  const pending = new Map<string, Promise<Answer>>();
+  function remember(key: string, data: unknown, etag: string | null) {
+    cache.delete(key);
+    if (cache.size >= MAX_ENTRIES) cache.delete(cache.keys().next().value as string);
+    cache.set(key, { at: now(), etag, data });
+  }
 
   return async function handle(req: Request): Promise<Answer> {
     if (!allowed(req.url)) return { ok: false, status: 0, error: 'not_allowed' };
     const optional = optionalOrigin(req.url);
     if (optional && !(granted && (await granted(optional).catch(() => false)))) return { ok: false, status: 0, error: 'no_permission' };
-    const method = req.method ?? 'GET';
-    const key = method === 'GET' ? req.url : `${req.url} ${JSON.stringify(req.body ?? null)}`;
-    const hit = method === 'GET' ? cache.get(key) : undefined;
-    if (hit && !req.fresh && now() - hit.at < FRESH_MS) return { ok: true, data: hit.data };
+    if (req.method === 'POST') return read(req, undefined, () => false);
+    const key = req.url;
+    // A live event can invalidate a read that hasn't finished yet. Let that refresh
+    // supersede it, and only let the most recent request update the shared cache.
+    const active = pending.get(key);
+    if (active && !req.fresh) return active;
+    const hit = cache.get(key);
+    if (hit && !req.fresh && now() - hit.at < (hit.data === null ? MISSING_CHANNEL_MS : FRESH_MS)) return { ok: true, data: hit.data };
+    const current = (): boolean => pending.get(key) === request;
+    const request = read(req, hit?.data === null ? undefined : hit, current);
+    pending.set(key, request);
+    try {
+      return await request;
+    } finally {
+      if (current()) pending.delete(key);
+    }
+  };
 
+  async function read(req: Request, hit: Cached | undefined, current: () => boolean): Promise<Answer> {
+    const method = req.method ?? 'GET';
+    const key = req.url;
     const headers: Record<string, string> = { accept: 'application/json' };
     if (hit?.etag) headers['if-none-match'] = hit.etag;
     if (method === 'POST') headers['content-type'] = 'application/json';
@@ -102,10 +125,17 @@ export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number
       return hit ? { ok: true, data: hit.data } : { ok: false, status: 0, error: late() ? 'timeout' : 'offline' };
     }
     if (res.status === 304 && hit) {
-      hit.at = now();
+      if (current()) hit.at = now();
       return { ok: true, data: hit.data };
     }
-    if (res.status === 404) return { ok: true, data: null };
+    if (res.status === 404) {
+      if (current()) {
+        // One channel read feeds the active set, personal permission and modifiers.
+        if (key.startsWith(`${API_ORIGIN}/v1/channels/`)) remember(key, null, null);
+        else cache.delete(key);
+      }
+      return { ok: true, data: null };
+    }
     if (!res.ok) return hit ? { ok: true, data: hit.data } : { ok: false, status: res.status, error: 'http' };
     let data: unknown;
     try {
@@ -114,10 +144,7 @@ export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number
       if (hit) return { ok: true, data: hit.data };
       return { ok: false, status: res.status, error: late() ? 'timeout' : 'bad_json' };
     }
-    if (method === 'GET') {
-      if (cache.size >= MAX_ENTRIES) cache.delete(cache.keys().next().value as string);
-      cache.set(key, { at: now(), etag: res.headers.get('etag'), data });
-    }
+    if (current()) remember(key, data, res.headers.get('etag'));
     return { ok: true, data };
-  };
+  }
 }

@@ -20,11 +20,29 @@ export type EmoteChange = { provider: ProviderId; added: string[]; removed: stri
 
 /** What changed between two loads of a channel's set (by emote id), or null when nothing did. */
 export function emoteChange(before: EmoteSet, after: EmoteSet): EmoteChange | null {
-  const old = new Map(before.emotes.map((e) => [e.id, e.name]));
-  const now = new Map(after.emotes.map((e) => [e.id, e.name]));
-  const added = [...now].filter(([id]) => !old.has(id)).map(([, n]) => n);
-  const removed = [...old].filter(([id]) => !now.has(id)).map(([, n]) => n);
-  const renamed = [...now].flatMap(([id, n]): [string, string][] => (old.has(id) && old.get(id) !== n ? [[old.get(id)!, n]] : []));
+  function names(set: EmoteSet) {
+    const byId = new Map<string, Set<string>>();
+    for (const e of set.emotes) {
+      if (!byId.has(e.id)) byId.set(e.id, new Set());
+      byId.get(e.id)!.add(e.name);
+    }
+    return byId;
+  }
+  const old = names(before);
+  const now = names(after);
+  const added: string[] = [];
+  const removed: string[] = [];
+  const renamed: [string, string][] = [];
+  for (const id of new Set([...now.keys(), ...old.keys()])) {
+    const gone = [...(old.get(id) ?? [])].filter((name) => !now.get(id)?.has(name));
+    const fresh = [...(now.get(id) ?? [])].filter((name) => !old.get(id)?.has(name));
+    // Several aliases may change at once. Only a single pair is unambiguous.
+    if (gone.length === 1 && fresh.length === 1) renamed.push([gone[0]!, fresh[0]!]);
+    else {
+      added.push(...fresh);
+      removed.push(...gone);
+    }
+  }
   return added.length || removed.length || renamed.length ? { provider: after.provider, added, removed, renamed } : null;
 }
 

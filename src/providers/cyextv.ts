@@ -80,17 +80,24 @@ export const cyextv: EmoteProvider = {
   async global(fetch: FetchJson, fresh = false) {
     return set(await fetch(`${API}/sets/global`, { fresh }), 'global');
   },
-  async channel(fetch: FetchJson, platform: Platform, channelId: string, fresh = false) {
-    const empty: EmoteSet = { provider: 'cyextv', scope: 'channel', emotes: [] };
-    if (!isPlatformId(channelId)) return empty;
-    const ch = await fetch(`${API}/channels/${platform}/${encodeURIComponent(channelId)}`, { fresh });
-    if (!isObject(ch)) return empty;
-    const active = str(ch.active_set_id);
-    if (!active) return empty;
-    const raw = await fetch(`${API}/sets/${encodeURIComponent(active)}`, { fresh });
-    return raw ? { ...set(raw, 'channel'), setId: active } : empty;
-  },
+  channel: cyexChannel,
 };
+
+/** Apply channel rules from the same response as the active set, even if that set fails to load. */
+export async function cyexChannel(
+  fetch: FetchJson, platform: Platform, channelId: string, fresh = false,
+  rules?: (personal: boolean, modifiers: ModifierMode) => void,
+): Promise<EmoteSet> {
+  const empty: EmoteSet = { provider: 'cyextv', scope: 'channel', emotes: [] };
+  if (!isPlatformId(channelId)) return empty;
+  const ch = await fetch(`${API}/channels/${platform}/${encodeURIComponent(channelId)}`, { fresh });
+  rules?.(!isObject(ch) || ch.allow_personal_emotes !== false, modeOf(isObject(ch) ? ch[MODIFIERS_FIELD] : undefined));
+  if (!isObject(ch)) return empty;
+  const active = str(ch.active_set_id);
+  if (!active) return empty;
+  const raw = await fetch(`${API}/sets/${encodeURIComponent(active)}`, { fresh });
+  return raw ? { ...set(raw, 'channel'), setId: active } : empty;
+}
 
 /** Whether a channel shows other people's personal emotes (default yes). */
 export async function allowsPersonal(fetch: FetchJson, platform: Platform, channelId: string): Promise<boolean> {
@@ -189,14 +196,17 @@ export async function personal(fetch: FetchJson, platform: Platform, userIds: st
 /** Event sets by ID, fresh from the API (25 a request); unknown, hidden and empty ones are left out. Throws on a bad answer. */
 export async function eventSetsById(fetch: FetchJson, ids: string[]): Promise<Map<string, EventSet>> {
   const out = new Map<string, EventSet>();
-  const want = [...new Set(ids.filter((i) => SET_ID.test(i)))].slice(0, EVENT_SETS_MAX);
+  // The caller's cache can contain several personal-set batches. Truncating this list
+  // would make every omitted set look deleted to the caller.
+  const want = [...new Set(ids.filter((i) => SET_ID.test(i)))];
   for (let i = 0; i < want.length; i += SETS_LOOKUP_MAX) {
-    const found = await fetch(`${API}/sets/lookup`, { method: 'POST', body: { ids: want.slice(i, i + SETS_LOOKUP_MAX) }, fresh: true });
+    const batch = want.slice(i, i + SETS_LOOKUP_MAX);
+    const found = await fetch(`${API}/sets/lookup`, { method: 'POST', body: { ids: batch }, fresh: true });
     // An answer that isn't a set list (an error, a 404) is not "these sets are gone".
-    if (!isObject(found)) throw new ShapeError('cyextv', 'sets lookup');
-    for (const raw of arr(found.sets)) {
+    if (!isObject(found) || !Array.isArray(found.sets)) throw new ShapeError('cyextv', 'sets lookup');
+    for (const raw of found.sets) {
       const e = eventSet(raw);
-      if (e) out.set(e.id, e);
+      if (e && batch.includes(e.id)) out.set(e.id, e);
     }
   }
   return out;

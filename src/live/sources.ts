@@ -21,7 +21,13 @@ const silenceFor = (intervalMs: number) => intervalMs * 3 + 5000;
 type Frame = Record<string, unknown>;
 const isFrame = (v: unknown): v is Frame => typeof v === 'object' && v !== null;
 
+/** ADR 0005 spreads reconnects across a deployment. Invalid hints use local backoff. */
+export function reconnectHint(ms: unknown) {
+  return { reconnectIn: typeof ms === 'number' && ms >= 0 && ms <= 15_000 ? ms : 0 };
+}
+
 export function cyextvHandlers(platform: Platform, channelId: string, setId: string | undefined, changed: () => void): Handlers {
+  let subscribed = false;
   return {
     open() {},
     frame(data, send) {
@@ -31,8 +37,13 @@ export function cyextvHandlers(platform: Platform, channelId: string, setId: str
         case 'hello': {
           const topics = [`channel:${platform}:${channelId}`, ...(setId ? [`set:${setId}`] : [])];
           send({ op: 'subscribe', d: { topics } });
+          // A new subscription does not replay changes from the previous connection.
+          if (subscribed) changed();
+          subscribed = true;
           return typeof d.heartbeat_interval === 'number' ? silenceFor(d.heartbeat_interval) : undefined;
         }
+        case 'reconnect':
+          return reconnectHint(d.retry_in_ms);
         case 'heartbeat':
           send({ op: 'heartbeat', d: {} });
           return;
