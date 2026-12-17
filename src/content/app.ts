@@ -16,12 +16,13 @@ import { isActive, placeMotion, setPaused } from '../chat/motion';
 import type { ModifierMode } from '../chat/modifiers';
 import { EMOTE_CLASS, STYLES, type RenderOptions, renderEmotes } from '../chat/render';
 import { PROVIDERS } from '../providers';
-import { EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, allowsPersonal, channelModifiers, chatterSets, eventSetsById } from '../providers/cyextv';
+import { EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, cyexChannel, chatterSets, eventSetsById } from '../providers/cyextv';
 import type { EmoteSet, FetchJson, ProviderId } from '../providers/types';
 import { FEATURES } from '../features/index';
 import { EMOTE_CHANGES_EVENT, emoteChange } from '../features/emotes/changes';
 import { type Feature, type FeatureContext, type Other, shouldRun } from '../features/types';
 import type { Settings } from '../settings';
+import { twitchChatCss } from '../sites/twitch-appearance';
 import type { Channel, Site } from '../sites/index';
 
 const PERSONAL_BATCH_MS = 400;
@@ -106,6 +107,12 @@ export class App {
   private cyexLive: CosmeticsLive | null = null;
   private looksSeen = new Map<string, number>();
   private looksQueue = new Set<string>();
+  private looksGeneration = 0;
+  private refreshLooks = false;
+  private chatStyle: HTMLStyleElement | null = null;
+  private channelRequest = 0;
+  private setRequest = 0;
+  private personalGeneration = 0;
   private looksTimer: ReturnType<typeof setTimeout> | null = null;
   private catalogTimer: ReturnType<typeof setInterval> | null = null;
   private doc: Document;
@@ -214,6 +221,28 @@ export class App {
     return this.deps.settings;
   }
 
+  /** A color or corner change needn't replace sockets, drafts or chat history. */
+  updateAppearance(next: Settings): boolean {
+    const { corners, twitchAccent, twitchColor, twitchCorners } = next;
+    const updated = { ...this.settings, corners, twitchAccent, twitchColor, twitchCorners };
+    if (this.stopped || JSON.stringify(updated) !== JSON.stringify(next)) return false;
+    this.deps.settings = updated;
+    this.styleChat();
+    return true;
+  }
+
+  private styleChat() {
+    const css = this.channel?.platform === 'twitch' && !this.disabledHere() ? twitchChatCss(this.settings) : '';
+    if (!css) {
+      this.chatStyle?.remove();
+      this.chatStyle = null;
+      return;
+    }
+    this.chatStyle ??= this.doc.createElement('style');
+    if (this.chatStyle.textContent !== css) this.chatStyle.textContent = css;
+    if (!this.chatStyle.isConnected) (this.doc.head ?? this.doc.documentElement).append(this.chatStyle);
+  }
+
   /** Providers whose emotes we draw here: switched on, available on this site, not left to their own extension. */
   enabled(): ProviderId[] {
     const others = (this.doc.documentElement.dataset.cyextvOthers ?? '').split(',').filter(Boolean);
@@ -268,44 +297,57 @@ export class App {
    * True when the channel changed.
    */
   async syncChannel(): Promise<boolean> {
+    const request = ++this.channelRequest;
     const ch = await this.deps.site.channel();
-    if (this.stopped) return false;
+    if (this.stopped || request !== this.channelRequest) return false;
     if (!ch || (this.channel && ch.id === this.channel.id && ch.platform === this.channel.platform)) return false;
     this.channel = ch;
+    this.styleChat();
+    this.live?.stop();
     // Another channel: none of the last one's sets, cosmetics or personal-emote permission.
     this.seventvLooks = null;
     this.channelSets = new Map();
     this.allowPersonal = false;
     this.modifierMode = 'all';
-    this.personalSeen.clear();
-    this.chatterPersonal.clear();
-    this.chatterEvents.clear();
-    this.index.clearPersonal();
-    this.cyexLive?.watchSets([]);
+    this.clearPersonal();
     this.rebuild();
     this.channelLoad = this.afterChannel(ch);
     return true;
   }
 
+  private clearPersonal() {
+    this.personalGeneration++;
+    if (this.personalTimer) clearTimeout(this.personalTimer);
+    this.personalTimer = null;
+    this.personalQueue.clear();
+    this.personalSeen.clear();
+    this.chatterPersonal.clear();
+    this.chatterEvents.clear();
+    this.index.clearPersonal();
+    this.cyexLive?.watchSets([]);
+  }
+
   private async afterChannel(ch: Channel) {
     if (!(await this.loadChannel(ch, false)) || this.stopped) return;
-    const allow = this.enabled().includes('cyextv') ? await allowsPersonal(this.deps.fetch, ch.platform, ch.id).catch(() => false) : false;
-    if (this.stopped || this.channel !== ch) return;
-    this.allowPersonal = allow;
-    if (this.enabled().includes('cyextv')) {
-      const mode = await channelModifiers(this.deps.fetch, ch.platform, ch.id).catch(() => 'all' as const);
-      if (this.stopped || this.channel !== ch) return;
-      this.modifierMode = mode;
-    }
     this.watchLive(ch);
   }
 
   /** (Re)loads the current channel's sets, each provider as it answers; false when the channel changed meanwhile. */
   private async loadChannel(ch: Channel, fresh: boolean): Promise<boolean> {
+    const request = ++this.setRequest;
+    const current = () => request === this.setRequest && this.channel === ch && !this.stopped;
     await Promise.allSettled(
       this.enabled().map(async (id) => {
-        const set = await PROVIDERS[id].channel(this.deps.fetch, ch.platform, ch.id, fresh);
-        if (this.channel !== ch || this.stopped) return;
+        const set = id === 'cyextv'
+          ? await cyexChannel(this.deps.fetch, ch.platform, ch.id, fresh, (allow, mode) => {
+              if (!current() || (allow === this.allowPersonal && mode === this.modifierMode)) return;
+              if (!allow) this.clearPersonal();
+              this.allowPersonal = allow;
+              this.modifierMode = mode;
+              if (fresh) this.setsArrived();
+            })
+          : await PROVIDERS[id].channel(this.deps.fetch, ch.platform, ch.id, fresh);
+        if (!current()) return;
         // A live reload: tell chat what changed (the emote changes feature draws a line).
         const before = this.channelSets.get(id);
         if (fresh && before) {
@@ -316,7 +358,7 @@ export class App {
         this.setsArrived();
       }),
     );
-    return this.channel === ch && !this.stopped;
+    return current();
   }
 
   /** Live updates for the channel's cyex.tv and 7TV sets: a change reloads them. */
@@ -325,12 +367,14 @@ export class App {
     const on = this.enabled();
     if (this.seventvLooks === null || !this.seventvCosmeticsOn()) this.seventvLooks = this.seventvCosmeticsOn() ? new SeventvCosmetics(ch.platform) : null;
     const setOf = (p: ProviderId) => this.channelSets.get(p)?.setId;
+    const cyex = setOf('cyextv');
+    const seven = setOf('7tv');
     this.live.watch(
       {
         platform: ch.platform,
         channelId: ch.id,
-        cyextvSet: setOf('cyextv'),
-        seventvSet: setOf('7tv'),
+        cyextvSet: cyex,
+        seventvSet: seven,
         cyextv: on.includes('cyextv'),
         seventv: on.includes('7tv'),
         seventvCosmetics: this.seventvLooks ?? undefined,
@@ -338,10 +382,8 @@ export class App {
       },
       () => {
         if (this.channel !== ch || this.stopped) return;
-        const before = setOf('7tv');
         void this.loadChannel(ch, true).then((same) => {
-          // The channel picked another 7TV set: follow that one.
-          if (same && !this.stopped && setOf('7tv') !== before) this.watchLive(ch);
+          if (same && !this.stopped && (setOf('7tv') !== seven || setOf('cyextv') !== cyex)) this.watchLive(ch);
         });
       },
     );
@@ -548,17 +590,22 @@ export class App {
     const looks = this.cyexLooks;
     if (this.stopped || !looks) return;
     const ids = [...this.looksQueue];
+    if (!ids.length) return;
+    const generation = this.looksGeneration;
+    const fresh = this.refreshLooks;
+    this.refreshLooks = false;
     this.looksQueue.clear();
     for (let i = 0; i < ids.length; i += USERS_MAX) {
       const batch = ids.slice(i, i + USERS_MAX);
       try {
-        const found = await lookupUsers(this.deps.fetch, looks.platform, batch);
-        if (this.stopped || this.cyexLooks !== looks) return;
+        const found = await lookupUsers(this.deps.fetch, looks.platform, batch, fresh);
+        if (this.stopped || this.cyexLooks !== looks || generation !== this.looksGeneration) return;
         const changed = looks.setUsers(batch, found);
         this.cyexLive?.watchUsers(batch);
         this.relook(changed);
       } catch {
         // Try these chatters again on their next message.
+        if (generation !== this.looksGeneration || this.stopped) return;
         for (const id of batch) this.looksSeen.delete(id);
       }
     }
@@ -596,6 +643,8 @@ export class App {
         resync: () => {
           // Events may have been missed: ask for the catalog, the sets and every chatter again.
           this.looksSeen.clear();
+          this.looksGeneration++;
+          this.refreshLooks = true;
           this.personalSeen.clear();
           void this.loadCatalog(true);
           void this.reloadCyexGlobal();
@@ -603,7 +652,7 @@ export class App {
           for (const m of this.doc.querySelectorAll<HTMLElement>('[data-cyextv-uid]')) {
             const id = m.dataset.cyextvUid;
             if (!id) continue;
-            this.wantLooks(id);
+            if (looks) this.wantLooks(id);
             if (this.allowPersonal) this.wantPersonal(id);
           }
         },
@@ -747,7 +796,8 @@ export class App {
 
   async flushPersonal() {
     this.personalTimer = null;
-    if (this.stopped) return;
+    if (this.stopped || !this.allowPersonal) return;
+    const generation = this.personalGeneration;
     const ch = this.channel;
     const ids = [...this.personalQueue];
     this.personalQueue.clear();
@@ -759,11 +809,12 @@ export class App {
       try {
         found = await chatterSets(this.deps.fetch, ch.platform, batch);
       } catch {
+        if (this.stopped || generation !== this.personalGeneration || this.channel !== ch) return;
         // Try these chatters again on their next message.
         for (const id of batch) this.personalSeen.delete(id);
         continue;
       }
-      if (this.stopped || this.channel !== ch) return;
+      if (this.stopped || this.channel !== ch || generation !== this.personalGeneration) return;
       for (const e of found.events.values()) this.keepEvent(e);
       for (const id of batch) {
         const own = found.personal.get(id);
@@ -932,6 +983,15 @@ export class App {
     queueMicrotask(async () => {
       if (this.stopped) return;
       this.channel = null;
+      this.channelRequest++;
+      this.channelSets.clear();
+      this.allowPersonal = false;
+      this.modifierMode = 'all';
+      this.seventvLooks = null;
+      this.clearPersonal();
+      this.rebuild();
+      this.styleChat();
+      this.live?.stop();
       this.startFeatures();
       // Providers load on their own; the channel (and so chat) doesn't wait for them.
       void this.loadGlobals();
@@ -975,6 +1035,8 @@ export class App {
 
   stop() {
     this.stopped = true;
+    this.chatStyle?.remove();
+    this.chatStyle = null;
     if (this.personalTimer) clearTimeout(this.personalTimer);
     this.personalTimer = null;
     this.personalQueue.clear();

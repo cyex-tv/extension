@@ -346,6 +346,50 @@ describe('the app with event sets', () => {
     app.stop();
   });
 
+  it('drops personal emotes when the channel turns them off during a session', async () => {
+    const app = await start();
+    document.body.innerHTML = line('111', 'mine');
+    app.process(document.querySelector('[data-cyextv-uid]')!);
+    await app.flushPersonal();
+    expect(app.index.find('mine', '111')).toBeDefined();
+    const url = `${API}/channels/twitch/141981764`;
+    expect(calls.filter(c => c.url === url)).toHaveLength(1);
+    answers[url] = { ...F.CYEX_CHANNEL, allow_personal_emotes: false };
+    const ws = cyex()[0]!;
+    ws.open();
+    ws.receive({ op: 'resync', d: {} });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(app.index.find('mine', '111')).toBeUndefined();
+    app.stop();
+  });
+
+  it('revalidates visible cosmetics after missed socket events', async () => {
+    const app = await start({ cosmetics: { ...DEFAULTS.cosmetics, cyextv: true } });
+    document.body.innerHTML = line('111', 'hello');
+    const ws = chatSocket();
+    ws.receive({ op: 'resync', d: {} });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(calls.find(c => c.url.includes('/cosmetics/users?'))).toMatchObject({ fresh: true });
+    app.stop();
+  });
+
+  it('subscribes to the new active cyex.tv set after a switch', async () => {
+    const app = await start();
+    const ws = cyex()[0]!;
+    ws.open();
+    ws.receive({ op: 'hello', d: { heartbeat_interval: 20000 } });
+    expect(ws.topics()).toContain('set:S1');
+    answers[`${API}/channels/twitch/141981764`] = { ...F.CYEX_CHANNEL, active_set_id: 'S2' };
+    answers[`${API}/sets/S2`] = { ...F.CYEX_SET, id: 'S2' };
+    ws.receive({ op: 'dispatch', d: {} });
+    await vi.advanceTimersByTimeAsync(1100);
+    const next = cyex().at(-1)!;
+    next.open();
+    next.receive({ op: 'hello', d: { heartbeat_interval: 20000 } });
+    expect(next.topics()).toContain('set:S2');
+    app.stop();
+  });
+
   it('fetches the global set again when staff switch it, and on a resync', async () => {
     const app = await start();
     expect(app.index.find('globalOne')).toBeDefined();

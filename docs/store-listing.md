@@ -27,6 +27,7 @@ Badges and name paints:
 - Optional extra badge sets: FFZ:AP, Chatsen, DankChat and Chatterino Homies.
 
 Chat tools (each with its own switch):
+- Optional Twitch chat styling. Match button corners to the extension or choose an accent for the Chat button. Both start off.
 - Highlights, ignores, nicknames and notes on people, kept in your browser.
 - A fuller user card: badges, chat colour, and optional lookups of account facts and roles in other channels.
 - Recent chat history when you open a channel, link previews, a Translate button on each line, and desktop notifications for mentions and channels going live.
@@ -73,7 +74,7 @@ Optional, asked for only when you switch the feature on in the settings (nothing
 
 ## Single purpose (Chrome)
 
-Shows third-party chat emotes, badges and name paints in Twitch and Kick chat.
+Customize how you read and participate in Twitch and Kick chat with emotes, badges, name paints, filters, message tools and chat controls.
 
 ## Data declaration (Firefox manifest)
 
@@ -83,4 +84,4 @@ Built into the manifest by `scripts/manifest.mjs` (owner decision 2026/12/11), s
 
 ## Data use (Chrome's privacy form)
 
-Collects no user data. Sells nothing, transfers nothing, uses nothing for anything but the extension's own purpose.
+Before submission, reconcile the privacy form with the permissions above and the public privacy policy. Channel and user IDs go to providers for chat features. Optional services may receive links, message text or account identifiers. Describe these transfers even when the extension stores settings locally.

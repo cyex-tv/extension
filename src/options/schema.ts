@@ -33,6 +33,7 @@ export type RuleField = {
 };
 
 export type Item =
+  | { kind: 'color'; key: string; label: string; hint?: string }
   | { kind: 'toggle'; key: string; label: string; hint?: string }
   | { kind: 'choice'; key: string; label: string; hint?: string; options: [string, string][] }
   | { kind: 'number'; key: string; label: string; hint?: string; min: number; max: number; unit: string; zero?: string }
@@ -738,26 +739,40 @@ export const CATEGORIES: Category[] = [
     group: 'Extension',
     icon: ICON.extension,
     title: 'Extension',
-    hint: 'Theme, backup, and the welcome page.',
+    hint: 'Appearance, backups and the welcome page.',
     pages: [
       {
         id: 'look',
         title: 'Look',
         sections: [
           {
-            title: 'Look',
+            title: 'Extension controls',
             items: [
               {
                 kind: 'choice',
                 key: 'theme',
                 label: 'Theme',
-                hint: 'For this menu, the popup and the extension’s pages. Twitch and Kick keep their own.',
+                hint: 'Applies to this menu, the popup and the welcome page.',
                 options: [
                   ['dark', 'Dark'],
                   ['light', 'Light'],
-                  ['system', 'Like the system'],
+                  ['system', 'System'],
                 ],
               },
+              {
+                kind: 'choice', key: 'corners', label: 'Corner style',
+                hint: 'Use rounded controls like Twitch or sharper corners like cyex.',
+                options: [['rounded', 'Rounded'], ['sharp', 'Sharp']],
+              },
+            ],
+          },
+          {
+            title: 'Twitch chat',
+            hint: 'Optional changes to Twitch’s own controls. Turn them off to restore the original appearance.',
+            items: [
+              { kind: 'toggle', key: 'twitchCorners', label: 'Match chat button corners', hint: 'Use the corner style above for the Chat, Settings and Emotes buttons.' },
+              { kind: 'toggle', key: 'twitchAccent', label: 'Custom chat accent', hint: 'Color the Chat button and its focus ring. Text contrast adjusts automatically.' },
+              { kind: 'color', key: 'twitchColor', label: 'Accent color', hint: 'Choose a color, then enable the custom accent to use it.' },
             ],
           },
         ],
@@ -773,7 +788,7 @@ export const CATEGORIES: Category[] = [
         sections: [
           {
             title: 'Backup',
-            hint: 'A file with your settings and, from this device, nicknames and notes. Nothing else.',
+            hint: 'Back up your settings, nicknames, notes and hidden emotes. Keep the file private if it contains personal notes.',
             items: [{ kind: 'backup' }],
           },
         ],
@@ -784,7 +799,7 @@ export const CATEGORIES: Category[] = [
         sections: [
           {
             title: 'Welcome',
-            items: [{ kind: 'link', label: 'Welcome page', hint: 'The short steps from the first install, to pick your roles and their switches again.', href: 'onboarding.html', text: 'Show the welcome page' }],
+            items: [{ kind: 'link', label: 'Welcome page', hint: 'Review your roles and choose which chat tools to use.', href: 'onboarding.html', text: 'Open setup' }],
           },
         ],
       },

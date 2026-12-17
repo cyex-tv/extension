@@ -34,7 +34,7 @@ async function main() {
     channel: () => null,
     openPage: (href) => void window.open(href, '_blank', 'noreferrer'),
     onRoute: (r) => history.replaceState(null, '', hashOf(r)),
-    onTheme: (t) => useTheme(document, t),
+    onTheme: (t, corners) => useTheme(document, t, corners),
   });
   (document.querySelector('#menu') ?? document.body).append(menu.element);
   document.body.append(menu.toastElement);

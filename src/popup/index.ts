@@ -49,6 +49,7 @@ function render() {
   emotes.replaceChildren(
     ...settings.order.map((id: ProviderId, i) => {
       const row = toggle(PROVIDER_LABEL[id], settings.emotes[id], (on) => update(setEmotes(settings, id, on)));
+      row.querySelector('input')?.setAttribute('aria-label', `${PROVIDER_LABEL[id]} emotes`);
       const up = el('button', { type: 'button', className: 'icon', title: 'Wins earlier', ariaLabel: `Move ${PROVIDER_LABEL[id]} up`, disabled: i === 0 }, icon(ICON.up));
       const down = el('button', { type: 'button', className: 'icon', title: 'Wins later', ariaLabel: `Move ${PROVIDER_LABEL[id]} down`, disabled: i === settings.order.length - 1 }, icon(ICON.down));
       up.addEventListener('click', (e) => (e.preventDefault(), update(move(settings, id, -1))));
@@ -104,7 +105,7 @@ async function main() {
     initial: settings,
     show: (s) => {
       settings = s;
-      useTheme(document, s.theme);
+      useTheme(document, s.theme, s.corners);
       render();
     },
     fail: (message) => toast(message),
@@ -113,7 +114,7 @@ async function main() {
   ext().storage.onChanged.addListener((changes, area) => {
     if (area === 'sync' && STORAGE_KEY in changes) saver.stored(changes[STORAGE_KEY]?.newValue);
   });
-  useTheme(document, settings.theme);
+  useTheme(document, settings.theme, settings.corners);
   try {
     const [tab] = await ext().tabs.query({ active: true, currentWindow: true });
     here = channelKey(tab?.url);

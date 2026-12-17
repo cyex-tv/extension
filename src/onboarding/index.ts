@@ -121,8 +121,8 @@ function welcomeStep(): HTMLElement[] {
   return [
     mark,
     el('h1', { id: 'step-title', tabIndex: -1 }, 'Welcome to cyex.tv'),
-    el('p', { className: 'lead' }, 'Emotes, badges and name paints from cyex.tv, 7TV, BetterTTV and FrankerFaceZ in Twitch and Kick chat, with tools to tune how chat reads.'),
-    el('p', { className: 'hint' }, 'A minute of setup tunes it to how you use chat. Or skip and keep the defaults.'),
+    el('p', { className: 'lead' }, 'See emotes, badges and name paints from cyex.tv, 7TV, BetterTTV and FrankerFaceZ in Twitch and Kick chat.'),
+    el('p', { className: 'hint' }, 'Choose the tools you use as a viewer, streamer or moderator. You can change them later in Settings.'),
     actions(button('Get started', 'btn primary', () => go(next(state)))),
   ];
 }
@@ -289,7 +289,7 @@ async function main() {
   ext().storage.onChanged.addListener((changes, area) => {
     if (area === 'sync' && STORAGE_KEY in changes) saver.stored(changes[STORAGE_KEY]?.newValue);
   });
-  useTheme(document, settings.theme);
+  useTheme(document, settings.theme, settings.corners);
   state = initial();
   render();
 }

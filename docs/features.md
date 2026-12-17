@@ -239,3 +239,9 @@ The Theme setting starts as "like the system": a first-run user on a light OS ge
 `npm run build` writes `dist/chrome` and `dist/firefox` with minified JS (esbuild, through Vite) and minified CSS. No source maps are written, so none is in the packaged zip. The readable source is this repository.
 
 To reproduce the exact build a store reviewer sees: Node 22.12 or newer, then `npm ci` and `npm run build` (one browser: `npm run build -- chrome` or `-- firefox`). Each entry is `src/<name>/index.ts` bundled into one script of the same name (the list is `ENTRIES` in `scripts/build.mjs`); the only third-party code bundled is `re2js` (MIT), pinned in `package-lock.json`. No `eval` or `new Function` appears in the output (the build fails if one does, or if a source map or a looser CSP shows up: `verify` in `scripts/build.mjs`), so the MV3 default content security policy holds.
+
+## Chat appearance
+
+Under **Layout → Twitch**, the subscription, raid and watch streak switches work independently. An existing preference to hide subscriptions now leaves raids and streaks visible. Unknown notice types remain visible. Under **Highlights**, watch streaks change the appearance of native Twitch notices when they arrive.
+
+Under **Extension → Look**, choose Rounded or Sharp for the settings menu, popup and welcome page. Rounded is the default. The two Twitch switches start off. One matches the corners of the Chat, Settings and Emotes buttons. The other colors the enabled Chat button and its keyboard focus ring. The text switches between black and white for contrast. Turning the switches off restores Twitch styling without a reload. Kick keeps its own controls.

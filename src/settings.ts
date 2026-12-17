@@ -330,6 +330,10 @@ export type Settings = {
   /** Draw a provider's emotes even when its own extension (7TV, BTTV, FFZ) is installed. */
   overrideOthers: boolean;
   theme: Theme;
+  corners: 'rounded' | 'sharp';
+  twitchCorners: boolean;
+  twitchAccent: boolean;
+  twitchColor: string;
   chat: ChatSettings;
   history: HistorySettings;
   links: LinkSettings;
@@ -580,6 +584,10 @@ export const DEFAULTS: Settings = {
   tooltips: true,
   overrideOthers: false,
   theme: 'system',
+  corners: 'rounded',
+  twitchCorners: false,
+  twitchAccent: false,
+  twitchColor: '#9147ff',
   chat: CHAT_DEFAULTS,
   // Everything below needs a permission the user grants when switching it on, so it starts off.
   history: { enabled: false, lines: 500, fromLogs: true },
@@ -833,6 +841,10 @@ export function merge(stored: unknown): Settings {
     tooltips: typeof s.tooltips === 'boolean' ? s.tooltips : DEFAULTS.tooltips,
     overrideOthers: typeof s.overrideOthers === 'boolean' ? s.overrideOthers : DEFAULTS.overrideOthers,
     theme: oneOf(s.theme, ['dark', 'light', 'system'] as const, DEFAULTS.theme),
+    corners: oneOf(s.corners, ['rounded', 'sharp'] as const, DEFAULTS.corners),
+    twitchCorners: bool(s.twitchCorners, false),
+    twitchAccent: bool(s.twitchAccent, false),
+    twitchColor: color(s.twitchColor) || DEFAULTS.twitchColor,
     chat: mergeChat(s.chat),
     history: mergeHistory(s.history),
     links: mergeLinks(s.links),

@@ -282,6 +282,7 @@ export function providers(ctx: ItemCtx, withOrder = true): HTMLElement {
   const s = ctx.settings();
   s.order.forEach((id: ProviderId, i) => {
     const row = toggle(PROVIDER_LABEL[id], s.emotes[id], (on) => ctx.update(setEmotes(ctx.settings(), id, on)));
+    row.querySelector('input')?.setAttribute('aria-label', `${PROVIDER_LABEL[id]} emotes`);
     if (withOrder) {
       const up = el('button', { type: 'button', className: 'icon', title: 'Wins earlier', ariaLabel: `Move ${PROVIDER_LABEL[id]} up`, disabled: i === 0 }, icon(ICON.up));
       const down = el('button', { type: 'button', className: 'icon', title: 'Wins later', ariaLabel: `Move ${PROVIDER_LABEL[id]} down`, disabled: i === s.order.length - 1 }, icon(ICON.down));
@@ -538,6 +539,12 @@ function choiceControl(label: string, options: [string, string][], value: string
 export function itemNode(ctx: ItemCtx, item: Item): HTMLElement {
   const s = ctx.settings();
   switch (item.kind) {
+    case 'color': {
+      const input = inputEl({ type: 'color', value: String(getPath(s, item.key)), className: 'input accent-picker' });
+      input.setAttribute('aria-label', item.label);
+      input.addEventListener('change', () => set(ctx, item.key, input.value));
+      return field(item.label, item.hint, el('span', { className: 'unit' }, input.value, input));
+    }
     case 'toggle':
       return withPermissionNote(ctx, item.key, toggle(item.label, getPath(s, item.key) === true, (on) => setGuarded(ctx, item.key, on), item.hint));
     case 'choice':

@@ -91,7 +91,8 @@ async function build(doc: Document): Promise<Open> {
         .then((r) => r === true, () => false),
     releaseUnused: () => void ext().runtime.sendMessage({ type: RELEASE_UNUSED_MESSAGE }).catch(() => {}),
     close: () => closeMenu(),
-    onTheme: (t) => {
+    onTheme: (t, corners) => {
+      cx.dataset.corners = corners;
       theme = t;
       applyTheme({ cx }, doc);
     },

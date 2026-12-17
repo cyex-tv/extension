@@ -36,6 +36,7 @@ async function start() {
   const settings = await load(ext().storage.sync);
   if (mine !== generation) return;
   theme = settings.theme;
+  if (app?.updateAppearance(settings)) return;
   // Streamer mode's state outlives the App; the feature only runs when it can switch on.
   streamer.configure(settings.streamer);
   const next = new App({ site, fetch: fetchJson, settings, local: ext().storage.local, send: (m) => ext().runtime.sendMessage(m) });

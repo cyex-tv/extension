@@ -9,6 +9,7 @@ let onChanged: () => void = () => {};
 
 vi.mock('../src/content/app', () => ({
   App: class {
+    updateAppearance() { return false; }
     stopped = false;
     started = false;
     constructor() {

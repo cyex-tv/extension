@@ -41,6 +41,7 @@ describe('categories', () => {
     const items = CATEGORIES.flatMap(sectionsOf).flatMap((s) => s.items);
     const all = items.flatMap(itemKeys);
     const since = ['mod.', 'history.', 'links.', 'notify.', 'translate.', 'chat.usercardLogs', 'chat.usercardNames', 'page.', 'streamer.', 'names.', 'lines.', 'similar.', 'highlight.', 'composer.', 'emoteFx.', 'card.', 'badgeSets.', 'modPlus.', 'box.', 'alerts.',
+      'corners', 'twitchColor', 'twitchAccent', 'twitchCorners',
       // Deck parity, chat part.
       'chat.pause', 'chat.scrollback', 'chat.hiddenIn', 'chat.emoteChanges', 'chat.plainNames', 'chat.emoteMenuOnly'];
     const isNew = (k: string) => since.some((p) => k.startsWith(p));

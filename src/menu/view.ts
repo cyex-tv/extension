@@ -45,7 +45,7 @@ export type MenuEnv = {
   /** The open view changed (the options page keeps it in the address). */
   onRoute?(route: Route): void;
   /** Draw the menu in this theme. */
-  onTheme(theme: Theme): void;
+  onTheme(theme: Theme, corners: Settings['corners']): void;
   /** Other emote extensions on the page the menu is over (absent on the options page). */
   others?(): Other[];
 };
@@ -161,6 +161,14 @@ export class Menu {
 
     this.element = el('div', { className: 'menu' }, head, el('div', { className: 'menu-body' }, rail, this.content));
     this.element.dataset.mode = env.mode;
+    // The same menu instance lives for the page's lifetime, including between dialog opens.
+    doc.defaultView?.matchMedia?.(NARROW).addEventListener?.('change', (e) => {
+      if (e.matches && !this.collapsed) {
+        const moveFocus = rail.contains(this.env.root.activeElement);
+        this.setCollapsed(true);
+        if (moveFocus) this.collapseButton.focus();
+      }
+    });
     this.element.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -184,12 +192,12 @@ export class Menu {
       doc: this.env.doc,
       show: (s) => {
         this.settings = s;
-        this.env.onTheme(s.theme);
+        this.env.onTheme(s.theme, s.corners);
         this.render();
       },
       fail: (message) => this.toast(message),
     });
-    this.env.onTheme(this.settings.theme);
+    this.env.onTheme(this.settings.theme, this.settings.corners);
     await this.notes.load(storage.local);
     this.notes.subscribe(() => this.render());
     await this.hidden.load(storage.local);
@@ -455,7 +463,7 @@ export class Menu {
     items.forEach((item, i) => {
       const node = itemNode(ctx, item);
       this.nameControls(node, `${c.id}:${s.title}:${'key' in item ? item.key : `${item.kind}${i}`}`);
-      if (item.kind === 'toggle' || item.kind === 'choice' || item.kind === 'number' || item.kind === 'link') {
+      if (item.kind === 'toggle' || item.kind === 'choice' || item.kind === 'color' || item.kind === 'number' || item.kind === 'link') {
         if (!panel) stack.append((panel = el('div', { className: 'panel' })));
         panel.append(node);
       } else {

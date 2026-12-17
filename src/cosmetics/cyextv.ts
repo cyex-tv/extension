@@ -234,11 +234,12 @@ const shownOf = (badgeId: string | undefined, paintId: string | undefined): Show
   badgeId || paintId ? { ...(badgeId ? { badgeId } : {}), ...(paintId ? { paintId } : {}) } : undefined;
 
 /** What these chatters show (platform user IDs); chatters showing nothing are absent. */
-export async function lookupUsers(fetch: FetchJson, platform: Platform, userIds: string[]): Promise<Map<string, Shown>> {
+export async function lookupUsers(fetch: FetchJson, platform: Platform, userIds: string[], fresh = false): Promise<Map<string, Shown>> {
   const out = new Map<string, Shown>();
   const ids = [...new Set(userIds.filter(isPlatformId))].slice(0, USERS_MAX);
   if (ids.length === 0) return out;
-  const found = await fetch(`${COSMETICS_URL}/users?platform=${platform}&ids=${ids.join(',')}`);
+  const url = `${COSMETICS_URL}/users?platform=${platform}&ids=${ids.join(',')}`;
+  const found = fresh ? await fetch(url, { fresh: true }) : await fetch(url);
   if (!isObject(found)) return out;
   for (const u of arr(found.users)) {
     if (!isObject(u)) continue;

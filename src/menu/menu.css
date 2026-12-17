@@ -97,6 +97,7 @@
 .block { display: grid; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); }
 .input { height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; min-width: 0; }
 .input::placeholder { color: var(--dim); }
+.input.accent-picker { width: 48px; padding: 2px 4px; cursor: pointer; }
 .input:hover { border-color: var(--dim); }
 .input:focus { border-color: var(--dim); outline: none; }
 .input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -171,9 +172,12 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
   .dialog { width: 100%; height: 100%; border: 0; border-radius: 0; }
   .menu-body { grid-template-columns: 52px minmax(0, 1fr); }
   .menu:not([data-collapsed]) .rail { position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: min(232px, 100%); box-shadow: var(--shadow-pop); }
-  .content { padding: 0 16px 20px; }
+  .content { grid-column: 2; padding: 0 16px 20px; overflow-wrap: anywhere; }
+  .sub-page, .section, .stack { grid-template-columns: minmax(0, 1fr); }
+  .section > *, .block, .stack { min-width: 0; }
+  .section .input { max-width: 100%; }
   .sub-head { margin: 0 -16px; padding: 6px 16px; }
-  .row.static > .select { flex: 1 1 100%; max-width: 100%; }
+  .row.static > .select { flex: 1 1 100%; width: 100%; max-width: 100%; }
   .row { flex-wrap: wrap; }
   .row.static > .seg { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
   .row.static > .seg button { flex: 1 1 auto; min-width: 0; padding: 0 6px; }

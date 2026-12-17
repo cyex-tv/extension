@@ -2,7 +2,16 @@
 
 Run in Chrome and in Firefox, each on Twitch and on Kick, before a release. Load the build from `dist/chrome` or `dist/firefox` (see the README). Tick each line per browser and site.
 
+## Appearance and navigation
+
+- [ ] Open Extension → Look in the popup’s settings page and in the chat dialog. Switch between System, Light and Dark. Compare Rounded and Sharp. Check keyboard focus and resize across 640px with the sidebar open.
+- [ ] Verify that Twitch keeps its original styling by default. Try black and white accents and both corner styles. Check the disabled Chat button, keyboard focus, forced colors, channel opt-out and restoring defaults. Leave the native login, follow and purchase controls unchanged.
+- [ ] Verify that Kick keeps its native chat buttons. Export and reimport mock settings and check the appearance choices.
+
 ## Chat
+
+- [ ] In a mixed sidebar, hide recommendations and check followed channels stay visible. Change the site theme and confirm the selection survives.
+- [ ] Hide subscriptions, then check a shared watch streak, raid and announcement stay visible. Try the separate raid and streak switches. Undo each switch and verify the same native rows return. A highlight changes a row that Twitch supplies. It cannot recover a notice Twitch never delivered.
 
 - [ ] Global emotes of each provider show in chat (7TV, BTTV, FFZ on Twitch; 7TV on Kick; cyex.tv on both once live).
 - [ ] A channel's own emotes show, on at least three Twitch channels and two Kick channels.
