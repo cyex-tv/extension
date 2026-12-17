@@ -50,6 +50,7 @@ Run in Chrome and in Firefox, each on Twitch and on Kick, before a release. Load
 - [ ] Each emote provider can be switched off; its emotes disappear without a reload.
 - [ ] "Animations off" shows still pictures; "on hover" animates only the emote under the pointer.
 - [ ] Switching the extension off for a channel leaves that chat untouched.
+- [ ] With subscription hiding and emotes on, disable a channel from the popup. Check that original text, native emotes, subscriptions and reply controls are visible. Visit another enabled channel in the same tab and go back twice. Check that the settings menu stays available, and that re-enabling the channel restores your choices without reloading.
 
 ## Blocked users
 

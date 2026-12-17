@@ -15,6 +15,8 @@ import { OPEN_PAGE_MESSAGE, startMenuButton } from '../menu/button';
 import { STORAGE_KEY, type Theme, load } from '../settings';
 import { kick } from '../sites/kick';
 import { twitch } from '../sites/twitch';
+import { loginFromPath } from '../sites/index';
+import type { Settings } from '../settings';
 import { App } from './app';
 
 export const fetchJson: FetchJson = async (url, init) => {
@@ -28,19 +30,56 @@ let app: App | null = null;
 
 let generation = 0;
 let theme: Theme = 'system';
+const site = location.hostname.endsWith('kick.com') ? kick : twitch;
+let unwatchChannel: (() => void) | undefined;
 
 async function start() {
   // Saved twice quickly: only the latest start may finish.
   const mine = ++generation;
-  const site = location.hostname.endsWith('kick.com') ? kick : twitch;
   const settings = await load(ext().storage.sync);
   if (mine !== generation) return;
   theme = settings.theme;
+  unwatchChannel?.();
+  unwatchChannel = undefined;
+  if (!settings.disabledChannels.length) return applySettings(settings);
+
+  // A disabled channel still needs the menu and a way back on when navigating
+  // inside the same tab. Avoid starting chat observers, shortcuts or sockets.
+  const disabled = new Set(settings.disabledChannels);
+  let previous: boolean | undefined;
+  const check = () => {
+    const path = location.pathname;
+    const owner = site === twitch && path.startsWith('/videos/') ? document.documentElement.dataset.cyextvChannelLogin : null;
+    const login = loginFromPath(path) ?? owner?.toLowerCase();
+    const off = !!login && disabled.has(`${site.platform}:${login}`);
+    if (off === previous) return;
+    previous = off;
+    if (off) {
+      app?.stop({ restoreText: true });
+      app = null;
+    } else applySettings(settings);
+  };
+  const observer = new MutationObserver(check);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-cyextv-channel', 'data-cyextv-channel-login'] });
+  window.addEventListener('popstate', check);
+  const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+  navigation?.addEventListener('currententrychange', check);
+  const timer = navigation ? null : setInterval(check, 500);
+  unwatchChannel = () => {
+    observer.disconnect();
+    window.removeEventListener('popstate', check);
+    navigation?.removeEventListener('currententrychange', check);
+    if (timer !== null) clearInterval(timer);
+  };
+  check();
+}
+
+function applySettings(settings: Settings) {
   if (app?.updateAppearance(settings)) return;
   // Streamer mode's state outlives the App; the feature only runs when it can switch on.
   streamer.configure(settings.streamer);
   const next = new App({ site, fetch: fetchJson, settings, local: ext().storage.local, send: (m) => ext().runtime.sendMessage(m) });
-  app?.stop();
+  app?.stop({ restoreText: true });
   app = next;
   // Fail open: hidden people, ignores and highlights work at once; emotes and badges are drawn
   // as each provider answers (the background gives up on one after 5 s).

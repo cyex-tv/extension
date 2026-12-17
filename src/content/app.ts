@@ -1033,7 +1033,7 @@ export class App {
     e.preventDefault();
   };
 
-  stop() {
+  stop({ restoreText = false } = {}) {
     this.stopped = true;
     this.chatStyle?.remove();
     this.chatStyle = null;
@@ -1056,6 +1056,13 @@ export class App {
     this.cyexLooks = null;
     for (const f of this.running) f.stop?.();
     this.running = [];
+    // Restore the exact token, including overlay names and modifiers. A new
+    // app may have a different provider order, or the channel may now be off.
+    if (restoreText) {
+      this.doc.querySelectorAll<HTMLElement>(`.${EMOTE_CLASS}[data-provider][data-text]`).forEach((el) => {
+        el.replaceWith(this.doc.createTextNode(el.dataset.text!));
+      });
+    }
     // Our badges and paints go too, so a new App places them again under its settings.
     this.doc.querySelectorAll('.cyextv-badges').forEach((n) => n.remove());
     this.doc.querySelectorAll<HTMLElement>('[data-cyextv-paint]').forEach((n) => this.clearPaint(n));

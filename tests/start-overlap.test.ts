@@ -35,7 +35,8 @@ vi.mock('../src/ext', () => ({
     runtime: { id: 'x', getManifest: () => ({ version: '0' }), onMessage: { addListener: () => {} } },
   }),
 }));
-vi.mock('../src/settings', () => ({ STORAGE_KEY: 'k', load: async () => ({}) }));
+const disabledChannels: string[] = [];
+vi.mock('../src/settings', () => ({ STORAGE_KEY: 'k', load: async () => ({ disabledChannels }) }));
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -64,5 +65,23 @@ describe('content start', () => {
     await tick();
     expect(apps[1]!.stopped).toBe(true);
     expect(apps[2]!.started).toBe(true);
+    // An opt-out applies before the channel API replies and survives SPA navigation.
+    history.replaceState({}, '', '/popout/Example/chat');
+    disabledChannels.push('twitch:example');
+    onChanged();
+    await tick();
+    expect(apps[2]!.stopped).toBe(true);
+    expect(apps).toHaveLength(3);
+    history.replaceState({}, '', '/other');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(apps[3]!.started).toBe(true);
+    history.replaceState({}, '', '/example');
+    document.documentElement.dataset.cyextvChannel = '42';
+    await tick();
+    expect(apps[3]!.stopped).toBe(true);
+    disabledChannels.length = 0;
+    onChanged();
+    await tick();
+    expect(apps[4]!.started).toBe(true);
   });
 });
