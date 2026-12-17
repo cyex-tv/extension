@@ -7,7 +7,7 @@
 //   see the same one (the next repeat goes without it again). cyex.tv's own "Remove invisible
 //   characters" takes it off for everyone using the extension.
 // Text goes through the site's own box and send (moderation/send.ts), as if typed.
-import { boxText, setBox, submit } from '../moderation/send';
+import { boxText, sendLater } from '../moderation/send';
 import type { Feature, FeatureContext } from '../types';
 import { expandTyped } from './commands';
 import { type LocalLists, localLists } from './lists';
@@ -34,15 +34,9 @@ export function composerSend(lists: LocalLists = localLists, later: Later = (fn,
   /** Puts `text` in the box, sends it on the next frame, then puts `keep` back (when given). */
   const send = (box: HTMLElement, text: string, keep: string | null) => {
     if (!ctx) return;
-    const { doc, site } = ctx;
-    setBox(doc, box, text);
+    const session = ctx;
     last = { text, at: ctx.now() };
-    later(() => {
-      const now = site.chatInput(doc);
-      if (!now) return;
-      submit(doc, site, now);
-      if (keep !== null) later(() => site.chatInput(doc) && setBox(doc, site.chatInput(doc)!, keep), 120);
-    }, 30);
+    sendLater(session.doc, session.site, box, text, keep, later, () => ctx === session);
   };
 
   const onKey = (e: KeyboardEvent) => {

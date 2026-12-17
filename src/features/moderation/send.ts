@@ -59,6 +59,7 @@ export function setBox(doc: Document, box: HTMLElement, text: string): void {
 
 /** Presses Enter in the box; clicks the send button when the editor ignored the key. */
 export function submit(doc: Document, site: Site, box: HTMLElement): void {
+  const before = boxText(box);
   const Key = doc.defaultView?.KeyboardEvent ?? KeyboardEvent;
   const init: KeyboardEventInit = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true } as KeyboardEventInit;
   const down = new Key('keydown', init);
@@ -66,30 +67,38 @@ export function submit(doc: Document, site: Site, box: HTMLElement): void {
   (down as KeyboardEvent & { cyextv?: boolean }).cyextv = true;
   const taken = !box.dispatchEvent(down);
   box.dispatchEvent(new Key('keyup', init));
-  if (!taken) site.sendButton(doc)?.click();
+  if (!taken && site.chatInput(doc) === box && boxText(box) === before) site.sendButton(doc)?.click();
 }
 
 export type Sender = (text: string) => boolean;
+type Later = (fn: () => void, ms: number) => void;
+
+/** A deferred Enter belongs to exactly one editor, route and draft. */
+export function sendLater(
+  doc: Document, site: Site, box: HTMLElement, text: string, restore: string | null,
+  later: Later, active: () => boolean = () => true,
+): void {
+  const path = doc.location?.pathname;
+  const current = () => active() && doc.location?.pathname === path && site.chatInput(doc) === box;
+  setBox(doc, box, text);
+  later(() => {
+    if (!current() || boxText(box) !== text) return;
+    submit(doc, site, box);
+    if (restore?.trim()) later(() => {
+      if (current() && !boxText(box)) setBox(doc, box, restore);
+    }, 120);
+  }, 30);
+}
 
 /**
  * A sender for the queue: puts `text` in the box, sends it on the next frame (the editors update
  * their state from the input first), then puts the viewer's draft back.
  */
-export function chatSender(doc: Document, site: Site, later: (fn: () => void, ms: number) => void = (fn, ms) => void setTimeout(fn, ms)): Sender {
+export function chatSender(doc: Document, site: Site, later: Later = (fn, ms) => void setTimeout(fn, ms), active?: () => boolean): Sender {
   return (text) => {
     const box = site.chatInput(doc);
     if (!box) return false;
-    const draft = boxText(box);
-    setBox(doc, box, text);
-    later(() => {
-      const now = site.chatInput(doc);
-      if (!now) return;
-      submit(doc, site, now);
-      later(() => {
-        const after = site.chatInput(doc);
-        if (draft.trim() && after && !boxText(after).trim()) setBox(doc, after, draft);
-      }, 120);
-    }, 30);
+    sendLater(doc, site, box, text, boxText(box), later, active);
     return true;
   };
 }

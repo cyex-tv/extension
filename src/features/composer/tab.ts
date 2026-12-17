@@ -90,7 +90,7 @@ export function tabComplete(): Feature {
 
   const onKey = (e: KeyboardEvent) => {
     if (!ctx || MODIFIER_KEYS.has(e.key)) return;
-    if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) {
+    if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey || e.isComposing || e.defaultPrevented) {
       if (cycle) endCycle();
       return;
     }

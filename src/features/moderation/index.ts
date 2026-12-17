@@ -69,6 +69,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   let frame = 0;
   let on = false;
   let channelLogin: string | null = null;
+  let channelPath = '';
   let own: Set<string> = new Set();
   let cardLogin: string | null = null;
   let modesButton: HTMLButtonElement | null = null;
@@ -93,6 +94,10 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const ch = ctx?.channel() ?? null;
     const login = ch?.login ?? null;
     if (login !== channelLogin) {
+      queue.stop();
+      closePanel();
+      ctx?.doc.getElementById(TOAST)?.remove();
+      channelPath = ctx?.doc.location?.pathname ?? '';
       channelLogin = login;
       seen.clear();
       lastNuke = null;
@@ -121,7 +126,10 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       if (list) for (const msg of ctx.site.messages(list)) decorate(msg);
       ensureModesButton();
       scheduleCard();
-    } else removeAll();
+    } else {
+      queue.stop();
+      removeAll();
+    }
   }
 
   function removeAll() {
@@ -383,7 +391,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!ctx) return;
+    if (!ctx || e.isComposing) return;
     if (e.key === 'Escape' && drag) {
       e.stopPropagation();
       endDrag(false);
@@ -885,11 +893,19 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       m = c.settings.mod;
       own = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
       roles = new RoleWatch(c.doc, () => own);
-      const send = deps.sender ? deps.sender(c) : chatSender(c.doc, c.site);
-      queue = new CommandQueue(send, onProgress, deps.timers);
+      // A command can outlive the chat it was queued in, even before the next role check.
+      const current = () => ctx === c && on && c.doc.location?.pathname === channelPath && (c.channel()?.login ?? null) === channelLogin;
+      const send = deps.sender?.(c);
+      queue = new CommandQueue((text) => {
+        if (!current()) return false;
+        if (send) return send(text);
+        const login = channelLogin;
+        return chatSender(c.doc, c.site, undefined, () => current() && channelLogin === login)(text);
+      }, onProgress, deps.timers);
       seen.clear();
       on = false;
       channelLogin = null;
+      channelPath = c.doc.location?.pathname ?? '';
       template = buildTemplate();
       style = c.doc.createElement('style');
       style.id = 'cyextv-moderation';
