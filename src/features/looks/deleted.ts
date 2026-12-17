@@ -6,7 +6,7 @@ import type { Feature, FeatureContext } from '../types';
 const KEPT = 'cyextv-kept';
 
 export function deletedCss(style: 'strike' | 'faded' | 'hidden'): string {
-  const base = '[data-cyextv-notice]{display:none!important}.cyextv-deleted-note{margin-left:4px;font-size:.85em;color:color-mix(in srgb,currentColor 55%,transparent)}';
+  const base = '[data-cyextv-deleted-placeholder]{display:none!important}.cyextv-deleted-note{margin-left:4px;font-size:.85em;color:color-mix(in srgb,currentColor 55%,transparent)}';
   if (style === 'hidden') return `${base}.cyextv-deleted{display:none!important}`;
   if (style === 'faded') return `${base}.cyextv-deleted{opacity:.4}`;
   return `${base}.${KEPT}{color:color-mix(in srgb,currentColor 55%,transparent);text-decoration:line-through}.${KEPT} .${EMOTE_CLASS}{opacity:.5}`;
@@ -26,7 +26,7 @@ export function deleted(): Feature {
     if (!clone || !notice || notice.closest(`.${KEPT}`)) return;
     message.setAttribute('data-cyextv-deleted', '');
     message.classList.add('cyextv-deleted');
-    notice.setAttribute('data-cyextv-notice', '');
+    notice.setAttribute('data-cyextv-deleted-placeholder', '');
     const wrap = ctx.doc.createElement('span');
     wrap.className = KEPT;
     wrap.append(clone);
@@ -87,7 +87,7 @@ export function deleted(): Feature {
       watched = null;
       const doc = ctx?.doc;
       doc?.querySelectorAll(`.${KEPT}, .cyextv-deleted-note`).forEach((e) => e.remove());
-      doc?.querySelectorAll('[data-cyextv-notice]').forEach((e) => e.removeAttribute('data-cyextv-notice'));
+      doc?.querySelectorAll('[data-cyextv-deleted-placeholder]').forEach((e) => e.removeAttribute('data-cyextv-deleted-placeholder'));
       doc?.querySelectorAll('[data-cyextv-deleted]').forEach((e) => {
         e.removeAttribute('data-cyextv-deleted');
         e.classList.remove('cyextv-deleted');

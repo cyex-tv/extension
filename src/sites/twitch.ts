@@ -1,9 +1,10 @@
 // Twitch chat: messages are `[data-a-target="chat-line-message"]`, their text sits in
 // `.text-fragment` spans inside `[data-a-target="chat-line-message-body"]`. The page script
-// tags each message with its sender and <html> with the channel ID. Every Twitch selector the
-// extension uses is in this file, so a Twitch redesign is a fix here.
+// tags each message with its sender and <html> with the channel ID. Twitch selectors the
+// extension uses live in this adapter and its related appearance and notice helpers.
 import type { HideSelectors, TwitchHide } from '../hide';
-import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type NoticeKind, type PagePart, type Site, scrollerOf, taggedBadges, taggedFlags, taggedNotice } from './index';
+import { noticeFromMarkup, TWITCH_NOTICE as NOTICE } from './twitch-notices';
+import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type PagePart, type Site, scrollerOf, taggedBadges, taggedFlags, taggedNotice } from './index';
 
 // What "Hide on Twitch" hides. Several selectors per part, most stable first (data attributes,
 // then aria labels, then class names; `[class*=]` for Twitch's hashed CSS-module names). Hiding is
@@ -12,8 +13,8 @@ import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, l
 const SIDE = ':is(#side-nav, [data-a-target="side-nav-bar"], [data-a-target="side-nav-bar-collapsed"])';
 export const TWITCH_HIDE_SELECTORS: Record<TwitchHide, HideSelectors> = {
   sidebar: ['#side-nav', '[data-a-target="side-nav-bar"]', '[data-a-target="side-nav-bar-collapsed"]', '.side-nav'],
-  sidebarFollowed: ['.side-nav-section[aria-label*="ollowed"]', `${SIDE} [aria-label="Followed Channels"]`],
-  recommended: ['.side-nav-section[aria-label*="ecommended"]', '[data-test-selector="recommended-channels"]', `${SIDE} [aria-label*="ecommended"]`],
+  sidebarFollowed: ['.side-nav-section[aria-label*="followed" i]', `${SIDE} [aria-label="Followed Channels"]`, '.side-nav-section:has([data-test-selector="followed-channel"]):not(:has([data-test-selector="recommended-channel"]))', '.side-nav-card:has([data-test-selector="followed-channel"])'],
+  recommended: ['.side-nav-section[aria-label*="recommended" i]', '[data-test-selector="recommended-channels"]', `${SIDE} [aria-label*="recommended" i]`, '.side-nav-section:has([data-test-selector="recommended-channel"]):not(:has([data-test-selector="followed-channel"]))', '.side-nav-card:has([data-test-selector="recommended-channel"])'],
   sidebarAlsoWatch: ['.side-nav-section[aria-label*="lso watch" i]', `${SIDE} [aria-label*="also watch" i]`],
   sidebarStories: ['[class*="storiesLeftNavSection"]', `${SIDE} [data-a-target*="stories"]`],
   topPrime: ['.top-nav__prime', '[class*="top-nav__prime"]', '[data-a-target="prime-offers-icon"]'],
@@ -48,9 +49,11 @@ export const TWITCH_HIDE_SELECTORS: Record<TwitchHide, HideSelectors> = {
   giftBanners: ['[data-test-selector="gift-sub-banner"]', '.channel-root__gift-banner', '.community-highlight-stack__card[aria-label*="ift"]'],
   chatHeader: ['.stream-chat-header', '[class*="stream-chat-header"]'],
   welcome: ['[data-a-target="chat-welcome-message"]'],
-  userNotices: ['[data-test-selector="user-notice-line"]', '.user-notice-line'],
+  userNotices: ['[data-cyextv-notice="sub"]'],
+  watchStreaks: ['[data-cyextv-notice="streak"]'],
+  raids: ['[data-cyextv-notice="raid"]'],
   cheers: ['[data-a-target="chat-line-message"] [class*="cheermote"]', '[data-a-target="chat-line-message"] img[alt^="cheer" i]'],
-  replyButton: ['[data-test-selector="chat-reply-button"]', 'button[aria-label^="Click to reply" i]'],
+  replyButton: ['[data-a-target="chat-reply-button"]', '[data-test-selector="chat-reply-button"]', 'button[aria-label^="Click to reply" i]'],
   linkCards: ['[data-test-selector="chat-card"]', '[data-a-target="chat-card"]', '.chat-card'],
   firstChatter: ['[data-test-selector*="first-time-chatter"]', '[class*="first-time-chatter"]'],
   bits: ['[data-a-target="bits-button"]', '[data-test-selector="bits-button"]', 'button[aria-label="Bits"]'],
@@ -121,18 +124,12 @@ const isReplay = (message: Element) => message.matches(REPLAY);
 const LOGIN = /^[a-z0-9_]{2,25}$/;
 
 const MESSAGE = '[data-a-target="chat-line-message"]';
-const CHAT_LIST = '[data-test-selector="chat-scrollable-area__message-container"]';
+const CHAT_LIST = '[data-test-selector="chat-scrollable-area__message-container"], .chat-scrollable-area__message-container[role="log"]';
 const SCROLLER = '[data-a-target="chat-scroller"] .simplebar-scroll-content, .simplebar-scroll-content, [data-a-target="chat-scroller"]';
 
 // Site notice rows (subs, gifts, raids, announcements, watch streaks). Twitch draws them outside
 // the message markup; the page script names the kind from their props where it can, and the
 // markup and English wording are the fallback. Needs a live check now and then.
-const NOTICE = '[data-test-selector="user-notice-line"], .user-notice-line, [data-test-selector*="announcement" i], [class*="announcement-line"]';
-const NOTICE_HINTS: [NoticeKind, string, RegExp][] = [
-  ['announcement', '[class*="announcement" i], [data-test-selector*="announcement" i]', /^\s*announcement\b/i],
-  ['streak', '[class*="viewer-milestone" i], [class*="watch-streak" i], [data-test-selector*="milestone" i]', /\bwatch streak\b/i],
-  ['sub', '[class*="subscription" i], [data-test-selector*="sub-notice" i], [class*="gift" i]', /\b(?:re)?subscribed\b|\bgift(?:ed|ing)?\b.*\bsubs?\b/i],
-];
 const REPLY = /^\s*replying to @([a-z0-9_]{2,25})\b/i;
 const REPLY_BUTTONS = ['button[data-a-target="chat-reply-button"]', 'button[data-test-selector="chat-reply-button"]', 'button[aria-label^="Click to reply" i]', 'button[aria-label*="reply" i]'];
 const PIN_BUTTONS = ['button[data-a-target*="pin" i]', 'button[data-test-selector*="pin" i]', 'button[aria-label^="Pin" i]'];
@@ -315,16 +312,21 @@ export const twitch: Site = {
     return message.hasAttribute('data-cyextv-redeemed') || !!message.closest('[class*="highlighted-message" i], [class*="message-highlight" i]');
   },
   notices(root) {
-    const out = root instanceof Element && root.matches(NOTICE) ? [root] : [];
+    const parent = root instanceof Element ? root.closest(NOTICE) : null;
+    if (parent) {
+      let row = parent;
+      for (let outer = row.parentElement?.closest(NOTICE); outer; outer = row.parentElement?.closest(NOTICE)) row = outer;
+      return [row];
+    }
+    const out: Element[] = [];
     for (const n of root.querySelectorAll(NOTICE)) if (!n.parentElement?.closest(NOTICE)) out.push(n);
     return out;
   },
   noticeKind(row) {
     const tagged = taggedNotice(row);
     if (tagged) return tagged;
-    const text = (row.textContent ?? '').slice(0, 300);
-    for (const [kind, sel, words] of NOTICE_HINTS) if (row.matches(sel) || row.querySelector(sel) || words.test(text)) return kind;
-    return null;
+    const kind = noticeFromMarkup(row);
+    return kind === 'raid' ? null : kind;
   },
   isLive(doc) {
     if (firstOf(doc, TWITCH_PAGE.liveNow)) return true;
@@ -347,6 +349,6 @@ export const twitch: Site = {
     // Marked, so "Hide Ad-Free" (a stylesheet) can find it too.
     if (worded && !worded.hasAttribute('data-cyextv-ad-free')) worded.setAttribute('data-cyextv-ad-free', '');
     const turbo = worded ?? firstOf(bar, (TWITCH_HIDE_SELECTORS.topAdFree ?? []).slice(1));
-    return barSlot(bits, turbo ?? right[0] ?? null, [...(turbo ? [turbo] : []), ...right]);
+    return barSlot(bar, bits, turbo ?? right[0] ?? null, [...(turbo ? [turbo] : []), ...right]);
   },
 };

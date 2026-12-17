@@ -121,7 +121,8 @@ describe('page script readers', () => {
     expect(twitchNotice(fiber(document.createElement('div'), { message: { msgId: 'resub' } }))).toBe('sub');
     expect(twitchNotice(fiber(document.createElement('div'), { notice: { tags: { 'msg-id': 'announcement' } } }))).toBe('announcement');
     expect(twitchNotice(fiber(document.createElement('div'), { type: 'viewermilestone' }))).toBe('streak');
-    expect(twitchNotice(fiber(document.createElement('div'), { type: 'raid' }))).toBeNull();
+    expect(twitchNotice(fiber(document.createElement('div'), { type: 'raid' }))).toBe('raid');
+    expect(twitchNotice(fiber(document.createElement('div'), { message: { tags: { msgId: 'viewer_milestone' } } }))).toBe('streak');
   });
 });
 
@@ -459,6 +460,21 @@ describe('built-in highlights and rule extras', () => {
 
 describe('notice rows: subs, announcements, watch streaks', () => {
   const frame = () => new Promise((r) => setTimeout(r, 40));
+  it('recognizes standalone, delayed and nested streaks while leaving regular chat alone', async () => {
+    document.body.innerHTML = LIST;
+    const f = noticeHighlights();
+    f.start!(fctx(merge({ chat: { hide: { userNotices: true } } })));
+    chatList().innerHTML = '<div data-test-selector="viewer-milestone"></div><div class="user-notice-line"></div>' +
+      '<div class="user-notice-line"><span class="watch-streak"></span></div>' +
+      '<div data-a-target="chat-line-message">a watch streak</div><div class="user-notice-line">nora subscribed</div>';
+    await frame();
+    chatList().children[1]!.textContent = 'Shared a watch streak';
+    await frame();
+    expect([...chatList().children].map(r => r.getAttribute('data-cyextv-hl'))).toEqual(['streak', 'streak', 'streak', null, null]);
+    expect(chatList().querySelectorAll('[data-cyextv-hl]')).toHaveLength(3);
+    f.stop!();
+  });
+
   it('colours new notice rows by kind, from the page script’s tag or the markup', async () => {
     document.body.innerHTML = LIST;
     const f = noticeHighlights();

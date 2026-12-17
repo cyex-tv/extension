@@ -25,7 +25,7 @@ export function noticeHighlights(): Feature {
   let observer: MutationObserver | null = null;
   let roots: Element[] = [];
   let timer: ReturnType<typeof setInterval> | null = null;
-  let pending: Element[] = [];
+  const pending = new Set<Element>();
   let frame = false;
   let chime: Chime | null = null;
   let inbox: Inbox | null = null;
@@ -40,6 +40,10 @@ export function noticeHighlights(): Feature {
     const kind = ctx.site.noticeKind(row);
     if (!kind) return;
     done.add(row);
+    if (ctx.site.platform === 'twitch') {
+      const hide = ctx.settings.chat.hide;
+      if ((kind === 'sub' && hide.userNotices) || (kind === 'streak' && hide.watchStreaks)) return;
+    }
     const b = ctx.settings.highlight.builtins[KEY[kind]];
     if (!b.on) return;
     const el = row as HTMLElement;
@@ -59,9 +63,8 @@ export function noticeHighlights(): Feature {
 
   const flush = () => {
     frame = false;
-    const batch = pending;
-    pending = [];
-    for (const r of batch) if (r.isConnected) mark(r, true);
+    for (const r of pending) if (r.isConnected) mark(r, true);
+    pending.clear();
   };
 
   const attach = () => {
@@ -71,7 +74,7 @@ export function noticeHighlights(): Feature {
     observer.disconnect();
     roots = now;
     for (const r of roots) {
-      observer.observe(r, { childList: true, subtree: true });
+      observer.observe(r, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-cyextv-notice'] });
       for (const row of ctx.site.notices?.(r) ?? []) mark(row, false);
     }
   };
@@ -96,8 +99,14 @@ export function noticeHighlights(): Feature {
       style.textContent = CSS;
       (c.doc.head ?? c.doc.documentElement).append(style);
       observer = new MutationObserver((records) => {
-        for (const r of records) for (const n of r.addedNodes) if (n instanceof Element) pending.push(...(c.site.notices?.(n) ?? []));
-        if (!pending.length || frame) return;
+        for (const r of records) {
+          if (r.type === 'attributes' && r.target instanceof Element) pending.add(r.target);
+          for (const n of r.addedNodes) {
+            const root = n instanceof Element ? n : n.parentElement;
+            if (root) for (const row of c.site.notices?.(root) ?? []) pending.add(row);
+          }
+        }
+        if (!pending.size || frame) return;
         frame = true;
         const win = c.doc.defaultView;
         if (win?.requestAnimationFrame && !c.doc.hidden) win.requestAnimationFrame(flush);
@@ -112,7 +121,8 @@ export function noticeHighlights(): Feature {
       if (timer) clearInterval(timer);
       timer = null;
       roots = [];
-      pending = [];
+      pending.clear();
+      frame = false;
       done = new WeakSet();
       ctx?.doc.querySelectorAll<HTMLElement>('[data-cyextv-hl="sub"], [data-cyextv-hl="announcement"], [data-cyextv-hl="streak"]').forEach((m) => {
         delete m.dataset.cyextvHl;

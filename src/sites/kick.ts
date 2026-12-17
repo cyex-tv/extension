@@ -61,7 +61,21 @@ const TOP_RIGHT = [
   '[data-testid="signup"]',
 ];
 
-let cached: { login: string; channel: Channel | null } | null = null;
+let cached: { login: string; request: Promise<Channel | null>; retryAt: number } | null = null;
+
+async function lookup(login: string): Promise<Channel | null> {
+  try {
+    // Kick answering slowly must not hold chat up for long: then the channel is unknown for now.
+    const res = await fetch(`/api/v2/channels/${encodeURIComponent(login)}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
+    const data = res.ok ? ((await res.json()) as { user_id?: unknown; slug?: unknown }) : null;
+    const raw = data && (typeof data.user_id === 'number' || typeof data.user_id === 'string') ? String(data.user_id) : null;
+    // Kick's user IDs are whole numbers; anything else isn't used in topics or URLs.
+    const id = raw && CHANNEL_ID.test(raw) ? raw : null;
+    return id ? { platform: 'kick', id, login } : null;
+  } catch {
+    return null;
+  }
+}
 
 export const kick: Site = {
   platform: 'kick',
@@ -73,6 +87,7 @@ export const kick: Site = {
   messages(root) {
     const out = root instanceof Element && root.matches(MESSAGE) ? [root] : [];
     const all = out.concat([...root.querySelectorAll(MESSAGE)]);
+    if (!all.length) return all;
     // Lines of a hidden copy of the chat are left alone while another copy is drawn; they get done
     // when the page switches to that copy (the app follows `chatRoots`).
     const doc = root instanceof Document ? root : (root as Node).ownerDocument;
@@ -97,19 +112,15 @@ export const kick: Site = {
   async channel(): Promise<Channel | null> {
     const login = loginFromPath(location.pathname);
     if (!login) return null;
-    if (cached?.login === login) return cached.channel;
-    try {
-      // Kick answering slowly must not hold chat up for long: then the channel is unknown for now.
-      const res = await fetch(`/api/v2/channels/${encodeURIComponent(login)}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
-      const data = res.ok ? ((await res.json()) as { user_id?: unknown; slug?: unknown }) : null;
-      const raw = data && (typeof data.user_id === 'number' || typeof data.user_id === 'string') ? String(data.user_id) : null;
-      // Kick's user IDs are whole numbers; anything else isn't used in topics or URLs.
-      const id = raw && CHANNEL_ID.test(raw) ? raw : null;
-      cached = { login, channel: id ? { platform: 'kick', id, login } : null };
-    } catch {
-      return null;
+    // Chat batches can arrive every frame. Share one lookup and retry failures only after a pause.
+    if (cached?.login !== login || Date.now() >= cached.retryAt) {
+      cached = { login, request: lookup(login), retryAt: Infinity };
     }
-    return cached.channel;
+    const entry = cached;
+    const channel = await entry.request;
+    if (!channel && entry.retryAt === Infinity) entry.retryAt = Date.now() + 30000;
+    // A slow answer must not switch a new chat back to the channel we left.
+    return cached === entry && loginFromPath(location.pathname) === login ? channel : null;
   },
   skip: '[data-emote-id], a, img, button',
   // The badge providers so far (cyex deck, BTTV, FFZ) are Twitch-only.
@@ -141,7 +152,7 @@ export const kick: Site = {
     return list ? (scrollerOf(list) ?? (list as HTMLElement)) : null;
   },
   chatInput(doc) {
-    return doc.querySelector<HTMLElement>('[data-testid="chat-input"], #message-input');
+    return shownOf(doc, ['[data-testid="chat-input"], #message-input']) as HTMLElement | null;
   },
   inputButtonSlot(doc) {
     return this.chatInput(doc)?.parentElement?.nextElementSibling ?? null;
@@ -179,13 +190,13 @@ export const kick: Site = {
     return [];
   },
   sendButton(doc) {
-    return doc.querySelector<HTMLElement>('#send-message-button, [data-testid="send-message-button"], button[aria-label="Send message" i]');
+    return shownOf(doc, ['#send-message-button, [data-testid="send-message-button"], button[aria-label="Send message" i]']) as HTMLElement | null;
   },
   menuSlot(doc) {
     const bar = shownOf(doc, TOP_BAR);
     if (!bar) return null;
     const right = allOf(bar, TOP_RIGHT);
-    if (right.length) return barSlot(null, right[0]!, right);
+    if (right.length) return barSlot(bar, null, right[0]!, right);
     // Nothing known: the start of the bar's last group (its right-hand side).
     const last = [...bar.children].filter((c) => !c.hasAttribute('data-cyextv')).pop();
     return last ? { parent: last, before: last.firstChild } : null;

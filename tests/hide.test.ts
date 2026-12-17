@@ -81,12 +81,62 @@ describe.each([
     }
   });
 
+  it('hides each fixture added after startup and restores it on teardown', () => {
+    const site = _name === 'Twitch' ? twitch : kick;
+    const flags = site === twitch ? 'hide' : 'hideKick';
+    for (const key of keys) {
+      const f = hideClutter();
+      f.start!(ctx(site, merge({ chat: { [flags]: { [key]: true } } })));
+      document.body.innerHTML = fixtures[key]!;
+      const target = document.querySelector('[data-fixture]')!;
+      try {
+        expect(getComputedStyle(target).display, key).toBe('none');
+      } finally {
+        f.stop!();
+      }
+      expect(getComputedStyle(target).display, key).not.toBe('none');
+    }
+  });
+
   it('never matches a plain chat line or our own buttons', () => {
     document.body.innerHTML =
       '<div data-a-target="chat-line-message" data-fixture><span class="text-fragment">hello</span></div><button class="cyextv-em-btn" data-cyextv aria-label="Emotes" data-fixture></button>';
     for (const target of document.querySelectorAll('[data-fixture]')) {
       for (const k of keys) expect(hiddenBy(target, (selectors as Record<string, readonly string[]>)[k]!), k).toBe(false);
     }
+  });
+});
+
+describe('independent Twitch switches', () => {
+  it('survives the site replacing theme classes and releases control on stop', async () => {
+    const f = hideClutter();
+    f.start!(ctx(twitch, merge({ chat: { hide: { bits: true } } })));
+    const root = document.documentElement;
+    root.className = 'tw-root--theme-light';
+    await Promise.resolve();
+    expect(root.classList.contains('cyextv-hide-bits')).toBe(true);
+    f.stop!();
+    await Promise.resolve();
+    expect(root.className).toBe('tw-root--theme-light');
+    root.className = '';
+  });
+
+  it('keeps streaks, raids, announcements and unknown notices visible when hiding gifts', () => {
+    document.body.innerHTML = ['sub', 'raid', 'streak', 'announcement', ''].map(k =>
+      `<div class="user-notice-line" data-cyextv-notice="${k}">notice</div>`).join('');
+    const f = hideClutter();
+    f.start!(ctx(twitch, merge({ chat: { hide: { userNotices: true } } })));
+    expect([...document.body.children].map(e => getComputedStyle(e).display === 'none')).toEqual([true, false, false, false, false]);
+    f.stop!();
+    expect(getComputedStyle(document.body.firstElementChild!).display).not.toBe('none');
+  });
+
+  it('matches recommended cards under Live Channels without hiding followed cards', () => {
+    document.body.innerHTML = '<div id="side-nav"><div class="side-nav-section" aria-label="Live Channels">' +
+      '<div class="side-nav-card"><a data-test-selector="recommended-channel"></a></div>' +
+      '<div class="side-nav-card"><a data-test-selector="followed-channel"></a></div></div></div>';
+    const section = document.querySelector('.side-nav-section')!;
+    expect([section, ...section.children].map(el => hiddenBy(el, TWITCH_HIDE_SELECTORS.recommended!))).toEqual([false, true, false]);
   });
 });
 

@@ -10,7 +10,7 @@
 //   (Twitch's mod-only flags: monitored, restricted, raider, returning), for the built-in
 //   highlights `data-cyextv-reply` (the login it replies to) and `data-cyextv-redeemed`
 //   (highlighted with channel points);
-// - Twitch notice rows: `data-cyextv-notice` (sub, announcement, streak, or empty);
+// - Twitch notice rows: `data-cyextv-notice` (sub, raid, announcement or streak);
 // - <html>: `data-cyextv-channel` (Twitch's channel ID), `data-cyextv-others` (other emote
 //   extensions found: 7tv, bttv, ffz), `data-cyextv-role` (Twitch: broadcaster, mod or none in this chat);
 // - chat replay lines (past broadcasts, clips): `data-cyextv-uid`, and on <html> the video owner's
@@ -36,6 +36,7 @@ import {
 import { listen } from './modlogs';
 import { listenInsert, listenKickInsert } from './insert';
 import { listen as listenEmotes } from './site-emotes';
+import { noticeFromMarkup, TWITCH_NOTICE } from '../sites/twitch-notices';
 
 const TWITCH_MESSAGE = '[data-a-target="chat-line-message"]';
 const KICK_MESSAGE = '#chatroom-messages [data-index]';
@@ -74,7 +75,6 @@ function tag(el: Element) {
   }
 }
 
-const TWITCH_NOTICE = '[data-test-selector="user-notice-line"], .user-notice-line, [data-test-selector*="announcement" i], [class*="announcement-line"]';
 /** Lines without a sender yet, looked at again (at most this many). */
 const RETRY_MAX = 200;
 const retry = new Set<Element>();
@@ -83,8 +83,9 @@ const RETRY_TRIES = 4;
 const tries = new WeakMap<Element, number>();
 
 function tagNotice(el: Element) {
-  if (el.hasAttribute('data-cyextv-notice')) return;
-  el.setAttribute('data-cyextv-notice', twitchNotice(el) ?? '');
+  if (el.getAttribute('data-cyextv-notice') || el.parentElement?.closest(TWITCH_NOTICE)) return;
+  const kind = twitchNotice(el) ?? noticeFromMarkup(el);
+  if (kind || !el.hasAttribute('data-cyextv-notice')) el.setAttribute('data-cyextv-notice', kind ?? '');
 }
 
 /** Tags the chat lines (and notice rows, replay lines) in or at `root`. */
@@ -176,7 +177,14 @@ function soonMeta() {
   }, Math.max(0, META_MS - (Date.now() - metaAt)));
 }
 new MutationObserver((records) => {
-  for (const r of records) for (const n of r.addedNodes) if (n instanceof Element) added.push(n);
+  for (const r of records) {
+    if (!kick && r.addedNodes.length && r.target instanceof Element) {
+      // Only revisit previously seen empty shells when their contents arrive.
+      const notice = r.target.closest('[data-cyextv-notice=""]');
+      if (notice) tagNotice(notice);
+    }
+    for (const n of r.addedNodes) if (n instanceof Element) added.push(n);
+  }
   if (queued || !added.length) return;
   queued = true;
   queueMicrotask(() => {

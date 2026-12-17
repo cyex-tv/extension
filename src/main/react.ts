@@ -252,7 +252,9 @@ export function twitchExtras(el: Element): { reply: string | null; redeemed: boo
 }
 
 /** IRC notice ids (`msg-id`) and the built-in highlight they belong to. */
-const NOTICE_IDS: Record<string, 'sub' | 'announcement' | 'streak'> = {
+const NOTICE_IDS: Record<string, 'sub' | 'announcement' | 'streak' | 'raid'> = {
+  raid: 'raid',
+  watchstreak: 'streak',
   sub: 'sub',
   resub: 'sub',
   subgift: 'sub',
@@ -267,13 +269,15 @@ const NOTICE_IDS: Record<string, 'sub' | 'announcement' | 'streak'> = {
 };
 
 /** What a Twitch notice row is, from its props: a `msgId`-like string with a known IRC notice id. */
-export function twitchNotice(el: Element): 'sub' | 'announcement' | 'streak' | null {
+export function twitchNotice(el: Element): 'sub' | 'announcement' | 'streak' | 'raid' | null {
   return climb(el, 10, (p) => {
     for (const o of [p, p.message, p.notice, p.event]) {
       if (!isProps(o)) continue;
       const tags = isProps(o.tags) ? o.tags : {};
-      for (const v of [o.msgId, o.msgID, o.noticeType, o.type, tags['msg-id']]) {
-        if (typeof v === 'string' && Object.hasOwn(NOTICE_IDS, v.toLowerCase())) return NOTICE_IDS[v.toLowerCase()]!;
+      for (const v of [o.msgId, o.msgID, o.noticeType, o.type, tags['msg-id'], tags.msgId]) {
+        if (typeof v !== 'string' || v.length > 48) continue;
+        const key = v.toLowerCase().replace(/[-_]/g, '');
+        if (Object.hasOwn(NOTICE_IDS, key)) return NOTICE_IDS[key]!;
       }
     }
     return null;
