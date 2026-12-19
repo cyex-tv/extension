@@ -4,6 +4,7 @@
 // and anything the sites already do themselves starts off too.
 import { KICK_HIDE_KEYS, type KickHide, TWITCH_HIDE_KEYS, type TwitchHide } from './hide';
 import { DEFAULT_ORDER } from './providers';
+import { STORAGE_KEY as KEY } from './settings-key';
 import { type When, readWhen } from './features/highlights/when';
 import type { ProviderId } from './providers/types';
 // Chat parity groups (names, lines, similar messages, badge highlights, message box, emote looks).
@@ -613,7 +614,6 @@ export const DEFAULTS: Settings = {
   alerts: ALERT_DEFAULTS,
 };
 
-const KEY = 'settings';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -939,4 +939,4 @@ export async function trySave(area: ExtStorageArea, settings: Settings): Promise
   }
 }
 
-export const STORAGE_KEY = KEY;
+export { KEY as STORAGE_KEY };

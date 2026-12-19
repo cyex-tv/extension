@@ -27,7 +27,7 @@ Badges and name paints:
 - Optional extra badge sets: FFZ:AP, Chatsen, DankChat and Chatterino Homies.
 
 Chat tools (each with its own switch):
-- Optional Twitch chat styling. Match button corners to the extension or choose an accent for the Chat button. Both start off.
+- Choose sharper corners across Twitch and the extension, or keep Twitch’s original look. You can also choose an accent for the Chat button.
 - Highlights, ignores, nicknames and notes on people, kept in your browser.
 - A fuller user card: badges, chat colour, and optional lookups of account facts and roles in other channels.
 - Recent chat history when you open a channel, link previews, a Translate button on each line, and desktop notifications for mentions and channels going live.

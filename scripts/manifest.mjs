@@ -56,6 +56,8 @@ export function manifest(target, version, { beta = false, api = '' } = {}) {
     optional_permissions: OPTIONAL_PERMISSIONS,
     optional_host_permissions: OPTIONAL_HOSTS,
     content_scripts: [
+      // Isolated styling only, including creator tools and embedded Twitch panels.
+      { matches: ['https://*.twitch.tv/*'], js: ['appearance.js'], run_at: 'document_end', all_frames: true },
       // Reads the sites' React props (sender and channel IDs) into data attributes; see src/main.
       { matches: SITES, js: ['main.js'], run_at: 'document_idle', world: 'MAIN' },
       { matches: SITES, js: ['content.js'], run_at: 'document_idle' },

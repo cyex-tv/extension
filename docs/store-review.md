@@ -2,6 +2,10 @@
 
 How to rebuild the uploaded package from source, and what the extension does with the network. The listing text is in `docs/store-listing.md`.
 
+## Twitch appearance
+
+The isolated appearance script matches HTTPS pages and frames under twitch.tv, including the Creator Dashboard. It reads the saved corner preference and attaches or removes a local stylesheet. It does not inspect page content or contact any service. On the main www.twitch.tv page the existing content script handles appearance alongside channel opt-outs. Chat scripts and the page bridge remain limited to top-level www.twitch.tv and kick.com.
+
 ## Rebuild
 
 The package is built with Vite. Scripts are bundled and minified, with no source maps. No code is generated at runtime and nothing is fetched as code: the build fails if a source map or a loosened content security policy ends up in the output.

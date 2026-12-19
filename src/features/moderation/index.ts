@@ -522,7 +522,8 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     if (!ctx || !(on || (moderates() && offHere())) || !m.modesMenu) return;
     const slot = ctx.site.inputButtonSlot(ctx.doc);
     if (!slot?.parentNode) return;
-    if (slot === modesButton || (modesButton?.isConnected && modesButton.nextElementSibling === slot)) return;
+    // The emote button owns the last position. Don't move both buttons every second.
+    if (slot === modesButton || (modesButton?.isConnected && modesButton.parentNode === slot.parentNode)) return;
     if (!modesButton) {
       const b = ctx.doc.createElement('button');
       b.type = 'button';

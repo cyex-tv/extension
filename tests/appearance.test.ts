@@ -4,6 +4,34 @@ import { App } from '../src/content/app';
 import { compact, merge } from '../src/settings';
 import { twitchChatCss } from '../src/sites/twitch-appearance';
 import { twitch } from '../src/sites/twitch';
+import { kick } from '../src/sites/kick';
+
+it.each([twitch, kick])('scopes Sharp to Twitch even before channel detection on $platform', (site) => {
+  const settings = merge({ corners: 'sharp' });
+  const app = new App({ site, settings, features: [], fetch: async () => null, sockets: null });
+  const fixture = document.createElement('div');
+  fixture.innerHTML = `<nav><input type="search"><button>Follow</button></nav>
+    <figure class="tw-avatar"><img></figure><a data-a-target="preview-card-image-link"><img></a>
+    <div role="dialog"></div><div class="chat-input__textarea"></div>
+    <button role="switch"></button><input type="range"><span class="status"></span>`;
+  document.body.append(fixture);
+  const radius = (selector: string) => getComputedStyle(fixture.querySelector(selector)!).borderRadius;
+  try {
+    app.start();
+    for (const selector of ['nav input', 'nav button', 'figure', 'figure img', 'a img', '[role=dialog]', '.chat-input__textarea']) {
+      expect(radius(selector) === '3px', selector).toBe(site === twitch);
+    }
+    for (const selector of ['[role=switch]', '[type=range]', '.status']) expect(radius(selector)).not.toBe('3px');
+    app.updateAppearance({ ...settings, corners: 'rounded' });
+    expect(radius('nav button')).not.toBe('3px');
+    app.updateAppearance(settings);
+    expect(radius('nav button') === '3px').toBe(site === twitch);
+  } finally {
+    app.stop();
+    fixture.remove();
+  }
+  expect(document.documentElement.dataset.cyextvCorners).toBeUndefined();
+});
 
 it('leaves native chat alone by default and round trips custom settings', () => {
   expect(twitchChatCss(merge({}))).toBe('');

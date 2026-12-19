@@ -761,7 +761,7 @@ export const CATEGORIES: Category[] = [
               },
               {
                 kind: 'choice', key: 'corners', label: 'Corner style',
-                hint: 'Use rounded controls like Twitch or sharper corners like cyex.',
+                hint: 'Sharp gives the extension and Twitch smaller corners, including the Creator Dashboard, avatars, cards and chat. Rounded restores Twitch’s own corners.',
                 options: [['rounded', 'Rounded'], ['sharp', 'Sharp']],
               },
             ],
@@ -770,7 +770,7 @@ export const CATEGORIES: Category[] = [
             title: 'Twitch chat',
             hint: 'Optional changes to Twitch’s own controls. Turn them off to restore the original appearance.',
             items: [
-              { kind: 'toggle', key: 'twitchCorners', label: 'Match chat button corners', hint: 'Use the corner style above for the Chat, Settings and Emotes buttons.' },
+              { kind: 'toggle', key: 'twitchCorners', label: 'Round chat buttons', hint: 'Give Chat, Settings and Emotes pill-shaped buttons in Rounded mode. Sharp keeps them square.' },
               { kind: 'toggle', key: 'twitchAccent', label: 'Custom chat accent', hint: 'Color the Chat button and its focus ring. Text contrast adjusts automatically.' },
               { kind: 'color', key: 'twitchColor', label: 'Accent color', hint: 'Choose a color, then enable the custom accent to use it.' },
             ],

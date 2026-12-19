@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Tab completion and the emote menu: ranking as a pure module, then the DOM on Twitch- and
 // Kick-shaped markup (message box, button slot), including stop() cleanup.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
 import { emoteMenu, MENU_EVENT } from '../src/features/composer';
 import { insertion, MAX_CHATTERS, tabComplete } from '../src/features/composer/tab';
@@ -436,6 +436,35 @@ describe('emote menu', () => {
   });
   afterEach(() => f.stop?.());
 
+  it('centers an offset Twitch picker once and clears the offset for multiline messages', () => {
+    let resize = () => {};
+    const disconnect = vi.fn();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resize = callback; }
+      observe() {}
+      disconnect = disconnect;
+    });
+    try {
+      f.start!(context(twitch));
+      const btn = document.querySelector<HTMLButtonElement>('.cyextv-em-btn')!;
+      const input = twitch.chatInput(document)!;
+      let height = 20;
+      input.getBoundingClientRect = () => ({ top: 10, height } as DOMRect);
+      btn.getBoundingClientRect = () => ({ top: btn.style.translate ? 5 : 0, height: 30 } as DOMRect);
+      resize();
+      expect(btn.style.translate).toBe('0 5px');
+      resize();
+      expect(btn.style.translate).toBe('0 5px');
+      height = 60;
+      resize();
+      expect(btn.style.translate).toBe('');
+      f.stop!();
+      expect(disconnect).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('puts the button before the site slot and styles it once', () => {
     f.start!(context(twitch));
     const btn = document.querySelector<HTMLButtonElement>('.cyextv-em-btn')!;
@@ -455,7 +484,8 @@ describe('emote menu', () => {
     f.start!(context(twitch));
     document.querySelector<HTMLElement>('.cyextv-em-btn')!.click();
     expect(panel()).not.toBeNull();
-    expect(tabEls().map((t) => t.textContent)).toEqual(['★ Favorites', '7TV', 'BetterTTV', 'FrankerFaceZ']);
+    expect(tabEls().map((t) => t.textContent)).toEqual(['★', '7TV', 'BTTV', 'FFZ']);
+    expect(tabEls().map((t) => t.getAttribute('aria-label'))).toEqual(['Favorites', '7TV', 'BetterTTV', 'FrankerFaceZ']);
     expect(document.activeElement).toBe(document.querySelector('.cyextv-em-search'));
     expect(document.querySelector('.cyextv-em-search')!.getAttribute('placeholder')).toBe('Find an emote');
   });
@@ -474,7 +504,7 @@ describe('emote menu', () => {
     expect(panel()).toBeNull();
     toggle({ open: true });
     await flush();
-    expect(document.querySelector('.cyextv-em-tab[aria-selected="true"]')!.textContent).toBe('BetterTTV');
+    expect(document.querySelector('.cyextv-em-tab[aria-selected="true"]')!.textContent).toBe('BTTV');
   });
 
   it('toggles with the event', () => {
@@ -517,7 +547,7 @@ describe('emote menu', () => {
     f = emoteMenu();
     f.start!(context(twitch, { index: makeIndex([]) }));
     toggle();
-    expect(tabEls().map((t) => t.textContent)).toEqual(['★ Favorites']);
+    expect(tabEls().map((t) => t.textContent)).toEqual(['★']);
   });
 
   it('inserts on click with a leading space only when needed, and counts usage', () => {

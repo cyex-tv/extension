@@ -5,7 +5,7 @@ Run in Chrome and in Firefox, each on Twitch and on Kick, before a release. Load
 ## Appearance and navigation
 
 - [ ] Open Extension → Look in the popup’s settings page and in the chat dialog. Switch between System, Light and Dark. Compare Rounded and Sharp. Check keyboard focus and resize across 640px with the sidebar open.
-- [ ] Verify that Twitch keeps its original styling by default. Try black and white accents and both corner styles. Check the disabled Chat button, keyboard focus, forced colors, channel opt-out and restoring defaults. Leave the native login, follow and purchase controls unchanged.
+- [ ] Check native Twitch styling by default. Try Sharp on Home, Browse and a channel. Compare avatars, thumbnails, search, menus and chat in both themes. Check that toggles and status dots remain distinct and Rounded restores native corners. Try black and white chat accents, disabled Chat, keyboard focus, forced colors and channel opt-out. Verify native button labels and colors outside chat stay unchanged.
 - [ ] Verify that Kick keeps its native chat buttons. Export and reimport mock settings and check the appearance choices.
 
 ## Chat

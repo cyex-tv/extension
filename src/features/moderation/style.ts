@@ -71,7 +71,7 @@ ${flags}
 #cyextv-mod-toast{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:2147483646;display:flex;gap:10px;align-items:center;padding:6px 10px;border:1px solid ${STRONG};border-radius:3px;background:${SURFACE};color:${TEXT};font:600 12px/1.4 ${FONT};box-shadow:0 8px 24px rgba(0,0,0,.45)}
 #cyextv-mod-toast button{all:unset;cursor:pointer;color:${TEXT};text-decoration:underline;text-underline-offset:2px}
 #cyextv-mod-toast button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-.cyextv-modes-btn{all:unset;box-sizing:border-box;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;cursor:pointer;color:inherit;opacity:.8}
+.cyextv-modes-btn{all:unset;box-sizing:border-box;width:30px;height:30px;display:inline-flex;align-self:center;vertical-align:middle;align-items:center;justify-content:center;border-radius:3px;cursor:pointer;color:inherit;opacity:.8}
 .cyextv-modes-btn:hover,.cyextv-modes-btn[aria-expanded="true"]{background:color-mix(in srgb,currentColor 14%,transparent);opacity:1}
 .cyextv-modes-btn:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 .cyextv-modes-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

@@ -22,7 +22,7 @@ import { FEATURES } from '../features/index';
 import { EMOTE_CHANGES_EVENT, emoteChange } from '../features/emotes/changes';
 import { type Feature, type FeatureContext, type Other, shouldRun } from '../features/types';
 import type { Settings } from '../settings';
-import { twitchChatCss } from '../sites/twitch-appearance';
+import { twitchChatCss, twitchLayoutCss } from '../sites/twitch-appearance';
 import type { Channel, Site } from '../sites/index';
 
 const PERSONAL_BATCH_MS = 400;
@@ -109,7 +109,7 @@ export class App {
   private looksQueue = new Set<string>();
   private looksGeneration = 0;
   private refreshLooks = false;
-  private chatStyle: HTMLStyleElement | null = null;
+  private appearanceStyle: HTMLStyleElement | null = null;
   private channelRequest = 0;
   private setRequest = 0;
   private personalGeneration = 0;
@@ -227,20 +227,23 @@ export class App {
     const updated = { ...this.settings, corners, twitchAccent, twitchColor, twitchCorners };
     if (this.stopped || JSON.stringify(updated) !== JSON.stringify(next)) return false;
     this.deps.settings = updated;
-    this.styleChat();
+    if (this.observer) this.doc.documentElement.dataset.cyextvCorners = updated.corners;
+    this.styleAppearance();
     return true;
   }
 
-  private styleChat() {
-    const css = this.channel?.platform === 'twitch' && !this.disabledHere() ? twitchChatCss(this.settings) : '';
+  private styleAppearance() {
+    const css = this.deps.site.platform === 'twitch' && !this.disabledHere()
+      ? [twitchLayoutCss(this.settings), this.channel ? twitchChatCss(this.settings) : ''].filter(Boolean).join('\n')
+      : '';
     if (!css) {
-      this.chatStyle?.remove();
-      this.chatStyle = null;
+      this.appearanceStyle?.remove();
+      this.appearanceStyle = null;
       return;
     }
-    this.chatStyle ??= this.doc.createElement('style');
-    if (this.chatStyle.textContent !== css) this.chatStyle.textContent = css;
-    if (!this.chatStyle.isConnected) (this.doc.head ?? this.doc.documentElement).append(this.chatStyle);
+    this.appearanceStyle ??= this.doc.createElement('style');
+    if (this.appearanceStyle.textContent !== css) this.appearanceStyle.textContent = css;
+    if (!this.appearanceStyle.isConnected) (this.doc.head ?? this.doc.documentElement).append(this.appearanceStyle);
   }
 
   /** Providers whose emotes we draw here: switched on, available on this site, not left to their own extension. */
@@ -302,7 +305,7 @@ export class App {
     if (this.stopped || request !== this.channelRequest) return false;
     if (!ch || (this.channel && ch.id === this.channel.id && ch.platform === this.channel.platform)) return false;
     this.channel = ch;
-    this.styleChat();
+    this.styleAppearance();
     this.live?.stop();
     // Another channel: none of the last one's sets, cosmetics or personal-emote permission.
     this.seventvLooks = null;
@@ -844,6 +847,8 @@ export class App {
   /** Starts watching chat: existing messages now, new ones as they arrive. */
   start() {
     this.stopped = false;
+    this.doc.documentElement.dataset.cyextvCorners = this.settings.corners;
+    this.styleAppearance();
     this.startFeatures();
     const style = this.doc.createElement('style');
     style.id = 'cyextv-styles';
@@ -990,7 +995,7 @@ export class App {
       this.seventvLooks = null;
       this.clearPersonal();
       this.rebuild();
-      this.styleChat();
+      this.styleAppearance();
       this.live?.stop();
       this.startFeatures();
       // Providers load on their own; the channel (and so chat) doesn't wait for them.
@@ -1035,8 +1040,9 @@ export class App {
 
   stop({ restoreText = false } = {}) {
     this.stopped = true;
-    this.chatStyle?.remove();
-    this.chatStyle = null;
+    delete this.doc.documentElement.dataset.cyextvCorners;
+    this.appearanceStyle?.remove();
+    this.appearanceStyle = null;
     if (this.personalTimer) clearTimeout(this.personalTimer);
     this.personalTimer = null;
     this.personalQueue.clear();

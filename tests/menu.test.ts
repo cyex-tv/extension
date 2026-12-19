@@ -308,6 +308,30 @@ describe('scroll-spy', () => {
     expect(pickInView([], 0, 500, 1500)).toBe(-1);
   });
 
+  it('keeps multiple categories open and folds the sidebar independently from the current settings', async () => {
+    stubChrome();
+    document.body.replaceChildren();
+    const menu = new Menu({ doc: document, root: document, mode: 'page', storage: chrome!.storage, version: '0.1.0', channel: () => null, openPage: () => {}, onTheme: () => {} });
+    document.body.append(menu.element);
+    await menu.start({ view: 'category', id: 'twitch' });
+    const click = (selector: string) => menu.element.querySelector<HTMLButtonElement>(selector)!.click();
+    const expanded = () => menu.element.querySelectorAll('.nav-item[aria-expanded="true"]').length;
+    click('[data-fk="nav:extension"]');
+    expect(expanded()).toBe(2);
+    click('[data-fk="nav:twitch"]');
+    expect(expanded()).toBe(1);
+    expect(menu.current).toMatchObject({ id: 'extension' });
+    click('.nav-collapse');
+    expect(expanded()).toBe(0);
+    click('.fold-all');
+    expect(menu.content.querySelectorAll('.sub-page:not([data-closed])')).toHaveLength(0);
+    click('.fold-all');
+    expect(menu.content.querySelectorAll('.sub-page[data-closed]')).toHaveLength(0);
+    menu.jumpTo('twitch', 'player', false);
+    expect(expanded()).toBe(1);
+    expect(menu.element.querySelector('.nav-sub[aria-current="location"]')?.textContent).toBe('Player');
+  });
+
   it('marks the sub-page in view in the rail, and a click jumps to it', async () => {
     stubChrome();
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), addEventListener() {} }));

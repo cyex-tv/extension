@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { manifest } from './manifest.mjs';
 
 describe('manifest flavours', () => {
+  it.each(['chrome', 'firefox'])('limits extra Twitch domains to styling in %s', (target) => {
+    const scripts = manifest(target, '0.1.2').content_scripts;
+    expect(scripts.filter(s => s.matches.includes('https://*.twitch.tv/*'))).toEqual([
+      { matches: ['https://*.twitch.tv/*'], js: ['appearance.js'], run_at: 'document_end', all_frames: true },
+    ]);
+    for (const s of scripts.filter(s => !s.js.includes('appearance.js'))) {
+      expect(s.matches).toEqual(['https://www.twitch.tv/*', 'https://kick.com/*']);
+      expect(s.all_frames).toBeFalsy();
+    }
+  });
+
   it('store build is unchanged', () => {
     const m = manifest('firefox', '0.1.0');
     expect(m.name).toBe('cyex.tv');

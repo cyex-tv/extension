@@ -1,7 +1,7 @@
 // The emote menu: a button by the message box and a panel with a search box, a tab for the
 // site's own emotes (Twitch: the ones you can use in this channel; Kick: the channel's and
 // Kick's, see src/site-emotes.ts), a tab per provider, favourites and the most used emotes.
-// With the site's emotes in it, the site's own emote button is hidden, so there is one. Styled like cyex deck (dark, 3px corners).
+// With the site's emotes in it, the site's own emote button can be hidden.
 import type { Emote, EmoteImage, ProviderId } from '../../providers/types';
 import { cdnUrl } from '../../providers/cdn';
 import { PROVIDER_LABEL } from '../../popup/model';
@@ -24,6 +24,7 @@ const SITE_ATTR = 'cyextvSiteEmotes';
 /** On the site's own emote button, so the rule below finds it. */
 const PICKER_ATTR = 'data-cyextv-site-picker';
 const SITE_LABEL = { twitch: 'Twitch', kick: 'Kick' } as const;
+const SHORT_LABEL: Record<ProviderId, string> = { cyextv: 'cyexTV', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 
 /** One pick in the menu: a provider's emote, or one of the site's own (`site` is its id). */
 type Item = { key: string; name: string; emote?: Emote; site?: string };
@@ -32,7 +33,7 @@ const MAX_RESULTS = 120;
 const CHECK_MS = 1000;
 
 const CSS = `
-.cyextv-em-btn{all:unset;box-sizing:border-box;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;cursor:pointer;color:inherit;opacity:.8}
+.cyextv-em-btn{all:unset;box-sizing:border-box;width:30px;height:30px;display:inline-flex;flex:none;align-self:center;vertical-align:middle;align-items:center;justify-content:center;border-radius:50%;cursor:pointer;color:inherit;opacity:.8}
 .cyextv-em-btn:hover,.cyextv-em-btn[aria-expanded="true"]{background:color-mix(in srgb,currentColor 14%,transparent);opacity:1}
 .cyextv-em-btn:focus-visible{outline:2px solid #e8e8ea;outline-offset:-2px}
 .cyextv-em-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
@@ -41,8 +42,9 @@ const CSS = `
 .cyextv-em-search{margin:8px 8px 0;height:30px;padding:0 8px;background:#26272c;color:#e8e8ea;border:1px solid #34353c;border-radius:3px;font:inherit;outline:none}
 .cyextv-em-search::placeholder{color:#9fa1a9}
 .cyextv-em-search:focus{border-color:#9fa1a9}
-.cyextv-em-tabs{display:flex;flex-wrap:wrap;gap:2px;padding:8px 8px 0;border-bottom:1px solid #34353c;flex:none}
-.cyextv-em-tab{all:unset;box-sizing:border-box;padding:5px 9px;color:#9fa1a9;cursor:pointer;border-radius:3px 3px 0 0;border-bottom:2px solid transparent;white-space:nowrap;font:inherit}
+.cyextv-em-tabs{display:flex;flex-wrap:nowrap;gap:2px;padding:6px 8px 0;border-bottom:1px solid #34353c;flex:none;overflow-x:auto;scrollbar-width:thin}
+.cyextv-em-tab{all:unset;box-sizing:border-box;flex:1 0 auto;text-align:center;padding:6px 4px;color:#b4b5bd;cursor:pointer;border-radius:6px 6px 0 0;border-bottom:2px solid transparent;white-space:nowrap;font:inherit}
+.cyextv-em-tab:first-child{flex:0 0 30px}
 .cyextv-em-tab:hover{color:#e8e8ea;background:#26272c}
 .cyextv-em-tab[aria-selected="true"]{color:#e8e8ea;border-bottom-color:#e8e8ea}
 .cyextv-em-tab:focus-visible{outline:2px solid #e8e8ea;outline-offset:-2px}
@@ -55,6 +57,10 @@ const CSS = `
 .cyextv-em-cell img{max-width:32px;max-height:32px;object-fit:contain}
 .cyextv-em-fav::after{content:"\\2605";position:absolute;top:-1px;right:1px;font-size:10px;color:#e8e8ea}
 .cyextv-em-empty{padding:16px 4px;color:#9fa1a9}
+.cyextv-em{border-radius:12px}
+.cyextv-em-search,.cyextv-em-cell{border-radius:8px}
+html[data-cyextv-corners="sharp"] :is(.cyextv-em,.cyextv-em-btn,.cyextv-em-search,.cyextv-em-cell){border-radius:3px}
+html[data-cyextv-corners="sharp"] .cyextv-em-tab{border-radius:2px 2px 0 0}
 html[data-cyextv-site-emotes] [data-cyextv-site-picker]{display:none!important}
 `;
 
@@ -78,6 +84,9 @@ export function emoteMenu(): Feature {
   let store: Store;
   let style: HTMLStyleElement | null = null;
   let button: HTMLButtonElement | null = null;
+  let alignedInput: HTMLElement | null = null;
+  let alignment: ResizeObserver | null = null;
+  let offset = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
   let panel: HTMLElement | null = null;
   let searchBox: HTMLInputElement;
@@ -99,6 +108,32 @@ export function emoteMenu(): Feature {
   function ensureButton() {
     placeButton();
     markPicker();
+    if (!ctx || ctx.site.platform !== 'twitch' || !button?.isConnected || typeof ResizeObserver === 'undefined') return;
+    const input = field();
+    if (input === alignedInput && alignment) return;
+    alignment?.disconnect();
+    alignment = null;
+    alignedInput = input;
+    if (!input) {
+      button.style.translate = '';
+      offset = 0;
+      return;
+    }
+    // Some Twitch layouts offset the entire button strip. Correct a small
+    // mismatch on single-line editors only, without polling layout on each tick.
+    alignment = new ResizeObserver(() => {
+      if (!button?.isConnected || input !== alignedInput) return;
+      const box = input.getBoundingClientRect();
+      const icon = button.getBoundingClientRect();
+      const delta = Math.round(box.top + box.height / 2 - icon.top - icon.height / 2 + offset);
+      const next = box.height > 0 && box.height <= 48 && Math.abs(delta) <= 10 ? delta : 0;
+      if (next === offset) return;
+      offset = next;
+      button.style.translate = offset ? `0 ${offset}px` : '';
+    });
+    alignment.observe(input);
+    alignment.observe(button);
+    if (button.parentElement) alignment.observe(button.parentElement);
   }
 
   function placeButton() {
@@ -125,6 +160,7 @@ export function emoteMenu(): Feature {
       button.addEventListener('click', () => toggle());
     }
     slot.parentNode.insertBefore(button, slot);
+    alignedInput = null;
   }
 
   /** The site's own emote button: Twitch names it; Kick's is the one after ours. */
@@ -232,7 +268,10 @@ export function emoteMenu(): Feature {
 
     tabsBar.replaceChildren();
     for (const id of [FAV_TAB, ...shown]) {
-      const t = el(doc, 'button', 'cyextv-em-tab', id === FAV_TAB ? '★ Favorites' : id === SITE_TAB ? SITE_LABEL[siteTab()] : PROVIDER_LABEL[id as ProviderId]);
+      const label = id === FAV_TAB ? 'Favorites' : id === SITE_TAB ? SITE_LABEL[siteTab()] : PROVIDER_LABEL[id as ProviderId];
+      const t = el(doc, 'button', 'cyextv-em-tab', id === FAV_TAB ? '★' : id === SITE_TAB ? label : SHORT_LABEL[id as ProviderId]);
+      t.title = label;
+      t.setAttribute('aria-label', label);
       t.type = 'button';
       t.setAttribute('role', 'tab');
       t.setAttribute('aria-selected', String(id === tab));
@@ -487,6 +526,10 @@ export function emoteMenu(): Feature {
       if (timer) clearInterval(timer);
       timer = null;
       close(false);
+      alignment?.disconnect();
+      alignment = null;
+      alignedInput = null;
+      offset = 0;
       button?.remove();
       button = null;
       style?.remove();
