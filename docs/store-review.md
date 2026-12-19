@@ -6,6 +6,10 @@ How to rebuild the uploaded package from source, and what the extension does wit
 
 The isolated appearance script matches HTTPS pages and frames under twitch.tv, including the Creator Dashboard. It reads the saved corner and accent preferences and attaches or removes a local stylesheet. It does not inspect page content or contact any service. On the main www.twitch.tv page the existing content script handles appearance alongside channel opt-outs. Chat scripts and the page bridge remain limited to top-level www.twitch.tv and kick.com.
 
+## Usercards
+
+On Twitch, the picture switch uses the existing cyex.tv avatar lookup by Twitch ID and the 7TV cosmetics bridge by login. Only the matching Twitch account's artwork is used. The native Twitch image remains in place when custom pictures fail. Users can disable profile pictures, badges, paints and the 7TV profile link in Users → Usercard. Cross-channel roles and account details still require their optional permissions.
+
 ## Additional providers
 
 The Satorino switch requests access to satorino.satos.cc for its public badge feed. The optional 7TV image mirror serves artwork from cdn.lilb.dev. Presence is off by default. Enabling it resolves the signed-in Twitch ID through 7tv.io, sends the corresponding 7TV account ID and channel ID, and scopes private presence to the EventAPI session. After a local chat message, public presence can show the viewer’s cosmetics to other people in chat. No message text is sent by this feature.

@@ -148,6 +148,7 @@ export class App {
       site: this.deps.site,
       settings: this.settings,
       index: this.index,
+      cardPaint: id => this.paintFor(id),
       now: this.now,
       channel: () => this.channel,
       others: () => this.others(),

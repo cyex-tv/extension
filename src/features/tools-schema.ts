@@ -14,6 +14,7 @@ const CARD_LABEL: Record<CardItem, [string, string]> = {
   userId: ['User ID', 'Their Twitch ID, with a copy button.'],
   chatColor: ['Chat colour', 'Their name colour as a hex code, with a copy button.'],
   seventvProfile: ['7TV profile button', 'Opens their 7TV page, when they have one.'],
+  avatars: ['Profile pictures', 'Show cyex.tv or 7TV pictures when available. Use the icon on the picture to switch back to Twitch.'],
   follow: ['Follow button', 'Where Twitch’s card has none: opens their channel page, which has it.'],
   created: ['Account created', 'The day the account was made, and how long ago. From api.ivr.fi.'],
   followers: ['Followers', 'How many follow them. From api.ivr.fi.'],

@@ -23,6 +23,7 @@ export type FeatureContext = {
   local: ExtStorageArea | null;
   /** The background's fetch (allowed hosts only, with timeouts); absent in tests that don't need it. */
   fetch?: FetchJson;
+  cardPaint?: (id: string) => { name: string; source: string; css: import('../cosmetics/cyextv').PaintCss } | null;
   /** A message to the background (previews, notifications); absent outside the extension. */
   send?: (message: unknown) => Promise<unknown>;
 };

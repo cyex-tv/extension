@@ -8,6 +8,7 @@ import { EmoteIndex } from '../src/chat/index';
 import { allowed, createFetcher, optionalOrigin } from '../src/background/fetcher';
 import { createNotifier } from '../src/background/notify';
 import { badgeTooltip } from '../src/cosmetics/badges';
+import { cyexPicture, sevenCard } from '../src/features/people/card-header';
 import { homiesBadges, picture, readChatsen, readDankchat, readFfzap, readHomies } from '../src/cosmetics/extra-badges';
 import { chatBox, cheerBits, flagShortcodes, measure, readNotice } from '../src/features/composer/box';
 import { readCommands } from '../src/features/composer/lists';
@@ -215,6 +216,76 @@ describe('the user card', () => {
     document.querySelector('.chat-author__display-name')!.setAttribute('data-cyextv-paint-name', 'Sunset (7TV)');
     expect(fromLine({ doc: document, site: twitch }, 'nora')).toEqual({ id: '701', color: '#ff69b4', badges: [{ src: 'https://static-cdn.jtvnw.net/badges/v1/sub/1', alt: 'Subscriber' }], paint: 'Sunset (7TV)' });
     expect(fromLine({ doc: document, site: twitch }, 'zed').id).toBeNull();
+  });
+
+  it('matches custom pictures to the right account and honors still mode', () => {
+    const custom = { animated: true, sizes: [256,128].map(size => ({ size,
+      static_url: `https://cdn.cyex.tv/avatars/${size}.webp`, animated_url: `https://cdn.cyex.tv/avatars/${size}-a.webp` })) };
+    const raw = { users: [{ platform_user_id: '701', custom }] };
+    expect(cyexPicture(raw, '701', true)).toBe('https://cdn.cyex.tv/avatars/128-a.webp');
+    expect(cyexPicture(raw, '701', false)).toBe('https://cdn.cyex.tv/avatars/128.webp');
+    expect(cyexPicture(raw, '700', true)).toBeNull();
+    const host = { url: '//cdn.7tv.app/user/123/profile-picture/456', files: [{ name: '2x.webp', static_name: '2x_static.webp' }] };
+    const user = { connections: [{ platform: 'TWITCH', id: '701' }] };
+    const bridge = [{ type: 'cosmetic.create', body: { object: { kind: 'AVATAR', data: { host, user } } } }];
+    expect(sevenCard(bridge,'701',false).picture).toContain('/2x_static.webp');
+    expect(sevenCard(bridge,'702',true).picture).toBeNull();
+  });
+
+  it('adds header actions, one copy of earned badges, channel roles and paint, then restores the native card', async () => {
+    running = cardFacts({ lists: lists() });
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1)) + `<div class="viewer-card">
+      <div class="viewer-card-header__banner"><div class="tw-avatar"><img alt="native"></div>
+      <div class="viewer-card-header__display-name"><h4><a href="/nora">Nora</a></h4></div></div>
+      <div class="viewer-card-drag-cancel"><div><div><div><button><div><img src="https://static-cdn.jtvnw.net/badges/v1/sub/4"></div></button></div></div></div></div>
+      <details data-cyextv-usercard-notes><summary>Notes</summary></details></div>`;
+    document.querySelector('.chat-line__message')!.setAttribute('data-cyextv-badges', 'moderator,vip');
+    running.start!(ctx(with_({}), { fetch: fetchFor(), cardPaint: () => ({
+      name: 'Sky', source: '7TV', css: { backgroundImage: 'linear-gradient(red, blue)', backgroundSize: 'cover', backgroundRepeat: '', filter: '' }
+    }) }));
+    await tick(5);
+    const card = document.querySelector('.viewer-card')!;
+    expect(card.querySelectorAll('img[src*="/badges/v1/"]')).toHaveLength(1);
+    expect(card.querySelector('.cyextv-tools a[title="7TV profile"]')).not.toBeNull();
+    expect(card.querySelector('.cyextv-card-painted')).not.toBeNull();
+    expect(card.querySelector('.cyextv-cf-chips')?.textContent).toBe('ModVIP');
+    card.querySelector<HTMLButtonElement>('[title="Nickname and notes"]')!.click();
+    expect(card.querySelector('details')!.open).toBe(true);
+    running.stop!();
+    expect(card.querySelector('.cyextv-card-painted,.cyextv-tools,.cyextv-native-badges')).toBeNull();
+    expect(card.querySelector('.tw-avatar img')).not.toBeNull();
+  });
+
+  it('cycles cyex.tv, 7TV and Twitch pictures without changing the native image', async () => {
+    running = cardFacts({ lists: lists() });
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1)) + `<div class="viewer-card">
+      <div class="viewer-card-header__banner"><div class="tw-avatar"><img alt="native"></div>
+      <div class="viewer-card-header__display-name"><h4><a href="/nora">Nora</a></h4></div></div></div>`;
+    const create = vi.spyOn(document,'createElement');
+    const host = { url: '//cdn.7tv.app/user/123/profile-picture/456', files: [{ name: '2x.webp' }] };
+    const user = { connections: [{ platform: 'TWITCH', id: '701' }] };
+    const fetch = async (url: string) => {
+      if (url.includes('/avatars/users')) return { users: [{ platform_user_id: '701', custom: { static_url: 'https://cdn.cyex.tv/avatars/701.webp' } }] };
+      if (url.includes('bridge/event-api')) return [{ type: 'cosmetic.create', body: { object: { kind: 'AVATAR', data: { host, user } } } }];
+      return null;
+    };
+    try {
+      running.start!(ctx(with_({}), { fetch }));
+      await tick(4);
+      const probes = create.mock.results.map(r => r.value).filter(el => el instanceof HTMLImageElement && el.classList.contains('cyextv-picture'));
+      expect(probes).toHaveLength(2);
+      for (const img of probes) img.dispatchEvent(new Event('load'));
+      const toggle = document.querySelector<HTMLButtonElement>('.cyextv-pic-switch')!;
+      const picture = () => document.querySelector<HTMLImageElement>('.cyextv-picture')?.src;
+      expect(picture()).toContain('cdn.cyex.tv');
+      toggle.click();
+      expect(picture()).toContain('cdn.7tv.app');
+      toggle.click();
+      expect(picture()).toBeUndefined();
+      expect(document.querySelector('img[alt="native"]')).not.toBeNull();
+      toggle.click();
+      expect(picture()).toContain('cdn.cyex.tv');
+    } finally { create.mockRestore(); }
   });
 
   it('shows what the page knows without asking anyone, when lookups are off', async () => {

@@ -59,7 +59,7 @@ Chrome: Social & Communication. Firefox: Social & Communication.
 
 - `storage`: keeps your settings.
 - `activeTab`: lets the popup see which channel is open when you click the toolbar button, to switch the extension off there.
-- Host access to the providers' APIs: to load emote and badge lists from them.
+- Host access to the providers' APIs loads emote and badge lists. On Twitch usercards the extension can look up a custom profile picture by Twitch ID on cyex.tv and request public cosmetics by login from 7TV. You can turn off profile pictures and other card features under Users → Usercard.
 
 Optional, asked for only when you switch the feature on in the settings (nothing at install):
 - `recent-messages.zneix.eu`: Recent history. Gets the last messages of the Twitch chat you open (the channel's name is sent).

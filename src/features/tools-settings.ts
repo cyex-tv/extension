@@ -36,6 +36,7 @@ export const CARD_ITEMS = [
   'userId',
   'chatColor',
   'seventvProfile',
+  'avatars',
   'follow',
   'created',
   'followers',

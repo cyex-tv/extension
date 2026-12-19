@@ -25,6 +25,11 @@ html:root, html body, html .tw-root--theme-dark, html .tw-root--theme-light {
   --border-radius-input: 3px !important;
 }
 html body :is(
+  .tw-pill, .tw-channel-status-text-indicator, .analytics-highlights-no-data-card,
+  .tw-table-cell > div, .vertical-selector__wrapper, .video-preview-card-placeholder__avatar-circle,
+  [class*="haloTransparent--"], [class*="avatarHaloContainer--"], .cyextv-actions,
+  [data-a-target="user-menu-toggle"] div:has(.tw-avatar), .tw-aspect > .tw-image,
+  [class*="ScRangeFill"], .viewer-card, .viewer-card-header__background,
   button:not([role="switch"]):not([role="radio"]):not([role="slider"]),
   [role="button"], [role="tab"], [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"],
   [role="combobox"], [role="option"], [role="menuitem"], [role="alert"], [role="alertdialog"],
@@ -42,6 +47,9 @@ html body :is(
   [class*="ScCardImage"], [class*="ScInputBase"], [class*="ScTagCore"], [class*="ScBalloon"],
   [class*="ScCoreButton"], [class*="ScIconButton"], [class*="ScToken"]
 ) { border-radius: 3px !important; }
+/* The channel Follow animation clips the button at two separate ancestors. */
+html body div:has(> :is([data-a-target="follow-button"], [data-a-target="unfollow-button"])),
+html body div:has(> div > div > div > div > :is([data-a-target="follow-button"], [data-a-target="unfollow-button"])),
 html body :is([data-a-target="follow-button"], [data-test-selector="follow-button"],
   [data-a-target="unfollow-button"], [data-test-selector="unfollow-button"],
   .follow-btn, .follow-btn__follow-button, .follow-btn__unfollow-button,
@@ -101,6 +109,19 @@ export function twitchLayoutCss(s: Appearance): string {
   html body :is([data-a-target="follow-button"], [data-test-selector="follow-button"]):not(:disabled):not([aria-disabled="true"]) {
     background-color: ${c} !important;
     color: ${ink} !important;
+  }
+  html body .navigation-link:is(.active, :hover), html body .navigation-link.active .tw-title {
+    color: var(--cyextv-link) !important;
+  }
+  html body .navigation-link.active::after, html body .navigation-link.active::before {
+    border-color: ${c} !important;
+  }
+  html body button.quick-action--purple:not(:disabled) {
+    background-color: ${c} !important;
+    color: ${ink} !important;
+  }
+  html body button.quick-action--purple:not(:disabled):hover {
+    background-color: var(--color-background-button-primary-hover) !important;
   }
   html body :is([data-a-target="follow-button"], [data-test-selector="follow-button"]):hover:not(:disabled):not([aria-disabled="true"]) {
     background-color: color-mix(in srgb, ${c}, ${ink} 8%) !important;

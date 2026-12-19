@@ -244,6 +244,8 @@ To reproduce the exact build a store reviewer sees: Node 22.12 or newer, then `n
 
 Under **Layout → Twitch**, the subscription, raid and watch streak switches work independently. An existing preference to hide subscriptions now leaves raids and streaks visible. Unknown notice types remain visible. Under **Highlights**, watch streaks change the appearance of native Twitch notices when they arrive.
 
+In **Users → Usercard**, Profile pictures tries cyex.tv and then 7TV. The picture button cycles through the available sources and Twitch. The top row has shortcuts to copy the name, edit local notes, view messages, open settings and visit available profiles. Current-channel roles come from chat. Enable Roles in other channels to see role counts and channel lists from roles.tv.
+
 Under **Emotes and badges → Providers**, enable Satorino to show equipped badges from the public feed. 7TV images use cdn.7tv.app unless you select the cdn.lilb.dev mirror. Twitch viewers can opt in to 7TV presence with 7TV cosmetics enabled. It requests cosmetics privately on join and publishes presence after you chat. The official 7TV extension takes priority for presence when detected.
 
 Under **Extension → Look**, Rounded keeps Twitch’s native corners and rounds the extension controls by default. Sharp gives the extension and Twitch smaller corners across navigation, avatars, cards, search, menus and chat. The Twitch accent setting recolors the brand palette, including buttons, links, selected tabs and Creator Dashboard controls. You can also round the chat buttons in Rounded mode. Changes take effect without a reload. Kick keeps its own controls.
