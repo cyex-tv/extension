@@ -91,7 +91,7 @@ export function repeats(): Feature {
   };
 
   const watch = () => {
-    if (!ctx) return;
+    if (!ctx || watched?.isConnected) return;
     const list = ctx.site.chatList(ctx.doc);
     if (list === watched) return;
     observer?.disconnect();

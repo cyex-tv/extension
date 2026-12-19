@@ -103,7 +103,7 @@ export function chatPause(): Feature {
 
   const drawPill = () => {
     if (!ctx || !pinned) return;
-    const list = ctx.site.chatList(ctx.doc);
+    const list = pill?.isConnected ? pill.previousElementSibling : ctx.site.chatList(ctx.doc);
     if (!list) return;
     if (!pill) {
       pill = ctx.doc.createElement('div');
@@ -165,8 +165,8 @@ export function chatPause(): Feature {
   // Hover: over the chat's scroll area.
   const inChat = (t: EventTarget | null) => {
     if (!ctx || !(t instanceof Node)) return false;
-    const b = box?.isConnected ? box : ctx.site.chatScroller?.(ctx.doc);
-    return !!b && b.contains(t);
+    if (!box?.isConnected) box = ctx.site.chatScroller?.(ctx.doc) ?? null;
+    return !!box && box.contains(t);
   };
   const onOver = (e: Event) => {
     if (!ctx?.settings.chat.pauseOnHover) return;

@@ -1,4 +1,3 @@
-import { beside } from '../cleanup/rich-tooltips';
 
 const BUTTON = '.viewer-card button:has(img[src*="/badges/v1/"]), .cyextv-native-badges button';
 const BADGE = BUTTON + ', .cyextv-cf-badges img';
@@ -25,15 +24,19 @@ export function badgeHover(doc: Document) {
     tip = doc.createElement('div');
     tip.className = 'cyextv-badge-tip';
     tip.setAttribute('role','tooltip');
-    const icon = doc.createElement('img');
-    icon.src = img.currentSrc || img.src;
-    icon.alt = '';
     const label = doc.createElement('strong');
     label.textContent = title || '';
-    tip.append(icon,label);
+    tip.append(label);
     if (details && details !== title) tip.append(doc.createTextNode(details));
     doc.body.append(tip);
-    beside(tip,img,'.viewer-card');
+    const rect = img.getBoundingClientRect();
+    const {width,height} = tip.getBoundingClientRect();
+    const win = doc.defaultView!;
+    const above = rect.top - 7, below = win.innerHeight - rect.bottom - 7;
+    const down = below >= height || below >= above;
+    tip.style.maxHeight = Math.max(0,(down ? below : above) - 4) + 'px';
+    tip.style.left = Math.max(4,Math.min(win.innerWidth - width - 4,rect.left + rect.width / 2 - width / 2)) + 'px';
+    tip.style.top = (down ? rect.bottom + 7 : Math.max(4,above - height)) + 'px';
   };
   const out = (e: Event) => {
     if (active && e.target instanceof Node && active.contains(e.target)) hide();

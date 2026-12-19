@@ -26,7 +26,7 @@ export type FeatureContext = {
   seedSeven?: (id: string, paint: import('../cosmetics/seventv').Paint | null, badge: import('../cosmetics/badges').Badge | null) => void;
   cardPaint?: (id: string) => { name: string; source: string; css: import('../cosmetics/cyextv').PaintCss } | null;
   /** A message to the background (previews, notifications); absent outside the extension. */
-  openUsercardSettings?: () => void;
+  openUsercardSettings?: (key?: string) => void;
   send?: (message: unknown) => Promise<unknown>;
 };
 

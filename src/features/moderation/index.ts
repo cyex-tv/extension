@@ -4,6 +4,7 @@
 // and no API call. Nothing shows until the viewer is known to moderate this chat (roles.ts).
 import type { ModButton, ModSettings } from '../../settings';
 import { ownNames } from '../highlights/match';
+import { watchCard } from '../people/card-watch';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
 import { type ChatMode, type ModAction, MODE_LABEL, command, describe, formatDuration, supports, validLogin } from './commands';
 import { type NukeCommand, SeenLog, type Seen, nukeMatcher, nukeTargets, parseNuke } from './nuke';
@@ -64,7 +65,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   let style: HTMLStyleElement | null = null;
   let template: HTMLElement | null = null;
   let htmlObserver: MutationObserver | null = null;
-  let cardObserver: MutationObserver | null = null;
+  let stopCardWatch: (() => void) | null = null;
   let checkTimer: ReturnType<typeof setInterval> | null = null;
   let frame = 0;
   let on = false;
@@ -914,16 +915,15 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       c.doc.head.append(style);
       htmlObserver = new MutationObserver(() => updateActive());
       htmlObserver.observe(c.doc.documentElement, { attributes: true, attributeFilter: ['data-cyextv-role'] });
-      cardObserver = new MutationObserver((records) => {
+      stopCardWatch = watchCard(c, (records, list) => {
         if (!on) return;
-        const list = c.site.chatList(c.doc);
         for (const r of records) {
           if (list && list.contains(r.target)) continue;
           if (r.target instanceof Element && r.target.closest(`[${BAR}], .cyextv-mp, #${TOAST}`)) continue;
           if (r.addedNodes.length || r.removedNodes.length) return scheduleCard();
         }
       });
-      cardObserver.observe(c.doc.body, { childList: true, subtree: true });
+
       c.doc.addEventListener('click', onClick, true);
       c.doc.addEventListener('keydown', onKeyDown, true);
       c.doc.addEventListener('pointerdown', onPointerDown);
@@ -970,8 +970,9 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       d.removeEventListener('pointercancel', onPointerCancel);
       d.removeEventListener('focusout', onFocusOut);
       htmlObserver?.disconnect();
-      cardObserver?.disconnect();
-      htmlObserver = cardObserver = null;
+      stopCardWatch?.();
+      htmlObserver = null;
+      stopCardWatch = null;
       if (checkTimer) clearInterval(checkTimer);
       checkTimer = null;
       if (frame) d.defaultView?.cancelAnimationFrame(frame);

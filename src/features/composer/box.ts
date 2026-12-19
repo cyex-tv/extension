@@ -302,12 +302,13 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       c.doc.addEventListener('keydown', onKey, true);
       c.doc.addEventListener('input', onInput, true);
       // Twitch's own notices in chat (slow mode, timeouts) are lines that aren't messages.
+      let list = c.site.chatList(c.doc);
       if (c.settings.box.countdown)
         observer = new MutationObserver((records) => {
-          const list = c.site.chatList(c.doc);
+          if (!list?.isConnected) list = c.site.chatList(c.doc);
           for (const r of records)
             for (const n of r.addedNodes) {
-              if (!(n instanceof Element) || !list?.contains(n) || n.matches(c.site.messageSelector) || n.querySelector(c.site.messageSelector)) continue;
+              if (!(n instanceof Element) || !list?.contains(n) || n.closest(c.site.messageSelector) || n.matches(c.site.messageSelector) || n.querySelector(c.site.messageSelector)) continue;
               const said = readNotice(n.textContent ?? '');
               if (!said) continue;
               if ('slow' in said) {

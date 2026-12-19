@@ -452,6 +452,23 @@ export class Menu {
   }
 
   /** Scrolls the content to a sub-page of the open category (opening it first if needed). */
+  focusUsercard(key: string): void {
+    this.jumpTo('users', 'usercard', false);
+    const row = [...this.content.querySelectorAll<HTMLElement>('[data-setting]')].find(n => n.dataset.setting === key);
+    if (!row) return;
+    const focus = row.querySelector<HTMLElement>('button:not([disabled]),input:not([disabled]),[tabindex="0"]') ?? row;
+    if (focus === row) row.tabIndex = -1;
+    focus.focus({preventScroll:true});
+    const center = () => {
+      if (!row.isConnected) return;
+      const rect = row.getBoundingClientRect();
+      const view = this.content.getBoundingClientRect();
+      this.content.scrollTop += rect.top - view.top - (view.height - rect.height) / 2;
+    };
+    center();
+    row.closest('.sub-page')?.addEventListener('transitionend',center,{once:true});
+  }
+
   jumpTo(category: string, page: string, smooth: boolean): void {
     const r = this.route;
     if (r.view !== 'category' || r.id !== category || this.query || !this.expanded.has(category)) {
@@ -508,6 +525,7 @@ export class Menu {
     let panel: HTMLElement | null = null;
     items.forEach((item, i) => {
       const node = itemNode(ctx, item);
+      if ('key' in item) node.dataset.setting = item.key;
       this.nameControls(node, `${c.id}:${s.title}:${'key' in item ? item.key : `${item.kind}${i}`}`);
       if (item.kind === 'toggle' || item.kind === 'choice' || item.kind === 'color' || item.kind === 'number' || item.kind === 'link') {
         if (!panel) stack.append((panel = el('div', { className: 'panel' })));

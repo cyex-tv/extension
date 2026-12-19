@@ -8,6 +8,7 @@ import { EmoteIndex } from '../src/chat/index';
 import { allowed, createFetcher, optionalOrigin } from '../src/background/fetcher';
 import { createNotifier } from '../src/background/notify';
 import { badgeTooltip } from '../src/cosmetics/badges';
+import { profile as twitchProfile } from '../src/main/card-profile';
 import { badgeInfo, publicCard } from '../src/main/react';
 import { cyexPicture, sevenCard, equipped } from '../src/features/people/card-header';
 import { homiesBadges, picture, readChatsen, readDankchat, readFfzap, readHomies } from '../src/cosmetics/extra-badges';
@@ -233,6 +234,13 @@ describe('the user card', () => {
     expect(sevenCard(bridge,'702',true).picture).toBeNull();
   });
 
+  it('reads account roles from the open Twitch profile and checks the login', async () => {
+    const client = {query:vi.fn(async () => ({data:{user:{id:'77',login:'Nora',roles:{isAffiliate:true,isPartner:false},followers:{totalCount:55}}}}))};
+    const result = await twitchProfile(client,'nora');
+    expect(readIvrUser([result])).toMatchObject({affiliate:true,partner:false,followers:55});
+    expect(await twitchProfile(client,'other')).toBeNull();
+  });
+
   it('loads only equipped cosmetics when the bridge has no paint or badge', async () => {
     const paint_id = '123456789012', badge_id = 'abcdefabcdef';
     const fetch = vi.fn(async (url: string) => url.endsWith('/gql') ? {data:{cosmetics:{
@@ -276,6 +284,7 @@ describe('the user card', () => {
     badgeInfo(badge);
     badge.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
     expect(document.querySelector('.cyextv-badge-tip')?.textContent).toContain('Earned in June');
+    expect(document.querySelector('.cyextv-badge-tip img')).toBeNull();
     const clicked = vi.fn();
     badge.parentElement!.addEventListener('click',clicked);
     badge.click();
@@ -287,6 +296,9 @@ describe('the user card', () => {
     expect(card.querySelector('.cyextv-badge-more')?.textContent).toBe('Learn More');
     expect(card.querySelectorAll('.cyextv-badge-more')).toHaveLength(1);
     expect(card.querySelector('.cyextv-cf-chips')).toBeNull();
+    profile.dispatchEvent(new CustomEvent('cyextv-profile-answer',{detail:JSON.stringify({login:'nora',id:'701',roles:{isAffiliate:true}})}));
+    await tick(2);
+    expect(card.querySelector('.cyextv-cf-chips')?.textContent).toBe('Affiliate');
     expect(card.querySelector('h4 [title="Copy name"]')).not.toBeNull();
     expect(card.querySelector('.cyextv-paint-hint')?.textContent).toBe('Sky');
     card.querySelector<HTMLButtonElement>('[title="Nickname and notes"]')!.click();

@@ -172,6 +172,23 @@ describe('emote clicks', () => {
     f.stop!();
   });
 
+  it('uses the same sharp styling for scroll, hover and unread notices and skips chat messages', async () => {
+    document.body.innerHTML = '<div class="chat-list--default"><div data-test-selector="chat-scrollable-area__message-container"><button>Chat paused</button></div><button>Chat paused due to scroll</button></div>';
+    const f = chatLayout();
+    f.start!(ctx({...DEFAULTS,corners:'sharp'}));
+    const notice = document.querySelector('.chat-list--default > button')!;
+    expect(notice.hasAttribute('data-cx-scroll-notice')).toBe(true);
+    expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(1);
+    const css = [...document.querySelectorAll('style')].find(s => s.textContent.includes('cyextv-chat-grip'))!.textContent;
+    expect(css).toContain('.cyextv-paused>button');
+    expect(css).toContain('border-radius:3px!important');
+    notice.insertAdjacentHTML('afterend','<button>Chat paused due to scroll</button>');
+    await Promise.resolve();
+    expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(2);
+    f.stop!();
+    expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(0);
+  });
+
   it('resizes Twitch chat, persists the choice and restores the native layout', async () => {
     document.body.innerHTML = '<div id="live-page-chat"><div class="channel-root__right-column channel-root__right-column--expanded"></div></div>';
     const f = chatLayout();

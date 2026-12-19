@@ -181,6 +181,9 @@ describe('the dialog', () => {
     document.addEventListener('click', outside);
     await openMenu({ opener, usercard:true });
     expect(shadow().querySelector('#sp-users-usercard:not([data-closed])')).not.toBeNull();
+    expect(shadow().activeElement?.closest('[data-setting]')?.getAttribute('data-setting')).toBe('card.ivr');
+    await openMenu({opener,usercard:'chat.usercardLogs'});
+    expect(shadow().activeElement?.closest('[data-setting]')?.getAttribute('data-setting')).toBe('chat.usercardLogs');
     dialog().dispatchEvent(new MouseEvent('click', { bubbles:true, composed:true }));
     document.removeEventListener('click', outside);
     expect(outside).not.toHaveBeenCalled();

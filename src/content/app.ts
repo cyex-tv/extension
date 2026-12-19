@@ -75,7 +75,7 @@ export type AppDeps = {
   /** The chat features to run; the full list by default. */
   features?: Feature[];
   /** Messages to the background (link previews, notifications); none in tests. */
-  openUsercardSettings?: () => void;
+  openUsercardSettings?: (key?: string) => void;
   send?: (message: unknown) => Promise<unknown>;
 };
 
@@ -927,7 +927,7 @@ export class App {
           continue;
         }
         r.addedNodes.forEach((n) => {
-          if (n instanceof Element) this.deps.site.messages(n).forEach(add);
+          if (n instanceof Element && !n.hasAttribute('data-cyextv') && !n.classList.contains(EMOTE_CLASS) && !n.classList.contains('cyextv-badges')) this.deps.site.messages(n).forEach(add);
         });
       }
     };

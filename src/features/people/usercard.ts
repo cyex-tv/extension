@@ -262,7 +262,7 @@ export function usercardMessages(): Feature {
       opts: { animations: c.settings.animations, tooltips: c.settings.tooltips },
       now: c.now(),
       loadMore: () => void more(),
-      ...(c.openUsercardSettings ? { openSettings: c.openUsercardSettings } : {}),
+      ...(c.openUsercardSettings ? { openSettings: () => c.openUsercardSettings?.('chat.usercardLogs') } : {}),
     };
   }
 

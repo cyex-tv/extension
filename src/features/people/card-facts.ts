@@ -102,7 +102,7 @@ export type FactsHooks = {
   copy: (text: string) => void;
   run: (b: CardButton) => void;
   openRole: (role: OtherRole) => void;
-  openSettings?: () => void;
+  openSettings?: (key?: string) => void;
 };
 
 const ROLE_LABEL: Record<OtherRole, string> = { mod: 'Mod', vip: 'VIP', founder: 'Founder', artist: 'Artist' };
@@ -146,11 +146,12 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
   const s = c.show;
   const parts: HTMLElement[] = [];
   const user = f.ivr.state === 'ok' ? f.ivr.value : f.native;
+  const partner = user?.partner || f.native?.partner || f.localRoles?.includes('Partner');
+  const affiliate = !partner && (user?.affiliate || f.native?.affiliate || f.localRoles?.includes('Affiliate'));
 
   // Chips: Staff, Partner, Affiliate, Verified bot.
   const chips = el(doc, 'div', 'cyextv-cf-chips');
-  if (s.chips) for (const role of f.localRoles ?? []) chips.append(el(doc, 'span', 'cyextv-cf-chip', role));
-  if (user && s.chips) for (const [on, t] of [[user.staff, 'Staff'], [user.partner, 'Partner'], [user.affiliate, 'Affiliate']] as const) if (on && !f.localRoles?.includes(t)) chips.append(el(doc, 'span', 'cyextv-cf-chip', t));
+  if (s.chips) for (const [on, t] of [[user?.staff || f.localRoles?.includes('Staff'), 'Staff'], [partner, 'Partner'], [affiliate, 'Affiliate']] as const) if (on) chips.append(el(doc, 'span', 'cyextv-cf-chip', t));
   if (user && s.verifiedBot && user.verifiedBot) chips.append(el(doc, 'span', 'cyextv-cf-chip', 'Verified bot'));
   if (chips.childNodes.length) parts.push(chips);
 
@@ -265,18 +266,18 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
   if (notes.length) {
     const n = el(doc, 'div', 'cyextv-cf-note', notes.join(' '));
     n.setAttribute('role', 'status');
-    if (permission && hooks.openSettings) n.append(' ', btn(doc, 'Open settings', hooks.openSettings, 'cyextv-cf-btn cyextv-cf-mini'));
+    if (permission && hooks.openSettings) n.append(' ', btn(doc, 'Open settings', () => hooks.openSettings?.(notes.some(t => t.includes('api.ivr.fi')) ? 'card.ivr' : 'card.roles'), 'cyextv-cf-btn cyextv-cf-mini'));
     parts.push(n);
   }
 
   const buttons = el(doc, 'div', 'cyextv-cf-buttons');
   if (s.userId && !f.toolbar) buttons.append(btn(doc, 'Copy name', () => hooks.copy(f.login)));
   if (f.toolbar && hooks.openSettings && !c.ivr && ((s.created && user?.createdAt == null) || (s.followers && user?.followers == null) || (s.lastLive && user?.lastLive == null))) {
-    buttons.append(btn(doc,'Enable account details',hooks.openSettings,'cyextv-cf-btn cyextv-cf-mini',
+    buttons.append(btn(doc,'Enable account details',() => hooks.openSettings?.('card.ivr'),'cyextv-cf-btn cyextv-cf-mini',
       'Turn on “Look people up on api.ivr.fi” for creation date, followers and last stream'));
   }
   if (!f.toolbar && hooks.openSettings && (!c.ivr || !c.roles) && !permission) {
-    buttons.append(btn(doc, c.roles ? 'Account details…' : 'Enable roles…', hooks.openSettings, 'cyextv-cf-btn', 'Choose account details and roles in usercard settings'));
+    buttons.append(btn(doc, c.roles ? 'Account details…' : 'Enable roles…', () => hooks.openSettings?.(c.roles ? 'card.ivr' : 'card.roles'), 'cyextv-cf-btn', 'Choose account details and roles in usercard settings'));
   }
   if (!f.toolbar && s.seventvProfile && f.seventv.state === 'ok') buttons.append(link(doc, '7TV profile', f.seventv.value, `${f.login} on 7TV`));
   if (s.follow && f.followMissing && !f.self) buttons.append(link(doc, 'Follow on their page', `https://www.twitch.tv/${f.login}`, 'Twitch’s card has no follow button here; their channel page does'));
@@ -365,6 +366,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
   let shown: { el: HTMLElement; key: string; facts: Facts; sig: string } | null = null;
   const lists = deps.lists ?? localLists;
   let header: CardHeader | null = null;
+  let badgesChanged = true;
   let refreshLine = false;
   let stopBadges: (() => void) | undefined;
 
@@ -389,7 +391,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     else (header.banner.closest('.viewer-card-header__background') ?? header.banner).after(row);
   }
 
-  const signature = (f: Facts) => JSON.stringify([f.id, f.color, f.badges, f.earned, f.localRoles, f.toolbar, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state]);
+  const signature = (f: Facts) => JSON.stringify([f.id, f.native, f.color, f.badges, f.earned, f.localRoles, f.toolbar, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state]);
 
   function decorate(c: FeatureContext, card: Element, f: Facts) {
     const banner = card.querySelector<HTMLElement>('.viewer-card-header__banner');
@@ -397,16 +399,19 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     if (banner && !header) header = new CardHeader(c, banner, f, hooks(c, f), schedule);
     header?.update();
     f.toolbar = !!header;
+    if (!badgesChanged && f.earned) return;
+    badgesChanged = false;
     f.earned = [];
+    const detail = new Set<Element>();
     for (const section of card.querySelectorAll('.viewer-card-drag-cancel')) {
       if (!section.querySelector('img[src*="/badges/v1/"]')) continue;
       for (const action of section.querySelectorAll('a,button')) {
-        if (/^(learn more|mehr erfahren|en savoir plus)$/i.test(action.textContent?.trim() ?? '')) action.classList.add('cyextv-badge-more');
+        if (/^(learn more|mehr erfahren|en savoir plus)$/i.test(action.textContent?.trim() ?? '')) { action.classList.add('cyextv-badge-more'); detail.add(section); }
       }
     }
     for (const img of card.querySelectorAll<HTMLImageElement>('button img[src*="/badges/v1/"]')) {
       const section = img.closest('.viewer-card-drag-cancel');
-      if (section?.querySelector('.cyextv-badge-more') || section?.previousElementSibling?.matches('[data-cyextv-usercard]')) continue;
+      if ((section && detail.has(section)) || section?.previousElementSibling?.matches('[data-cyextv-usercard]')) continue;
       f.earned.push(badgeKey(img.src));
       const grid = img.closest('button')?.parentElement?.parentElement?.parentElement;
       if (grid && grid !== card && card.contains(grid) && grid.closest('.viewer-card-drag-cancel')) grid.classList.add('cyextv-native-badges');
@@ -473,6 +478,20 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
       rolesOpen: null,
     };
     const fetch = c.fetch;
+    if (link && (cs.show.chips || cs.show.created || cs.show.lastLive || cs.show.followers)) {
+      link.addEventListener('cyextv-profile-answer', e => {
+        if (!link.isConnected || shown?.facts !== f || ctx !== c || !(e instanceof CustomEvent) ||
+            typeof e.detail !== 'string' || e.detail.length > 2048) return;
+        try {
+          const data = JSON.parse(e.detail);
+          if (data?.login !== login || (f.id && data.id !== f.id)) return;
+          f.native = readIvrUser([data]);
+          f.id ??= f.native?.id ?? null;
+          schedule();
+        } catch { /* Ignore malformed responses. */ }
+      }, {once:true});
+      link.dispatchEvent(new Event('cyextv-profile-request',{bubbles:true}));
+    }
     if (!fetch) return f;
     const current = () => shown?.facts === f && ctx === c;
     const done = () => current() && schedule();
@@ -557,9 +576,10 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     const reuse = shown?.key === key ? shown.facts : null;
     shown = { el, key, facts: reuse ?? ({} as Facts), sig: '' };
     if (!reuse) shown.facts = begin(c, found.login, found.card);
+    badgesChanged = true;
     decorate(c, found.card, shown.facts);
     shown.sig = signature(shown.facts);
-    fillFacts(el, shown.facts, c.settings.card, hooks(c, shown.facts));
+    render(el, shown.facts, c);
   }
 
   return {
@@ -586,7 +606,11 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
             continue;
           }
           if (shown?.el.contains(r.target)) continue;
-          if (r.addedNodes.length || r.removedNodes.length) return schedule();
+          if (r.target instanceof Element && r.target.closest('[data-cyextv-usercard], [data-cyextv-usercard-notes],.cyextv-tools,.cyextv-paint-hint')) continue;
+          if (r.addedNodes.length || r.removedNodes.length) {
+            badgesChanged = true;
+            return schedule();
+          }
         }
       });
       schedule();

@@ -36,6 +36,7 @@ import {
   twitchViewerRole,
   twitchViewerId,
 } from './react';
+import { listenProfiles } from './card-profile';
 import { listen } from './modlogs';
 import { listenInsert, listenKickInsert } from './insert';
 import { listen as listenEmotes } from './site-emotes';
@@ -227,6 +228,7 @@ html.dataset.cyextvOthers = others();
 if (!kick) {
   listen(document);
   listenEmotes(document);
+  listenProfiles(document);
   document.addEventListener('cyextv-public-card', e => {
     const link = e.target;
     if (link instanceof HTMLAnchorElement && link.closest('.viewer-card-header__display-name')) publicCard(link);

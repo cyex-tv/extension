@@ -75,12 +75,11 @@ export const HEADER_CSS = `
 .viewer-card-header__banner:has(.cyextv-tools){position:relative;box-sizing:border-box;min-height:92px!important;height:auto!important;padding-bottom:29px!important}
 .viewer-card-header__background:has(.cyextv-tools),.viewer-card-header__overlay:has(.cyextv-tools){height:auto!important;min-height:96px!important}
 .channel-root__right-column:has(.viewer-card),.viewer-card-layer:has(.viewer-card){z-index:2147482900!important}
-[class*="Layout-"]:has(> div > .right-column .viewer-card){overflow:visible!important}
+[class*="Layout-"]:has(> div > .right-column .viewer-card){min-height:0!important;overflow:visible!important}
 .cyextv-paint-hint{position:absolute;left:62px;bottom:5px;max-width:40%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:3px;background-size:cover;color:white;font:600 11px/19px system-ui;padding:0 6px;text-shadow:0 1px 3px #000;box-shadow:inset 0 0 0 20px #0005}
 .cyextv-tools svg.cyextv-seven-logo,.cyextv-pic-switch svg.cyextv-seven-logo{width:16px;height:13px;stroke:none;fill:currentColor}
-.cyextv-badge-tip{position:fixed;z-index:2147482999;background:#242426;border:1px solid #ffffff24;box-sizing:border-box;width:min(242px,100vw - 8px);border-radius:5px;padding:12px;color:#efeff1;pointer-events:none;text-align:center;font:13px/1.45 system-ui;overflow:hidden;overflow-wrap:anywhere}
-.cyextv-badge-tip img{display:block;width:36px;height:36px;object-fit:contain;margin:0 auto 6px}
-.cyextv-badge-tip strong{display:block;margin-bottom:4px}
+.cyextv-badge-tip{position:fixed;z-index:2147482999;background:#343436;border:1px solid #ffffff24;box-shadow:0 4px 14px #0005;box-sizing:border-box;width:max-content;max-width:min(260px,100vw - 8px);border-radius:3px;padding:7px 9px;color:#c5c5ca;pointer-events:none;text-align:left;font:12px/1.45 system-ui;overflow:hidden;overflow-wrap:anywhere}
+.cyextv-badge-tip strong{display:block;color:#efeff1;font-size:13px}
 .viewer-card .cyextv-native-badges button{cursor:default}
 .viewer-card .cyextv-badge-more{display:none!important}
 .viewer-card :is(.cyextv-native-badges,:has(> .cyextv-native-badges)),.viewer-card{scrollbar-width:thin;scrollbar-color:#8888 transparent}
@@ -187,7 +186,7 @@ export class CardHeader {
       if (notes.open) notes.querySelector('input')?.focus();
     });
     if (ctx.settings.chat.usercardMessages) tool('Recent messages','logs',() => card?.querySelector('[data-cyextv-usercard]')?.scrollIntoView({block:'nearest'}));
-    if (hooks.openSettings) tool('Account details and roles settings','roles',hooks.openSettings);
+    if (hooks.openSettings) tool('Account details and roles settings','roles',() => hooks.openSettings?.('card.ivr'));
     tool('Twitch profile','twitch',`https://www.twitch.tv/${encodeURIComponent(f.login)}`);
     this.selector = doc.createElement('button');
     this.selector.type = 'button';
