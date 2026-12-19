@@ -32,6 +32,7 @@ import {
   twitchReplaySender,
   twitchSender,
   twitchViewerRole,
+  twitchViewerId,
 } from './react';
 import { listen } from './modlogs';
 import { listenInsert, listenKickInsert } from './insert';
@@ -118,6 +119,11 @@ function meta() {
     const channel = container ? twitchChannelId(container) : null;
     if (channel && html.dataset.cyextvChannel !== channel) html.dataset.cyextvChannel = channel;
     const role = container ? twitchViewerRole(container) : null;
+    if (html.dataset.cyextvPresence === 'on') {
+      const viewer = container ? twitchViewerId(container) : null;
+      if (viewer && html.dataset.cyextvViewer !== viewer) html.dataset.cyextvViewer = viewer;
+      else if (!viewer) delete html.dataset.cyextvViewer;
+    }
     if (role && html.dataset.cyextvRole !== role) html.dataset.cyextvRole = role;
     const replay = document.querySelector(TWITCH_REPLAY_LIST);
     if (replay) {
@@ -176,6 +182,8 @@ function soonMeta() {
     meta();
   }, Math.max(0, META_MS - (Date.now() - metaAt)));
 }
+// A quiet room may have no new lines after the socket connects.
+if (!kick) new MutationObserver(soonMeta).observe(html, { attributes: true, attributeFilter: ['data-cyextv-presence'] });
 new MutationObserver((records) => {
   for (const r of records) {
     if (!kick && r.addedNodes.length && r.target instanceof Element) {

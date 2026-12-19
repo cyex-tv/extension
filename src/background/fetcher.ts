@@ -5,7 +5,7 @@
 import { API_HOSTS } from '../providers';
 import { API_ORIGIN, onLocalApi } from '../env';
 import { HISTORY_ORIGIN, LOGS_ORIGIN, TRANSLATE_ORIGIN } from '../permissions';
-import { CHATSEN_ORIGIN, DANKCHAT_ORIGIN, FFZAP_ORIGIN, HOMIES_ORIGIN, HOMIES_TEAM_ORIGIN, IVR_ORIGIN, ROLES_ORIGIN } from '../permissions';
+import { SATORINO_ORIGIN, CHATSEN_ORIGIN, DANKCHAT_ORIGIN, FFZAP_ORIGIN, HOMIES_ORIGIN, HOMIES_TEAM_ORIGIN, IVR_ORIGIN, ROLES_ORIGIN } from '../permissions';
 
 /** `fresh`: ask the API again now (revalidating with the ETag) instead of using a fresh-enough answer. */
 export type Request = { url: string; method?: 'GET' | 'POST'; body?: unknown; fresh?: boolean };
@@ -38,6 +38,7 @@ const OPTIONAL: { host: string; path: string; origin: string }[] = [
   { host: 'roles.tv', path: '/api/stats/user/', origin: ROLES_ORIGIN },
   { host: 'api.ffzap.com', path: '/v1/supporters', origin: FFZAP_ORIGIN },
   { host: 'raw.githubusercontent.com', path: '/chatsen/resources/master/assets/data.json', origin: CHATSEN_ORIGIN },
+  { host: 'satorino.satos.cc', path: '/api/badges/v2', origin: SATORINO_ORIGIN },
   { host: 'flxrs.com', path: '/api/badges', origin: DANKCHAT_ORIGIN },
   { host: 'chatterinohomies.com', path: '/api/badges/list', origin: HOMIES_ORIGIN },
   { host: 'itzalex.github.io', path: '/badges', origin: HOMIES_TEAM_ORIGIN },
@@ -137,6 +138,7 @@ export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number
       return { ok: true, data: null };
     }
     if (!res.ok) return hit ? { ok: true, data: hit.data } : { ok: false, status: res.status, error: 'http' };
+    if (res.status === 204) return { ok: true, data: null };
     let data: unknown;
     try {
       data = await res.json();

@@ -57,6 +57,7 @@ export function cyextvHandlers(platform: Platform, channelId: string, setId: str
 }
 
 export type SeventvWatch = {
+  session?: ((id: string) => void) | undefined;
   platform: Platform;
   channelId: string;
   /** The channel's emote set, when its emotes are wanted. */
@@ -80,6 +81,7 @@ export function seventvHandlers(w: SeventvWatch, changed: () => void, reconnect:
             const condition = { ctx: 'channel', platform: w.platform.toUpperCase(), id: w.channelId };
             send({ op: 35, d: { type: 'cosmetic.*', condition } });
             send({ op: 35, d: { type: 'entitlement.*', condition } });
+            if (typeof d.session_id === 'string') w.session?.(d.session_id);
           }
           return typeof d.heartbeat_interval === 'number' ? silenceFor(d.heartbeat_interval) : undefined;
         }
@@ -119,6 +121,7 @@ export class ChannelLive {
       cyextv: boolean;
       seventv: boolean;
       seventvCosmetics?: SeventvCosmetics | undefined;
+      session?: (id: string) => void;
       looks?: (userIds: string[]) => void;
     },
     changed: () => void,
@@ -137,7 +140,7 @@ export class ChannelLive {
     }
     const setId = opts.seventv ? opts.seventvSet : undefined;
     if (setId || opts.seventvCosmetics) {
-      const w: SeventvWatch = { platform: opts.platform, channelId: opts.channelId, setId, cosmetics: opts.seventvCosmetics, ...(opts.looks ? { looks: opts.looks } : {}) };
+      const w: SeventvWatch = { platform: opts.platform, channelId: opts.channelId, setId, cosmetics: opts.seventvCosmetics, session: opts.session, ...(opts.looks ? { looks: opts.looks } : {}) };
       const s: LiveSocket = new LiveSocket(SEVENTV_EVENTS, seventvHandlers(w, soon, () => s.reconnect()), this.factory);
       this.sockets.push(s);
     }

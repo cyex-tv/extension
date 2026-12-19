@@ -6,8 +6,10 @@ import { NICK_MAX, NOTE_MAX, type NotePlatform, type NotesStore, notes } from '.
 const ATTR = 'data-cyextv-usercard-notes';
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
-[${ATTR}]{display:grid;gap:6px;padding:8px 10px;border-top:1px solid ${BORDER};font-size:12px;text-align:left;color:inherit}
-[${ATTR}] .cyextv-nc-head{font-weight:600}
+[${ATTR}]{padding:0 12px;border-top:1px solid ${BORDER};font-size:12px;text-align:left;color:inherit}
+[${ATTR}] .cyextv-nc-head{font-weight:500;cursor:pointer;padding:6px 0;opacity:.8}
+[${ATTR}] .cyextv-nc-head:hover,[${ATTR}][open] .cyextv-nc-head{opacity:1}
+[${ATTR}] .cyextv-nc-fields{display:grid;gap:5px;padding-bottom:8px}
 [${ATTR}] label{display:grid;gap:2px}
 [${ATTR}] .cyextv-nc-label{opacity:.7}
 [${ATTR}] input,[${ATTR}] textarea{width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid ${BORDER};border-radius:3px;background:transparent;color:inherit;font:inherit}
@@ -21,11 +23,16 @@ const CSS = `
 
 export function buildNotes(doc: Document, platform: NotePlatform, login: string, store: NotesStore): HTMLElement {
   const entry = store.get(platform, login) ?? { nick: '', note: '' };
-  const wrap = doc.createElement('div');
+  const wrap = doc.createElement('details');
   wrap.setAttribute(ATTR, `${platform}:${login}`);
-  const head = doc.createElement('div');
+  const head = doc.createElement('summary');
   head.className = 'cyextv-nc-head';
-  head.textContent = 'Your notes';
+  head.textContent = 'Nickname and notes';
+  head.addEventListener('click', () => {
+    if (!wrap.open) doc.defaultView?.requestAnimationFrame(() => {
+      if (wrap.isConnected && wrap.open) nick.focus({ preventScroll: true });
+    });
+  });
 
   const field = <T extends HTMLInputElement | HTMLTextAreaElement>(label: string, control: T) => {
     const l = doc.createElement('label');
@@ -90,7 +97,10 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
   const colorRow = doc.createElement('span');
   colorRow.className = 'cyextv-nc-color';
   colorRow.append(color, clear);
-  wrap.append(head, field('Nickname', nick), field('Note', note), fieldFor('Name colour', colorRow), hint);
+  const fields = doc.createElement('div');
+  fields.className = 'cyextv-nc-fields';
+  fields.append(field('Nickname', nick), field('Note', note), fieldFor('Name colour', colorRow), hint);
+  wrap.append(head, fields);
   return wrap;
 }
 

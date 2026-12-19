@@ -110,6 +110,14 @@ export function twitchViewerRole(el: Element): 'broadcaster' | 'mod' | 'none' | 
   });
 }
 
+export function twitchViewerId(el: Element): string | null {
+  return climb(el, 40, p => {
+    const current = isProps(p.currentUser) ? p.currentUser : null;
+    const id = idText(p.currentUserID ?? p.currentUserId ?? current?.id);
+    return id && /^\d{1,20}$/.test(id) ? id : null;
+  });
+}
+
 /** A Kick chat entry's sender badges: `sender.identity.badges[].type`. */
 export function kickBadges(el: Element): string {
   const button = el.querySelector('button[title]') ?? el;

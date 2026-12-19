@@ -5,7 +5,10 @@ Run in Chrome and in Firefox, each on Twitch and on Kick, before a release. Load
 ## Appearance and navigation
 
 - [ ] Open Extension → Look in the popup’s settings page and in the chat dialog. Switch between System, Light and Dark. Compare Rounded and Sharp. Check keyboard focus and resize across 640px with the sidebar open.
-- [ ] Check native Twitch styling by default. Try Sharp on Home, Browse and a channel. Compare avatars, thumbnails, search, menus and chat in both themes. Check that toggles and status dots remain distinct and Rounded restores native corners. Try black and white chat accents, disabled Chat, keyboard focus, forced colors and channel opt-out. Verify native button labels and colors outside chat stay unchanged.
+- [ ] Check native Twitch styling by default. Try Sharp on Home, Browse and a channel. Compare avatars, thumbnails, search, menus and chat in both themes. Check that toggles and status dots remain distinct and Rounded restores native corners. Try black and white accents, disabled Chat, keyboard focus, forced colors and channel opt-out. Check Follow, selected tabs, analytics links and dashboard navigation. Confirm disabling the accent restores Twitch colors.
+- [ ] Check expanding and collapsing settings groups with normal and reduced motion. Verify keyboard navigation skips folded controls.
+- [ ] On a mock usercard, open and close Nickname and notes. Try account facts, role lists, recent messages and custom actions.
+- [ ] Test Satorino with permission granted and denied. Confirm the default and mirror 7TV URLs for animated and static images. Verify private and active presence using mocks only.
 - [ ] Verify that Kick keeps its native chat buttons. Export and reimport mock settings and check the appearance choices.
 
 ## Chat

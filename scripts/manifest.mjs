@@ -23,6 +23,7 @@ export const OPTIONAL_HOSTS = [
   'https://flxrs.com/*',
   'https://chatterinohomies.com/*',
   'https://itzalex.github.io/*',
+  'https://satorino.satos.cc/*',
 ];
 /**
  * Firefox's data declaration (owner decision 2026/12/11). Required: browsing activity, because

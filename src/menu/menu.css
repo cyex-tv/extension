@@ -71,9 +71,15 @@
 .view-head .hint:empty { display: none; }
 
 /* One sub-page: a sticky head that folds it shut and open again, then its sections. */
-.sub-page { display: grid; gap: 14px; padding-bottom: 24px; }
-.sub-page[data-closed] { padding-bottom: 0; }
-.sub-page[data-closed] > :not(.sub-head) { display: none; }
+.sub-page { display: grid; }
+.fold-track { display: grid; grid-template-rows: 1fr; }
+.fold-body { min-height: 0; display: grid; gap: 14px; overflow: clip; overflow-clip-margin: 3px; }
+.fold-body > :first-child { margin-top: 14px; }
+.fold-body > :last-child { margin-bottom: 24px; }
+.sub-page[data-closed] .fold-track { grid-template-rows: 0fr; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .fold-track { transition: grid-template-rows 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms ease-out; }
+}
 /* The last sub-page can still scroll up to the top, so a jump to it lands and the rail agrees. */
 .sub-page[data-page]:last-child:not([data-closed]) { min-height: 100%; align-content: start; }
 .sub-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 0 -28px; padding: 6px 28px; background: var(--bg); border-bottom: 1px solid var(--border); }
@@ -90,7 +96,7 @@
 .section { display: grid; gap: 6px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
 .section-head .label { margin: 0; }
-.sub-page > .hint, .section > .hint { margin-top: -4px; }
+.fold-body > .hint:not(:first-child), .section > .hint { margin-top: -4px; }
 .stack { display: grid; gap: 8px; }
 .home { padding-top: 2px; }
 .changes { margin: 0; padding-left: 18px; display: grid; gap: 4px; color: var(--muted); }

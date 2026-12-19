@@ -41,10 +41,74 @@ html body :is(
   [class*="ScAvatar"], [class*="ScAvatar"] img, [class*="ScThumbnail"],
   [class*="ScCardImage"], [class*="ScInputBase"], [class*="ScTagCore"], [class*="ScBalloon"],
   [class*="ScCoreButton"], [class*="ScIconButton"], [class*="ScToken"]
-) { border-radius: 3px !important; }`;
+) { border-radius: 3px !important; }
+html body :is([data-a-target="follow-button"], [data-test-selector="follow-button"],
+  [data-a-target="unfollow-button"], [data-test-selector="unfollow-button"],
+  .follow-btn, .follow-btn__follow-button, .follow-btn__unfollow-button,
+  [class*="ScCoreButton"], [class*="ScButtonIcon"]) :is(div, span),
+html body :is([data-a-target="follow-button"], [data-test-selector="follow-button"],
+  [data-a-target="unfollow-button"], [data-test-selector="unfollow-button"], .follow-btn),
+html body :is(button, [role="button"])::before,
+html body :is(button, [role="button"])::after { border-radius: 3px !important; }`;
 
-export function twitchLayoutCss(s: Pick<Settings, 'corners'>): string {
-  return s.corners === 'sharp' ? sharpLayout : '';
+type Appearance = Pick<Settings, 'corners' | 'twitchAccent' | 'twitchColor'>;
+
+export function twitchLayoutCss(s: Appearance): string {
+  const corners = s.corners === 'sharp' ? sharpLayout : '';
+  const c = s.twitchColor;
+  if (!s.twitchAccent || !/^#[0-9a-f]{6}$/i.test(c)) return corners;
+  const ink = foreground(c);
+  // Override the semantic variables at each theme boundary. Twitch also
+  // uses numbered brand shades directly, notably on dashboard analytics.
+  const palette = [-94,-88,-78,-66,-54,-40,-28,-16,0,16,32,48,65,80,92].map((amount, i) => {
+    const tint = amount ? `color-mix(in srgb, ${c}, ${amount < 0 ? 'black' : 'white'} ${Math.abs(amount)}%)` : c;
+    return `--color-twitch-purple-${i + 1}: ${tint} !important;`;
+  }).join('\n');
+  return corners + `
+@media (forced-colors: none) {
+  html:root, html body, html .tw-root--theme-dark, html .tw-root--theme-light {
+    ${palette}
+    --color-twitch-purple: ${c} !important;
+    --color-brand: ${c} !important;
+    --color-brand-muted: var(--color-twitch-purple-8) !important;
+    --color-brand-light: var(--color-twitch-purple-10) !important;
+    --color-brand-dark: var(--color-twitch-purple-7) !important;
+    --color-background-button-primary-default: ${c} !important;
+    --color-background-button-primary-hover: color-mix(in srgb, ${c}, ${ink} 8%) !important;
+    --color-background-button-primary-active: var(--color-twitch-purple-8) !important;
+    --color-text-button-primary: ${ink} !important;
+    --color-text-button-primary-default: ${ink} !important;
+    --color-text-button-primary-hover: ${ink} !important;
+    --color-text-button-primary-active: ${ink} !important;
+    --color-background-button-brand: ${c} !important;
+    --color-background-button-brand-hover: var(--color-twitch-purple-8) !important;
+    --color-background-toggle-checked: ${c} !important;
+    --color-background-progress: ${c} !important;
+    --color-background-accent: ${c} !important;
+    --color-background-accent-alt: var(--color-twitch-purple-8) !important;
+    --color-border-brand: ${c} !important;
+    --color-border-input-focus: ${c} !important;
+    --color-border-tab-active: ${c} !important;
+    --color-text-accent: var(--cyextv-link) !important;
+    --color-text-link-active: var(--cyextv-link) !important;
+    --color-text-brand: var(--cyextv-link) !important;
+    --color-text-link: var(--cyextv-link) !important;
+    --color-text-link-hover: var(--cyextv-link) !important;
+    --color-text-tab-active: var(--cyextv-link) !important;
+    --color-fill-brand: var(--cyextv-link) !important;
+    --cyextv-link: ${ink === '#fff' ? 'var(--color-twitch-purple-12)' : c};
+  }
+  html body :is([data-a-target="follow-button"], [data-test-selector="follow-button"]):not(:disabled):not([aria-disabled="true"]) {
+    background-color: ${c} !important;
+    color: ${ink} !important;
+  }
+  html body :is([data-a-target="follow-button"], [data-test-selector="follow-button"]):hover:not(:disabled):not([aria-disabled="true"]) {
+    background-color: color-mix(in srgb, ${c}, ${ink} 8%) !important;
+  }
+  html .tw-root--theme-light, html.tw-root--theme-light body {
+    --cyextv-link: ${ink === '#000' ? 'var(--color-twitch-purple-5)' : c};
+  }
+}`;
 }
 
 export function twitchChatCss(s: Settings): string {

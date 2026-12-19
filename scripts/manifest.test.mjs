@@ -59,6 +59,7 @@ describe('optional permissions', () => {
         'https://flxrs.com/*',
         'https://chatterinohomies.com/*',
         'https://itzalex.github.io/*',
+        'https://satorino.satos.cc/*',
       ]);
       // Narrow: one https host each, no wildcards.
       for (const h of m.optional_host_permissions) expect(h).toMatch(/^https:\/\/[a-z0-9.-]+\/\*$/);

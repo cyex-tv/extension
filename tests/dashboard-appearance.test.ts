@@ -29,7 +29,11 @@ it.each([false, true])('applies only the latest corner preference on a partner p
   expect(document.querySelectorAll('style')).toHaveLength(1);
   change({});
   expect(getComputedStyle(menu).borderRadius).not.toBe('3px');
+  change({ twitchColor: '#ab03fe', twitchAccent: true });
+  expect(document.querySelector('style')?.textContent).toContain('--color-twitch-purple-9: #ab03fe');
+  expect(getComputedStyle(menu).borderRadius).not.toBe('3px');
   change(sharp);
+  expect(document.querySelector('style')?.textContent).not.toContain('#ab03fe');
   change(undefined);
   expect(document.querySelector('style')).toBeNull();
 });

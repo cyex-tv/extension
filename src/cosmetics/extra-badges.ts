@@ -14,6 +14,30 @@ export const FFZAP_URL = 'https://api.ffzap.com/v1/supporters';
 const FFZAP_PICTURES = 'https://api.ffzap.com/v1/user/badge';
 export const CHATSEN_URL = 'https://raw.githubusercontent.com/chatsen/resources/master/assets/data.json';
 export const DANKCHAT_URL = 'https://flxrs.com/api/badges';
+export const SATORINO_URL = 'https://satorino.satos.cc/api/badges/v2';
+
+export async function satorinoBadges(fetch: FetchJson): Promise<BadgeMap> {
+  const data = await fetch(SATORINO_URL);
+  if (!isObject(data) || data.version !== 2 || !isObject(data.badges) || !isObject(data.users)) {
+    throw new Error('Unexpected Satorino badge feed');
+  }
+  const catalog = new Map<string, Badge>();
+  for (const [id, art] of Object.entries(data.badges)) {
+    if (!isObject(art)) continue;
+    const name = title(str(art.name) ?? '');
+    const urls: [string, string, string] = [str(art.image1x) ?? '', str(art.image2x) ?? '', str(art.image3x) ?? ''];
+    if (!name || !urls.every(url => picture(url) && /^https:\/\/satorino\.satos\.cc\/badges\/[\w.-]+\.webp$/.test(url))) continue;
+    catalog.set(id, { provider: 'satorino', id, title: name, urls });
+  }
+  const out: BadgeMap = new Map();
+  for (const [user, ids] of Object.entries(data.users)) {
+    for (const id of arr(ids)) {
+      const badge = typeof id === 'string' && catalog.get(id);
+      if (badge) give(out, user, badge);
+    }
+  }
+  return out;
+}
 export const HOMIES_MADE_URL = 'https://chatterinohomies.com/api/badges/list';
 export const HOMIES_TEAM_URL = 'https://itzalex.github.io/badges';
 export const HOMIES_TEAM_MORE_URL = 'https://itzalex.github.io/badges2';

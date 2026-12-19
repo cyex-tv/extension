@@ -332,6 +332,8 @@ export type Settings = {
   overrideOthers: boolean;
   theme: Theme;
   corners: 'rounded' | 'sharp';
+  sevenMirror: boolean;
+  sevenPresence: boolean;
   twitchCorners: boolean;
   twitchAccent: boolean;
   twitchColor: string;
@@ -586,6 +588,8 @@ export const DEFAULTS: Settings = {
   overrideOthers: false,
   theme: 'system',
   corners: 'rounded',
+  sevenMirror: false,
+  sevenPresence: false,
   twitchCorners: false,
   twitchAccent: false,
   twitchColor: '#9147ff',
@@ -842,6 +846,8 @@ export function merge(stored: unknown): Settings {
     overrideOthers: typeof s.overrideOthers === 'boolean' ? s.overrideOthers : DEFAULTS.overrideOthers,
     theme: oneOf(s.theme, ['dark', 'light', 'system'] as const, DEFAULTS.theme),
     corners: oneOf(s.corners, ['rounded', 'sharp'] as const, DEFAULTS.corners),
+    sevenMirror: bool(s.sevenMirror, false),
+    sevenPresence: bool(s.sevenPresence, false),
     twitchCorners: bool(s.twitchCorners, false),
     twitchAccent: bool(s.twitchAccent, false),
     twitchColor: color(s.twitchColor) || DEFAULTS.twitchColor,

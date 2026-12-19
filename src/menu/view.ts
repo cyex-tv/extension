@@ -322,6 +322,12 @@ export class Menu {
   }
 
   private renderRail(): void {
+    const motion = typeof this.nav.animate === 'function' && !this.collapsed && this.env.doc.defaultView?.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
+    const previous = new Map<string, { list: HTMLElement; height: number }>();
+    if (motion) for (const list of this.nav.querySelectorAll<HTMLElement>('.nav-subs')) {
+      previous.set(list.dataset.category!, { list, height: list.getBoundingClientRect().height });
+    }
+    const transitions: [HTMLElement, number, boolean][] = [];
     const searching = !!this.query.trim();
     const r = this.route;
     const home = this.railButton('Home', RAIL_ICON.home, 'nav:home', () => this.go({ view: 'home' }, true));
@@ -356,8 +362,13 @@ export class Menu {
         }
         if (current) b.setAttribute('aria-current', 'page');
         group.append(b);
+        const before = previous.get(c.id);
         if (open) {
           const list = el('div', { className: 'nav-subs' });
+          list.dataset.category = c.id;
+          if (motion && (!before || before.list.inert || before.list.getAnimations().length)) {
+            transitions.push([list, before?.height ?? 0, true]);
+          }
           for (const p of c.pages) {
             const s = el('button', { type: 'button', className: 'nav-sub' }, p.title);
             s.dataset.fk = `nav:${c.id}/${p.id}`;
@@ -371,11 +382,25 @@ export class Menu {
             list.append(s);
           }
           group.append(list);
+        } else if (before && before.height > 0) {
+          before.list.inert = true;
+          before.list.querySelectorAll('button').forEach(b => { b.disabled = true; });
+          before.list.getAnimations().forEach(a => a.cancel());
+          group.append(before.list);
+          transitions.push([before.list, before.height, false]);
         }
       }
       kids.push(group);
     }
     this.nav.replaceChildren(...kids);
+    for (const [list, from, opening] of transitions) {
+      const full = list.scrollHeight;
+      const animation = list.animate([
+        { height: from + 'px', opacity: from / (full || 1), overflow: 'hidden' },
+        { height: (opening ? full : 0) + 'px', opacity: opening ? 1 : 0, overflow: 'hidden' },
+      ], { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+      if (!opening) animation.onfinish = () => list.remove();
+    }
   }
 
   /** Up and Down move through the rail; Home and End go to its ends. */
@@ -510,6 +535,7 @@ export class Menu {
     if (shut) this.folded.add(key);
     else this.folded.delete(key);
     node.toggleAttribute('data-closed', shut);
+    node.querySelector<HTMLElement>('.fold-body')!.inert = shut;
     node.querySelector('.fold')?.setAttribute('aria-expanded', String(!shut));
     if (!save) return;
     const toggle = this.content.querySelector<HTMLButtonElement>('.fold-all');
@@ -531,15 +557,18 @@ export class Menu {
     node.toggleAttribute('data-closed', this.folded.has(key));
     node.dataset.page = p.id;
     node.setAttribute('aria-labelledby', (h2.id = `${subId(c.id, p.id)}-title`));
-    if (p.hint) node.append(el('p', { className: 'hint' }, p.hint));
+    const body = el('div', { className: 'fold-body' });
+    body.inert = this.folded.has(key);
+    node.append(el('div', { className: 'fold-track' }, body));
+    if (p.hint) body.append(el('p', { className: 'hint' }, p.hint));
     const only = p.sections.length === 1 ? p.sections[0]! : null;
     if (only) {
       const reset = this.resetButton(c, only);
       if (reset) head.append(reset);
-      if (only.hint) node.append(el('p', { className: 'hint' }, only.hint));
-      node.append(this.stack(c, only, only.items));
+      if (only.hint) body.append(el('p', { className: 'hint' }, only.hint));
+      body.append(this.stack(c, only, only.items));
     } else {
-      for (const s of p.sections) node.append(this.sectionNode(c, s, s.items, s.title));
+      for (const s of p.sections) body.append(this.sectionNode(c, s, s.items, s.title));
     }
     return node;
   }

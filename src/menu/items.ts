@@ -299,7 +299,7 @@ function cosmetics(ctx: ItemCtx): HTMLElement {
   const panel = el('div', { className: 'panel' });
   const s = ctx.settings();
   for (const id of Object.keys(COSMETIC_LABEL) as (keyof Settings['cosmetics'])[]) {
-    panel.append(toggle(COSMETIC_LABEL[id], s.cosmetics[id], (on) => ctx.update(setCosmetics(ctx.settings(), id, on)), id === '7tv' || id === 'cyextv' ? 'Badges and name paints' : 'Twitch'));
+    panel.append(toggle(COSMETIC_LABEL[id], s.cosmetics[id], (on) => ctx.update(setCosmetics(ctx.settings(), id, on)), id === '7tv' || id === 'cyextv' ? 'Badges and name paints' : 'Badges'));
   }
   return panel;
 }

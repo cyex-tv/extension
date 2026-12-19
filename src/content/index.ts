@@ -2,6 +2,7 @@
 // the app. When the settings change (the popup), it starts over with the new ones. The app
 // starts before any emote provider has answered, so a slow provider never holds chat up.
 import type { Answer, Request } from '../background/fetcher';
+import { useSevenMirror } from '../providers/cdn';
 import { ext } from '../ext';
 import type { FetchJson } from '../providers/types';
 import { storeFor } from '../features/composer/store';
@@ -78,6 +79,7 @@ function applySettings(settings: Settings) {
   if (app?.updateAppearance(settings)) return;
   // Streamer mode's state outlives the App; the feature only runs when it can switch on.
   streamer.configure(settings.streamer);
+  useSevenMirror(settings.sevenMirror);
   const next = new App({ site, fetch: fetchJson, settings, local: ext().storage.local, send: (m) => ext().runtime.sendMessage(m) });
   app?.stop({ restoreText: true });
   app = next;

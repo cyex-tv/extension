@@ -5,7 +5,7 @@ import { type FetchJson, arr, https, isObject, num, str } from '../providers/typ
 
 export type BadgeProvider = 'cyextv' | 'cyexdeck' | '7tv' | 'bttv' | 'ffz' | ExtraBadgeSet;
 /** The extra badge sets (src/cosmetics/extra-badges.ts), each its own switch. */
-export type ExtraBadgeSet = 'ffzap' | 'chatsen' | 'dankchat' | 'homies';
+export type ExtraBadgeSet = 'ffzap' | 'chatsen' | 'dankchat' | 'homies' | 'satorino';
 
 export type Badge = {
   provider: BadgeProvider;
@@ -32,6 +32,7 @@ const PROVIDER_NAME: Record<BadgeProvider, string> = {
   ffzap: 'FFZ:AP',
   chatsen: 'Chatsen',
   dankchat: 'DankChat',
+  satorino: 'Satorino',
   homies: 'Chatterino Homies',
 };
 

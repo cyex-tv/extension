@@ -4,6 +4,7 @@
 // it knows are there. Users are matched by their Twitch or Kick connection ID.
 import { arr, https, isObject, num, str } from '../providers/types';
 import type { Platform } from '../providers/types';
+import { sevenImage } from '../providers/cdn';
 import type { Badge } from './badges';
 
 export type Paint = {
@@ -39,7 +40,7 @@ function layer(d: Record<string, unknown>): string | null {
     const url = str(d.image_url);
     // Only 7TV's own CDN, over https.
     const safe = url ? https(url) : '';
-    if (/^https:\/\/cdn\.7tv\.app\/[A-Za-z0-9/_.-]+$/.test(safe)) return `url("${safe}")`;
+    if (/^https:\/\/cdn\.7tv\.app\/[A-Za-z0-9/_.-]+$/.test(safe)) return `url("${sevenImage(safe)}")`;
   }
   return null;
 }
@@ -63,7 +64,7 @@ function badge(id: string, d: Record<string, unknown>): Badge | null {
   const base = str(d.host.url);
   if (!base) return null;
   const files = arr(d.host.files).filter(isObject);
-  const pick = (n: string) => (files.some((f) => f.name === n) ? `${https(base)}/${n}` : null);
+  const pick = (n: string) => (files.some((f) => f.name === n) ? sevenImage(`${https(base)}/${n}`) : null);
   const one = pick('1x.webp');
   if (!one) return null;
   const two = pick('2x.webp') ?? one;

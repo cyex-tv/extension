@@ -3,13 +3,19 @@ import { STORAGE_KEY } from '../settings-key';
 import { twitchLayoutCss } from '../sites/twitch-appearance';
 
 // The main app handles channel opt-outs on www. Other Twitch documents
-// need only the corner preference, with no channel lookup or page inspection.
+// need only appearance preferences, with no channel lookup or page inspection.
 if (window !== window.top || location.hostname !== 'www.twitch.tv') {
   const storage = ext().storage;
   const style = document.createElement('style');
-  style.textContent = twitchLayoutCss({ corners: 'sharp' });
   function apply(value: unknown) {
-    if (value && typeof value === 'object' && 'corners' in value && value.corners === 'sharp') {
+    const s = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+    const css = twitchLayoutCss({
+      corners: s.corners === 'sharp' ? 'sharp' : 'rounded',
+      twitchAccent: s.twitchAccent === true,
+      twitchColor: typeof s.twitchColor === 'string' ? s.twitchColor : '',
+    });
+    if (css) {
+      if (style.textContent !== css) style.textContent = css;
       if (!style.isConnected) (document.head ?? document.documentElement).append(style);
     } else {
       style.remove();

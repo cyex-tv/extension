@@ -18,6 +18,7 @@ export const ROLES_ORIGIN = 'https://roles.tv/*';
 export const FFZAP_ORIGIN = 'https://api.ffzap.com/*';
 export const CHATSEN_ORIGIN = 'https://raw.githubusercontent.com/*';
 export const DANKCHAT_ORIGIN = 'https://flxrs.com/*';
+export const SATORINO_ORIGIN = 'https://satorino.satos.cc/*';
 export const HOMIES_ORIGIN = 'https://chatterinohomies.com/*';
 export const HOMIES_TEAM_ORIGIN = 'https://itzalex.github.io/*';
 /** The hosts each extra badge set's lists come from. */
@@ -25,6 +26,7 @@ export const BADGE_SET_ORIGINS: Record<BadgeSet, string[]> = {
   ffzap: [FFZAP_ORIGIN],
   chatsen: [CHATSEN_ORIGIN],
   dankchat: [DANKCHAT_ORIGIN],
+  satorino: [SATORINO_ORIGIN],
   homies: [HOMIES_ORIGIN, HOMIES_TEAM_ORIGIN],
 };
 
@@ -43,6 +45,7 @@ export const OPTIONAL_ORIGINS = [
   DANKCHAT_ORIGIN,
   HOMIES_ORIGIN,
   HOMIES_TEAM_ORIGIN,
+  SATORINO_ORIGIN,
 ] as const;
 export const OPTIONAL_PERMISSIONS = ['notifications'] as const;
 
@@ -65,6 +68,7 @@ export const PERMISSION_KEYS = [
   'badgeSets.chatsen',
   'badgeSets.dankchat',
   'badgeSets.homies',
+  'badgeSets.satorino',
   'alerts.bell',
 ] as const;
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];

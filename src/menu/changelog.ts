@@ -19,7 +19,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'A cyex.tv button in the Twitch and Kick top bar opens every setting in a menu over the page.',
       'Settings are grouped into categories with sub-pages, with one search across all of them.',
       'Emotes from cyex.tv, 7TV, BetterTTV and FrankerFaceZ in chat, in an order you pick.',
-      'Badges and name paints from cyex.tv, 7TV, BetterTTV, FrankerFaceZ and cyex deck supporters.',
+      'Badges and name paints from cyex.tv, 7TV, BetterTTV, FrankerFaceZ and cyex deck.',
       'Chat looks: deleted messages, timestamps, readable name colors, text size, font, line height and repeats.',
       'Highlights for your name, words and people, with sounds, a mentions list and never-highlight names.',
       'Filters to hide words or people, only for you.',

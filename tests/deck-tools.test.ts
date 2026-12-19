@@ -66,7 +66,7 @@ describe('settings', () => {
     const s = DEFAULTS;
     expect(CARD_ITEMS.every((k) => s.card.show[k])).toBe(true);
     expect([s.card.ivr, s.card.roles, s.card.buttons.length]).toEqual([false, false, 0]);
-    expect(Object.values(s.badgeSets)).toEqual([false, false, false, false]);
+    expect(Object.values(s.badgeSets)).toEqual([false, false, false, false, false]);
     expect(s.modPlus).toEqual({ roleButtons: true, commercial: true, adPresets: [30, 60, 90, 120, 150], offIn: [] });
     expect(s.box).toEqual({ cheerConfirm: 1000, counter: true, countdown: true, drafts: true, flags: true });
     expect(s.alerts).toEqual({ liveSound: false, liveScope: 'all', liveChannels: [], bell: false });

@@ -380,6 +380,10 @@ export const CATEGORIES: Category[] = [
           { title: 'Which wins', hint: 'First wins when two have an emote with the same name.', items: [{ kind: 'providers' }] },
           { title: 'Badges and paints', hint: 'Shown with chatters’ names. The tooltip names the provider.', items: [{ kind: 'cosmetics' }] },
           BADGE_SETS_SECTION,
+          { title: '7TV', items: [
+            { kind: 'toggle', key: 'sevenMirror', label: 'Use cdn.lilb.dev', hint: 'Load 7TV images from this third-party mirror. Leave off to use cdn.7tv.app.' },
+            { kind: 'toggle', key: 'sevenPresence', label: 'Share 7TV presence', hint: 'On Twitch, send your account and channel IDs to 7TV to load your cosmetics privately when joining and show them to others when you chat.' },
+          ] },
           {
             title: 'Other extensions',
             items: [
@@ -767,11 +771,11 @@ export const CATEGORIES: Category[] = [
             ],
           },
           {
-            title: 'Twitch chat',
+            title: 'Twitch appearance',
             hint: 'Optional changes to Twitch’s own controls. Turn them off to restore the original appearance.',
             items: [
               { kind: 'toggle', key: 'twitchCorners', label: 'Round chat buttons', hint: 'Give Chat, Settings and Emotes pill-shaped buttons in Rounded mode. Sharp keeps them square.' },
-              { kind: 'toggle', key: 'twitchAccent', label: 'Custom chat accent', hint: 'Color the Chat button and its focus ring. Text contrast adjusts automatically.' },
+              { kind: 'toggle', key: 'twitchAccent', label: 'Custom Twitch accent', hint: 'Apply your accent across Twitch, including links, buttons, tabs and Creator Dashboard.' },
               { kind: 'color', key: 'twitchColor', label: 'Accent color', hint: 'Choose a color, then enable the custom accent to use it.' },
             ],
           },

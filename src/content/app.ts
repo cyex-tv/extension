@@ -7,8 +7,9 @@ import { EmoteIndex } from '../chat/index';
 import { ChannelLive } from '../live/sources';
 import type { SocketFactory } from '../live/socket';
 import { type BadgeMap, type BadgeProvider, badgeTooltip, bttvBadges, cyexDeck, ffzBadges } from '../cosmetics/badges';
+import { SevenPresence } from '../live/presence';
 import { SeventvCosmetics } from '../cosmetics/seventv';
-import { chatsenBadges, dankchatBadges, ffzapBadges, homiesBadges } from '../cosmetics/extra-badges';
+import { satorinoBadges, chatsenBadges, dankchatBadges, ffzapBadges, homiesBadges } from '../cosmetics/extra-badges';
 import { BADGE_SETS } from '../features/tools-settings';
 import { CyexCosmetics, type PaintCss, USERS_MAX, loadCatalog, lookupUsers, paintCss } from '../cosmetics/cyextv';
 import { CosmeticsLive } from '../live/cosmetics';
@@ -42,6 +43,7 @@ const BADGE_SOURCES: Partial<Record<BadgeProvider, (f: FetchJson) => Promise<Bad
   chatsen: chatsenBadges,
   dankchat: dankchatBadges,
   homies: homiesBadges,
+  satorino: satorinoBadges,
 };
 const PERSONAL_TTL_MS = 10 * 60_000;
 /** Event sets kept by ID (ADR 0044), at most; the oldest go. */
@@ -101,6 +103,7 @@ export class App {
   private badgeTimer: ReturnType<typeof setInterval> | null = null;
   private live: ChannelLive | null;
   /** 7TV badges and paints seen in the current channel. */
+  private presence: SevenPresence | null = null;
   private seventvLooks: SeventvCosmetics | null = null;
   /** cyex.tv badges and paints: the catalog and the chatters seen. */
   private cyexLooks: CyexCosmetics | null = null;
@@ -306,6 +309,8 @@ export class App {
     if (!ch || (this.channel && ch.id === this.channel.id && ch.platform === this.channel.platform)) return false;
     this.channel = ch;
     this.styleAppearance();
+    this.presence?.stop();
+    this.presence = null;
     this.live?.stop();
     // Another channel: none of the last one's sets, cosmetics or personal-emote permission.
     this.seventvLooks = null;
@@ -371,6 +376,11 @@ export class App {
     if (this.seventvLooks === null || !this.seventvCosmeticsOn()) this.seventvLooks = this.seventvCosmeticsOn() ? new SeventvCosmetics(ch.platform) : null;
     const setOf = (p: ProviderId) => this.channelSets.get(p)?.setId;
     const cyex = setOf('cyextv');
+    if (!this.presence && ch.platform === 'twitch' && this.settings.sevenPresence && this.seventvLooks &&
+        !this.disabledHere() && !this.doc.documentElement.dataset.cyextvOthers?.split(',').includes('7tv') &&
+        !/^\/(videos|clip)\//.test(this.doc.location?.pathname ?? '')) {
+      this.presence = new SevenPresence(this.doc, ch.id, this.deps.fetch, () => this.deps.site.self(this.doc), this.now);
+    }
     const seven = setOf('7tv');
     this.live.watch(
       {
@@ -380,6 +390,7 @@ export class App {
         seventvSet: seven,
         cyextv: on.includes('cyextv'),
         seventv: on.includes('7tv'),
+        session: id => { if (ch === this.channel) this.presence?.hello(id); },
         seventvCosmetics: this.seventvLooks ?? undefined,
         looks: (ids) => this.relook(ids),
       },
@@ -546,6 +557,9 @@ export class App {
     // Earlier lines we drew from the chat history count like the backlog at load: never news.
     if (!arrived.has(message)) arrived.set(message, message.hasAttribute('data-cyextv-history') ? 0 : this.now());
     const info = { sender: sender ?? null, login: this.deps.site.login(message), text: body ? textOf(body) : '', at: arrived.get(message)! };
+    // The page bridge can attach the sender ID a frame after the text.
+    // Presence consumes a pending local send only once, even on redraw.
+    if (sender && !replay) this.presence?.message(info.login, sender, info.at);
     if (fresh && replay) this.seen.add(message);
     else if (fresh) {
       this.seen.add(message);
@@ -921,6 +935,7 @@ export class App {
     // The site can swap its chat list (a channel change inside the page, theatre mode): follow it.
     this.rootTimer = setInterval(() => {
       if (this.stopped) return;
+      this.presence?.refresh();
       if (this.attach((m) => add(m), handle)) schedule();
     }, ROOT_CHECK_MS);
     this.deps.site.messages(this.doc).forEach((m) => {
@@ -996,6 +1011,8 @@ export class App {
       this.clearPersonal();
       this.rebuild();
       this.styleAppearance();
+      this.presence?.stop();
+      this.presence = null;
       this.live?.stop();
       this.startFeatures();
       // Providers load on their own; the channel (and so chat) doesn't wait for them.
@@ -1072,6 +1089,8 @@ export class App {
     // Our badges and paints go too, so a new App places them again under its settings.
     this.doc.querySelectorAll('.cyextv-badges').forEach((n) => n.remove());
     this.doc.querySelectorAll<HTMLElement>('[data-cyextv-paint]').forEach((n) => this.clearPaint(n));
+    this.presence?.stop();
+    this.presence = null;
     this.live?.stop();
     this.observer?.disconnect();
     this.observer = null;

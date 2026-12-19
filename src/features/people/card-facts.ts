@@ -34,12 +34,23 @@ const ATTR = 'data-cyextv-cardfacts';
 export const SETTINGS_PAGE = 'options.html#users/usercard';
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
-[${ATTR}]{color:inherit;font-size:12px;padding:8px 10px;border-top:1px solid ${BORDER};text-align:left;display:grid;gap:6px}
+:is([data-a-target="viewer-card"],[data-test-selector="viewer-card"],.viewer-card):has(> [${ATTR}]){
+  max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+[${ATTR}][hidden]{display:none}
+[${ATTR}]{color:inherit;font-size:13px;line-height:1.4;padding:10px 12px;border-top:1px solid ${BORDER};text-align:left;display:grid;gap:6px}
 [${ATTR}] .cyextv-cf-chips,[${ATTR}] .cyextv-cf-badges,[${ATTR}] .cyextv-cf-buttons{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 [${ATTR}] .cyextv-cf-chip{padding:0 6px;border:1px solid ${BORDER};border-radius:3px;line-height:18px;white-space:nowrap}
 [${ATTR}] .cyextv-cf-badges img{height:18px;width:auto}
-[${ATTR}] .cyextv-cf-grid{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 10px;align-items:baseline}
-[${ATTR}] .cyextv-cf-key{opacity:.6}
+[${ATTR}] .cyextv-cf-grid{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;align-items:baseline;font-variant-numeric:tabular-nums}
+[${ATTR}] .cyextv-cf-key{opacity:.75}
+[${ATTR}] .cyextv-cf-buttons{margin-top:3px;gap:6px}
+[${ATTR}] .cyextv-cf-buttons .cyextv-cf-btn{font-weight:600;padding:4px 9px;background:color-mix(in srgb,currentColor 5%,transparent)}
+[${ATTR}] .cyextv-cf-buttons .cyextv-cf-btn:hover{background:color-mix(in srgb,currentColor 13%,transparent)}
+[${ATTR}] .cyextv-cf-badges{gap:3px}
+[${ATTR}] .cyextv-cf-val .cyextv-cf-mini[aria-expanded]{text-decoration:none;border:1px solid ${BORDER};padding:1px 5px;opacity:1}
+[${ATTR}] .cyextv-cf-mini[aria-expanded=true]{background:color-mix(in srgb,currentColor 12%,transparent)}
+[${ATTR}] .cyextv-cf-val .cyextv-cf-mini:not([aria-expanded]){font-size:11px;text-decoration:none}
 [${ATTR}] .cyextv-cf-val{min-width:0;overflow-wrap:anywhere;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 [${ATTR}] .cyextv-cf-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;border:1px solid ${BORDER};vertical-align:middle}
 [${ATTR}] .cyextv-cf-note{opacity:.6}
@@ -235,6 +246,10 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
   }
 
   const buttons = el(doc, 'div', 'cyextv-cf-buttons');
+  if (s.userId) buttons.append(btn(doc, 'Copy name', () => hooks.copy(f.login)));
+  if (hooks.openSettings && (!c.ivr || !c.roles) && !permission) {
+    buttons.append(btn(doc, 'Account details…', hooks.openSettings, 'cyextv-cf-btn', 'Choose account details and roles in usercard settings'));
+  }
   if (s.seventvProfile && f.seventv.state === 'ok') buttons.append(link(doc, '7TV profile', f.seventv.value, `${f.login} on 7TV`));
   if (s.follow && f.followMissing && !f.self) buttons.append(link(doc, 'Follow on their page', `https://www.twitch.tv/${f.login}`, 'Twitch’s card has no follow button here; their channel page does'));
   for (const b of c.buttons) buttons.append(btn(doc, b.label, () => hooks.run(b), 'cyextv-cf-btn', b.command));
