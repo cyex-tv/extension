@@ -337,7 +337,7 @@ export const CATEGORIES: Category[] = [
                 kind: 'choice',
                 key: 'chat.emoteClick',
                 label: 'Clicking an emote',
-                hint: 'In chat, on cyex.tv, 7TV, BTTV and FFZ emotes.',
+                hint: 'Cards also open on Twitch emotes. Insert and copy apply to cyex.tv, 7TV, BTTV and FFZ.',
                 options: [
                   ['card', 'Opens its card'],
                   ['insert', 'Adds it to your message'],

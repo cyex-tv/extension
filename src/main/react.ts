@@ -58,6 +58,46 @@ export function twitchFirst(el: Element): boolean {
 
 type Props = Record<string, unknown>;
 const isProps = (v: unknown): v is Props => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** Read only public fields Twitch already supplied to this viewer card. */
+export function publicCard(link: HTMLAnchorElement) {
+  const login = link.pathname.split('/')[1]?.toLowerCase();
+  if (!login || !/^[a-z0-9_]{1,25}$/.test(login)) return;
+  const data = climb(link, 22, p => {
+    for (const user of [p.user,p.targetUser,p.viewer,isProps(p.data) && p.data.user]) {
+      if (!isProps(user) || typeof user.login !== 'string' || user.login.toLowerCase() !== login) continue;
+      const roles = isProps(user.roles) ? user.roles : {};
+      const stream = isProps(user.stream) ? user.stream : null;
+      const last = stream || (isProps(user.lastBroadcast) ? user.lastBroadcast : {});
+      const startedAt = last.startedAt ?? last.createdAt;
+      const followers = isProps(user.followers) ? user.followers.totalCount : user.followers;
+      if (!user.createdAt && typeof followers !== 'number' && !startedAt && !roles.isPartner && !roles.isAffiliate) continue;
+      return {login,id:idText(user.id),createdAt:typeof user.createdAt === 'string' ? user.createdAt.slice(0,40) : null,
+        followers:typeof followers === 'number' ? followers : null,
+        roles:{isPartner:roles.isPartner === true,isAffiliate:roles.isAffiliate === true,isStaff:roles.isStaff === true},
+        lastBroadcast:{startedAt:typeof startedAt === 'string' ? startedAt.slice(0,40) : null,
+          title:typeof last.title === 'string' ? last.title.slice(0,200) : null},stream:stream ? {} : null};
+    }
+    return null;
+  });
+  if (data) link.dataset.cyextvPublic = JSON.stringify(data);
+}
+
+/** Only copy display text from the badge under the pointer. */
+export function badgeInfo(img: HTMLImageElement) {
+  const badge = climb(img, 16, p => {
+    for (const v of [p.badge, p.badgeData, p.badgeVersion, p]) {
+      if (!isProps(v) || typeof v.description !== 'string' || !v.description) continue;
+      const name = v.title ?? v.displayName ?? v.name;
+      if (typeof name === 'string') return {name, description:v.description};
+    }
+    return null;
+  });
+  if (badge) {
+    img.dataset.cyextvBadgeName = badge.name.slice(0,120);
+    img.dataset.cyextvBadgeInfo = badge.description.slice(0,700);
+  }
+}
+
 const BADGE_NAME = /^[a-z0-9_-]{1,40}$/;
 
 /** A Twitch chat line's `props.message` object, or null. */

@@ -8,7 +8,7 @@ import { PROVIDER_LABEL } from '../../popup/model';
 import type { Feature, FeatureContext } from '../types';
 import { type Saved, insertAtCaret, restoreCaret, saveCaret } from './editor';
 import { search } from './rank';
-import { type SiteEmoteSet, askSiteEmotes, fetchKickEmotes, kickEmoteUrl, siteEmoteUrl } from '../../site-emotes';
+import { type SiteEmoteSet, visibleSets, askSiteEmotes, fetchKickEmotes, kickEmoteUrl, siteEmoteUrl } from '../../site-emotes';
 import { askEmote } from './insert-event';
 import { svg } from '../moderation/style';
 import { type Store, emoteKey, storeFor } from './store';
@@ -186,6 +186,7 @@ export function emoteMenu(): Feature {
     const id = channelId;
     if (id !== siteFor) {
       siteFor = id;
+      visibleSets.delete(ctx.doc);
       siteSets = [];
       siteAt = siteTries = siteNext = 0;
       markSite();
@@ -200,6 +201,7 @@ export function emoteMenu(): Feature {
       asking = false;
       if (!ctx || siteFor !== id || !sets?.length) return;
       siteSets = sets;
+      if (ctx.site.platform === 'twitch') visibleSets.set(ctx.doc,sets);
       siteAt = Date.now();
       markSite();
       render();
@@ -519,6 +521,7 @@ export function emoteMenu(): Feature {
       delete ctx.doc.documentElement.dataset.cyextvEmoteMenu;
       delete ctx.doc.documentElement.dataset[SITE_ATTR];
       for (const el of ctx.doc.querySelectorAll(`[${PICKER_ATTR}]`)) el.removeAttribute(PICKER_ATTR);
+      visibleSets.delete(ctx.doc);
       siteSets = [];
       siteFor = null;
       siteAt = siteTries = siteNext = 0;

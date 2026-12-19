@@ -8,6 +8,7 @@ import { EmoteIndex } from '../src/chat/index';
 import { allowed, createFetcher, optionalOrigin } from '../src/background/fetcher';
 import { createNotifier } from '../src/background/notify';
 import { badgeTooltip } from '../src/cosmetics/badges';
+import { badgeInfo, publicCard } from '../src/main/react';
 import { cyexPicture, sevenCard, equipped } from '../src/features/people/card-header';
 import { homiesBadges, picture, readChatsen, readDankchat, readFfzap, readHomies } from '../src/cosmetics/extra-badges';
 import { chatBox, cheerBits, flagShortcodes, measure, readNotice } from '../src/features/composer/box';
@@ -256,6 +257,9 @@ describe('the user card', () => {
       <div class="viewer-card-drag-cancel"><div><div><div><button><div><img src="https://static-cdn.jtvnw.net/badges/v1/sub/4"></div></button></div></div></div></div>
       <details data-cyextv-usercard-notes><summary>Notes</summary></details></div>`;
     document.querySelector('.chat-line__message')!.setAttribute('data-cyextv-badges', 'moderator,vip');
+    const profile = document.querySelector<HTMLAnchorElement>('.viewer-card-header__display-name a')!;
+    Object.assign(profile,{__reactFiber$test:{memoizedProps:{user:{login:'nora',followers:{totalCount:132},createdAt:'2020-04-02T12:00:00Z'}}}});
+    profile.addEventListener('cyextv-public-card',()=>publicCard(profile));
     running.start!(ctx(with_({}), { fetch: fetchFor(), cardPaint: () => ({
       name: 'Sky', source: '7TV', css: { backgroundImage: 'linear-gradient(red, blue)', backgroundSize: 'cover', backgroundRepeat: '', filter: '' }
     }) }));
@@ -265,6 +269,19 @@ describe('the user card', () => {
     expect(card.querySelector('.cyextv-tools a[title="7TV profile"]')).not.toBeNull();
     expect(card.querySelector('.cyextv-card-painted')).not.toBeNull();
     expect(card.querySelector('.cyextv-seven-logo')).not.toBeNull();
+    expect(card.textContent).toContain('Followers132');
+    expect(card.textContent).toContain('Created2020/04/02');
+    const badge = card.querySelector<HTMLImageElement>('button img[src*="/badges/v1/"]')!;
+    Object.assign(badge, {__reactFiber$test:{memoizedProps:{badge:{title:'Award',description:'Earned in June'}}}});
+    badgeInfo(badge);
+    badge.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
+    expect(document.querySelector('.cyextv-badge-tip')?.textContent).toContain('Earned in June');
+    const clicked = vi.fn();
+    badge.parentElement!.addEventListener('click',clicked);
+    badge.click();
+    expect(clicked).not.toHaveBeenCalled();
+    badge.dispatchEvent(new MouseEvent('mouseout',{bubbles:true}));
+    expect(document.querySelector('.cyextv-badge-tip')).toBeNull();
     card.insertAdjacentHTML('beforeend','<div class="viewer-card-drag-cancel"><img src="/badges/v1/a/4"><button>Back</button><p>Earned</p><a>Learn More</a></div>');
     await tick(2);
     expect(card.querySelector('.cyextv-badge-more')?.textContent).toBe('Learn More');
@@ -339,7 +356,9 @@ describe('the user card', () => {
     expect(text).toContain('Partner');
     expect(text).toContain('Followers12,345');
     expect(text).toContain('Created2019/05/01');
-    expect(text).toContain('Last live2 days ago: cozy  stream');
+    expect(text).toContain('Last live');
+    expect(root.querySelector('[title*="cozy"]')?.getAttribute('title')).toContain('2 days ago');
+    expect(root.querySelector('[title*="followers on Twitch"]')).not.toBeNull();
     expect(text).toContain('SubTier 2, 14 months, gift from Zed');
     expect(text).toContain('Followssince 2024/01/01');
     expect(text).toContain('Mod in 2');

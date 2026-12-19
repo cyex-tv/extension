@@ -27,6 +27,7 @@ import { sideExpand, sidePreview } from './page/sidebar';
 import { streamerMode } from './streamer/index';
 import type { Feature } from './types';
 // Deck parity, chat part: pause, built-in highlights, emote changes, plain names, own colours, hotkeys.
+import { chatLayout } from './scroll/chat-layout';
 import { chatPause } from './scroll/pause';
 import { noticeHighlights } from './highlights/notices';
 import { emoteChanges } from './emotes/changes';
@@ -111,6 +112,7 @@ export const FEATURES: FeatureFactory[] = [
   // Only places its block; the app processes those lines like any other.
   history,
   // Deck parity, chat part. Pause counts the lines that came in, after everything else drew them.
+  chatLayout,
   chatPause,
   noticeHighlights,
   emoteChanges,

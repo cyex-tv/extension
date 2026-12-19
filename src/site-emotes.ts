@@ -20,6 +20,9 @@ export type SiteEmote = { id: string; name: string };
  */
 export type SiteEmoteSet = { owner: { id: string; name: string } | null; title?: string; emotes: SiteEmote[] };
 
+// Reuse the menu's session data for native Twitch cards without another request.
+export const visibleSets = new WeakMap<Document,SiteEmoteSet[]>();
+
 export type SiteEmotesRequest = { rid: string; channelID: string };
 export type SiteEmotesReply = { rid: string; ok: true; sets: SiteEmoteSet[] } | { rid: string; ok: false };
 

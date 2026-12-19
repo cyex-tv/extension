@@ -78,6 +78,10 @@ export const HEADER_CSS = `
 [class*="Layout-"]:has(> div > .right-column .viewer-card){overflow:visible!important}
 .cyextv-paint-hint{position:absolute;left:62px;bottom:5px;max-width:40%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:3px;background-size:cover;color:white;font:600 11px/19px system-ui;padding:0 6px;text-shadow:0 1px 3px #000;box-shadow:inset 0 0 0 20px #0005}
 .cyextv-tools svg.cyextv-seven-logo,.cyextv-pic-switch svg.cyextv-seven-logo{width:16px;height:13px;stroke:none;fill:currentColor}
+.cyextv-badge-tip{position:fixed;z-index:2147482999;background:#242426;border:1px solid #ffffff24;box-sizing:border-box;width:min(242px,100vw - 8px);border-radius:5px;padding:12px;color:#efeff1;pointer-events:none;text-align:center;font:13px/1.45 system-ui;overflow:hidden;overflow-wrap:anywhere}
+.cyextv-badge-tip img{display:block;width:36px;height:36px;object-fit:contain;margin:0 auto 6px}
+.cyextv-badge-tip strong{display:block;margin-bottom:4px}
+.viewer-card .cyextv-native-badges button{cursor:default}
 .viewer-card .cyextv-badge-more{display:none!important}
 .viewer-card :is(.cyextv-native-badges,:has(> .cyextv-native-badges)),.viewer-card{scrollbar-width:thin;scrollbar-color:#8888 transparent}
 @supports selector(::-webkit-scrollbar){
@@ -96,10 +100,10 @@ export const HEADER_CSS = `
 .cyextv-name-copy,.cyextv-tools :is(button,a),.cyextv-pic-switch{display:grid;place-items:center;width:20px;height:21px;padding:0;border:0;background:transparent;color:#efeff1;font:600 11px/1 sans-serif;cursor:pointer;border-radius:3px;text-decoration:none}
 .cyextv-tools :is(button,a):hover,.cyextv-pic-switch:hover{color:white;background:#ffffff30}
 .cyextv-tools :is(button,a):focus-visible,.cyextv-pic-switch:focus-visible{outline:2px solid currentColor;outline-offset:1px}
-.cyextv-name-copy svg,.cyextv-tools svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.cyextv-pic-switch svg,.cyextv-name-copy svg,.cyextv-tools svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
 .tw-avatar:has(.cyextv-picture){position:relative}
 .tw-avatar .cyextv-picture{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;pointer-events:none}
-.viewer-card-header__banner .cyextv-pic-switch{position:absolute;top:40px;left:40px;width:22px;height:18px;background:#18181be8;border:1px solid #ffffff50;z-index:3;font-size:10px}
+.viewer-card-header__banner .cyextv-pic-switch{position:absolute;top:40px;left:40px;width:22px!important;height:22px!important;min-width:22px;aspect-ratio:1;box-sizing:border-box;padding:0!important;background:#18181be8;border:1px solid #ffffff50;z-index:3;font-size:10px}
 .cyextv-streamer-avatars :is(.cyextv-picture,.cyextv-pic-switch){display:none!important}
 .viewer-card-header__display-name a.cyextv-card-painted{background-image:var(--cx-art);background-size:var(--cx-size,cover);background-repeat:var(--cx-repeat,no-repeat);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:var(--cx-ink);filter:var(--cx-shadow);font-weight:700}
 .viewer-card:has([data-cyextv-cardfacts]) .viewer-card-drag-cancel:has(button img[src*="/badges/v1/"]) > div{padding:4px 9px!important}
@@ -119,7 +123,7 @@ const icons = {
   copy: 'M8 8h12v13H8z M4 16H3V3h12v1',
   edit: 'M4 16 16 4l4 4L8 20l-5 1z M14 6l4 4',
   logs: 'M5 3h14v18H5z M9 8h6M9 12h6M9 16h4',
-  twitch: 'M3 3h18v12l-5 5h-5l-4 3v-3H3z M11 8v5M16 8v5',
+  twitch: 'M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z',
   roles: 'M12 2 3 6v6q1 6 9 10 8-4 9-10V6z M8 12l3 3 5-6',
 };
 
@@ -162,6 +166,10 @@ export class CardHeader {
       svg.setAttribute('viewBox','0 0 24 24');
       const path = doc.createElementNS(svg.namespaceURI,'path');
       path.setAttribute('d',icons[glyph]);
+      if (glyph === 'twitch') {
+        path.setAttribute('fill','currentColor');
+        path.setAttribute('stroke','none');
+      }
       svg.append(path);
       item.append(svg);
       this.bar.append(item);
@@ -205,6 +213,10 @@ export class CardHeader {
       if (picture) host.append(picture);
     }
     this.selector.textContent = source === 'Twitch' ? 'T' : source === '7TV' ? '7' : 'cx';
+    if (source === 'Twitch') {
+      const logo = this.bar.querySelector('[title="Twitch profile"] svg');
+      if (logo) this.selector.replaceChildren(logo.cloneNode(true));
+    }
     if (source === '7TV') this.selector.replaceChildren(sevenLogo(this.ctx.doc));
     this.selector.title = `${source} picture · Switch profile picture`;
     this.selector.setAttribute('aria-label', this.selector.title);

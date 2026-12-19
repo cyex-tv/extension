@@ -18,6 +18,8 @@
 // - only while the content script asks (`data-cyextv-want-stats` on <html>, the stats overlay):
 //   `data-cyextv-player-stats`, numbers read from Twitch's player once a second.
 import {
+  badgeInfo,
+  publicCard,
   kickBadges,
   kickSender,
   statsText,
@@ -191,7 +193,10 @@ new MutationObserver((records) => {
       const notice = r.target.closest('[data-cyextv-notice=""]');
       if (notice) tagNotice(notice);
     }
-    for (const n of r.addedNodes) if (n instanceof Element) added.push(n);
+    for (const n of r.addedNodes) {
+      if (!(n instanceof Element) || n.hasAttribute('data-cyextv') || n.classList.contains('cyextv-emote') || n.classList.contains('cyextv-badges')) continue;
+      added.push(n);
+    }
   }
   if (queued || !added.length) return;
   queued = true;
@@ -199,8 +204,12 @@ new MutationObserver((records) => {
     queued = false;
     const batch = added;
     added = [];
-    const replay = !kick && !!document.querySelector(TWITCH_REPLAY_LIST);
-    for (const n of batch) if (n.isConnected) tagIn(n, replay);
+    // Replay lines only live inside a replay list. Avoid scanning the document per batch.
+    for (const n of batch) {
+      if (!n.isConnected) continue;
+      const replay = !kick && !!(n.closest(TWITCH_REPLAY_LIST) || n.querySelector(TWITCH_REPLAY_LIST));
+      tagIn(n, replay);
+    }
     soonMeta();
   });
 }).observe(html, { childList: true, subtree: true });
@@ -218,5 +227,13 @@ html.dataset.cyextvOthers = others();
 if (!kick) {
   listen(document);
   listenEmotes(document);
+  document.addEventListener('cyextv-public-card', e => {
+    const link = e.target;
+    if (link instanceof HTMLAnchorElement && link.closest('.viewer-card-header__display-name')) publicCard(link);
+  });
+  document.addEventListener('cyextv-badge-info', e => {
+    const img = e.target;
+    if (img instanceof HTMLImageElement && img.matches('.viewer-card button img[src*="/badges/v1/"]')) badgeInfo(img);
+  });
   listenInsert(document);
 } else listenKickInsert(document);

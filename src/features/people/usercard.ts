@@ -3,6 +3,7 @@
 // once; on Twitch their earlier messages are then looked up (Twitch's mod view, then
 // logs.cyex.app, as the user picked; see ./card-logs.ts) and replace them, with "Load more" for
 // older pages, and their earlier names from logs.cyex.app under them.
+import { watchCard } from './card-watch';
 import type { Find } from '../../chat/tokenize';
 import { LOGS_EVENT } from '../names/clicks';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
@@ -242,7 +243,7 @@ export function usercardMessages(): Feature {
   let ctx: FeatureContext | null = null;
   const log = new MessageLog();
   let channelId: string | null = null;
-  let observer: MutationObserver | null = null;
+  let unwatch: (() => void) | null = null;
   let frame = 0;
   let style: HTMLStyleElement | null = null;
   // The section in the open card and what it was drawn with (to redraw when that changes).
@@ -418,8 +419,7 @@ export function usercardMessages(): Feature {
       style.textContent = CSS;
       c.doc.head.append(style);
       // Only a node added outside the chat list (and outside our own section) can be a card.
-      observer = new MutationObserver((records) => {
-        const list = c.site.chatList(c.doc);
+      unwatch = watchCard(c, (records, list) => {
         for (const r of records) {
           if (list && list.contains(r.target)) continue;
           if (shown?.el.contains(r.target)) continue;
@@ -428,7 +428,6 @@ export function usercardMessages(): Feature {
           }
         }
       });
-      observer.observe(c.doc.body, { childList: true, subtree: true });
       schedule();
     },
     message(_m: Element, info: MessageInfo) {
@@ -443,14 +442,14 @@ export function usercardMessages(): Feature {
       log.add(info.login, info.text, ctx.now());
       if (info.sender && /^\d{1,20}$/.test(info.sender)) log.setId(info.login, info.sender);
       // While a card is open: its count, or the person it shows, may have changed.
-      if (shown) schedule();
+      if (shown?.login === info.login) schedule();
     },
     stop() {
       if (onLogs) ctx?.doc.removeEventListener(LOGS_EVENT, onLogs);
       onLogs = null;
       wanted = null;
-      observer?.disconnect();
-      observer = null;
+      unwatch?.();
+      unwatch = null;
       if (frame) ctx?.doc.defaultView?.cancelAnimationFrame(frame);
       frame = 0;
       ctx?.doc.querySelectorAll(`[${SECTION}]`).forEach((n) => n.remove());

@@ -1,5 +1,6 @@
 // Nickname and note fields on the site's user card. Drawn once per person shown, so typing is
 // never interrupted by chat; saved when a field loses focus or on Enter (in the nickname).
+import { watchCard } from './card-watch';
 import type { Feature, FeatureContext } from '../types';
 import { NICK_MAX, NOTE_MAX, type NotePlatform, type NotesStore, notes } from './notes';
 
@@ -106,7 +107,7 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
 
 export function usercardNotes(store: NotesStore = notes): Feature {
   let ctx: FeatureContext | null = null;
-  let observer: MutationObserver | null = null;
+  let unwatch: (() => void) | null = null;
   let style: HTMLStyleElement | null = null;
   let frame = 0;
 
@@ -140,19 +141,17 @@ export function usercardNotes(store: NotesStore = notes): Feature {
       style.id = 'cyextv-usercardNotes';
       style.textContent = CSS;
       c.doc.head.append(style);
-      observer = new MutationObserver((records) => {
-        const list = c.site.chatList(c.doc);
+      unwatch = watchCard(c, (records, list) => {
         for (const r of records) {
           if (list && list.contains(r.target)) continue;
           for (const n of r.addedNodes) if (n instanceof Element && !n.hasAttribute(ATTR)) return schedule();
         }
       });
-      observer.observe(c.doc.body, { childList: true, subtree: true });
       schedule();
     },
     stop() {
-      observer?.disconnect();
-      observer = null;
+      unwatch?.();
+      unwatch = null;
       if (frame) ctx?.doc.defaultView?.cancelAnimationFrame(frame);
       frame = 0;
       ctx?.doc.querySelectorAll(`[${ATTR}]`).forEach((n) => n.remove());

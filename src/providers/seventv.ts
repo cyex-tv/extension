@@ -63,6 +63,10 @@ export function active(raw: unknown): Emote | null {
   if (raw.data.listed === false) emote.unlisted = true;
   const owner = isObject(raw.data.owner) ? str(raw.data.owner.display_name) : undefined;
   if (owner) emote.owner = owner;
+  const added = num(raw.timestamp);
+  if (added && added > 1e12 && added < 1e13) emote.addedAt = added;
+  const actor = isObject(raw.actor) ? str(raw.actor.display_name) : undefined;
+  if (actor) emote.addedBy = actor;
   return emote;
 }
 

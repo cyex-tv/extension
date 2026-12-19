@@ -3,6 +3,8 @@
 // nicknames and notes, and their settings.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMOTE_CLASS } from '../src/chat/render';
+import { chatLayout } from '../src/features/scroll/chat-layout';
+import { richTooltips } from '../src/features/cleanup/rich-tooltips';
 import { clickedEmote, emoteClick } from '../src/features/composer/emote-click';
 import { SOUNDS, gainFor } from '../src/features/highlights/chime';
 import { INBOX_KEY, INBOX_MAX, Inbox, type Mention, addToInbox, readInbox } from '../src/features/highlights/inbox';
@@ -132,6 +134,59 @@ describe('emote clicks', () => {
     img.click();
     expect(document.querySelector('.cyextv-emote-card')).toBeNull();
     f.stop!();
+  });
+
+  it('holds a clicked card during scroll, pointer movement and hover until an outside click', () => {
+    const {f,img} = setup('card');
+    const hover = richTooltips();
+    hover.start!(ctx());
+    const other = img.parentElement!.cloneNode(true) as HTMLElement;
+    img.parentElement!.after(other);
+    img.click();
+    const panel = document.querySelector('.cyextv-emote-card')!;
+    img.dispatchEvent(new MouseEvent('mouseout', {bubbles:true}));
+    document.dispatchEvent(new Event('scroll'));
+    other.dispatchEvent(new MouseEvent('mousemove',{bubbles:true}));
+    other.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
+    expect(panel.isConnected).toBe(true);
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    document.body.click();
+    expect(panel.isConnected).toBe(false);
+    other.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
+    expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+    hover.stop!();
+    f.stop!();
+  });
+
+  it('opens a Twitch emote card only inside a chat line', () => {
+    const {f,img} = setup('card');
+    const native = document.createElement('img');
+    native.alt = 'Kappa';
+    native.src = 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0';
+    img.parentElement!.after(native);
+    native.click();
+    expect(document.querySelector('.cyextv-emote-card')?.textContent).toContain('Twitch');
+    document.body.append(native);
+    native.click();
+    expect(document.querySelector('.cyextv-emote-card')).toBeNull();
+    f.stop!();
+  });
+
+  it('resizes Twitch chat, persists the choice and restores the native layout', async () => {
+    document.body.innerHTML = '<div id="live-page-chat"><div class="channel-root__right-column channel-root__right-column--expanded"></div></div>';
+    const f = chatLayout();
+    const set = vi.fn(async () => {});
+    f.start!(ctx(DEFAULTS,twitch,{get:async()=>({twitchChatWidth:360}),set}));
+    await Promise.resolve();
+    const grip = document.querySelector<HTMLElement>('.cyextv-chat-grip')!;
+    expect(grip.getAttribute('aria-valuenow')).toBe('360');
+    grip.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}));
+    expect(set).toHaveBeenCalledWith({twitchChatWidth:376});
+    grip.dispatchEvent(new MouseEvent('dblclick'));
+    expect(set).toHaveBeenCalledWith({twitchChatWidth:0});
+    f.stop!();
+    expect(grip.isConnected).toBe(false);
+    expect(document.documentElement.hasAttribute('data-cx-width')).toBe(false);
   });
 
   it('finds our emote inside a chat message only', () => {

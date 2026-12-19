@@ -163,7 +163,7 @@ export const PRESETS: Record<Role, [id: string, value: Value][]> = {
   ],
   streamer: [
     ['readableColors', true],
-    ['repeats', 'count'],
+    ['repeats', 'off'],
     ['liveClutter', true],
     ['deleted', 'faded'],
     ['animateOnlyFocused', true],

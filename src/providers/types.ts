@@ -22,6 +22,8 @@ export type Emote = {
   stills?: EmoteImage[];
   /** Who made it, when the provider says. */
   owner?: string;
+  addedAt?: number;
+  addedBy?: string;
   /** FFZ modifiers (flip, grow, hidden...), as FFZ's bit flags. */
   modifierFlags?: number;
   /** 7TV: the emote isn't listed (not reviewed for 7TV's public catalogue). */
