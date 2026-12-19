@@ -53,7 +53,7 @@ export type Theme = 'dark' | 'light' | 'system';
 export type DeletedStyle = 'site' | 'strike' | 'faded' | 'hidden';
 export type Clock = '24h' | '12h';
 export type ChatFont = 'site' | 'system' | 'serif' | 'mono';
-export type EmoteClick = 'off' | 'insert' | 'copy';
+export type EmoteClick = 'card' | 'off' | 'insert' | 'copy';
 /** How repeated messages from different chatters show: not folded, folded with a x N, or kept and faded. */
 export type Repeats = 'off' | 'count' | 'dim';
 /** What a hidden emote shows as: its name, or nothing. */
@@ -426,7 +426,7 @@ export const CHAT_DEFAULTS: ChatSettings = {
   lineHeight: 0,
   compact: false,
   emoteScale: 0,
-  emoteClick: 'insert',
+  emoteClick: 'card',
   emoteHide: true,
   hiddenEmoteStyle: 'text',
   cleanInvisible: true,
@@ -716,7 +716,7 @@ export function mergeChat(stored: unknown): ChatSettings {
     lineHeight: range(c.lineHeight, 100, 200, 0),
     compact: b('compact'),
     emoteScale: range(c.emoteScale, 50, 300, 0),
-    emoteClick: oneOf(c.emoteClick, ['off', 'insert', 'copy'] as const, d.emoteClick),
+    emoteClick: oneOf(c.emoteClick, ['card', 'off', 'insert', 'copy'] as const, d.emoteClick),
     emoteHide: b('emoteHide'),
     hiddenEmoteStyle: oneOf(c.hiddenEmoteStyle, ['text', 'none'] as const, d.hiddenEmoteStyle),
     cleanInvisible: b('cleanInvisible'),

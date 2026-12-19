@@ -175,6 +175,18 @@ describe('the dialog', () => {
   const shadow = () => document.getElementById(MENU_ID)!.shadowRoot!;
   const dialog = () => shadow().querySelector<HTMLElement>('[role="dialog"]')!;
 
+  it('opens usercard settings over the current card without bubbling outside clicks', async () => {
+    stubChrome();
+    const outside = vi.fn();
+    document.addEventListener('click', outside);
+    await openMenu({ opener, usercard:true });
+    expect(shadow().querySelector('#sp-users-usercard:not([data-closed])')).not.toBeNull();
+    dialog().dispatchEvent(new MouseEvent('click', { bubbles:true, composed:true }));
+    document.removeEventListener('click', outside);
+    expect(outside).not.toHaveBeenCalled();
+    expect(opener.isConnected).toBe(true);
+  });
+
   it('opens over the page in its own shadow root, modal, labelled, focus inside', async () => {
     stubChrome();
     await openMenu({ opener });

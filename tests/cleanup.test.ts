@@ -206,6 +206,30 @@ describe('richTooltips', () => {
     f.stop!();
   });
 
+  it('keeps a growing preview outside the whole row and flips in a narrow window', () => {
+    const f = richTooltips();
+    f.start!(ctx(twitch, DEFAULTS));
+    const row = document.createElement('div');
+    row.setAttribute('data-a-target', 'chat-line-message');
+    const el = document.createElement('span');
+    el.className = 'cyextv-emote';
+    Object.assign(el.dataset, {name:'cat', big:'https://cdn.7tv.app/emote/cat/4x.webp'});
+    row.append(el);
+    document.body.append(row);
+    row.getBoundingClientRect = () => new DOMRect(innerWidth - 320, 100, 320, 58);
+    el.getBoundingClientRect = () => new DOMRect(innerWidth - 110, 120, 28, 28);
+    fire(el, 'mouseover');
+    const tip = document.querySelector<HTMLElement>('.cyextv-tip')!;
+    tip.getBoundingClientRect = () => new DOMRect(0,0,160,180);
+    const img = tip.querySelector('img')!;
+    img.dispatchEvent(new Event('load'));
+    expect(parseFloat(tip.style.left) + 160).toBeLessThan(innerWidth - 320);
+    row.getBoundingClientRect = () => new DOMRect(0,100,innerWidth,58);
+    img.dispatchEvent(new Event('load'));
+    expect(parseFloat(tip.style.top)).toBeGreaterThan(158);
+    f.stop!();
+  });
+
   it('partsOf skips nameless elements', () => {
     expect(partsOf(document.createElement('span'))).toEqual([]);
   });

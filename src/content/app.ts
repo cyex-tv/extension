@@ -75,6 +75,7 @@ export type AppDeps = {
   /** The chat features to run; the full list by default. */
   features?: Feature[];
   /** Messages to the background (link previews, notifications); none in tests. */
+  openUsercardSettings?: () => void;
   send?: (message: unknown) => Promise<unknown>;
 };
 
@@ -148,12 +149,16 @@ export class App {
       site: this.deps.site,
       settings: this.settings,
       index: this.index,
+      seedSeven: (id, paint, badge) => {
+        if (this.seventvCosmeticsOn() && this.seventvLooks?.seed(id, paint, badge)) this.relook([id]);
+      },
       cardPaint: id => this.paintFor(id),
       now: this.now,
       channel: () => this.channel,
       others: () => this.others(),
       local: this.deps.local ?? null,
       fetch: this.deps.fetch,
+      ...(this.deps.openUsercardSettings ? { openUsercardSettings: this.deps.openUsercardSettings } : {}),
       ...(this.deps.send ? { send: this.deps.send } : {}),
     };
   }

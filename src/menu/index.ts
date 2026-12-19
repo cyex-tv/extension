@@ -34,6 +34,7 @@ export function shadowCss(...sheets: string[]): string {
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([hidden]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 export type OpenOptions = {
+  usercard?: boolean;
   /** The button that opened it; focus goes back there on close. */
   opener?: HTMLElement | null;
   doc?: Document;
@@ -132,7 +133,7 @@ async function build(doc: Document): Promise<Open> {
     }
   });
   // Keys typed in the menu are the menu's: the site's own shortcuts never see them.
-  for (const type of ['keydown', 'keyup', 'keypress'] as const) host.addEventListener(type, (e) => e.stopPropagation());
+  for (const type of ['keydown', 'keyup', 'keypress', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click'] as const) host.addEventListener(type, (e) => e.stopPropagation());
   // Focus wandering out (a click on the page behind can't happen, but a script's focus can) comes back.
   doc.addEventListener('focusin', (e) => {
     if (current && e.target !== host) dialog.focus();
@@ -151,6 +152,7 @@ export function isOpen(): boolean {
 /** Opens the menu (or brings focus back to it when it is open already). */
 export async function openMenu(o: OpenOptions = {}): Promise<void> {
   const doc = o.doc ?? document;
+  if (current && o.usercard) current.menu.jumpTo('users', 'usercard', false);
   if (current) return void current.menu.focusFirst();
   built ??= build(doc);
   let open: Open;
@@ -166,6 +168,7 @@ export async function openMenu(o: OpenOptions = {}): Promise<void> {
   (doc.body ?? doc.documentElement).append(open.host);
   // Opened again: the same view, redrawn with what is stored now (the channel may have changed).
   open.menu.render();
+  if (o.usercard) open.menu.jumpTo('users', 'usercard', false);
   open.menu.focusFirst();
 }
 

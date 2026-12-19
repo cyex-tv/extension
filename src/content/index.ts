@@ -80,7 +80,7 @@ function applySettings(settings: Settings) {
   // Streamer mode's state outlives the App; the feature only runs when it can switch on.
   streamer.configure(settings.streamer);
   useSevenMirror(settings.sevenMirror);
-  const next = new App({ site, fetch: fetchJson, settings, local: ext().storage.local, send: (m) => ext().runtime.sendMessage(m) });
+  const next = new App({ openUsercardSettings: () => openMenu(document.activeElement as HTMLElement ?? document.body, true), site, fetch: fetchJson, settings, local: ext().storage.local, send: (m) => ext().runtime.sendMessage(m) });
   app?.stop({ restoreText: true });
   app = next;
   // Fail open: hidden people, ignores and highlights work at once; emotes and badges are drawn
@@ -120,15 +120,15 @@ startHealth(location.hostname.endsWith('kick.com') ? kick : twitch, () => theme)
 // The settings menu: its button is placed now, the menu itself (menu.js) loads on the first press.
 type MenuModule = typeof import('../menu/index');
 let menuModule: Promise<MenuModule> | null = null;
-function openMenu(button: HTMLElement) {
+function openMenu(button: HTMLElement, usercard = false) {
   menuModule ??= import(/* @vite-ignore */ ext().runtime.getURL('menu.js')) as Promise<MenuModule>;
   menuModule
-    .then((m) => m.openMenu({ opener: button }))
+    .then((m) => m.openMenu({ opener: button, usercard }))
     .catch((e) => {
       // Couldn't load or open it here: the same menu on the options page instead.
       menuModule = null;
       console.warn('[cyex.tv]', e);
-      void ext().runtime.sendMessage({ type: OPEN_PAGE_MESSAGE, page: 'options.html' }).catch(() => {});
+      if (!usercard) void ext().runtime.sendMessage({ type: OPEN_PAGE_MESSAGE, page: 'options.html' }).catch(() => {});
     });
 }
 startMenuButton(location.hostname.endsWith('kick.com') ? kick : twitch, document, openMenu);

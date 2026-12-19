@@ -4,7 +4,6 @@
 // logs.cyex.app, as the user picked; see ./card-logs.ts) and replace them, with "Load more" for
 // older pages, and their earlier names from logs.cyex.app under them.
 import type { Find } from '../../chat/tokenize';
-import { OPEN_PAGE_MESSAGE } from '../../menu/button';
 import { LOGS_EVENT } from '../names/clicks';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
 import {
@@ -93,7 +92,6 @@ const EMPTY = 'No messages from them since you opened this chat.';
 export const LOOKING = 'Looking for earlier messages…';
 /** How long a name click's "Logs" ask waits for the site's card to open. */
 export const LOGS_WAIT_MS = 3000;
-export const SETTINGS_PAGE = 'options.html#users/usercard';
 
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
@@ -263,7 +261,7 @@ export function usercardMessages(): Feature {
       opts: { animations: c.settings.animations, tooltips: c.settings.tooltips },
       now: c.now(),
       loadMore: () => void more(),
-      ...(c.send ? { openSettings: () => void c.send!({ type: OPEN_PAGE_MESSAGE, page: SETTINGS_PAGE }).catch(() => {}) } : {}),
+      ...(c.openUsercardSettings ? { openSettings: c.openUsercardSettings } : {}),
     };
   }
 

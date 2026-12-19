@@ -8,7 +8,7 @@ const PROVIDER_NAME: Record<string, string> = { cyextv: 'cyex.tv', '7tv': '7TV',
 const GAP = 8;
 
 export const CSS = `
-.cyextv-tip { position: fixed; z-index: 2147483000; pointer-events: none; box-sizing: border-box; max-width: 260px; padding: 8px;
+.cyextv-tip { position: fixed; z-index: 2147483000; pointer-events: none; box-sizing: border-box; overflow:hidden; width:max-content; max-width: min(260px, 100vw - 8px); padding: 8px;
   background: #26272c; color: #e8e8ea; border: 1px solid #43454d; border-radius: 3px; box-shadow: 0 6px 20px rgba(0,0,0,.4);
   font: 12px/1.4 "IBM Plex Sans", system-ui, sans-serif; opacity: 0; transition: opacity 120ms linear; }
 .cyextv-tip[data-shown] { opacity: 1; }
@@ -39,6 +39,60 @@ export function place(anchor: DOMRect, card: { width: number; height: number }, 
   return { left, top };
 }
 
+export function preview(doc: Document, target: HTMLElement, el: HTMLElement) {
+  const parts = partsOf(target);
+  for (const p of parts) {
+    const part = doc.createElement('div');
+    part.className = 'cyextv-tip-part';
+    if (p.big) {
+      const img = doc.createElement('img');
+      img.referrerPolicy = 'no-referrer';
+      img.src = p.big;
+      img.alt = '';
+      part.append(img);
+    }
+    const name = doc.createElement('div');
+    name.className = 'cyextv-tip-name';
+    name.textContent = p.name;
+    const by = doc.createElement('div');
+    by.className = 'cyextv-tip-by';
+    by.textContent = (p.event ? `Event: ${p.event}` : (PROVIDER_NAME[p.provider] ?? p.provider)) + (p.owner ? ` · by ${p.owner}` : '');
+    part.append(name, by);
+    el.append(part);
+  }
+  const mods = target.dataset.modNames;
+  if (mods) {
+    const line = doc.createElement('div');
+    line.className = 'cyextv-tip-by';
+    line.textContent = mods;
+    el.append(line);
+  }
+}
+
+// Measure again when images decode. A right-hand chat usually has room on its left.
+export function beside(el: HTMLElement, target: HTMLElement, selector: string) {
+  const win = el.ownerDocument.defaultView!;
+  const width = win.innerWidth, height = win.innerHeight;
+  const row = (target.closest(selector + ', .cyextv-uc-row, .chat-line__message') ?? target).getBoundingClientRect();
+  const anchor = target.getBoundingClientRect();
+  el.style.maxHeight = Math.max(0, height - 8) + 'px';
+  const box = el.getBoundingClientRect();
+  const left = row.left - GAP - box.width;
+  const right = row.right + GAP;
+  if (left >= 4 || right + box.width <= width - 4) {
+    el.style.left = (left >= 4 ? left : right) + 'px';
+    el.style.top = Math.max(4, Math.min(height - 4 - box.height, anchor.top + (anchor.height - box.height) / 2)) + 'px';
+  } else {
+    const boundary = row.top <= GAP + 4 && row.bottom >= height - GAP - 4 ? anchor : row;
+    const above = boundary.top - GAP - 4;
+    const below = height - boundary.bottom - GAP - 4;
+    const h = Math.max(0, Math.min(box.height, Math.max(above, below)));
+    el.style.maxHeight = h + 'px';
+    el.style.left = place(anchor, box, {width, height}).left + 'px';
+    el.style.top = (above >= h ? boundary.top - GAP - h : boundary.bottom + GAP) + 'px';
+  }
+}
+
 export function richTooltips(): Feature {
   let style: HTMLStyleElement | null = null;
   let card: HTMLElement | null = null;
@@ -61,58 +115,33 @@ export function richTooltips(): Feature {
       };
       const over = (e: Event) => {
         const target = e.target instanceof Element ? e.target.closest<HTMLElement>(`.${EMOTE_CLASS}`) : null;
-        if (!target) return;
+        if (!target || doc.querySelector('.cyextv-emote-card')) return;
         if (target.title) {
           target.dataset.cyextvTip = target.title;
           target.removeAttribute('title');
         }
-        const parts = partsOf(target);
-        if (!parts.length) return;
+        if (!target.dataset.name) return;
         hide();
         const el = doc.createElement('div');
         el.className = 'cyextv-tip';
         el.setAttribute('role', 'tooltip');
-        for (const p of parts) {
-          const part = doc.createElement('div');
-          part.className = 'cyextv-tip-part';
-          if (p.big) {
-            const img = doc.createElement('img');
-            img.src = p.big;
-            img.alt = '';
-            part.append(img);
-          }
-          const name = doc.createElement('div');
-          name.className = 'cyextv-tip-name';
-          name.textContent = p.name;
-          const by = doc.createElement('div');
-          by.className = 'cyextv-tip-by';
-          by.textContent = (p.event ? `Event: ${p.event}` : (PROVIDER_NAME[p.provider] ?? p.provider)) + (p.owner ? ` · by ${p.owner}` : '');
-          part.append(name, by);
-          el.append(part);
-        }
-        const mods = target.dataset.modNames;
-        if (mods) {
-          const line = doc.createElement('div');
-          line.className = 'cyextv-tip-by';
-          line.textContent = mods;
-          el.append(line);
-        }
+        preview(doc, target, el);
         doc.body.append(el);
-        const view = doc.defaultView;
-        const box = el.getBoundingClientRect();
-        const pos = place(target.getBoundingClientRect(), { width: box.width, height: box.height }, { width: view?.innerWidth ?? 1024, height: view?.innerHeight ?? 768 });
-        el.style.left = `${pos.left}px`;
-        el.style.top = `${pos.top}px`;
+        const position = () => beside(el, target, ctx.site.messageSelector);
+        el.addEventListener('load', position, true);
+        position();
         el.dataset.shown = '';
         card = el;
       };
       const out = (e: Event) => {
         if (e.target instanceof Element && e.target.closest(`.${EMOTE_CLASS}`)) hide();
       };
+      doc.defaultView?.addEventListener('resize', hide);
       doc.addEventListener('mouseover', over);
       doc.addEventListener('mouseout', out);
       doc.addEventListener('scroll', hide, true);
       remove = () => {
+        doc.defaultView?.removeEventListener('resize', hide);
         doc.removeEventListener('mouseover', over);
         doc.removeEventListener('mouseout', out);
         doc.removeEventListener('scroll', hide, true);

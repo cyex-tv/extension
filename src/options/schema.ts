@@ -339,6 +339,7 @@ export const CATEGORIES: Category[] = [
                 label: 'Clicking an emote',
                 hint: 'In chat, on cyex.tv, 7TV, BTTV and FFZ emotes.',
                 options: [
+                  ['card', 'Opens its card'],
                   ['insert', 'Adds it to your message'],
                   ['copy', 'Copies its name'],
                   ['off', 'Nothing'],

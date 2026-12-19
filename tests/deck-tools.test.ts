@@ -8,7 +8,7 @@ import { EmoteIndex } from '../src/chat/index';
 import { allowed, createFetcher, optionalOrigin } from '../src/background/fetcher';
 import { createNotifier } from '../src/background/notify';
 import { badgeTooltip } from '../src/cosmetics/badges';
-import { cyexPicture, sevenCard } from '../src/features/people/card-header';
+import { cyexPicture, sevenCard, equipped } from '../src/features/people/card-header';
 import { homiesBadges, picture, readChatsen, readDankchat, readFfzap, readHomies } from '../src/cosmetics/extra-badges';
 import { chatBox, cheerBits, flagShortcodes, measure, readNotice } from '../src/features/composer/box';
 import { readCommands } from '../src/features/composer/lists';
@@ -232,6 +232,22 @@ describe('the user card', () => {
     expect(sevenCard(bridge,'702',true).picture).toBeNull();
   });
 
+  it('loads only equipped cosmetics when the bridge has no paint or badge', async () => {
+    const paint_id = '123456789012', badge_id = 'abcdefabcdef';
+    const fetch = vi.fn(async (url: string) => url.endsWith('/gql') ? {data:{cosmetics:{
+      paints:[{id:'other',name:'Wrong',color:0},{id:paint_id,name:'Sky',color:12345}],
+      badges:[{id:badge_id,name:'Star',host:{url:'//cdn.7tv.app/badge/' + badge_id,files:[{name:'1x.webp'}]}}]
+    }}} : {id:'701',user:{style:{paint_id,badge_id}}});
+    const look = await equipped(fetch, '701');
+    expect(look?.paint?.name).toBe('Sky');
+    expect(look?.badge?.title).toBe('Star');
+    expect(fetch).toHaveBeenCalledWith('https://7tv.io/v3/gql', expect.objectContaining({body:expect.objectContaining({variables:{ids:[paint_id,badge_id]}})}));
+    expect(await equipped(fetch, '702')).toBeUndefined();
+    const empty = vi.fn(async () => ({user:{style:{}}}));
+    await equipped(empty,'701');
+    expect(empty).toHaveBeenCalledOnce();
+  });
+
   it('adds header actions, one copy of earned badges, channel roles and paint, then restores the native card', async () => {
     running = cardFacts({ lists: lists() });
     document.body.innerHTML = PAGE(line('nora', 'hi', 1)) + `<div class="viewer-card">
@@ -248,7 +264,14 @@ describe('the user card', () => {
     expect(card.querySelectorAll('img[src*="/badges/v1/"]')).toHaveLength(1);
     expect(card.querySelector('.cyextv-tools a[title="7TV profile"]')).not.toBeNull();
     expect(card.querySelector('.cyextv-card-painted')).not.toBeNull();
-    expect(card.querySelector('.cyextv-cf-chips')?.textContent).toBe('ModVIP');
+    expect(card.querySelector('.cyextv-seven-logo')).not.toBeNull();
+    card.insertAdjacentHTML('beforeend','<div class="viewer-card-drag-cancel"><img src="/badges/v1/a/4"><button>Back</button><p>Earned</p><a>Learn More</a></div>');
+    await tick(2);
+    expect(card.querySelector('.cyextv-badge-more')?.textContent).toBe('Learn More');
+    expect(card.querySelectorAll('.cyextv-badge-more')).toHaveLength(1);
+    expect(card.querySelector('.cyextv-cf-chips')).toBeNull();
+    expect(card.querySelector('h4 [title="Copy name"]')).not.toBeNull();
+    expect(card.querySelector('.cyextv-paint-hint')?.textContent).toBe('Sky');
     card.querySelector<HTMLButtonElement>('[title="Nickname and notes"]')!.click();
     expect(card.querySelector('details')!.open).toBe(true);
     running.stop!();
@@ -330,20 +353,20 @@ describe('the user card', () => {
     expect(urls).toContain('https://roles.tv/api/user/id/701');
     [...root.querySelectorAll('button')].find((b) => b.textContent === 'Mod in 2')!.click();
     await tick(3);
-    expect(document.querySelector('.cyextv-cf-list')!.textContent).toBe('Alpha, Beta');
+    expect(Array.from(document.querySelectorAll('.cyextv-cf-list a'), a => a.textContent)).toEqual(['Alpha', 'Beta']);
   });
 
   it('says when a host needs the browser’s OK, with a way to the settings', async () => {
     const send = vi.fn(async () => true);
     running = cardFacts({ lists: lists() });
     document.body.innerHTML = PAGE('');
-    running.start!(ctx(with_({ card: { ivr: true } }), { fetch: fetchFor('api.ivr.fi'), send }));
+    running.start!(ctx(with_({ card: { ivr: true } }), { fetch: fetchFor('api.ivr.fi'), openUsercardSettings: send }));
     document.body.insertAdjacentHTML('beforeend', CARD('nora'));
     await tick(4);
     const note = document.querySelector('[data-cyextv-cardfacts] [role="status"]')!;
     expect(note.textContent).toContain('api.ivr.fi needs your OK in the browser.');
     note.querySelector('button')!.click();
-    expect(send).toHaveBeenCalledWith({ type: 'open-page', page: 'options.html#users/usercard' });
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it('runs your buttons through your custom commands, from your message box', async () => {

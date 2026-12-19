@@ -115,6 +115,25 @@ describe('emote clicks', () => {
     return { f, img: e.querySelector('img')! };
   };
 
+  it('opens a card without typing, links the provider and dismisses on Escape', () => {
+    const { f, img } = setup('card');
+    Object.assign(img.parentElement!.dataset, { provider: '7tv', owner: 'Ada', id: 'abc123' });
+    img.click();
+    const card = document.querySelector('.cyextv-emote-card')!;
+    expect(card.textContent).toContain('catJAM');
+    expect(card.textContent).toContain('Ada');
+    expect(card.textContent).toContain('Hide');
+    expect(card.textContent).toContain('Insert');
+    expect(card.querySelector('a')?.href).toBe('https://7tv.app/emotes/abc123');
+    expect(document.querySelector('[data-a-target="chat-input"]')!.textContent).toBe('');
+    document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}));
+    expect(card.isConnected).toBe(false);
+    img.click();
+    img.click();
+    expect(document.querySelector('.cyextv-emote-card')).toBeNull();
+    f.stop!();
+  });
+
   it('finds our emote inside a chat message only', () => {
     const { f, img } = setup('insert');
     expect(clickedEmote(img, twitch.messageSelector)).toBe('catJAM');
@@ -276,12 +295,12 @@ describe('nicknames and notes', () => {
 describe('settings', () => {
   it('has the new defaults', () => {
     const c = DEFAULTS.chat;
-    expect([c.font, c.lineHeight, c.compact, c.emoteScale, c.emoteClick]).toEqual(['site', 0, false, 0, 'insert']);
+    expect([c.font, c.lineHeight, c.compact, c.emoteScale, c.emoteClick]).toEqual(['site', 0, false, 0, 'card']);
     expect([c.cleanInvisible, c.cleanZalgo, c.sound, c.volume, c.mentionsInbox, c.nicknames, c.usercardNotes]).toEqual([true, true, 'chime', 60, true, true, true]);
   });
   it('clamps and checks what is stored', () => {
     const c = merge({ chat: { font: 'comic', lineHeight: 900, emoteScale: 10, emoteClick: 'eat', sound: 'boom', volume: -5, compact: 'yes' } }).chat;
-    expect([c.font, c.lineHeight, c.emoteScale, c.emoteClick, c.sound, c.volume, c.compact]).toEqual(['site', 200, 50, 'insert', 'chime', 0, false]);
+    expect([c.font, c.lineHeight, c.emoteScale, c.emoteClick, c.sound, c.volume, c.compact]).toEqual(['site', 200, 50, 'card', 'chime', 0, false]);
     expect(merge({ chat: { lineHeight: 0, volume: 0 } }).chat.volume).toBe(0);
   });
 });
