@@ -5,6 +5,7 @@
 // older pages, and their earlier names from logs.cyex.app under them.
 import { watchCard } from './card-watch';
 import type { Find } from '../../chat/tokenize';
+import { LOGS_GRANTED } from '../../permissions';
 import { LOGS_EVENT } from '../names/clicks';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
 import {
@@ -253,6 +254,12 @@ export function usercardMessages(): Feature {
   let wanted: { login: string; until: number } | null = null;
   let onLogs: ((e: Event) => void) | null = null;
 
+  const retryLogs = () => {
+    if (!lookup?.view.note?.settings || !ctx) return;
+    lookup = null;
+    schedule();
+  };
+
   const wantsLookup = (c: FeatureContext) => c.site.platform === 'twitch' && (c.settings.chat.usercardLogs !== 'off' || c.settings.chat.usercardNames);
 
   function hooks(c: FeatureContext, l: Lookup | null): SectionHooks {
@@ -414,6 +421,7 @@ export function usercardMessages(): Feature {
         schedule();
       };
       c.doc.addEventListener(LOGS_EVENT, onLogs);
+      c.doc.addEventListener(LOGS_GRANTED, retryLogs);
       style = c.doc.createElement('style');
       style.id = STYLE_ID;
       style.textContent = CSS;
@@ -445,6 +453,7 @@ export function usercardMessages(): Feature {
       if (shown?.login === info.login) schedule();
     },
     stop() {
+      ctx?.doc.removeEventListener(LOGS_GRANTED, retryLogs);
       if (onLogs) ctx?.doc.removeEventListener(LOGS_EVENT, onLogs);
       onLogs = null;
       wanted = null;

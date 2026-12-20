@@ -138,6 +138,26 @@ describe('in the menu over a site', () => {
     shadow().querySelector<HTMLButtonElement>('[data-fk="nav:chat"]')!.click();
   }
 
+  it.each([true, false])('shows missing browser access even with the default logs selection, grant %s', async (grant) => {
+    const { sendMessage } = stubChrome(sync);
+    let allowed = false;
+    sendMessage.mockImplementation(async (...args: unknown[]) => {
+      const m = args[0] as { ask?: boolean };
+      if (m.ask) allowed = grant;
+      return allowed;
+    });
+    await openMenu({opener: document.querySelector<HTMLButtonElement>('#opener'), usercard:'chat.usercardLogs'});
+    await flush();
+    const row = () => shadow().querySelector('[data-setting="chat.usercardLogs"]')!;
+    expect(row().textContent).toContain('Browser access required');
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ask:true}));
+    row().querySelector<HTMLButtonElement>('.perm-note button')!.click();
+    await flush();
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({key:'chat.usercardLogs',ask:true}));
+    expect(row().textContent).toContain(grant ? 'Browser access granted' : PERMISSION_DENIED);
+    expect(sync[STORAGE_KEY]).toBeUndefined();
+  });
+
   it('keeps a browser requiring another click inside the menu', async () => {
     const { sendMessage } = stubChrome(sync);
     sendMessage.mockResolvedValueOnce({ token: 'pending' });
@@ -157,8 +177,8 @@ describe('in the menu over a site', () => {
     const { sendMessage, api } = stubChrome(sync, { granted: grant });
     const access = menuPermissions();
     sendMessage.mockImplementation(async (...args: unknown[]) => {
-      const m = args[0] as { type: string; key?: string; settings?: unknown };
-      if (m.type === 'has-permission') return access.ask(9, m);
+      const m = args[0] as { type: string; key?: string; settings?: unknown; ask?: boolean };
+      if (m.type === 'has-permission') return m.ask ? access.ask(9, m) : false;
     });
     await open();
     shadow().querySelector<HTMLButtonElement>('[data-fk="nav:users"]')!.click();
@@ -169,7 +189,7 @@ describe('in the menu over a site', () => {
     expect(merge(sync[STORAGE_KEY]).card.ivr).toBe(grant);
     expect(ivr().checked).toBe(grant);
     expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'open-page' }));
-    if (!grant) expect(shadow().querySelector('.perm-note')?.textContent).toContain(PERMISSION_DENIED);
+    if (!grant) expect(shadow().querySelector('[data-setting="card.ivr"] .perm-note')?.textContent).toContain(PERMISSION_DENIED);
   });
 
   it('restricts an inline request to the original tab, once', async () => {

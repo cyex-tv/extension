@@ -8,6 +8,7 @@ import type { Settings } from './settings';
 import { BADGE_SETS, type BadgeSet } from './features/tools-settings';
 
 export const HISTORY_ORIGIN = 'https://recent-messages.zneix.eu/*';
+export const LOGS_GRANTED = 'cyextv:logs-granted';
 export const LOGS_ORIGIN = 'https://logs.cyex.app/*';
 export const CYEX_RESOLVER_ORIGIN = 'https://embed.cyex.app/*';
 export const CHATTERINO_RESOLVER_ORIGIN = 'https://braize.pajlada.com/*';

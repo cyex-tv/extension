@@ -9,7 +9,7 @@ import { type Imported, backupFile, readBackup, regexNotice } from '../options/m
 import { type Item, type RuleField, getPath, setPath } from '../options/schema';
 import { ext } from '../ext';
 import type { PermissionAnswer } from '../permissions';
-import { type PermissionKey, addedFor, needsPermission, releaseUnused, requestFor } from '../permissions';
+import { type PermissionKey, LOGS_GRANTED, addedFor, hasFor, needsPermission, releaseUnused, requestFor } from '../permissions';
 import { COSMETIC_LABEL, PROVIDER_LABEL, move, setCosmetics, setEmotes } from '../popup/model';
 import type { ProviderId } from '../providers/types';
 import { DEFAULTS, type Settings, merge } from '../settings';
@@ -71,13 +71,24 @@ function setGuarded(ctx: ItemCtx, key: string, value: unknown): void {
   if (!needsPermission(key)) return void set(ctx, key, value);
   const before = ctx.settings();
   const next = setPath(before, key, value);
+  // The default source is a preference, not permission. Names share the same
+  // host, so turning logs back on may not add a host to the settings diff.
+  const logs = next.chat.usercardMessages && ((key === 'chat.usercardLogs' && value === 'twitch-logs') || (key === 'chat.usercardNames' && value === true));
+  const save = async () => {
+    if (logs && getPath(before, key) === value) {
+      ctx.notePermission({key, text: 'Browser access granted for logs.cyex.app.'});
+      ctx.doc.dispatchEvent(new Event(LOGS_GRANTED));
+      return;
+    }
+    if (await set(ctx, key, value)) {
+      if (ctx.permissions === 'elsewhere') ctx.releaseUnused?.();
+      else await releaseUnused(ctx.settings());
+    }
+  };
   if (ctx.permissions === 'elsewhere') {
     const added = addedFor(key, before, next);
     const denied = () => ctx.notePermission({ key, text: PERMISSION_DENIED });
-    const save = async () => {
-      if (await set(ctx, key, value)) ctx.releaseUnused?.();
-    };
-    if (!added.permissions.length && !added.origins.length) return void save();
+    if (!logs && !added.permissions.length && !added.origins.length) return void save();
     const check = ctx.hasPermission;
     if (!check) return denied();
     void check(key, next, true).then((answer) => {
@@ -97,13 +108,29 @@ function setGuarded(ctx: ItemCtx, key: string, value: unknown): void {
   const asked = requestFor(key, next);
   void asked.then(async (granted) => {
     if (!granted) return ctx.notePermission({ key, text: PERMISSION_DENIED });
-    if (await ctx.update(next)) await releaseUnused(ctx.settings());
+    await save();
   });
 }
 
 /** Keep the confirmation in the row, including on browsers requiring a second click. */
 function withPermissionNote(ctx: ItemCtx, key: string, node: HTMLElement): HTMLElement {
   const n = ctx.permissionNote;
+  const s = ctx.settings();
+  const logsRow = s.chat.usercardLogs === 'twitch-logs' ? 'chat.usercardLogs' : s.chat.usercardNames ? 'chat.usercardNames' : null;
+  if (s.chat.usercardMessages && key === logsRow && needsPermission(key) && !n?.inline) {
+    const status = el('span', {}, 'Checking browser access…');
+    const note = el('div', {className:'perm-note', role:'status'}, status);
+    const check = ctx.permissions === 'elsewhere' ? ctx.hasPermission?.(key, s, false) : hasFor(key, s);
+    void Promise.resolve(check).then(ok => ok === true, () => false).then(granted => {
+      status.textContent = granted ? 'Browser access granted for logs.cyex.app.' :
+        n?.key === key && n.text === PERMISSION_DENIED ? PERMISSION_DENIED : 'Browser access required for logs.cyex.app.';
+      if (granted) return;
+      const button = el('button', {className:'btn', type:'button'}, 'Allow access');
+      button.addEventListener('click', () => setGuarded(ctx, key, getPath(ctx.settings(), key)));
+      note.append(button);
+    });
+    return el('div', {className:'perm'}, node, note);
+  }
   if (n?.key !== key) return node;
   const note = el('p', { className: 'perm-note', role: 'status' }, el('span', {}, n.text));
   if (n.inline) {
