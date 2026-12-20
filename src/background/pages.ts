@@ -1,19 +1,51 @@
 // What the menu over Twitch or Kick asks the background for, since a content script can't:
-// whether an optional permission is already granted (`has-permission`, so a change that needs
-// one saves right away instead of sending the user to the options page), giving back what the
+// checking or requesting an optional permission (`has-permission`), giving back what the
 // saved settings no longer use (`release-unused`, after a switch-off), and opening the options
 // page at a setting. The last one reuses an options tab that is already open:
 // `runtime.openOptionsPage()` focuses it (or opens one), then the page is told where to go. A
 // content script can't list tabs, and `activeTab` doesn't cover other tabs, so the address goes
 // by message; a page that is still loading asks for it once it's up (`options-route-pending`).
 import { OPTIONS_DEEP_LINK, OPTIONS_ROUTE_MESSAGE } from '../menu/button';
-import { hasFor, needsPermission, releaseUnused } from '../permissions';
+import { hasFor, needsPermission, permissionSpec, releaseUnused, type PermissionAnswer } from '../permissions';
+import { ext } from '../ext';
 import { type Settings, load, merge } from '../settings';
 
 /** `has-permission`: only keys from src/permissions.ts; the settings go through `merge` first. Never throws. */
 export async function answerHasPermission(m: { key?: unknown; settings?: unknown }, check: typeof hasFor = hasFor): Promise<boolean> {
   if (typeof m.key !== 'string' || !needsPermission(m.key)) return false;
   return check(m.key, merge(m.settings)).catch(() => false);
+}
+
+// A browser that won't forward the click needs a real extension button. Only
+// that tab can claim its pending request, once. Never pass settings to the frame.
+export function menuPermissions() {
+  const pending = new Map<number, { token: string; spec: ExtPermissions; expires: number }>();
+  return {
+    async ask(tab: number, m: { key?: unknown; settings?: unknown }): Promise<PermissionAnswer> {
+      const api = ext().permissions;
+      if (!api || typeof m.key !== 'string' || !needsPermission(m.key)) return false;
+      const spec = permissionSpec(m.key, merge(m.settings));
+      pending.delete(tab);
+      if (!spec.permissions?.length && !spec.origins?.length) return true;
+      // No await before request. A rejection can mean no user activation,
+      // whereas a resolved false is a refusal and must never prompt again.
+      if (!ext().runtime.getURL('').startsWith('moz-extension:')) {
+        try { return await api.request(spec); } catch { /* use the inline button */ }
+      }
+      if (await api.contains(spec)) return true;
+      const token = crypto.randomUUID();
+      const expires = Date.now() + 60_000;
+      for (const [id, item] of pending) if (item.expires <= Date.now()) pending.delete(id);
+      pending.set(tab, { token, spec, expires });
+      return { token };
+    },
+    take(tab: number, token: unknown) {
+      const item = pending.get(tab);
+      if (!item || item.token !== token) return null;
+      pending.delete(tab);
+      return item.expires > Date.now() ? item.spec : null;
+    },
+  };
 }
 
 /** `release-unused`: reads the saved settings itself (nothing the asker says), then gives back the rest. Never throws. */

@@ -23,12 +23,13 @@ const ENTRIES = {
   background: 'src/background/index.ts',
   popup: 'src/popup/index.ts',
   options: 'src/options/index.ts',
+  permission: 'src/menu/permission.ts',
   onboarding: 'src/onboarding/index.ts',
   theme: 'src/theme/index.ts',
 };
 /** Loaded by the content script with import() on the first press of the menu button: an ES module. */
 const MODULES = { menu: 'src/menu/index.ts' };
-const STATIC = ['src/popup/popup.html', 'src/popup/popup.css', 'src/options/options.html', 'src/options/options.css', 'src/menu/menu.css', 'src/onboarding/onboarding.html', 'src/onboarding/onboarding.css'];
+const STATIC = ['src/popup/popup.html', 'src/popup/popup.css', 'src/options/options.html', 'src/options/options.css', 'src/menu/menu.css', 'src/menu/permission.html', 'src/onboarding/onboarding.html', 'src/onboarding/onboarding.css'];
 const args = process.argv.slice(2);
 const targets = args.filter((t) => t === 'chrome' || t === 'firefox');
 const beta = args.includes('beta');

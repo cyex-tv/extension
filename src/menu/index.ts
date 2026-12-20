@@ -86,10 +86,13 @@ async function build(doc: Document): Promise<Open> {
     channel: () => channelKey(doc.location?.href),
     others: () => parseOthers(doc.documentElement.dataset.cyextvOthers),
     openPage: (page) => void ext().runtime.sendMessage({ type: OPEN_PAGE_MESSAGE, page }).catch(() => {}),
-    hasPermission: (key, next) =>
+    hasPermission: (key, next, ask) =>
       ext()
-        .runtime.sendMessage({ type: HAS_PERMISSION_MESSAGE, key, settings: next })
-        .then((r) => r === true, () => false),
+        .runtime.sendMessage({ type: HAS_PERMISSION_MESSAGE, key, settings: next, ask })
+        .then((r) => {
+          const token = (r as { token?: unknown } | null)?.token;
+          return typeof token === 'string' ? { token } : r === true;
+        }, () => false),
     releaseUnused: () => void ext().runtime.sendMessage({ type: RELEASE_UNUSED_MESSAGE }).catch(() => {}),
     close: () => closeMenu(),
     onTheme: (t, corners) => {

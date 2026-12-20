@@ -163,6 +163,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
 .perm { border-bottom: 1px solid var(--border); }
 .perm:last-child { border-bottom: 0; }
 .perm > .row { border-bottom: 0; }
+.perm-note iframe { display: block; border: 0; width: 106px; height: 28px; border-radius: var(--radius); }
 .perm-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 0 12px 8px; color: var(--muted); font-size: .78rem; }
 .content > .fine { padding: 16px 0 0; border-top: 0; }
 

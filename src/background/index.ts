@@ -8,7 +8,8 @@ import { ONBOARDING_KEY, shouldShow } from '../onboarding/model';
 import { CHATTERINO_RESOLVER_ORIGIN, CYEX_RESOLVER_ORIGIN, HAS_PERMISSION_MESSAGE, RELEASE_UNUSED_MESSAGE } from '../permissions';
 import { type Request, createFetcher } from './fetcher';
 import { createNotifier } from './notify';
-import { answerHasPermission, createOptionsOpener, releaseSaved } from './pages';
+import { answerHasPermission, createOptionsOpener, menuPermissions, releaseSaved } from './pages';
+import { INLINE_PERMISSION_MESSAGE } from '../permissions';
 import { createPreviewer } from './preview';
 
 /** Whether the user granted these optional hosts (never throws; no permissions API: no). */
@@ -19,6 +20,7 @@ const preview = createPreviewer({
   granted: (resolver) => hasOrigins(resolver === 'cyex' ? [CYEX_RESOLVER_ORIGIN, CHATTERINO_RESOLVER_ORIGIN] : [CHATTERINO_RESOLVER_ORIGIN]),
 });
 const notifier = createNotifier({ api: ext });
+const access = menuPermissions();
 const options = createOptionsOpener({ openOptionsPage: () => ext().runtime.openOptionsPage(), sendMessage: (m) => ext().runtime.sendMessage(m) });
 
 // The welcome page, once, on a fresh install (not on updates or browser restarts).
@@ -58,8 +60,15 @@ ext().runtime.onMessage.addListener((message, sender, reply) => {
     preview(m.url, m.resolver === 'chatterino' ? 'chatterino' : 'cyex').then(reply, () => reply({ ok: false, error: 'failed' }));
     return true;
   }
+  if (m?.type === INLINE_PERMISSION_MESSAGE && sender.tab?.id !== undefined) {
+    reply(access.take(sender.tab.id, (m as { token?: unknown }).token));
+    return false;
+  }
   if (m?.type === HAS_PERMISSION_MESSAGE) {
-    answerHasPermission(m as { key?: unknown; settings?: unknown }).then(reply, () => reply(false));
+    const query = m as { key?: unknown; settings?: unknown; ask?: boolean };
+    const result = query.ask && sender.tab?.id !== undefined
+      ? access.ask(sender.tab.id, query) : answerHasPermission(query);
+    result.then(reply, () => reply(false));
     return true;
   }
   if (m?.type === RELEASE_UNUSED_MESSAGE) {

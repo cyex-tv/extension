@@ -33,9 +33,9 @@ describe('manifest flavours', () => {
     expect(m.host_permissions).toContain('http://localhost/*');
   });
 
-  it('exposes only the menu module, and only to the two sites', () => {
-    const m = manifest('chrome', '0.1.0');
-    expect(m.web_accessible_resources).toEqual([{ resources: ['menu.js'], matches: ['https://www.twitch.tv/*', 'https://kick.com/*'] }]);
+  it.each(['chrome', 'firefox'])('limits the menu module and permission button to the two sites on %s', (target) => {
+    const m = manifest(target, '0.1.0');
+    expect(m.web_accessible_resources).toEqual([{ resources: ['menu.js', 'permission.html'], matches: ['https://www.twitch.tv/*', 'https://kick.com/*'] }]);
   });
 });
 

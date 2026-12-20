@@ -76,6 +76,8 @@ export const needsPermission = (key: string): key is PermissionKey => (PERMISSIO
 
 /** The menu over a site asks the background (content scripts have no permissions API). */
 export const HAS_PERMISSION_MESSAGE = 'has-permission';
+export const INLINE_PERMISSION_MESSAGE = 'inline-permission';
+export type PermissionAnswer = boolean | { token: string };
 export const RELEASE_UNUSED_MESSAGE = 'release-unused';
 
 export type Group = 'history' | 'links' | 'notify' | 'translate' | 'usercard' | 'card' | 'badgeSets';
@@ -162,11 +164,15 @@ export function addedFor(key: PermissionKey, before: Settings, next: Settings): 
  * save the change only when it is (else put the switch back). Nothing needed: resolves true.
  */
 export function requestFor(key: PermissionKey, next: Settings): Promise<boolean> {
-  const want = needsFor(key, next);
-  if (!want.permissions.length && !want.origins.length) return Promise.resolve(true);
+  const want = permissionSpec(key, next);
+  if (!want.permissions?.length && !want.origins?.length) return Promise.resolve(true);
   const api = ext().permissions;
   if (!api) return Promise.resolve(false);
-  return api.request(withData(trim(want), groupOf(key), next)).catch(() => false);
+  return api.request(want).catch(() => false);
+}
+
+export function permissionSpec(key: PermissionKey, next: Settings): ExtPermissions {
+  return withData(trim(needsFor(key, next)), groupOf(key), next);
 }
 
 /** Whether everything `s` needs for `key`'s feature is granted (the user can take it back in the browser). */
