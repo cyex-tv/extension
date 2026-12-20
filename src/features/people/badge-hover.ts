@@ -2,6 +2,21 @@
 const BUTTON = '.viewer-card button:has(img[src*="/badges/v1/"]), .cyextv-native-badges button';
 const BADGE = BUTTON + ', .cyextv-cf-badges img';
 
+// Twitch sometimes returns the channel's localized subscriber title even in English.
+export function subscriberTitle(raw: string, months?: string) {
+  const local = /^(?:predplatite[ľl]|předplatitel|odběratel|abonnent|subscriber)\s+(?:na |for )?(\d+)\s*(rok(?:y|ov)?|let|years?|mesiac(?:e|ov)?|měsíc(?:e|ů)?|months?)$/iu.exec(raw.trim());
+  if (local) {
+    const unit = /^(?:rok|let|year)/i.test(local[2]!) ? 'year' : 'month';
+    return 'Subscriber for ' + local[1] + ' ' + unit + (local[1] === '1' ? '' : 's');
+  }
+  if (months && /^\d{1,3}$/.test(months)) {
+    const n = Number(months);
+    if (!n) return 'Subscriber';
+    return 'Subscriber for ' + n + (n === 1 ? ' month' : ' months');
+  }
+  return null;
+}
+
 export function badgeHover(doc: Document) {
   let tip: HTMLElement | null = null;
   let active: Element | null = null;
@@ -17,8 +32,11 @@ export function badgeHover(doc: Document) {
     if (!img) return;
     hide();
     img.dispatchEvent(new Event('cyextv-badge-info',{bubbles:true}));
-    const title = img.dataset.cyextvBadgeName || img.alt || button.getAttribute('aria-label') || img.title;
-    const details = img.dataset.cyextvBadgeInfo || button.getAttribute('aria-description') || img.title;
+    const raw = img.dataset.cyextvBadgeName || img.alt || button.getAttribute('aria-label') || img.title;
+    const english = /^en(?:-|$)/i.test(doc.documentElement.lang || 'en');
+    const sub = english && (subscriberTitle(raw, img.dataset.cyextvSubMonths) || subscriberTitle(img.alt));
+    const title = sub || raw;
+    const details = sub ? '' : img.dataset.cyextvBadgeInfo || button.getAttribute('aria-description') || img.title;
     if (!title && !details) return;
     active = button;
     tip = doc.createElement('div');

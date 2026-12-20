@@ -10,7 +10,9 @@ export function actionsCss(messageSelector: string): string {
    lines keep their height; hidden until the line is hovered or a button in it has focus. A line the
    site doesn't position itself is marked by addAction and made the row's anchor here; one the site
    positions (Kick's list places every line with position: absolute) is left exactly as it is. */
-[data-cyextv-anchor] { position: relative; }
+/* A low priority fallback leaves the site's own relative/absolute layout intact.
+   Never force style recalculation between two consecutive chat writes. */
+@layer cyextv-anchor { :where([data-cyextv-anchor]) { position: relative; } }
 .${ROW_CLASS} { position: absolute; top: 2px; right: 44px; z-index: 2; display: inline-flex; gap: 2px; padding: 1px;
   border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 4px;
   background: var(--color-background-base, var(--color-background-body, #18181b)); opacity: 0; pointer-events: none; transition: opacity .12s ease; }
@@ -54,7 +56,7 @@ export function addAction(message: Element, action: Action): HTMLButtonElement {
     row = doc.createElement('span');
     row.className = ROW_CLASS;
     row.setAttribute('data-cyextv', '');
-    const position = doc.defaultView?.getComputedStyle(message).position ?? '';
+    const position = (message as HTMLElement).style?.position ?? '';
     if (position === '' || position === 'static') message.setAttribute('data-cyextv-anchor', '');
     message.append(row);
   }
@@ -87,7 +89,10 @@ export function addAction(message: Element, action: Action): HTMLButtonElement {
 export function removeActions(doc: Document, id: string): void {
   doc.querySelectorAll(`.${ROW_CLASS} [data-action="${id}"]`).forEach((b) => b.remove());
   doc.querySelectorAll(`.${ROW_CLASS}`).forEach((r) => {
-    if (!r.childElementCount) r.remove();
+    if (!r.childElementCount) {
+      r.parentElement?.removeAttribute('data-cyextv-anchor');
+      r.remove();
+    }
   });
   removeActionStyles(doc);
 }

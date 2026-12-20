@@ -84,9 +84,18 @@ export function publicCard(link: HTMLAnchorElement) {
 
 /** Only copy display text from the badge under the pointer. */
 export function badgeInfo(img: HTMLImageElement) {
+  delete img.dataset.cyextvBadgeName;
+  delete img.dataset.cyextvBadgeInfo;
+  delete img.dataset.cyextvSubMonths;
   const badge = climb(img, 16, p => {
     for (const v of [p.badge, p.badgeData, p.badgeVersion, p]) {
-      if (!isProps(v) || typeof v.description !== 'string' || !v.description) continue;
+      if (!isProps(v)) continue;
+      const set = v.setID ?? v.setId ?? v.set_id ?? v.badgeSetID;
+      const months = String(v.version ?? v.versionID ?? '');
+      if (set === 'subscriber' && /^\d{1,4}$/.test(months)) {
+        img.dataset.cyextvSubMonths = months;
+      }
+      if (typeof v.description !== 'string' || !v.description) continue;
       const name = v.title ?? v.displayName ?? v.name;
       if (typeof name === 'string') return {name, description:v.description};
     }
@@ -101,7 +110,7 @@ export function badgeInfo(img: HTMLImageElement) {
 const BADGE_NAME = /^[a-z0-9_-]{1,40}$/;
 
 /** A Twitch chat line's `props.message` object, or null. */
-function twitchMessage(el: Element): Props | null {
+export function twitchMessage(el: Element): Props | null {
   return climb(el, 8, (p) => (isProps(p.message) && 'user' in p.message ? p.message : null));
 }
 
@@ -117,8 +126,7 @@ function badgeList(names: Iterable<string>): string {
  * suspicious-user treatment (a key with "lowtrust" or "suspicious" whose value mentions monitoring
  * or restricting), and true booleans whose key says "returning" or "raid". Anything else is ignored.
  */
-export function twitchLine(el: Element): { id: string | null; badges: string; flags: string } {
-  const m = twitchMessage(el);
+export function twitchLine(el: Element, m = twitchMessage(el)): { id: string | null; badges: string; flags: string } {
   if (!m) return { id: null, badges: '', flags: '' };
   const id = typeof m.id === 'string' && /^[0-9a-f-]{36}$/i.test(m.id) ? m.id : null;
   const badges = isProps(m.badges) ? badgeList(Object.keys(m.badges)) : '';
@@ -178,8 +186,7 @@ export function kickBadges(el: Element): string {
  * chat session (a source room id on the message that isn't the channel's). The source field has
  * no documented name, so a few are looked for: `sourceRoomID`, `sourceChannelID`, `source.roomID`.
  */
-export function twitchKinds(el: Element, channelId: string | null): { action: boolean; shared: boolean } {
-  const m = twitchMessage(el);
+export function twitchKinds(el: Element, channelId: string | null, m = twitchMessage(el)): { action: boolean; shared: boolean } {
   if (!m) return { action: false, shared: false };
   const action = m.messageType === 1 || m.type === 'action';
   const source = isProps(m.source) ? m.source : isProps(m.sourceData) ? m.sourceData : null;
@@ -288,8 +295,7 @@ const LOGIN_LIKE = /^[a-z0-9_]{2,25}$/;
 const loginOf = (v: unknown): string | null => (typeof v === 'string' && LOGIN_LIKE.test(v.toLowerCase()) ? v.toLowerCase() : null);
 
 /** Who a Twitch line replies to (`message.reply.parentUserLogin`), and whether it was highlighted with channel points. */
-export function twitchExtras(el: Element): { reply: string | null; redeemed: boolean } {
-  const m = twitchMessage(el);
+export function twitchExtras(el: Element, m = twitchMessage(el)): { reply: string | null; redeemed: boolean } {
   if (!m) return { reply: null, redeemed: false };
   const r = isProps(m.reply) ? m.reply : null;
   const reply = r ? (loginOf(r.parentUserLogin) ?? loginOf(r.parentLogin) ?? loginOf(r.parentDisplayName)) : loginOf(m.replyParentUserLogin);

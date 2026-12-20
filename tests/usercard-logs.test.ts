@@ -3,6 +3,7 @@
 // on what crosses into the content script, the source order, logs.cyex.app, the card's list, the
 // settings, and the menu's permission questions to the background.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { subscriberTitle } from '../src/features/people/badge-hover';
 import { EmoteIndex } from '../src/chat/index';
 import { answerHasPermission, releaseSaved } from '../src/background/pages';
 import { allowed, optionalOrigin } from '../src/background/fetcher';
@@ -259,7 +260,7 @@ describe('logs.cyex.app', () => {
   it('reads the IRC lines into card lines with Twitch emotes', () => {
     const { lines, count } = readLogLines({ messages: [{ raw: raw(UUID1, 1764500000000, 'Kappa hi') }, { raw: 'junk' }, 5] });
     expect(count).toBe(3);
-    expect(lines).toEqual([{ id: UUID1, at: 1764500000000, deleted: false, parts: [{ text: 'Kappa', emote: '25' }, { text: ' hi' }] }]);
+    expect(lines).toEqual([{ id: UUID1, at: 1764500000000, name: 'Vay', badges: [], deleted: false, parts: [{ text: 'Kappa', emote: '25' }, { text: ' hi' }] }]);
     expect(readLogLines(null).lines).toEqual([]);
   });
 
@@ -290,6 +291,21 @@ describe('logs.cyex.app', () => {
 });
 
 describe('the card’s list', () => {
+  it('keeps the display name and badges recorded with each historical message', () => {
+    const raw = '@badges=moderator/1,subscriber/48;display-name=Vay;tmi-sent-ts=1764500000000;user-id=77 :vay!vay@vay.tmi.twitch.tv PRIVMSG #chan :hello';
+    const {lines} = readLogLines({messages:[{raw}]});
+    const row = lineRow(document, lines[0]!, () => undefined, {animations:'on', tooltips:true}, Date.now());
+    expect(row.querySelector('bdi')?.textContent).toBe('Vay');
+    expect([...row.querySelectorAll('.cyextv-uc-tag')].map(t => t.textContent)).toEqual(['moderator','Sub · 48 mo']);
+    expect(row.querySelector('.cyextv-uc-text')?.textContent).toBe('hello');
+  });
+
+  it('renders English subscriber tenure without changing unrelated badge titles', () => {
+    expect(subscriberTitle('Predplatiteľ na 4 roky')).toBe('Subscriber for 4 years');
+    expect(subscriberTitle('Subscriber', '1')).toBe('Subscriber for 1 month');
+    expect(subscriberTitle('Video Games Day')).toBeNull();
+  });
+
   it('draws text with textContent, our emotes from the index, Twitch emotes by checked id', () => {
     const index = new EmoteIndex(['7tv']);
     index.setSets([{ provider: '7tv', scope: 'channel', id: 's', emotes: [{ provider: '7tv', id: 'e1', name: 'catJAM', animated: false, images: [{ scale: 1, url: 'https://cdn.7tv.app/emote/e1/1x.webp', width: 28, height: 28 }] }] } as never]);

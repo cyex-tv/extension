@@ -13,6 +13,7 @@ import {
   type LineSource,
   type NameChange,
   type SourceId,
+  type LineIdentity,
   FROM_TEXT,
   day,
   emptyText,
@@ -26,7 +27,7 @@ import {
   twitchSource,
 } from './card-logs';
 
-export type Entry = { time: number; text: string };
+export type Entry = LineIdentity & { time: number; text: string; id?: string };
 
 export const PER_USER = 50;
 export const MAX_USERS = 2000;
@@ -43,10 +44,10 @@ export class MessageLog {
     private maxUsers = MAX_USERS,
   ) {}
 
-  add(login: string, text: string, time: number): void {
+  add(login: string, text: string, time: number, identity?: LineIdentity & { id?: string }): void {
     const list = this.users.get(login) ?? [];
     this.users.delete(login);
-    list.push({ time, text });
+    list.push({ time, text, ...identity });
     if (list.length > this.perUser) list.splice(0, list.length - this.perUser);
     this.users.set(login, list);
     if (this.users.size > this.maxUsers) this.users.delete(this.users.keys().next().value as string);
@@ -100,12 +101,15 @@ const CSS = `
 [${SECTION}]{color:inherit;font-size:13px;padding:10px 12px;border-top:1px solid ${BORDER};text-align:left}
 [${SECTION}] .cyextv-uc-head{display:flex;align-items:center;gap:6px;font-weight:600;margin-bottom:6px}
 [${SECTION}] .cyextv-uc-count{font-weight:400;padding:0 6px;border:1px solid ${BORDER};border-radius:3px;font-variant-numeric:tabular-nums}
-[${SECTION}] .cyextv-uc-list{max-height:min(32vh,280px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:3px}
-[${SECTION}] .cyextv-uc-row{display:flex;gap:10px;line-height:1.45;padding:3px 0}
+[${SECTION}] .cyextv-uc-list{max-height:clamp(84px,17dvh,158px);scrollbar-width:thin;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:3px}
+[${SECTION}] .cyextv-uc-row{display:flex;gap:7px;line-height:1.4;padding:2px 0}
 [${SECTION}] .cyextv-uc-row + .cyextv-uc-row{border-top:1px solid color-mix(in srgb,currentColor 6%, transparent)}
 [${SECTION}] .cyextv-uc-time{flex:none;opacity:.7;font-size:12px;font-variant-numeric:tabular-nums}
 [${SECTION}] .cyextv-uc-dated .cyextv-uc-time{min-width:6.4em}
-[${SECTION}] .cyextv-uc-text{min-width:0;overflow-wrap:anywhere}
+[${SECTION}] .cyextv-uc-body{min-width:0;overflow-wrap:anywhere}
+[${SECTION}] .cyextv-uc-name{font-weight:600}
+[${SECTION}] .cyextv-uc-badge{width:auto;height:15px;max-width:24px;object-fit:contain;vertical-align:-2px;margin-right:3px}
+[${SECTION}] .cyextv-uc-tag{display:inline-block;font-size:11px;line-height:15px;border:1px solid #8886;padding:0 3px;margin-right:3px}
 [${SECTION}] .cyextv-uc-row[data-deleted] .cyextv-uc-text{text-decoration:line-through;opacity:.6}
 [${SECTION}] .cyextv-uc-text .cyextv-emote img,[${SECTION}] .cyextv-uc-emote{height:20px;width:auto;vertical-align:middle;margin:-3px 0}
 [${SECTION}] .cyextv-uc-empty{opacity:.6}
@@ -187,13 +191,20 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
   if (fetched && hooks) {
     const today = stamp(hooks.now, hooks.now).text;
     if (fetched.some((l) => stamp(l.at, hooks.now).text !== today)) list.classList.add('cyextv-uc-dated');
-    for (const l of fetched) list.append(lineRow(doc, l, hooks.find, hooks.opts, hooks.now));
+    // Match exact messages only. The latest badges may not be the ones worn then.
+    const snapshots = new Map(log.latest(login, PER_USER).filter(e => e.id).map(e => [e.id, e]));
+    for (const l of fetched) {
+      const local = snapshots.get(l.id);
+      const line = { ...l, name: l.name || local?.name || login };
+      if (local?.badges?.length) line.badges = local.badges;
+      list.append(lineRow(doc, line, hooks.find, hooks.opts, hooks.now));
+    }
   } else {
     const entries = log.latest(login, SHOWN);
     if (!entries.length) list.append(div(doc, 'cyextv-uc-empty', EMPTY));
     for (const e of entries) {
       if (hooks) {
-        list.append(lineRow(doc, { id: '', at: e.time, parts: [{ text: e.text }], deleted: false }, hooks.find, hooks.opts, hooks.now));
+        list.append(lineRow(doc, { id: '', name:e.name ?? login, ...(e.badges ? { badges:e.badges } : {}), at: e.time, parts: [{ text: e.text }], deleted: false }, hooks.find, hooks.opts, hooks.now));
         continue;
       }
       const row = div(doc, 'cyextv-uc-row');
@@ -447,10 +458,22 @@ export function usercardMessages(): Feature {
         lookup = null;
         shown = null;
       }
-      log.add(info.login, info.text, ctx.now());
+      // Capture the badges on this line, never today's profile badges for old messages.
+      const badges: NonNullable<LineIdentity['badges']> = [];
+      for (const img of _m.querySelectorAll<HTMLImageElement>('img.chat-badge,[data-a-target="chat-badge"] img,.cyextv-badges img')) {
+        const src = img.currentSrc || img.src;
+        if (src.length <= 2048 && /^https:\/\//.test(src)) badges.push({ src, label: (img.alt || img.title).slice(0, 100) });
+        if (badges.length >= 12) break;
+      }
+      const name = ctx.site.nameElement(_m)?.textContent?.trim().slice(0,60) || info.login;
+      const messageId = _m.getAttribute('data-cyextv-msgid');
+      log.add(info.login, info.text, ctx.now(), { name, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}) });
       if (info.sender && /^\d{1,20}$/.test(info.sender)) log.setId(info.login, info.sender);
       // While a card is open: its count, or the person it shows, may have changed.
-      if (shown?.login === info.login) schedule();
+      if (shown?.login === info.login && !lookup?.view.lines?.length) {
+        shown.sig = ''; // Count stops growing when the oldest local message rolls off.
+        schedule();
+      }
     },
     stop() {
       ctx?.doc.removeEventListener(LOGS_GRANTED, retryLogs);

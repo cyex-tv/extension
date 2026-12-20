@@ -109,6 +109,9 @@ export function startMenuButton(site: Site, doc: Document, onpress: (button: HTM
   };
   // Our own move is a mutation too; it must not ask for another check, or the checks never end.
   const observer = new MutationObserver((records) => {
+    if (timer) return;
+    if (host?.isConnected && records.every(r => r.target instanceof Element &&
+        r.target.closest('[data-test-selector="chat-scrollable-area__message-container"],#chatroom-messages'))) return;
     const ours = (n: Node) => n === host;
     if (host?.isConnected && records.every((r) => [...r.addedNodes].every(ours) && [...r.removedNodes].every(ours))) return;
     later();

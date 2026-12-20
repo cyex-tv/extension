@@ -317,6 +317,10 @@ export class App {
     if (this.stopped || request !== this.channelRequest) return false;
     if (!ch || (this.channel && ch.id === this.channel.id && ch.platform === this.channel.platform)) return false;
     this.channel = ch;
+    // Standalone channel sync can precede the chat observer and the first draw.
+    if (!this.observer) for (const line of this.doc.querySelectorAll('[data-cyextv-uid]')) {
+      this.indexLine(line, this.deps.site.sender(line) ?? undefined);
+    }
     if (this.deps.local) this.usage?.watch(ch, this.deps.local);
     this.styleAppearance();
     this.presence?.stop();
@@ -551,11 +555,49 @@ export class App {
     }
   };
 
-  // One pass over tagged lines per batch, even for a catalog with thousands of users.
+  // Cosmetic events frequently arrive one user at a time. Index processed lines
+  // only. Newly queued lines read the current look on their first draw.
+  private readonly bySender = new Map<string, Set<WeakRef<Element>>>();
+  private readonly indexed = new WeakMap<Element, { id: string; ref: WeakRef<Element> }>();
+  private untilSweep = 256;
+  private indexLine(line: Element, id: string | undefined) {
+    const previous = this.indexed.get(line);
+    if (previous?.id === id) return;
+    if (previous) {
+      this.bySender.get(previous.id)?.delete(previous.ref);
+      this.indexed.delete(line);
+    }
+    if (!id) return;
+    const ref = new WeakRef(line);
+    let bucket = this.bySender.get(id);
+    if (!bucket) this.bySender.set(id, bucket = new Set());
+    bucket.add(ref);
+    this.indexed.set(line, { id, ref });
+    if (--this.untilSweep > 0) return;
+    this.untilSweep = 256;
+    for (const [key, entries] of this.bySender) {
+      for (const entry of entries) {
+        const node = entry.deref();
+        if (!node?.isConnected) {
+          entries.delete(entry);
+          if (node) this.indexed.delete(node);
+        }
+      }
+      if (!entries.size) this.bySender.delete(key);
+    }
+  }
+
   private linesFor(users: string[]) {
-    const wanted = new Set(users.filter(id => /^\d+$/.test(id)));
-    if (!wanted.size) return [];
-    return [...this.doc.querySelectorAll('[data-cyextv-uid]')].filter(line => wanted.has(line.getAttribute('data-cyextv-uid')!));
+    const lines: Element[] = [];
+    for (const id of new Set(users)) {
+      const bucket = this.bySender.get(id);
+      if (!bucket) continue;
+      for (const ref of bucket) {
+        const line = ref.deref();
+        if (line?.isConnected && line.getAttribute('data-cyextv-uid') === id) lines.push(line);
+      }
+    }
+    return lines;
   }
 
   /** A chatter's badge or paint changed: redraw those parts of their messages on screen. */
@@ -609,13 +651,14 @@ export class App {
     const replay = this.deps.site.replay?.(message) ?? false;
     if (replay && this.settings.page?.replay === false) return;
     const sender = this.deps.site.sender(message) ?? undefined;
+    this.indexLine(message, sender);
     const body = this.deps.site.body(message);
     // Features see each message once (a message is processed again when its sender's personal
     // emotes or looks arrive).
     const fresh = !this.seen.has(message);
     // Earlier lines we drew from the chat history count like the backlog at load: never news.
     if (!arrived.has(message)) arrived.set(message, message.hasAttribute('data-cyextv-history') ? 0 : this.now());
-    const info = { sender: sender ?? null, login: this.deps.site.login(message), text: body ? textOf(body) : '', at: arrived.get(message)! };
+    const info = { sender: sender ?? null, login: fresh || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? textOf(body) : '', at: arrived.get(message)! };
     // The page bridge can attach the sender ID a frame after the text.
     // Presence consumes a pending local send only once, even on redraw.
     if (sender && !replay) this.presence?.message(info.login, sender, info.at);
@@ -945,6 +988,7 @@ export class App {
       });
     };
     const add = (m: Element) => {
+      if (pending.has(m)) return;
       pending.add(m);
       if (pending.size <= PENDING_MAX) return;
       // A tab that can't flush (hidden, a frame never comes) must not keep every message the site
@@ -1123,6 +1167,7 @@ export class App {
   stop({ restoreText = false } = {}) {
     this.usage?.stop();
     this.stopped = true;
+    this.bySender.clear();
     this.drawTicket++;
     this.drawing.clear();
     delete this.doc.documentElement.dataset.cyextvCorners;
