@@ -51,6 +51,9 @@ export function chatPause(): Feature {
   let userUntil = 0;
   let userMoved = false;
   let count = 0;
+  let pendingPin = false;
+  let nextLookup = 0;
+  let retryHover = 0;
   let pill: HTMLElement | null = null;
   let stillTimer: ReturnType<typeof setTimeout> | null = null;
   /** The pill was clicked: hover doesn't pause again until the pointer leaves chat. */
@@ -165,7 +168,13 @@ export function chatPause(): Feature {
   // Hover: over the chat's scroll area.
   const inChat = (t: EventTarget | null) => {
     if (!ctx || !(t instanceof Node)) return false;
-    if (!box?.isConnected) box = ctx.site.chatScroller?.(ctx.doc) ?? null;
+    if (!box?.isConnected) {
+      // Browse pages often have no chat. Avoid a document scan on every mouse sample.
+      const time = now();
+      if (time < nextLookup && !(t instanceof Element && t.closest('.chat-list--default,#chatroom-messages'))) return false;
+      nextLookup = time + 500;
+      box = ctx.site.chatScroller?.(ctx.doc) ?? null;
+    }
     return !!box && box.contains(t);
   };
   const onOver = (e: Event) => {
@@ -178,6 +187,8 @@ export function chatPause(): Feature {
       return set('hover', false);
     }
     if (hoverOff) return;
+    if (!pinned && e.type === 'mousemove' && now() < retryHover) return;
+    if (!pinned) retryHover = now() + 120;
     set('hover', true);
     const still = ctx.settings.chat.pauseStill;
     if (still > 0) {
@@ -221,8 +232,15 @@ export function chatPause(): Feature {
     message(_m, info) {
       if (!pinned || info.at === 0) return;
       count++;
-      pin();
-      drawPill();
+      // Read geometry once after the batch of message writes.
+      if (!pendingPin) {
+        pendingPin = true;
+        queueMicrotask(() => {
+          pendingPin = false;
+          if (pinned) pin();
+        });
+      }
+      if (count <= 1000 || !pill?.isConnected) drawPill();
     },
     stop() {
       const c = ctx;

@@ -19,7 +19,9 @@ import type { FetchJson } from '../../providers/types';
 import type { UsercardLogs } from '../../settings';
 import { fragments, parseIrc, toLine } from '../history/irc';
 
-export type CardLine = { id: string; at: number; parts: Part[]; deleted: boolean };
+export type LineBadge = { label: string; src?: string };
+export type LineIdentity = { name?: string; badges?: LineBadge[] };
+export type CardLine = LineIdentity & { id: string; at: number; parts: Part[]; deleted: boolean };
 export type SourceId = 'twitch' | 'logs';
 export type Failure = 'permission' | 'opted-out' | 'failed';
 export type PageResult = { kind: 'lines'; lines: CardLine[]; next: string | null } | { kind: 'none' } | { kind: 'error'; reason: Failure };
@@ -103,7 +105,10 @@ export function readLogLines(data: unknown): { lines: CardLine[]; count: number 
     const l = irc ? toLine(irc) : null;
     if (!l || l.kind !== 'message' || !l.at) continue;
     const parts = fragments(l.text, l.emotes).map((f): Part => (f.kind === 'emote' ? { text: f.name, emote: f.id } : { text: cleanText(f.text) }));
-    lines.push({ id: l.id, at: l.at, parts, deleted: l.deleted });
+    lines.push({ id: l.id, at: l.at, parts, deleted: l.deleted, name: l.displayName,
+      badges: l.badges.slice(0, 12).map(({name, version}) => ({
+        label: name === 'subscriber' && /^[1-9]\d{0,2}$/.test(version) ? 'Sub · ' + version + ' mo' : name.replaceAll('-', ' '),
+      })) });
   }
   return { lines, count: m.length };
 }
@@ -216,7 +221,32 @@ export function lineRow(doc: Document, l: CardLine, find: Find, opts: RenderOpti
       else x.append(emoteElement(doc, tok, opts));
     }
   }
-  row.append(t, x);
+  const body = doc.createElement('span');
+  body.className = 'cyextv-uc-body';
+  for (const badge of l.badges ?? []) {
+    if (badge.src && /^https:\/\//.test(badge.src)) {
+      const img = doc.createElement('img');
+      img.className = 'cyextv-uc-badge';
+      img.src = badge.src;
+      img.alt = img.title = badge.label;
+      img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      body.append(img);
+    } else {
+      const chip = doc.createElement('span');
+      chip.className = 'cyextv-uc-tag';
+      chip.textContent = badge.label;
+      body.append(chip);
+    }
+  }
+  if (l.name) {
+    const name = doc.createElement('bdi');
+    name.className = 'cyextv-uc-name';
+    name.textContent = l.name;
+    body.append(name, ': ');
+  }
+  body.append(x);
+  row.append(t, body);
   return row;
 }
 

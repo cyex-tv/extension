@@ -38,10 +38,10 @@ const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
 ${HEADER_CSS}
 :is([data-a-target="viewer-card"],[data-test-selector="viewer-card"],.viewer-card):has(> [${ATTR}]){
-  max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  max-height:min(76dvh,660px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
 }
 [${ATTR}][hidden]{display:none}
-[${ATTR}]{color:inherit;font-size:13px;line-height:1.4;padding:10px 12px;border-top:1px solid ${BORDER};text-align:left;display:grid;gap:6px}
+[${ATTR}]{color:inherit;font-size:13px;line-height:1.3;padding:7px 10px;border-top:1px solid ${BORDER};text-align:left;display:grid;gap:4px}
 [${ATTR}] .cyextv-cf-chips,[${ATTR}] .cyextv-cf-badges,[${ATTR}] .cyextv-cf-buttons{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 [${ATTR}] .cyextv-cf-chip{padding:0 6px;border:1px solid ${BORDER};border-radius:3px;line-height:18px;white-space:nowrap}
 [${ATTR}] .cyextv-cf-badges img{height:16px;width:auto;max-width:28px;object-fit:contain}
@@ -383,9 +383,12 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     extras = null;
     fillFacts(el, f, c.settings.card, hooks(c, f));
     if (!header) return;
+    header.setRoles(el.querySelector<HTMLElement>('.cyextv-cf-chips'));
+    el.hidden = !el.childElementCount;
     const row = el.querySelector<HTMLElement>('.cyextv-cf-badges');
     if (!row) return;
     extras = row;
+    if (el.childElementCount === 1) el.hidden = true;
     const grid = el.parentElement?.querySelector('.cyextv-native-badges');
     if (grid) grid.prepend(row);
     else (header.banner.closest('.viewer-card-header__background') ?? header.banner).after(row);

@@ -27,6 +27,7 @@ import {
   twitchExtras,
   twitchFirst,
   twitchKinds,
+  twitchMessage,
   twitchLine,
   twitchNotice,
   twitchPlayerStats,
@@ -52,22 +53,25 @@ const html = document.documentElement;
 
 function tag(el: Element) {
   if (el.hasAttribute('data-cyextv-uid')) return;
-  const id = kick ? kickSender(el) : twitchSender(el);
-  if (!kick && twitchFirst(el)) el.setAttribute('data-cyextv-first', '');
+  const message = kick ? null : twitchMessage(el);
+  const user = message?.user as {userID?: unknown} | undefined;
+  const id = kick ? kickSender(el) : typeof user?.userID === 'string' && /^\d+$/.test(user.userID)
+    ? user.userID : twitchSender(el);
+  if (!kick && (typeof message?.isFirstMsg === "boolean" ? message.isFirstMsg : twitchFirst(el))) el.setAttribute('data-cyextv-first', '');
   if (kick) {
     const badges = kickBadges(el);
     if (badges) el.setAttribute('data-cyextv-badges', badges);
   } else {
-    const line = twitchLine(el);
+    const line = twitchLine(el, message);
     if (line.id) el.setAttribute('data-cyextv-msgid', line.id);
     if (line.badges) el.setAttribute('data-cyextv-badges', line.badges);
     if (line.flags) el.setAttribute('data-cyextv-flags', line.flags);
     // Chat features: /me lines (`data-cyextv-action`), shared chat lines from other channels (`data-cyextv-shared`).
-    const kinds = twitchKinds(el, html.dataset.cyextvChannel ?? null);
+    const kinds = twitchKinds(el, html.dataset.cyextvChannel ?? null, message);
     if (kinds.action) el.setAttribute('data-cyextv-action', '');
     if (kinds.shared) el.setAttribute('data-cyextv-shared', '');
     // Built-in highlights: who the line replies to, and channel-point highlights.
-    const extras = twitchExtras(el);
+    const extras = twitchExtras(el, message);
     if (extras.reply) el.setAttribute('data-cyextv-reply', extras.reply);
     if (extras.redeemed) el.setAttribute('data-cyextv-redeemed', '');
   }
@@ -94,6 +98,11 @@ function tagNotice(el: Element) {
 
 /** Tags the chat lines (and notice rows, replay lines) in or at `root`. */
 function tagIn(root: Element | Document, replay = !!document.querySelector(TWITCH_REPLAY_LIST)) {
+  // An ordinary chat line cannot contain another line or a notice.
+  if (!kick && root instanceof Element && root.matches(TWITCH_MESSAGE)) {
+    tag(root);
+    return;
+  }
   const each = (sel: string, fn: (el: Element) => void) => {
     if (root instanceof Element && root.matches(sel)) fn(root);
     root.querySelectorAll(sel).forEach(fn);
@@ -212,7 +221,7 @@ new MutationObserver((records) => {
       let parent = n.parentElement;
       while (parent && !batch.has(parent)) parent = parent.parentElement;
       if (parent) continue;
-      const replay = !kick && !!(n.closest(TWITCH_REPLAY_LIST) || n.querySelector(TWITCH_REPLAY_LIST));
+      const replay = !kick && !n.matches(TWITCH_MESSAGE) && !!(n.closest(TWITCH_REPLAY_LIST) || n.querySelector(TWITCH_REPLAY_LIST));
       tagIn(n, replay);
     }
     soonMeta();

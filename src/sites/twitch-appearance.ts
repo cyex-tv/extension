@@ -126,6 +126,18 @@ export function twitchLayoutCss(s: Appearance): string {
   html body :is([data-a-target="follow-button"], [data-test-selector="follow-button"]):hover:not(:disabled):not([aria-disabled="true"]) {
     background-color: color-mix(in srgb, ${c}, ${ink} 8%) !important;
   }
+  /* Keep the Glitch mark in Twitch's palette, including the home link in creator tools. */
+  html body :is([data-a-target="home-link"], [data-a-target="twitch-logo"], .tw-twitch-logo, .tw-logo, .top-nav__logo, .tw-svg--twitch) {
+    --color-twitch-purple: #9147ff !important;
+    --color-twitch-purple-9: #9147ff !important;
+    --color-brand: #9147ff !important;
+    --color-text-brand: #9147ff !important;
+    color: #9147ff !important;
+  }
+  html body :is([data-a-target="home-link"], [data-a-target="twitch-logo"], .tw-twitch-logo, .top-nav__logo) svg {
+    color:#9147ff !important;
+    fill:currentColor !important;
+  }
   html .tw-root--theme-light, html.tw-root--theme-light body {
     --cyextv-link: ${ink === '#000' ? 'var(--color-twitch-purple-5)' : c};
   }

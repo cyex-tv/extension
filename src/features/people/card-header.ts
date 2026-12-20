@@ -73,10 +73,12 @@ function sevenLogo(doc: Document) {
 }
 
 export const HEADER_CSS = `
-.viewer-card-header__banner:has(.cyextv-tools){position:relative;box-sizing:border-box;min-height:92px!important;height:auto!important;padding-bottom:29px!important}
-.viewer-card-header__background:has(.cyextv-tools),.viewer-card-header__overlay:has(.cyextv-tools){height:auto!important;min-height:96px!important}
-.channel-root__right-column:has(.viewer-card),.viewer-card-layer:has(.viewer-card){z-index:2147482900!important}
-[class*="Layout-"]:has(> div > .right-column .viewer-card){min-height:0!important;overflow:visible!important}
+.viewer-card-header__banner:has(.cyextv-tools){position:relative;box-sizing:border-box;min-height:80px!important;height:auto!important;padding-bottom:29px!important}
+.viewer-card-header__background:has(.cyextv-tools),.viewer-card-header__overlay:has(.cyextv-tools){height:auto!important;min-height:80px!important}
+.viewer-card-layer:has(.viewer-card){z-index:20!important}
+.cyextv-card-roles{display:flex;gap:3px;position:absolute;left:62px;bottom:28px;max-width:calc(100% - 70px);overflow:hidden}
+.cyextv-card-roles .cyextv-cf-chip{font:600 11px/16px system-ui;background:#18181bd9;color:#efeff1;padding:0 4px;border:1px solid #ffffff38;border-radius:3px;white-space:nowrap}
+.viewer-card-header__banner:has(.cyextv-card-roles){padding-bottom:48px!important;min-height:105px!important}
 .cyextv-paint-hint{position:absolute;left:62px;bottom:5px;max-width:40%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:3px;background-size:cover;color:white;font:600 11px/19px system-ui;padding:0 6px;text-shadow:0 1px 3px #000;box-shadow:inset 0 0 0 20px #0005}
 .cyextv-tools svg.cyextv-seven-logo,.cyextv-pic-switch svg.cyextv-seven-logo{width:16px;height:13px;stroke:none;fill:currentColor}
 .cyextv-badge-tip{position:fixed;z-index:2147482999;background:#343436;border:1px solid #ffffff24;box-shadow:0 4px 14px #0005;box-sizing:border-box;width:max-content;max-width:min(260px,100vw - 8px);border-radius:3px;padding:7px 9px;color:#c5c5ca;pointer-events:none;text-align:left;font:12px/1.45 system-ui;overflow:hidden;overflow-wrap:anywhere}
@@ -134,6 +136,15 @@ export class CardHeader {
   private bar: HTMLElement;
   private copy: HTMLElement;
   private hint: HTMLElement;
+  private roles?: HTMLElement;
+
+  setRoles(row: HTMLElement | null) {
+    this.roles?.remove();
+    this.roles = row ?? undefined;
+    if (!row) return;
+    row.classList.add('cyextv-card-roles');
+    this.banner.append(row);
+  }
   private fallback: Awaited<ReturnType<typeof equipped>>;
   private selector: HTMLButtonElement;
   private pictures = new Map<string, HTMLImageElement>();
@@ -171,7 +182,7 @@ export class CardHeader {
       const path = doc.createElementNS(svg.namespaceURI,'path');
       path.setAttribute('d',icons[glyph]);
       if (glyph === 'twitch') {
-        path.setAttribute('fill','currentColor');
+        path.setAttribute('fill','#9147ff');
         path.setAttribute('stroke','none');
       }
       svg.append(path);
@@ -324,6 +335,7 @@ export class CardHeader {
     this.closed = true;
     this.bar.remove();
     this.copy.remove();
+    this.roles?.remove();
     this.hint.remove();
     this.selector.remove();
     for (const img of this.pictures.values()) img.remove();
