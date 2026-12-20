@@ -185,6 +185,11 @@ describe('emote clicks', () => {
     notice.insertAdjacentHTML('afterend','<button>Chat paused due to scroll</button>');
     await Promise.resolve();
     expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(2);
+    notice.insertAdjacentHTML('afterend','<div data-a-target="chat-paused-footer"><button><span>Chat paused due to scroll</span></button></div>');
+    await Promise.resolve();
+    const footer = document.querySelector('[data-a-target="chat-paused-footer"]')!;
+    expect(footer.hasAttribute('data-cx-scroll-notice')).toBe(false);
+    expect(footer.querySelector('button')?.hasAttribute('data-cx-scroll-notice')).toBe(true);
     f.stop!();
     expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(0);
   });

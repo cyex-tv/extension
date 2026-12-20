@@ -3,14 +3,17 @@ import type { Feature } from '../types';
 const KEY = 'twitchChatWidth';
 const COLUMN = '.channel-root__right-column';
 const CSS = `
-:is(.chat-paused-footer,[data-a-target="chat-paused-footer"],[class*="chat-paused-footer"],[data-cx-scroll-notice]) :is(button,[role="button"]),
+/* Keep Twitch's positioning wrapper, but draw only one surface on the actual control. */
+html body .chat-list--default :is([class*="chat-paused-footer"],[data-a-target="chat-paused-footer"]):has([data-cx-scroll-notice]),
+html body .chat-list--default div:has(>[data-cx-scroll-notice]:only-child){
+ background:transparent!important;box-shadow:none!important;border:0!important;border-radius:0!important}
 html body [data-cx-scroll-notice],html body .cyextv-paused>button{
  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;
  box-sizing:border-box!important;min-height:28px!important;height:28px!important;width:max-content!important;
  max-width:calc(100% - 8px)!important;padding:0 10px!important;white-space:nowrap!important;
  font:600 12px/16px system-ui!important;color:#efeff1!important;background:#18181bf5!important;
  border:1px solid #ffffff30!important;border-radius:var(--cx-notice-radius)!important;box-shadow:0 1px 4px #0004!important}
-html body [data-cx-scroll-notice] :is(div,span,p){font:inherit!important;color:inherit!important;background:transparent!important;border:0!important;border-radius:inherit!important;padding:0!important;height:auto!important}
+html body [data-cx-scroll-notice] :is(div,span,p){box-shadow:none!important;font:inherit!important;color:inherit!important;background:transparent!important;border:0!important;border-radius:inherit!important;padding:0!important;height:auto!important}
 html body [data-cx-scroll-notice] svg{width:14px!important;height:14px!important}
 html[data-cyextv-paused] body [data-cx-scroll-notice]{display:none!important}
 
@@ -105,11 +108,13 @@ export function chatLayout(): Feature {
         if (node.closest('.cyextv-paused,[data-test-selector="chat-scrollable-area__message-container"]')) return;
         // Twitch sometimes replaces the named footer with generated layout classes.
         const selector = 'button,[role="button"],[data-a-target="chat-paused-footer"]';
-        const candidates = node.matches(selector) ? [node] : node.querySelectorAll(selector);
+        const candidates = node.matches(selector) ? [node, ...node.querySelectorAll(selector)] : node.querySelectorAll(selector);
         for (const b of candidates) {
           if (b.closest('[data-a-target="chat-line-message"],[data-test-selector="chat-scrollable-area__message-container"],.cyextv-paused')) continue;
           if (b.closest('[class*="chat-paused-footer"],[data-a-target="chat-paused-footer"]') ||
               /^chat paused(?: due to scroll| while scrolling)?$/i.test(b.textContent?.trim() ?? '')) {
+            if (b.querySelector(selector)) continue;
+            b.parentElement?.closest('[data-cx-scroll-notice]')?.removeAttribute('data-cx-scroll-notice');
             b.setAttribute('data-cx-scroll-notice','');
           }
         }

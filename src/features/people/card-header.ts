@@ -103,7 +103,9 @@ export const HEADER_CSS = `
 .cyextv-pic-switch svg,.cyextv-name-copy svg,.cyextv-tools svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
 .tw-avatar:has(.cyextv-picture){position:relative}
 .tw-avatar .cyextv-picture{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;pointer-events:none}
-.viewer-card-header__banner .cyextv-pic-switch{position:absolute;top:40px;left:40px;width:22px!important;height:22px!important;min-width:22px;aspect-ratio:1;box-sizing:border-box;padding:0!important;background:#18181be8;border:1px solid #ffffff50;z-index:3;font-size:10px}
+.viewer-card-header__banner .cyextv-pic-switch{position:absolute;top:46px;left:46px;width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;aspect-ratio:1;box-sizing:border-box;padding:0!important;background:#18181be8;border:1px solid #ffffff50;z-index:3;font-size:10px}
+.viewer-card-header__banner .cyextv-pic-switch svg{width:11px;height:11px}
+.viewer-card-header__banner .cyextv-pic-switch::after{content:"";position:absolute;inset:-4px}
 .cyextv-streamer-avatars :is(.cyextv-picture,.cyextv-pic-switch){display:none!important}
 .viewer-card-header__display-name a.cyextv-card-painted{background-image:var(--cx-art);background-size:var(--cx-size,cover);background-repeat:var(--cx-repeat,no-repeat);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:var(--cx-ink);filter:var(--cx-shadow);font-weight:700}
 .viewer-card:has([data-cyextv-cardfacts]) .viewer-card-drag-cancel:has(button img[src*="/badges/v1/"]) > div{padding:4px 9px!important}
