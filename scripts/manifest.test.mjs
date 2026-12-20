@@ -7,7 +7,8 @@ describe('manifest flavours', () => {
     expect(scripts.filter(s => s.matches.includes('https://*.twitch.tv/*'))).toEqual([
       { matches: ['https://*.twitch.tv/*'], js: ['appearance.js'], run_at: 'document_end', all_frames: true },
     ]);
-    for (const s of scripts.filter(s => !s.js.includes('appearance.js'))) {
+    expect(scripts.find(s => s.js.includes('dashboard.js'))?.matches).toEqual(['https://cyex.tv/*']);
+    for (const s of scripts.filter(s => !s.js.includes('appearance.js') && !s.js.includes('dashboard.js'))) {
       expect(s.matches).toEqual(['https://www.twitch.tv/*', 'https://kick.com/*']);
       expect(s.all_frames).toBeFalsy();
     }

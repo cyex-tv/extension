@@ -57,6 +57,7 @@ export function manifest(target, version, { beta = false, api = '' } = {}) {
     optional_permissions: OPTIONAL_PERMISSIONS,
     optional_host_permissions: OPTIONAL_HOSTS,
     content_scripts: [
+      { matches: ['https://cyex.tv/*'], js: ['dashboard.js'], run_at: 'document_start' },
       // Isolated styling only, including creator tools and embedded Twitch panels.
       { matches: ['https://*.twitch.tv/*'], js: ['appearance.js'], run_at: 'document_end', all_frames: true },
       // Reads the sites' React props (sender and channel IDs) into data attributes; see src/main.

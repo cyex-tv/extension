@@ -2,6 +2,8 @@
 // scripts' fetches for the providers' APIs, and, once the user switched them on, link previews
 // (through a link resolver) and desktop notifications.
 import { ext } from '../ext';
+import { USAGE } from '../usage';
+import { usageRequest } from './usage';
 import { HEALTH_MESSAGE } from '../health/check';
 import { OPEN_PAGE_MESSAGE } from '../menu/button';
 import { ONBOARDING_KEY, shouldShow } from '../onboarding/model';
@@ -41,6 +43,10 @@ ext().commands.onCommand.addListener((command) => {
 
 ext().runtime.onMessage.addListener((message, sender, reply) => {
   const m = message as { type?: string; request?: Request; url?: unknown; resolver?: unknown; page?: unknown };
+  if (sender.id === ext().runtime.id && m?.type === USAGE) {
+    usageRequest(message as Parameters<typeof usageRequest>[0], sender, reply);
+    return true;
+  }
   // The menu on Twitch or Kick opens the extension's pages through here (a site's page can't).
   if (sender.id === ext().runtime.id && m?.type === OPEN_PAGE_MESSAGE) {
     if (m.page === 'onboarding.html') void ext().tabs.create({ url: ext().runtime.getURL('onboarding.html') }).catch(() => {});

@@ -1,0 +1,75 @@
+import type { Channel } from '../sites';
+import type { EmoteSet } from '../providers/types';
+import { storeKey, USAGE, type Hit, type RecordBook } from '../usage';
+
+// Observe fresh rendered tokens only. The background accepts one tab per channel.
+export class UsageCounter {
+  private channel = '';
+  private since = 0;
+  private timer?: ReturnType<typeof setInterval>;
+  private counts = new Map<string, Hit>();
+  private allowed = new Map<string, string>();
+  private source?: EmoteSet;
+  private recent = new Set<string>();
+
+  constructor(private send: (payload: unknown) => Promise<unknown>) {}
+
+  get enabled() { return this.since > 0; }
+
+  watch(ch: Channel, storage: ExtStorageArea) {
+    this.stop();
+    this.channel = ch.platform + ':' + ch.id;
+    const key = storeKey(this.channel);
+    void storage.get(key).then((items) => this.changed({ [key]: { newValue: items[key] } })).catch(() => {});
+  }
+
+  changed(changes: Record<string, ExtStorageChange>) {
+    const update = changes[storeKey(this.channel)];
+    if (!update) return;
+    const book = update.newValue as RecordBook | undefined;
+    const since = book?.enabled ? book.since : 0;
+    if (since === this.since) return;
+    clearInterval(this.timer);
+    this.since = since;
+    this.counts.clear();
+    if (since) {
+      this.flush();
+      this.timer = setInterval(() => this.flush(), 10000);
+    }
+  }
+
+  observe(body: Element, set: EmoteSet | undefined, messageId: string | null) {
+    if (!this.since || !set) return;
+    if (messageId && this.recent.has(messageId)) return;
+    if (this.source !== set) {
+      this.source = set;
+      this.allowed = new Map(set.emotes.map((e) => [e.name, e.id]));
+    }
+    for (const node of body.querySelectorAll<HTMLElement>('.cyextv-emote[data-provider="cyextv"], .cyextv-over[data-provider="cyextv"]')) {
+      const { id, name } = node.dataset;
+      if (!id || !name || this.allowed.get(name) !== id) continue;
+      if (messageId) this.recent.add(messageId);
+      const hit = this.counts.get(id);
+      if (hit) hit.count++;
+      else this.counts.set(id, { id, name, count: 1 });
+    }
+    if (this.recent.size > 1500) this.recent.delete(this.recent.values().next().value!);
+  }
+
+  flush() {
+    if (!this.since) return;
+    const hits = [...this.counts.values()];
+    this.counts.clear();
+    void this.send({ type: USAGE, channel: this.channel, action: 'record', since: this.since, hits }).catch(() => {});
+  }
+
+  stop() {
+    clearInterval(this.timer);
+    this.flush();
+    this.since = 0;
+    this.channel = '';
+    this.source = undefined;
+    this.allowed.clear();
+    this.recent.clear();
+  }
+}

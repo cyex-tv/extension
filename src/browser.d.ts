@@ -12,6 +12,7 @@ interface ExtStorageChange {
 }
 
 interface ExtMessageSender {
+  url?: string;
   tab?: { id?: number; url?: string; windowId?: number };
   id?: string;
 }
