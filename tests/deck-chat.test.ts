@@ -58,6 +58,28 @@ afterEach(() => {
 });
 
 describe('lighter chat observer', () => {
+  it('yields between slices on a cold load and cancels the backlog on stop', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = LIST;
+    document.querySelector('[data-test-selector="chat-scrollable-area__message-container"]')!.innerHTML =
+      Array.from({length: 150}, (_, i) => line(String(i))).join('');
+    const f = spy();
+    const app = new App({ site: twitch, fetch: empty, settings: DEFAULTS, sockets: null, features: [f] });
+    app.start();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(f.seen.length).toBeGreaterThan(0);
+    expect(f.seen.length).toBeLessThan(150);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(new Set(f.seen).size).toBe(150);
+    document.querySelector('[data-test-selector="chat-scrollable-area__message-container"]')!.innerHTML =
+      Array.from({length: 150}, (_, i) => line('after' + i)).join('');
+    await vi.advanceTimersByTimeAsync(20);
+    const count = f.seen.length;
+    app.stop();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(f.seen.length).toBe(count);
+    expect(app.queued()).toBe(0);
+  });
   it('watches the chat list (with what sits next to it), not the whole page', async () => {
     vi.useFakeTimers();
     document.body.innerHTML = LIST;

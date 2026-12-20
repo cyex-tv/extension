@@ -289,8 +289,8 @@ describe('a hidden tab', () => {
     // The tab goes to the background: what waits is flushed without a frame.
     hidden(true);
     document.dispatchEvent(new Event('visibilitychange'));
-    await new Promise((r) => setTimeout(r, 60));
-    expect(app.queued()).toBe(0);
+    // A background tab drains in slices even if its animation frame never arrives.
+    await vi.waitFor(() => expect(app!.queued()).toBe(0), { timeout: 3000 });
     expect(document.querySelectorAll('[data-cyextv-hidden]').length).toBe(150);
   });
 
