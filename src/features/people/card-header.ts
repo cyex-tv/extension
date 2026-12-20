@@ -1,4 +1,5 @@
 import { API_ORIGIN } from '../../env';
+import { cardDrag } from './card-drag';
 import { imageUrl } from '../../cosmetics/cyextv';
 import { SeventvCosmetics, paint, badge } from '../../cosmetics/seventv';
 import { sevenImage } from '../../providers/cdn';
@@ -126,7 +127,7 @@ const icons = {
   roles: 'M12 2 3 6v6q1 6 9 10 8-4 9-10V6z M8 12l3 3 5-6',
 };
 
-/** Preserve Twitch's name link, drag targets, native avatar and action handlers. */
+/** Preserve Twitch's name link, native avatar and action handlers. */
 export class CardHeader {
   private bar: HTMLElement;
   private copy: HTMLElement;
@@ -142,8 +143,10 @@ export class CardHeader {
   private probes = new Set<HTMLImageElement>();
   private profile = '';
 
+  private stopDrag: () => void;
   constructor(private ctx: FeatureContext, readonly banner: HTMLElement, private f: Facts,
     hooks: FactsHooks, private redraw: () => void) {
+    this.stopDrag = cardDrag(banner);
     const doc = ctx.doc;
     this.bar = doc.createElement('div');
     this.bar.className = 'cyextv-tools viewer-card-drag-cancel';
@@ -315,6 +318,7 @@ export class CardHeader {
   }
 
   stop() {
+    this.stopDrag();
     this.closed = true;
     this.bar.remove();
     this.copy.remove();
