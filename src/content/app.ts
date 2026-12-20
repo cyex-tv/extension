@@ -15,6 +15,7 @@ import { CyexCosmetics, type PaintCss, USERS_MAX, loadCatalog, lookupUsers, pain
 import { CosmeticsLive } from '../live/cosmetics';
 import { isActive, placeMotion, setPaused } from '../chat/motion';
 import type { ModifierMode } from '../chat/modifiers';
+import { UsageCounter } from './usage';
 import { EMOTE_CLASS, STYLES, type RenderOptions, renderEmotes } from '../chat/render';
 import { PROVIDERS } from '../providers';
 import { EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, cyexChannel, chatterSets, eventSetsById } from '../providers/cyextv';
@@ -114,6 +115,7 @@ export class App {
   private looksGeneration = 0;
   private refreshLooks = false;
   private appearanceStyle: HTMLStyleElement | null = null;
+  usage?: UsageCounter;
   private channelRequest = 0;
   private setRequest = 0;
   private personalGeneration = 0;
@@ -128,6 +130,7 @@ export class App {
 
   constructor(private deps: AppDeps) {
     this.doc = deps.doc ?? document;
+    if (deps.send && deps.local) this.usage = new UsageCounter(deps.send);
     this.now = deps.now ?? Date.now;
     this.index = new EmoteIndex(deps.settings.order);
     this.live = deps.sockets === null ? null : new ChannelLive(deps.sockets);
@@ -314,6 +317,7 @@ export class App {
     if (this.stopped || request !== this.channelRequest) return false;
     if (!ch || (this.channel && ch.id === this.channel.id && ch.platform === this.channel.platform)) return false;
     this.channel = ch;
+    if (this.deps.local) this.usage?.watch(ch, this.deps.local);
     this.styleAppearance();
     this.presence?.stop();
     this.presence = null;
@@ -633,6 +637,7 @@ export class App {
       this.applyPaint(message, sender);
     }
     if (body) renderEmotes(body, (w) => this.index.find(w, sender), this.deps.site.skip, this.renderOptions());
+    if (fresh && !replay && info.at && body && this.usage?.enabled) this.usage.observe(body, this.channelSets.get('cyextv'), this.deps.site.messageId(message));
     if (fresh && !replay) for (const f of this.running) if (f.message) guard(f, () => f.message!(message, info));
     if (sender && this.allowPersonal) this.wantPersonal(sender);
     if (sender && this.cyexLooks) this.wantLooks(sender);
@@ -1116,6 +1121,7 @@ export class App {
   };
 
   stop({ restoreText = false } = {}) {
+    this.usage?.stop();
     this.stopped = true;
     this.drawTicket++;
     this.drawing.clear();

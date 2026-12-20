@@ -93,6 +93,7 @@ function applySettings(settings: Settings) {
 
 ext().storage.onChanged.addListener((changes, area) => {
   if (area === 'sync' && STORAGE_KEY in changes) void start();
+  if (area === 'local') app?.usage?.changed(changes);
   // Nicknames and notes changed in another tab or on the settings page: redraw, no restart.
   if (area === 'local' && NOTES_KEY in changes) notes.replace(changes[NOTES_KEY]?.newValue);
   if (area === 'local' && HIDDEN_EMOTES_KEY in changes) hiddenEmotes.replace(changes[HIDDEN_EMOTES_KEY]?.newValue);
@@ -100,6 +101,7 @@ ext().storage.onChanged.addListener((changes, area) => {
   listsChanged(localLists, changes, area);
 });
 
+window.addEventListener('pagehide', () => app?.usage?.flush());
 void notes.load(ext().storage.local);
 void loadLists(localLists, ext().storage.local);
 const loadedHidden = hiddenEmotes.load(ext().storage.local);
