@@ -12,7 +12,7 @@ import { type Popover, openPopover, place } from './popover';
 const HOST_ID = 'cyextv-quick-replies';
 const CHECK_MS = 1000;
 const BUTTON_CSS = `
-.cyextv-qr-btn{all:unset;box-sizing:border-box;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;cursor:pointer;color:inherit;opacity:.8}
+.cyextv-qr-btn{all:unset;box-sizing:border-box;width:30px;height:30px;display:inline-flex;align-self:center;vertical-align:middle;align-items:center;justify-content:center;border-radius:3px;cursor:pointer;color:inherit;opacity:.8}
 .cyextv-qr-btn:hover,.cyextv-qr-btn[aria-expanded="true"]{background:color-mix(in srgb,currentColor 14%,transparent);opacity:1}
 .cyextv-qr-btn:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 .cyextv-qr-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}

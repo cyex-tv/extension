@@ -34,6 +34,7 @@ export function shadowCss(...sheets: string[]): string {
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([hidden]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 export type OpenOptions = {
+  usercard?: boolean | string;
   /** The button that opened it; focus goes back there on close. */
   opener?: HTMLElement | null;
   doc?: Document;
@@ -85,13 +86,17 @@ async function build(doc: Document): Promise<Open> {
     channel: () => channelKey(doc.location?.href),
     others: () => parseOthers(doc.documentElement.dataset.cyextvOthers),
     openPage: (page) => void ext().runtime.sendMessage({ type: OPEN_PAGE_MESSAGE, page }).catch(() => {}),
-    hasPermission: (key, next) =>
+    hasPermission: (key, next, ask) =>
       ext()
-        .runtime.sendMessage({ type: HAS_PERMISSION_MESSAGE, key, settings: next })
-        .then((r) => r === true, () => false),
+        .runtime.sendMessage({ type: HAS_PERMISSION_MESSAGE, key, settings: next, ask })
+        .then((r) => {
+          const token = (r as { token?: unknown } | null)?.token;
+          return typeof token === 'string' ? { token } : r === true;
+        }, () => false),
     releaseUnused: () => void ext().runtime.sendMessage({ type: RELEASE_UNUSED_MESSAGE }).catch(() => {}),
     close: () => closeMenu(),
-    onTheme: (t) => {
+    onTheme: (t, corners) => {
+      cx.dataset.corners = corners;
       theme = t;
       applyTheme({ cx }, doc);
     },
@@ -131,7 +136,7 @@ async function build(doc: Document): Promise<Open> {
     }
   });
   // Keys typed in the menu are the menu's: the site's own shortcuts never see them.
-  for (const type of ['keydown', 'keyup', 'keypress'] as const) host.addEventListener(type, (e) => e.stopPropagation());
+  for (const type of ['keydown', 'keyup', 'keypress', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click'] as const) host.addEventListener(type, (e) => e.stopPropagation());
   // Focus wandering out (a click on the page behind can't happen, but a script's focus can) comes back.
   doc.addEventListener('focusin', (e) => {
     if (current && e.target !== host) dialog.focus();
@@ -150,6 +155,8 @@ export function isOpen(): boolean {
 /** Opens the menu (or brings focus back to it when it is open already). */
 export async function openMenu(o: OpenOptions = {}): Promise<void> {
   const doc = o.doc ?? document;
+  const setting = typeof o.usercard === 'string' ? o.usercard : 'card.ivr';
+  if (current && o.usercard) return current.menu.focusUsercard(setting);
   if (current) return void current.menu.focusFirst();
   built ??= build(doc);
   let open: Open;
@@ -165,7 +172,8 @@ export async function openMenu(o: OpenOptions = {}): Promise<void> {
   (doc.body ?? doc.documentElement).append(open.host);
   // Opened again: the same view, redrawn with what is stored now (the channel may have changed).
   open.menu.render();
-  open.menu.focusFirst();
+  if (o.usercard) open.menu.focusUsercard(setting);
+  else open.menu.focusFirst();
 }
 
 export function closeMenu(): void {

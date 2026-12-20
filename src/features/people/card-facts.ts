@@ -6,7 +6,9 @@
 // and buttons of your own. What the page already shows (their latest line) is read from it; the
 // rest is asked of api.ivr.fi and roles.tv, each only once switched on (and granted), and of
 // 7tv.io for the profile. Text goes in with textContent only.
-import { OPEN_PAGE_MESSAGE } from '../../menu/button';
+import { watchCard } from './card-watch';
+import { badgeHover } from './badge-hover';
+import { CardHeader, HEADER_CSS } from './card-header';
 import { type CardButton, type CardSettings, ivrNeeds } from '../tools-settings';
 import { expandBody, expandTyped } from '../composer/commands';
 import { type LocalLists, localLists } from '../composer/lists';
@@ -14,6 +16,7 @@ import { chatSender } from '../moderation/send';
 import type { Feature, FeatureContext } from '../types';
 import {
   type IvrUser,
+  readIvrUser,
   OTHER_ROLES,
   type OtherRole,
   type RoleCounts,
@@ -31,15 +34,26 @@ import {
 import { day } from './card-logs';
 
 const ATTR = 'data-cyextv-cardfacts';
-export const SETTINGS_PAGE = 'options.html#users/usercard';
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
-[${ATTR}]{color:inherit;font-size:12px;padding:8px 10px;border-top:1px solid ${BORDER};text-align:left;display:grid;gap:6px}
+${HEADER_CSS}
+:is([data-a-target="viewer-card"],[data-test-selector="viewer-card"],.viewer-card):has(> [${ATTR}]){
+  max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+[${ATTR}][hidden]{display:none}
+[${ATTR}]{color:inherit;font-size:13px;line-height:1.4;padding:10px 12px;border-top:1px solid ${BORDER};text-align:left;display:grid;gap:6px}
 [${ATTR}] .cyextv-cf-chips,[${ATTR}] .cyextv-cf-badges,[${ATTR}] .cyextv-cf-buttons{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 [${ATTR}] .cyextv-cf-chip{padding:0 6px;border:1px solid ${BORDER};border-radius:3px;line-height:18px;white-space:nowrap}
-[${ATTR}] .cyextv-cf-badges img{height:18px;width:auto}
-[${ATTR}] .cyextv-cf-grid{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 10px;align-items:baseline}
-[${ATTR}] .cyextv-cf-key{opacity:.6}
+[${ATTR}] .cyextv-cf-badges img{height:16px;width:auto;max-width:28px;object-fit:contain}
+[${ATTR}] .cyextv-cf-grid{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;align-items:baseline;font-variant-numeric:tabular-nums}
+[${ATTR}] .cyextv-cf-key{opacity:.75}
+[${ATTR}] .cyextv-cf-buttons{margin-top:3px;gap:6px}
+[${ATTR}] .cyextv-cf-buttons .cyextv-cf-btn{font-weight:500;font-size:12px;padding:2px 6px;background:color-mix(in srgb,currentColor 5%,transparent)}
+[${ATTR}] .cyextv-cf-buttons .cyextv-cf-btn:hover{background:color-mix(in srgb,currentColor 13%,transparent)}
+[${ATTR}] .cyextv-cf-badges{gap:3px}
+[${ATTR}] .cyextv-cf-val .cyextv-cf-mini[aria-expanded]{text-decoration:none;border:1px solid ${BORDER};padding:1px 5px;opacity:1}
+[${ATTR}] .cyextv-cf-mini[aria-expanded=true]{background:color-mix(in srgb,currentColor 12%,transparent)}
+[${ATTR}] .cyextv-cf-val .cyextv-cf-mini:not([aria-expanded]){font-size:11px;text-decoration:none}
 [${ATTR}] .cyextv-cf-val{min-width:0;overflow-wrap:anywhere;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 [${ATTR}] .cyextv-cf-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;border:1px solid ${BORDER};vertical-align:middle}
 [${ATTR}] .cyextv-cf-note{opacity:.6}
@@ -48,7 +62,11 @@ const CSS = `
 [${ATTR}] .cyextv-cf-btn:active{opacity:.6;transition:none}
 [${ATTR}] .cyextv-cf-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 [${ATTR}] .cyextv-cf-mini{border:0;padding:0 2px;text-decoration:underline;opacity:.75}
-[${ATTR}] .cyextv-cf-list{max-height:120px;overflow-y:auto;overscroll-behavior:contain}
+[${ATTR}] [data-role]::after{content:" ▾"}
+[${ATTR}] [data-role][aria-expanded=true]::after{content:" ▴"}
+[${ATTR}] .cyextv-cf-list a{display:block;padding:4px 7px;color:inherit}
+[${ATTR}] .cyextv-cf-list a:hover{background:#8883}
+[${ATTR}] .cyextv-cf-list{max-height:120px;border:1px solid #8885;padding:3px;scrollbar-width:thin;overflow-y:auto;overscroll-behavior:contain}
 [${ATTR}] .cyextv-cf-off{opacity:.5;text-decoration:line-through}
 `;
 
@@ -59,6 +77,10 @@ export type CardBadge = { src: string; alt: string };
 
 /** Everything the section draws for one person. */
 export type Facts = {
+  native?: IvrUser | null;
+  localRoles?: string[];
+  earned?: string[];
+  toolbar?: boolean;
   login: string;
   channel: string | null;
   self: boolean;
@@ -80,7 +102,7 @@ export type FactsHooks = {
   copy: (text: string) => void;
   run: (b: CardButton) => void;
   openRole: (role: OtherRole) => void;
-  openSettings?: () => void;
+  openSettings?: (key?: string) => void;
 };
 
 const ROLE_LABEL: Record<OtherRole, string> = { mod: 'Mod', vip: 'VIP', founder: 'Founder', artist: 'Artist' };
@@ -123,27 +145,32 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
   const doc = root.ownerDocument;
   const s = c.show;
   const parts: HTMLElement[] = [];
-  const user = f.ivr.state === 'ok' ? f.ivr.value : null;
+  const user = f.ivr.state === 'ok' ? f.ivr.value : f.native;
+  const partner = user?.partner || f.native?.partner || f.localRoles?.includes('Partner');
+  const affiliate = !partner && (user?.affiliate || f.native?.affiliate || f.localRoles?.includes('Affiliate'));
 
   // Chips: Staff, Partner, Affiliate, Verified bot.
   const chips = el(doc, 'div', 'cyextv-cf-chips');
-  if (user && s.chips) for (const [on, t] of [[user.staff, 'Staff'], [user.partner, 'Partner'], [user.affiliate, 'Affiliate']] as const) if (on) chips.append(el(doc, 'span', 'cyextv-cf-chip', t));
+  if (s.chips) for (const [on, t] of [[user?.staff || f.localRoles?.includes('Staff'), 'Staff'], [partner, 'Partner'], [affiliate, 'Affiliate']] as const) if (on) chips.append(el(doc, 'span', 'cyextv-cf-chip', t));
   if (user && s.verifiedBot && user.verifiedBot) chips.append(el(doc, 'span', 'cyextv-cf-chip', 'Verified bot'));
   if (chips.childNodes.length) parts.push(chips);
 
   // Every badge on their latest line here, then their global ones Twitch lists.
   if (s.badges && (f.badges.length || user?.badges.length)) {
     const row = el(doc, 'div', 'cyextv-cf-badges');
+    const seen = new Set(f.earned);
     for (const b of f.badges) {
+      const key = badgeKey(b.src);
+      if (seen.has(key)) continue;
+      seen.add(key);
       const img = el(doc, 'img', '');
       img.src = b.src;
       img.alt = b.alt;
-      img.title = b.alt;
       img.decoding = 'async';
       row.append(img);
     }
-    if (!f.badges.length && user) row.append(el(doc, 'span', 'cyextv-cf-note', user.badges.join(', ')));
-    parts.push(row);
+    if (!f.badges.length && !f.earned?.length && user?.badges.length) row.append(el(doc, 'span', 'cyextv-cf-note', user.badges.join(', ')));
+    if (row.childNodes.length) parts.push(row);
   }
 
   const grid = el(doc, 'div', 'cyextv-cf-grid');
@@ -151,10 +178,11 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
     const v = el(doc, 'span', 'cyextv-cf-val');
     v.append(...value);
     grid.append(el(doc, 'span', 'cyextv-cf-key', key), v);
+    return v;
   };
   const copy = (what: string, value: string) => btn(doc, 'Copy', () => hooks.copy(value), 'cyextv-cf-btn cyextv-cf-mini', `Copy ${what}`);
 
-  if (s.paint && f.paint) fact('Paint', f.paint);
+  if (s.paint && f.paint && !f.toolbar) fact('Paint', f.paint);
   if (s.userId && f.id) fact('User ID', f.id, copy('user ID', f.id));
   const color = f.color ?? user?.chatColor ?? null;
   if (s.chatColor && color) {
@@ -163,13 +191,17 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
     fact('Chat colour', sw, color, copy('chat colour', color));
   }
   if (user) {
-    if (s.created && user.createdAt !== null) fact('Created', `${day(user.createdAt)} (${ago(user.createdAt, hooks.now)})`);
-    if (s.followers && user.followers !== null) fact('Followers', count(user.followers));
-    if (s.lastLive) {
-      if (user.live) fact('Live', user.lastTitle ? `now: ${user.lastTitle}` : 'now');
-      else if (user.lastLive !== null) fact('Last live', `${ago(user.lastLive, hooks.now)} ago${user.lastTitle ? `: ${user.lastTitle}` : ''}`);
-      else fact('Last live', 'never, as far as Twitch says');
-    }
+    const when = (ms: number) => new Date(ms).toLocaleString();
+    if (s.created && user.createdAt !== null)
+      fact('Created', day(user.createdAt)).title = when(user.createdAt) + ' · ' + ago(user.createdAt, hooks.now) + ' ago';
+    if (s.followers && user.followers !== null)
+      fact('Followers', count(user.followers)).title = count(user.followers) + ' followers on Twitch';
+    if (s.lastLive && user.lastLive !== null) {
+      const at = user.lastLive;
+      const time = new Date(at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+      fact(user.live ? 'Live since' : 'Last live', day(at) + ', ' + time).title =
+        [user.lastTitle, when(at), ago(at,hooks.now) + ' ago'].filter(Boolean).join('\n');
+    } else if (s.lastLive && c.ivr) fact('Last live', 'No recent stream found');
   }
   const sub = f.sub.state === 'ok' ? f.sub.value : null;
   if (sub && !f.self) {
@@ -180,14 +212,15 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
   if (f.roles.state === 'ok') {
     const counts = f.roles.value;
     const held = OTHER_ROLES.filter((r) => counts[r] > 0);
-    if (!held.length) fact('Elsewhere', 'no roles roles.tv knows of');
-    else
+    if (held.length)
       fact(
         'Elsewhere',
         ...held.map((r) => {
           const open = f.rolesOpen?.role === r;
           const b = btn(doc, `${ROLE_LABEL[r]} in ${count(counts[r])}`, () => hooks.openRole(r), 'cyextv-cf-btn cyextv-cf-mini', `Channels where they are ${ROLE_LABEL[r]}, from roles.tv`);
           b.setAttribute('aria-expanded', String(open));
+          b.dataset.role = r;
+          if (open) b.setAttribute('aria-controls', 'cyextv-role-list');
           return b;
         }),
       );
@@ -197,14 +230,17 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
   const open = f.rolesOpen;
   if (open) {
     const list = el(doc, 'div', 'cyextv-cf-list');
+    list.id = 'cyextv-role-list';
     if (open.page.state === 'loading') list.textContent = 'Looking on roles.tv…';
     else if (open.page.state === 'ok') {
       const p = open.page.value;
-      p.channels.forEach((ch, i) => {
-        const a = el(doc, 'span', ch.active ? '' : 'cyextv-cf-off', ch.name.toLowerCase() === ch.login ? ch.name : `${ch.name} (${ch.login})`);
+      p.channels.forEach((ch) => {
+        const a = el(doc, 'a', ch.active ? '' : 'cyextv-cf-off', ch.name.toLowerCase() === ch.login ? ch.name : `${ch.name} (${ch.login})`);
+        a.href = 'https://www.twitch.tv/' + encodeURIComponent(ch.login);
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
         if (!ch.active) a.title = 'Taken away since';
         list.append(a);
-        if (i < p.channels.length - 1) list.append(', ');
       });
       if (p.total > p.channels.length) list.append(` and ${count(p.total - p.channels.length)} more`);
       if (!p.channels.length) list.textContent = 'None listed.';
@@ -230,21 +266,35 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
   if (notes.length) {
     const n = el(doc, 'div', 'cyextv-cf-note', notes.join(' '));
     n.setAttribute('role', 'status');
-    if (permission && hooks.openSettings) n.append(' ', btn(doc, 'Open settings', hooks.openSettings, 'cyextv-cf-btn cyextv-cf-mini'));
+    if (permission && hooks.openSettings) n.append(' ', btn(doc, 'Open settings', () => hooks.openSettings?.(notes.some(t => t.includes('api.ivr.fi')) ? 'card.ivr' : 'card.roles'), 'cyextv-cf-btn cyextv-cf-mini'));
     parts.push(n);
   }
 
   const buttons = el(doc, 'div', 'cyextv-cf-buttons');
-  if (s.seventvProfile && f.seventv.state === 'ok') buttons.append(link(doc, '7TV profile', f.seventv.value, `${f.login} on 7TV`));
+  if (s.userId && !f.toolbar) buttons.append(btn(doc, 'Copy name', () => hooks.copy(f.login)));
+  if (f.toolbar && hooks.openSettings && !c.ivr && ((s.created && user?.createdAt == null) || (s.followers && user?.followers == null) || (s.lastLive && user?.lastLive == null))) {
+    buttons.append(btn(doc,'Enable account details',() => hooks.openSettings?.('card.ivr'),'cyextv-cf-btn cyextv-cf-mini',
+      'Turn on “Look people up on api.ivr.fi” for creation date, followers and last stream'));
+  }
+  if (!f.toolbar && hooks.openSettings && (!c.ivr || !c.roles) && !permission) {
+    buttons.append(btn(doc, c.roles ? 'Account details…' : 'Enable roles…', () => hooks.openSettings?.(c.roles ? 'card.ivr' : 'card.roles'), 'cyextv-cf-btn', 'Choose account details and roles in usercard settings'));
+  }
+  if (!f.toolbar && s.seventvProfile && f.seventv.state === 'ok') buttons.append(link(doc, '7TV profile', f.seventv.value, `${f.login} on 7TV`));
   if (s.follow && f.followMissing && !f.self) buttons.append(link(doc, 'Follow on their page', `https://www.twitch.tv/${f.login}`, 'Twitch’s card has no follow button here; their channel page does'));
   for (const b of c.buttons) buttons.append(btn(doc, b.label, () => hooks.run(b), 'cyextv-cf-btn', b.command));
   if (buttons.childNodes.length) parts.push(buttons);
 
+  const focus = root.contains(doc.activeElement) ? (doc.activeElement as HTMLElement).dataset.role : undefined;
   root.replaceChildren(...parts);
+  if (focus) root.querySelector<HTMLElement>('[data-role="' + focus + '"]')?.focus({preventScroll:true});
   root.hidden = parts.length === 0;
 }
 
 const DIGITS = /^\d{1,20}$/;
+function badgeKey(src: string) {
+  return src.split('?')[0]!.replace(/(\/badges\/v1\/[^/]+)\/[124]$/, '$1')
+    .replace('cdn.lilb.dev/', 'cdn.7tv.app/').replace(/\/[1-4]x(_static)?\.webp$/, '');
+}
 const SAFE_SRC = /^https:\/\/[^\s"'<>\\`]{1,2000}$/;
 
 /** `rgb(1, 2, 3)` (or a hex) as `#010203`; null for anything see-through or odd. */
@@ -258,7 +308,7 @@ export function hexColor(css: string): string | null {
 }
 
 /** What their latest line on the page says: id, colour, badges, paint. */
-export function fromLine(ctx: Pick<FeatureContext, 'doc' | 'site'>, login: string): { id: string | null; color: string | null; badges: CardBadge[]; paint: string | null } {
+export function fromLine(ctx: Pick<FeatureContext, 'doc' | 'site'>, login: string): Pick<Facts, 'id' | 'color' | 'badges' | 'paint' | 'localRoles'> {
   const none = { id: null, color: null, badges: [], paint: null };
   const list = ctx.site.chatList(ctx.doc);
   if (!list) return none;
@@ -278,7 +328,9 @@ export function fromLine(ctx: Pick<FeatureContext, 'doc' | 'site'>, login: strin
     const paint = name?.dataset.cyextvPaintName?.slice(0, 80) ?? null;
     // A paint owns the colour then: the site's own colour is under it, else unknown.
     const color = name ? hexColor(name.style.color) : null;
-    return { id: sender && DIGITS.test(sender) ? sender : null, color: name?.dataset.cyextvPaint ? null : color, badges, paint };
+    const roles = new Map([['partner','Partner'],['affiliate','Affiliate'],['staff','Staff']]);
+    const localRoles = [...new Set(ctx.site.badges(m).flatMap(b => roles.get(b) ?? []))];
+    return { id: sender && DIGITS.test(sender) ? sender : null, color: name?.dataset.cyextvPaint ? null : color, badges, paint, ...(localRoles.length ? { localRoles } : {}) };
   }
   return none;
 }
@@ -308,11 +360,15 @@ export type CardFactsDeps = { sender?: (ctx: FeatureContext) => (text: string) =
 
 export function cardFacts(deps: CardFactsDeps = {}): Feature {
   let ctx: FeatureContext | null = null;
-  let observer: MutationObserver | null = null;
+  let unwatch: (() => void) | null = null;
   let style: HTMLStyleElement | null = null;
   let frame = 0;
   let shown: { el: HTMLElement; key: string; facts: Facts; sig: string } | null = null;
   const lists = deps.lists ?? localLists;
+  let header: CardHeader | null = null;
+  let badgesChanged = true;
+  let refreshLine = false;
+  let stopBadges: (() => void) | undefined;
 
   const schedule = () => {
     if (frame || !ctx) return;
@@ -321,7 +377,46 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     else sync();
   };
 
-  const signature = (f: Facts) => JSON.stringify([f.id, f.color, f.badges.length, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state]);
+  let extras: HTMLElement | null = null;
+  function render(el: HTMLElement, f: Facts, c: FeatureContext) {
+    extras?.remove();
+    extras = null;
+    fillFacts(el, f, c.settings.card, hooks(c, f));
+    if (!header) return;
+    const row = el.querySelector<HTMLElement>('.cyextv-cf-badges');
+    if (!row) return;
+    extras = row;
+    const grid = el.parentElement?.querySelector('.cyextv-native-badges');
+    if (grid) grid.prepend(row);
+    else (header.banner.closest('.viewer-card-header__background') ?? header.banner).after(row);
+  }
+
+  const signature = (f: Facts) => JSON.stringify([f.id, f.native, f.color, f.badges, f.earned, f.localRoles, f.toolbar, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state]);
+
+  function decorate(c: FeatureContext, card: Element, f: Facts) {
+    const banner = card.querySelector<HTMLElement>('.viewer-card-header__banner');
+    if (header && header.banner !== banner) { header.stop(); header = null; }
+    if (banner && !header) header = new CardHeader(c, banner, f, hooks(c, f), schedule);
+    header?.update();
+    f.toolbar = !!header;
+    if (!badgesChanged && f.earned) return;
+    badgesChanged = false;
+    f.earned = [];
+    const detail = new Set<Element>();
+    for (const section of card.querySelectorAll('.viewer-card-drag-cancel')) {
+      if (!section.querySelector('img[src*="/badges/v1/"]')) continue;
+      for (const action of section.querySelectorAll('a,button')) {
+        if (/^(learn more|mehr erfahren|en savoir plus)$/i.test(action.textContent?.trim() ?? '')) { action.classList.add('cyextv-badge-more'); detail.add(section); }
+      }
+    }
+    for (const img of card.querySelectorAll<HTMLImageElement>('button img[src*="/badges/v1/"]')) {
+      const section = img.closest('.viewer-card-drag-cancel');
+      if ((section && detail.has(section)) || section?.previousElementSibling?.matches('[data-cyextv-usercard]')) continue;
+      f.earned.push(badgeKey(img.src));
+      const grid = img.closest('button')?.parentElement?.parentElement?.parentElement;
+      if (grid && grid !== card && card.contains(grid) && grid.closest('.viewer-card-drag-cancel')) grid.classList.add('cyextv-native-badges');
+    }
+  }
 
   function hooks(c: FeatureContext, f: Facts): FactsHooks {
     return {
@@ -344,7 +439,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
         }
         schedule();
       },
-      ...(c.send ? { openSettings: () => void c.send!({ type: OPEN_PAGE_MESSAGE, page: SETTINGS_PAGE }).catch(() => {}) } : {}),
+      ...(c.openUsercardSettings ? { openSettings: c.openUsercardSettings } : {}),
     };
   }
 
@@ -355,11 +450,26 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     const self = c.site.self(c.doc) === login;
     const line = fromLine(c, login);
     const needs = ivrNeeds(cs);
+    const link = card.querySelector<HTMLElement>('.viewer-card-header__display-name a[href]');
+    let native: IvrUser | null = null;
+    if (link) {
+      link.dispatchEvent(new Event('cyextv-public-card',{bubbles:true}));
+      const raw = link.dataset.cyextvPublic;
+      delete link.dataset.cyextvPublic;
+      if (raw && raw.length < 2048) {
+        try {
+          const data = JSON.parse(raw);
+          if (data?.login === login) native = readIvrUser([data]);
+        } catch { /* Ignore malformed page data. */ }
+      }
+    }
     const f: Facts = {
       login,
       channel,
       self,
       ...line,
+      native,
+      id: line.id ?? native?.id ?? null,
       followMissing: !card.querySelector(FOLLOW_BUTTONS),
       seventv: { state: 'off' },
       ivr: needs.user && c.fetch ? { state: 'loading' } : { state: 'off' },
@@ -368,6 +478,20 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
       rolesOpen: null,
     };
     const fetch = c.fetch;
+    if (link && (cs.show.chips || cs.show.created || cs.show.lastLive || cs.show.followers)) {
+      link.addEventListener('cyextv-profile-answer', e => {
+        if (!link.isConnected || shown?.facts !== f || ctx !== c || !(e instanceof CustomEvent) ||
+            typeof e.detail !== 'string' || e.detail.length > 2048) return;
+        try {
+          const data = JSON.parse(e.detail);
+          if (data?.login !== login || (f.id && data.id !== f.id)) return;
+          f.native = readIvrUser([data]);
+          f.id ??= f.native?.id ?? null;
+          schedule();
+        } catch { /* Ignore malformed responses. */ }
+      }, {once:true});
+      link.dispatchEvent(new Event('cyextv-profile-request',{bubbles:true}));
+    }
     if (!fetch) return f;
     const current = () => shown?.facts === f && ctx === c;
     const done = () => current() && schedule();
@@ -409,6 +533,10 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     if (!c) return;
     const found = c.site.userCard(c.doc);
     if (!found) {
+      header?.stop();
+      header = null;
+      extras?.remove();
+      extras = null;
       shown = null;
       return;
     }
@@ -417,19 +545,26 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     if (shown && shown.key === key && el && shown.el === el) {
       // Their line may have arrived since: id, colour, badges.
       const f = shown.facts;
-      if (!f.id || !f.badges.length) {
+      if (refreshLine || !f.id) {
+        refreshLine = false;
         const l = fromLine(c, found.login);
-        if (l.badges.length) f.badges = l.badges;
+        if (l.id) {
+          f.localRoles = l.localRoles ?? [];
+          f.badges = l.badges;
+        }
         f.id ??= l.id;
         f.color ??= l.color;
         f.paint ??= l.paint;
       }
+      decorate(c, found.card, f);
       const sig = signature(shown.facts);
-      if (sig === shown.sig) return;
+      if (sig === shown.sig && (!extras || extras.isConnected)) return;
       shown.sig = sig;
-      fillFacts(el, shown.facts, c.settings.card, hooks(c, shown.facts));
+      render(el, shown.facts, c);
       return;
     }
+    header?.stop();
+    header = null;
     el?.remove();
     el = c.doc.createElement('div');
     el.setAttribute(ATTR, found.login);
@@ -441,34 +576,55 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     const reuse = shown?.key === key ? shown.facts : null;
     shown = { el, key, facts: reuse ?? ({} as Facts), sig: '' };
     if (!reuse) shown.facts = begin(c, found.login, found.card);
+    badgesChanged = true;
+    decorate(c, found.card, shown.facts);
     shown.sig = signature(shown.facts);
-    fillFacts(el, shown.facts, c.settings.card, hooks(c, shown.facts));
+    render(el, shown.facts, c);
   }
 
   return {
     id: 'cardFacts',
+    message(_line, info) {
+      if (shown && info.login === shown.facts.login) { refreshLine = true; schedule(); }
+    },
     enabled: (s) => s.card.ivr || s.card.roles || s.card.buttons.length > 0 || Object.values(s.card.show).some(Boolean),
     start(c) {
       if (c.site.platform !== 'twitch') return;
       ctx = c;
+      stopBadges = badgeHover(c.doc);
       style = c.doc.createElement('style');
       style.id = 'cyextv-cardfacts';
       style.textContent = CSS;
       c.doc.head.append(style);
-      observer = new MutationObserver((records) => {
-        const list = c.site.chatList(c.doc);
+      unwatch = watchCard(c, (records, list) => {
         for (const r of records) {
-          if (list && list.contains(r.target)) continue;
+          if (list && list.contains(r.target)) {
+            if (shown?.facts.id && r.target instanceof Element && r.target.closest('[data-cyextv-uid]')?.getAttribute('data-cyextv-uid') === shown.facts.id) {
+              refreshLine = true;
+              schedule();
+            }
+            continue;
+          }
           if (shown?.el.contains(r.target)) continue;
-          if (r.addedNodes.length || r.removedNodes.length) return schedule();
+          if (r.target instanceof Element && r.target.closest('[data-cyextv-usercard], [data-cyextv-usercard-notes],.cyextv-tools,.cyextv-paint-hint')) continue;
+          if (r.addedNodes.length || r.removedNodes.length) {
+            badgesChanged = true;
+            return schedule();
+          }
         }
       });
-      observer.observe(c.doc.body, { childList: true, subtree: true });
       schedule();
     },
     stop() {
-      observer?.disconnect();
-      observer = null;
+      stopBadges?.();
+      unwatch?.();
+      header?.stop();
+      header = null;
+      extras?.remove();
+      extras = null;
+      ctx?.doc.querySelectorAll('.cyextv-badge-more').forEach(n => n.classList.remove('cyextv-badge-more'));
+      ctx?.doc.querySelectorAll('.cyextv-native-badges').forEach(n => n.classList.remove('cyextv-native-badges'));
+      unwatch = null;
       if (frame) ctx?.doc.defaultView?.cancelAnimationFrame(frame);
       frame = 0;
       ctx?.doc.querySelectorAll(`[${ATTR}]`).forEach((n) => n.remove());

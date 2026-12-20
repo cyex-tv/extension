@@ -4,6 +4,7 @@
 // it knows are there. Users are matched by their Twitch or Kick connection ID.
 import { arr, https, isObject, num, str } from '../providers/types';
 import type { Platform } from '../providers/types';
+import { sevenImage } from '../providers/cdn';
 import type { Badge } from './badges';
 
 export type Paint = {
@@ -39,7 +40,7 @@ function layer(d: Record<string, unknown>): string | null {
     const url = str(d.image_url);
     // Only 7TV's own CDN, over https.
     const safe = url ? https(url) : '';
-    if (/^https:\/\/cdn\.7tv\.app\/[A-Za-z0-9/_.-]+$/.test(safe)) return `url("${safe}")`;
+    if (/^https:\/\/cdn\.7tv\.app\/[A-Za-z0-9/_.-]+$/.test(safe)) return `url("${sevenImage(safe)}")`;
   }
   return null;
 }
@@ -58,12 +59,12 @@ export function paint(id: string, d: Record<string, unknown>): Paint | null {
   return { id, name: str(d.name) ?? 'Paint', backgroundImage: layers.join(', '), filter: shadows, ...(color ? { color } : {}) };
 }
 
-function badge(id: string, d: Record<string, unknown>): Badge | null {
+export function badge(id: string, d: Record<string, unknown>): Badge | null {
   if (!isObject(d.host)) return null;
   const base = str(d.host.url);
   if (!base) return null;
   const files = arr(d.host.files).filter(isObject);
-  const pick = (n: string) => (files.some((f) => f.name === n) ? `${https(base)}/${n}` : null);
+  const pick = (n: string) => (files.some((f) => f.name === n) ? sevenImage(`${https(base)}/${n}`) : null);
   const one = pick('1x.webp');
   if (!one) return null;
   const two = pick('2x.webp') ?? one;
@@ -118,6 +119,22 @@ export class SeventvCosmetics {
   private *wearersOf(id: string) {
     for (const [uid, ref] of this.wearsBadge) if (ref === id) yield uid;
     for (const [uid, ref] of this.wearsPaint) if (ref === id) yield uid;
+  }
+
+  /** Fill gaps in a cold session without replacing an active live entitlement. */
+  seed(uid: string, p: Paint | null, b: Badge | null) {
+    let changed = false;
+    if (p && !this.wearsPaint.has(uid)) {
+      this.paints.set(p.id, p);
+      this.wearsPaint.set(uid, p.id);
+      changed = true;
+    }
+    if (b && !this.wearsBadge.has(uid)) {
+      this.badges.set(b.id, b);
+      this.wearsBadge.set(uid, b.id);
+      changed = true;
+    }
+    return changed;
   }
 
   badgeOf(uid: string): Badge | undefined {

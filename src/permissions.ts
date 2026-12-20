@@ -18,6 +18,7 @@ export const ROLES_ORIGIN = 'https://roles.tv/*';
 export const FFZAP_ORIGIN = 'https://api.ffzap.com/*';
 export const CHATSEN_ORIGIN = 'https://raw.githubusercontent.com/*';
 export const DANKCHAT_ORIGIN = 'https://flxrs.com/*';
+export const SATORINO_ORIGIN = 'https://satorino.satos.cc/*';
 export const HOMIES_ORIGIN = 'https://chatterinohomies.com/*';
 export const HOMIES_TEAM_ORIGIN = 'https://itzalex.github.io/*';
 /** The hosts each extra badge set's lists come from. */
@@ -25,6 +26,7 @@ export const BADGE_SET_ORIGINS: Record<BadgeSet, string[]> = {
   ffzap: [FFZAP_ORIGIN],
   chatsen: [CHATSEN_ORIGIN],
   dankchat: [DANKCHAT_ORIGIN],
+  satorino: [SATORINO_ORIGIN],
   homies: [HOMIES_ORIGIN, HOMIES_TEAM_ORIGIN],
 };
 
@@ -43,6 +45,7 @@ export const OPTIONAL_ORIGINS = [
   DANKCHAT_ORIGIN,
   HOMIES_ORIGIN,
   HOMIES_TEAM_ORIGIN,
+  SATORINO_ORIGIN,
 ] as const;
 export const OPTIONAL_PERMISSIONS = ['notifications'] as const;
 
@@ -65,6 +68,7 @@ export const PERMISSION_KEYS = [
   'badgeSets.chatsen',
   'badgeSets.dankchat',
   'badgeSets.homies',
+  'badgeSets.satorino',
   'alerts.bell',
 ] as const;
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -72,6 +76,8 @@ export const needsPermission = (key: string): key is PermissionKey => (PERMISSIO
 
 /** The menu over a site asks the background (content scripts have no permissions API). */
 export const HAS_PERMISSION_MESSAGE = 'has-permission';
+export const INLINE_PERMISSION_MESSAGE = 'inline-permission';
+export type PermissionAnswer = boolean | { token: string };
 export const RELEASE_UNUSED_MESSAGE = 'release-unused';
 
 export type Group = 'history' | 'links' | 'notify' | 'translate' | 'usercard' | 'card' | 'badgeSets';
@@ -158,11 +164,15 @@ export function addedFor(key: PermissionKey, before: Settings, next: Settings): 
  * save the change only when it is (else put the switch back). Nothing needed: resolves true.
  */
 export function requestFor(key: PermissionKey, next: Settings): Promise<boolean> {
-  const want = needsFor(key, next);
-  if (!want.permissions.length && !want.origins.length) return Promise.resolve(true);
+  const want = permissionSpec(key, next);
+  if (!want.permissions?.length && !want.origins?.length) return Promise.resolve(true);
   const api = ext().permissions;
   if (!api) return Promise.resolve(false);
-  return api.request(withData(trim(want), groupOf(key), next)).catch(() => false);
+  return api.request(want).catch(() => false);
+}
+
+export function permissionSpec(key: PermissionKey, next: Settings): ExtPermissions {
+  return withData(trim(needsFor(key, next)), groupOf(key), next);
 }
 
 /** Whether everything `s` needs for `key`'s feature is granted (the user can take it back in the browser). */

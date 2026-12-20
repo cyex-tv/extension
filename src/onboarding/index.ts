@@ -6,6 +6,7 @@ import { formatDuration } from '../features/moderation/commands';
 import { ext } from '../ext';
 import { hollowMark } from '../menu/mark';
 import { STORAGE_KEY, type Settings, load } from '../settings';
+import { showMenu } from '../menu/launcher';
 import { type Saver, createSaver, patchFrom } from '../ui/saver';
 import { ICON, el, icon, toggle, trackInputMethod } from '../ui/dom';
 import { useTheme } from '../ui/theme';
@@ -121,8 +122,8 @@ function welcomeStep(): HTMLElement[] {
   return [
     mark,
     el('h1', { id: 'step-title', tabIndex: -1 }, 'Welcome to cyex.tv'),
-    el('p', { className: 'lead' }, 'Emotes, badges and name paints from cyex.tv, 7TV, BetterTTV and FrankerFaceZ in Twitch and Kick chat, with tools to tune how chat reads.'),
-    el('p', { className: 'hint' }, 'A minute of setup tunes it to how you use chat. Or skip and keep the defaults.'),
+    el('p', { className: 'lead' }, 'See emotes, badges and name paints from cyex.tv, 7TV, BetterTTV and FrankerFaceZ in Twitch and Kick chat.'),
+    el('p', { className: 'hint' }, 'Choose the tools you use as a viewer, streamer or moderator. You can change them later in Settings.'),
     actions(button('Get started', 'btn primary', () => go(next(state)))),
   ];
 }
@@ -258,13 +259,16 @@ async function closeTab() {
 }
 
 function doneStep(): HTMLElement[] {
+  const menu = button('Open settings', 'btn quiet', () => {
+    void showMenu({ opener: menu }).catch(() => toast('Couldn’t open settings. Reload this page and try again.'));
+  });
   const link = (text: string, href: string) => el('a', { className: 'btn quiet', href, target: '_blank', rel: 'noreferrer' }, text);
   return [
     el('p', { className: 'label' }, 'Done'),
     el('h1', { id: 'step-title', tabIndex: -1 }, 'You’re set'),
     el('p', { className: 'lead' }, state.skipped ? 'The defaults are on. Open a Twitch or Kick chat and the emotes are there.' : 'Saved. Open a Twitch or Kick chat and the emotes are there.'),
     el('p', { className: 'hint' }, 'Everything else is in the cyex.tv menu: the button in the Twitch or Kick top bar. Run setup again from its Home.'),
-    el('div', { className: 'links' }, link('Open Twitch', 'https://www.twitch.tv'), link('Open cyex.tv', 'https://cyex.tv'), link('Menu Home', 'options.html#home')),
+    el('div', { className: 'links' }, link('Open Twitch', 'https://www.twitch.tv'), link('Open cyex.tv', 'https://cyex.tv'), menu),
     el('div', { className: 'actions' }, el('span', { className: 'grow' }), button('Done', 'btn primary', () => void closeTab())),
   ];
 }
@@ -289,7 +293,7 @@ async function main() {
   ext().storage.onChanged.addListener((changes, area) => {
     if (area === 'sync' && STORAGE_KEY in changes) saver.stored(changes[STORAGE_KEY]?.newValue);
   });
-  useTheme(document, settings.theme);
+  useTheme(document, settings.theme, settings.corners);
   state = initial();
   render();
 }

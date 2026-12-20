@@ -3,6 +3,8 @@
 // nicknames and notes, and their settings.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMOTE_CLASS } from '../src/chat/render';
+import { chatLayout } from '../src/features/scroll/chat-layout';
+import { richTooltips } from '../src/features/cleanup/rich-tooltips';
 import { clickedEmote, emoteClick } from '../src/features/composer/emote-click';
 import { SOUNDS, gainFor } from '../src/features/highlights/chime';
 import { INBOX_KEY, INBOX_MAX, Inbox, type Mention, addToInbox, readInbox } from '../src/features/highlights/inbox';
@@ -114,6 +116,95 @@ describe('emote clicks', () => {
     f.start!(ctx(withChat({ emoteClick: mode })));
     return { f, img: e.querySelector('img')! };
   };
+
+  it('opens a card without typing, links the provider and dismisses on Escape', () => {
+    const { f, img } = setup('card');
+    Object.assign(img.parentElement!.dataset, { provider: '7tv', owner: 'Ada', id: 'abc123' });
+    img.click();
+    const card = document.querySelector('.cyextv-emote-card')!;
+    expect(card.textContent).toContain('catJAM');
+    expect(card.textContent).toContain('Ada');
+    expect(card.textContent).toContain('Hide');
+    expect(card.textContent).toContain('Insert');
+    expect(card.querySelector('a')?.href).toBe('https://7tv.app/emotes/abc123');
+    expect(document.querySelector('[data-a-target="chat-input"]')!.textContent).toBe('');
+    document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}));
+    expect(card.isConnected).toBe(false);
+    img.click();
+    img.click();
+    expect(document.querySelector('.cyextv-emote-card')).toBeNull();
+    f.stop!();
+  });
+
+  it('holds a clicked card during scroll, pointer movement and hover until an outside click', () => {
+    const {f,img} = setup('card');
+    const hover = richTooltips();
+    hover.start!(ctx());
+    const other = img.parentElement!.cloneNode(true) as HTMLElement;
+    img.parentElement!.after(other);
+    img.click();
+    const panel = document.querySelector('.cyextv-emote-card')!;
+    img.dispatchEvent(new MouseEvent('mouseout', {bubbles:true}));
+    document.dispatchEvent(new Event('scroll'));
+    other.dispatchEvent(new MouseEvent('mousemove',{bubbles:true}));
+    other.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
+    expect(panel.isConnected).toBe(true);
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    document.body.click();
+    expect(panel.isConnected).toBe(false);
+    other.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
+    expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+    hover.stop!();
+    f.stop!();
+  });
+
+  it('opens a Twitch emote card only inside a chat line', () => {
+    const {f,img} = setup('card');
+    const native = document.createElement('img');
+    native.alt = 'Kappa';
+    native.src = 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0';
+    img.parentElement!.after(native);
+    native.click();
+    expect(document.querySelector('.cyextv-emote-card')?.textContent).toContain('Twitch');
+    document.body.append(native);
+    native.click();
+    expect(document.querySelector('.cyextv-emote-card')).toBeNull();
+    f.stop!();
+  });
+
+  it('uses the same sharp styling for scroll, hover and unread notices and skips chat messages', async () => {
+    document.body.innerHTML = '<div class="chat-list--default"><div data-test-selector="chat-scrollable-area__message-container"><button>Chat paused</button></div><button>Chat paused due to scroll</button></div>';
+    const f = chatLayout();
+    f.start!(ctx({...DEFAULTS,corners:'sharp'}));
+    const notice = document.querySelector('.chat-list--default > button')!;
+    expect(notice.hasAttribute('data-cx-scroll-notice')).toBe(true);
+    expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(1);
+    const css = [...document.querySelectorAll('style')].find(s => s.textContent.includes('cyextv-chat-grip'))!.textContent;
+    expect(css).toContain('.cyextv-paused>button');
+    expect(css).toContain('border-radius:3px!important');
+    notice.insertAdjacentHTML('afterend','<button>Chat paused due to scroll</button>');
+    await Promise.resolve();
+    expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(2);
+    f.stop!();
+    expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(0);
+  });
+
+  it('resizes Twitch chat, persists the choice and restores the native layout', async () => {
+    document.body.innerHTML = '<div id="live-page-chat"><div class="channel-root__right-column channel-root__right-column--expanded"></div></div>';
+    const f = chatLayout();
+    const set = vi.fn(async () => {});
+    f.start!(ctx(DEFAULTS,twitch,{get:async()=>({twitchChatWidth:360}),set}));
+    await Promise.resolve();
+    const grip = document.querySelector<HTMLElement>('.cyextv-chat-grip')!;
+    expect(grip.getAttribute('aria-valuenow')).toBe('360');
+    grip.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}));
+    expect(set).toHaveBeenCalledWith({twitchChatWidth:376});
+    grip.dispatchEvent(new MouseEvent('dblclick'));
+    expect(set).toHaveBeenCalledWith({twitchChatWidth:0});
+    f.stop!();
+    expect(grip.isConnected).toBe(false);
+    expect(document.documentElement.hasAttribute('data-cx-width')).toBe(false);
+  });
 
   it('finds our emote inside a chat message only', () => {
     const { f, img } = setup('insert');
@@ -276,12 +367,12 @@ describe('nicknames and notes', () => {
 describe('settings', () => {
   it('has the new defaults', () => {
     const c = DEFAULTS.chat;
-    expect([c.font, c.lineHeight, c.compact, c.emoteScale, c.emoteClick]).toEqual(['site', 0, false, 0, 'insert']);
+    expect([c.font, c.lineHeight, c.compact, c.emoteScale, c.emoteClick]).toEqual(['site', 0, false, 0, 'card']);
     expect([c.cleanInvisible, c.cleanZalgo, c.sound, c.volume, c.mentionsInbox, c.nicknames, c.usercardNotes]).toEqual([true, true, 'chime', 60, true, true, true]);
   });
   it('clamps and checks what is stored', () => {
     const c = merge({ chat: { font: 'comic', lineHeight: 900, emoteScale: 10, emoteClick: 'eat', sound: 'boom', volume: -5, compact: 'yes' } }).chat;
-    expect([c.font, c.lineHeight, c.emoteScale, c.emoteClick, c.sound, c.volume, c.compact]).toEqual(['site', 200, 50, 'insert', 'chime', 0, false]);
+    expect([c.font, c.lineHeight, c.emoteScale, c.emoteClick, c.sound, c.volume, c.compact]).toEqual(['site', 200, 50, 'card', 'chime', 0, false]);
     expect(merge({ chat: { lineHeight: 0, volume: 0 } }).chat.volume).toBe(0);
   });
 });

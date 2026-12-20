@@ -23,6 +23,7 @@ export const OPTIONAL_HOSTS = [
   'https://flxrs.com/*',
   'https://chatterinohomies.com/*',
   'https://itzalex.github.io/*',
+  'https://satorino.satos.cc/*',
 ];
 /**
  * Firefox's data declaration (owner decision 2026/12/11). Required: browsing activity, because
@@ -56,6 +57,8 @@ export function manifest(target, version, { beta = false, api = '' } = {}) {
     optional_permissions: OPTIONAL_PERMISSIONS,
     optional_host_permissions: OPTIONAL_HOSTS,
     content_scripts: [
+      // Isolated styling only, including creator tools and embedded Twitch panels.
+      { matches: ['https://*.twitch.tv/*'], js: ['appearance.js'], run_at: 'document_end', all_frames: true },
       // Reads the sites' React props (sender and channel IDs) into data attributes; see src/main.
       { matches: SITES, js: ['main.js'], run_at: 'document_idle', world: 'MAIN' },
       { matches: SITES, js: ['content.js'], run_at: 'document_idle' },
@@ -64,8 +67,8 @@ export function manifest(target, version, { beta = false, api = '' } = {}) {
     commands: { 'selector-check': { suggested_key: { default: 'Alt+Shift+H' }, description: 'Check which parts of the page the extension can find' } },
     // The settings menu, imported by the content script on the first press of its button. Only
     // the two sites may load it; it is the same code as the options page, nothing secret.
-    web_accessible_resources: [{ resources: ['menu.js'], matches: SITES }],
-    options_ui: { page: 'options.html', open_in_tab: true },
+    web_accessible_resources: [{ resources: ['menu.js', 'permission.html'], matches: SITES }],
+    options_ui: { page: 'options.html', open_in_tab: false },
     icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' },
   };
   if (target === 'chrome') return { ...base, background: { service_worker: 'background.js' }, minimum_chrome_version: '116' };

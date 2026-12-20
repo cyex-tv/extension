@@ -36,6 +36,7 @@ export const CARD_ITEMS = [
   'userId',
   'chatColor',
   'seventvProfile',
+  'avatars',
   'follow',
   'created',
   'followers',
@@ -100,10 +101,10 @@ export function ivrNeeds(c: CardSettings): { user: boolean; subage: boolean } {
 // --- Extra badge sets -------------------------------------------------------------------------------
 
 /** Badge sets other chat clients hand out (cyex deck's extra badge sets). */
-export const BADGE_SETS = ['ffzap', 'chatsen', 'dankchat', 'homies'] as const;
+export const BADGE_SETS = ['ffzap', 'chatsen', 'dankchat', 'homies', 'satorino'] as const;
 export type BadgeSet = (typeof BADGE_SETS)[number];
 export type BadgeSetSettings = Record<BadgeSet, boolean>;
-export const BADGE_SET_DEFAULTS: BadgeSetSettings = { ffzap: false, chatsen: false, dankchat: false, homies: false };
+export const BADGE_SET_DEFAULTS: BadgeSetSettings = { ffzap: false, chatsen: false, dankchat: false, homies: false, satorino: false };
 
 export function mergeBadgeSets(v: unknown): BadgeSetSettings {
   const o = isObj(v) ? v : {};

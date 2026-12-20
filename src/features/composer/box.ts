@@ -170,12 +170,15 @@ export function chatBox(deps: BoxDeps = {}): Feature {
 
   function askCheer(box: HTMLElement, bits: number) {
     const c = ctx!;
+    const text = boxText(box);
+    const path = c.doc.location?.pathname;
+    const login = c.channel()?.login;
     closeAsk();
     const card = c.doc.createElement('div');
     card.className = 'cyextv-cheer-ask';
     card.setAttribute('data-cyextv', '');
     card.setAttribute('role', 'alertdialog');
-    card.setAttribute('aria-label', 'Send these Bits?');
+    card.setAttribute('aria-label', `Send ${bits} Bits?`);
     const q = c.doc.createElement('span');
     q.textContent = `This cheers ${String(bits).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} Bits. Send it?`;
     const row = c.doc.createElement('div');
@@ -197,9 +200,11 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     });
     row.append(
       mk('Send', () => {
+        if (ask !== card) return;
         closeAsk();
-        const now = c.site.chatInput(c.doc);
-        if (now) submit(c.doc, c.site, now);
+        if (c.site.chatInput(c.doc) === box && boxText(box) === text && c.doc.location?.pathname === path && c.channel()?.login === login) {
+          submit(c.doc, c.site, box);
+        }
       }, 'cyextv-cheer-yes'),
       no,
     );
@@ -259,6 +264,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     const c = ctx;
     const box = inBox(e);
     if (!c || !box) return;
+    closeAsk();
     if (c.settings.box.drafts && channel) putDraft(channel, boxText(box));
     draw();
   };
@@ -270,6 +276,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     const now = c.channel()?.login ?? null;
     const box = c.site.chatInput(c.doc);
     if (now !== channel) {
+      closeAsk();
       channel = now;
       slow = 0;
       waitUntil = 0;
@@ -295,12 +302,13 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       c.doc.addEventListener('keydown', onKey, true);
       c.doc.addEventListener('input', onInput, true);
       // Twitch's own notices in chat (slow mode, timeouts) are lines that aren't messages.
+      let list = c.site.chatList(c.doc);
       if (c.settings.box.countdown)
         observer = new MutationObserver((records) => {
-          const list = c.site.chatList(c.doc);
+          if (!list?.isConnected) list = c.site.chatList(c.doc);
           for (const r of records)
             for (const n of r.addedNodes) {
-              if (!(n instanceof Element) || !list?.contains(n) || n.matches(c.site.messageSelector) || n.querySelector(c.site.messageSelector)) continue;
+              if (!(n instanceof Element) || !list?.contains(n) || n.closest(c.site.messageSelector) || n.matches(c.site.messageSelector) || n.querySelector(c.site.messageSelector)) continue;
               const said = readNotice(n.textContent ?? '');
               if (!said) continue;
               if ('slow' in said) {

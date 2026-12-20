@@ -4,7 +4,7 @@
 // channel without cyex.tv emotes still gets cosmetics.
 import type { Platform } from '../providers/types';
 import { type Handlers, LiveSocket, type SocketFactory } from './socket';
-import { CYEXTV_EVENTS } from './sources';
+import { CYEXTV_EVENTS, reconnectHint } from './sources';
 
 /** The server allows 500 topics per connection; the oldest chatters are let go past this. */
 export const MAX_USER_TOPICS = 400;
@@ -61,6 +61,8 @@ export class CosmeticsLive {
           case 'hello': {
             this.send = send;
             this.connected = true;
+            // The full subscription below includes users queued before hello.
+            this.pending = [];
             send({ op: 'subscribe', d: { topics: this.chat ? ['cosmetics', 'global'] : ['cosmetics'] } });
             this.subscribe([...[...this.sets].map((id) => `set:${id}`), ...[...this.users].map((id) => this.topic(id))]);
             // A reconnect may have missed events.
@@ -68,6 +70,8 @@ export class CosmeticsLive {
             first = false;
             return typeof d.heartbeat_interval === 'number' ? d.heartbeat_interval * 3 + 5000 : undefined;
           }
+          case 'reconnect':
+            return reconnectHint(d.retry_in_ms);
           case 'heartbeat':
             send({ op: 'heartbeat', d: {} });
             return;

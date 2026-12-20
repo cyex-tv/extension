@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 // The settings menu's permission flow: on the options page a switch that needs an optional
 // permission asks the browser straight from the click and saves only once granted; over a site's
-// page (no permissions API there) it waits, with a way to the options page at that setting.
+// page the background asks, with a packaged button when another click is needed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OPTIONS_DEEP_LINK } from '../src/menu/button';
 import { MENU_ID, openMenu, resetMenuForTests } from '../src/menu/index';
 import { PERMISSION_DENIED, PERMISSION_ELSEWHERE } from '../src/menu/items';
 import { Menu } from '../src/menu/view';
 import { pageOf } from '../src/options/schema';
-import { HISTORY_ORIGIN, LOGS_ORIGIN } from '../src/permissions';
+import { HISTORY_ORIGIN, LOGS_ORIGIN, IVR_ORIGIN } from '../src/permissions';
+import { menuPermissions } from '../src/background/pages';
 import { STORAGE_KEY, merge } from '../src/settings';
 
 const flush = async () => {
@@ -22,7 +22,7 @@ const area = (d: Data): ExtStorageArea => ({
 });
 
 function stubChrome(sync: Data, permissions?: { granted: boolean }) {
-  const sendMessage = vi.fn(async () => undefined);
+  const sendMessage = vi.fn(async (): Promise<unknown> => undefined);
   const api = permissions && {
     request: vi.fn(async () => permissions.granted),
     contains: vi.fn(async () => permissions.granted),
@@ -44,14 +44,6 @@ describe('deep links to the options page', () => {
     expect(pageOf('translate.enabled')).toBe('chat/translate');
     expect(pageOf('notify.live')).toBe('notifications/desktop');
     expect(pageOf('nope')).toBeNull();
-  });
-
-  it('the background opens only plain category and sub-page addresses', () => {
-    expect(OPTIONS_DEEP_LINK.test('options.html#chat/history')).toBe(true);
-    expect(OPTIONS_DEEP_LINK.test('options.html#notifications')).toBe(true);
-    expect(OPTIONS_DEEP_LINK.test('options.html')).toBe(false);
-    expect(OPTIONS_DEEP_LINK.test('https://example.com/#chat')).toBe(false);
-    expect(OPTIONS_DEEP_LINK.test('options.html#chat/history?x=1')).toBe(false);
   });
 });
 
@@ -146,8 +138,9 @@ describe('in the menu over a site', () => {
     shadow().querySelector<HTMLButtonElement>('[data-fk="nav:chat"]')!.click();
   }
 
-  it('doesn’t flip the switch; offers the options page at that setting instead', async () => {
+  it('keeps a browser requiring another click inside the menu', async () => {
     const { sendMessage } = stubChrome(sync);
+    sendMessage.mockResolvedValueOnce({ token: 'pending' });
     await open();
     historySwitch().click();
     await flush();
@@ -155,14 +148,49 @@ describe('in the menu over a site', () => {
     expect(historySwitch().checked).toBe(false);
     const note = shadow().querySelector('#sp-chat-history .perm-note')!;
     expect(note.textContent).toContain(PERMISSION_ELSEWHERE);
-    const go = note.querySelector<HTMLButtonElement>('button')!;
-    expect(go.textContent).toBe('Open settings');
-    // The background was asked whether it is granted already (it isn't here), nothing opened yet.
+    expect(note.querySelector('iframe')?.getAttribute('src')).toBe('permission.html');
     expect(sendMessage).toHaveBeenCalledTimes(1);
-    expect((sendMessage.mock.calls[0] as unknown as [{ type: string; key: string }])[0]).toMatchObject({ type: 'has-permission', key: 'history.enabled' });
-    sendMessage.mockClear();
-    go.click();
-    expect(sendMessage).toHaveBeenCalledWith({ type: 'open-page', page: 'options.html#chat/history' });
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'has-permission', key: 'history.enabled', ask: true }));
+  });
+
+  it.each([true, false])('IVR access %s from the usercard switch never opens a tab', async (grant) => {
+    const { sendMessage, api } = stubChrome(sync, { granted: grant });
+    const access = menuPermissions();
+    sendMessage.mockImplementation(async (...args: unknown[]) => {
+      const m = args[0] as { type: string; key?: string; settings?: unknown };
+      if (m.type === 'has-permission') return access.ask(9, m);
+    });
+    await open();
+    shadow().querySelector<HTMLButtonElement>('[data-fk="nav:users"]')!.click();
+    const ivr = () => Array.from(shadow().querySelectorAll('.row')).find(r => r.textContent?.includes('Look people up on api.ivr.fi'))!.querySelector<HTMLInputElement>('input')!;
+    ivr().click();
+    expect(api!.request).toHaveBeenCalledWith({ origins: [IVR_ORIGIN] });
+    await flush();
+    expect(merge(sync[STORAGE_KEY]).card.ivr).toBe(grant);
+    expect(ivr().checked).toBe(grant);
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'open-page' }));
+    if (!grant) expect(shadow().querySelector('.perm-note')?.textContent).toContain(PERMISSION_DENIED);
+  });
+
+  it('restricts an inline request to the original tab, once', async () => {
+    const { api } = stubChrome(sync, { granted: false });
+    api!.request.mockRejectedValueOnce(new Error('user gesture required'));
+    const access = menuPermissions();
+    const answer = await access.ask(4, { key: 'card.ivr', settings: { card: { ivr: true } } });
+    if (typeof answer !== 'object') throw new Error('inline confirmation missing');
+    expect(access.take(5, answer.token)).toBeNull();
+    expect(access.take(4, answer.token)).toEqual({ origins: [IVR_ORIGIN] });
+    expect(access.take(4, answer.token)).toBeNull();
+  });
+
+  it('keeps Firefox website consent in the inline request', async () => {
+    const { api } = stubChrome(sync, { granted: false });
+    vi.spyOn(chrome!.runtime, 'getURL').mockReturnValue('moz-extension://abc/');
+    const access = menuPermissions();
+    const answer = await access.ask(4, { key: 'card.ivr', settings: { card: { ivr: true } } });
+    if (typeof answer !== 'object') throw new Error('inline confirmation missing');
+    expect(api!.request).not.toHaveBeenCalled();
+    expect(access.take(4, answer.token)).toEqual({ origins: [IVR_ORIGIN], data_collection: ['websiteContent'] });
   });
 
   it('a change that needs nothing (switching off, other settings) saves as usual', async () => {

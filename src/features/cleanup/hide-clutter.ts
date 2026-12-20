@@ -29,6 +29,7 @@ export function hideClutter(): Feature {
   let style: HTMLStyleElement | null = null;
   let classes: string[] = [];
   let root: HTMLElement | null = null;
+  let observer: MutationObserver | null = null;
   return {
     id: 'hideClutter',
     enabled: (s) => Object.values(s.chat.hide).some(Boolean) || Object.values(s.chat.hideKick).some(Boolean),
@@ -42,8 +43,16 @@ export function hideClutter(): Feature {
       (ctx.doc.head ?? root).append(style);
       classes = keys.map(hideClass);
       root.classList.add(...classes);
+      // A site theme change can replace the entire html class list. Watch only
+      // that attribute and leave site classes alone.
+      observer = new MutationObserver(() => {
+        if (root && classes.some(name => !root!.classList.contains(name))) root.classList.add(...classes);
+      });
+      observer.observe(root, { attributes: true, attributeFilter: ['class'] });
     },
     stop() {
+      observer?.disconnect();
+      observer = null;
       root?.classList.remove(...classes);
       style?.remove();
       style = null;

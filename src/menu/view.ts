@@ -11,7 +11,6 @@ import { listsChanged, loadLists, makeLists } from '../features/composer/lists';
 import { NOTES_KEY, NotesStore } from '../features/people/notes';
 import { groupHits, isDefault, resetSection, restoreSection, search } from '../options/model';
 import { CATEGORIES, type Category, GROUPS, type Item, type Section, type SubPage, findCategory } from '../options/schema';
-import type { PermissionKey } from '../permissions';
 import { setChannel } from '../popup/model';
 import { MAX_CHANNELS, STORAGE_KEY, type Settings, type Theme, load, merge } from '../settings';
 import { el, icon, input as inputEl, toggle } from '../ui/dom';
@@ -38,14 +37,14 @@ export type MenuEnv = {
   /** Opens one of the extension's pages from a site's page (through the background). */
   openPage(href: string): void;
   /** Over a site: whether what `next` needs for `key` is granted (the background knows). */
-  hasPermission?(key: PermissionKey, next: Settings): Promise<boolean>;
+  hasPermission?: ItemCtx['hasPermission'];
   /** Over a site: the background gives back what the saved settings don't use. */
   releaseUnused?(): void;
   close?(): void;
   /** The open view changed (the options page keeps it in the address). */
   onRoute?(route: Route): void;
   /** Draw the menu in this theme. */
-  onTheme(theme: Theme): void;
+  onTheme(theme: Theme, corners: Settings['corners']): void;
   /** Other emote extensions on the page the menu is over (absent on the options page). */
   others?(): Other[];
 };
@@ -111,6 +110,7 @@ export class Menu {
   private drawnView = '';
   /** The sub-pages folded shut (`category/page`). */
   private folded = new Set<string>();
+  private expanded = new Set<string>();
 
   constructor(private readonly env: MenuEnv) {
     const { doc } = env;
@@ -161,6 +161,14 @@ export class Menu {
 
     this.element = el('div', { className: 'menu' }, head, el('div', { className: 'menu-body' }, rail, this.content));
     this.element.dataset.mode = env.mode;
+    // The same menu instance lives for the page's lifetime, including between dialog opens.
+    doc.defaultView?.matchMedia?.(NARROW).addEventListener?.('change', (e) => {
+      if (e.matches && !this.collapsed) {
+        const moveFocus = rail.contains(this.env.root.activeElement);
+        this.setCollapsed(true);
+        if (moveFocus) this.collapseButton.focus();
+      }
+    });
     this.element.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -184,12 +192,12 @@ export class Menu {
       doc: this.env.doc,
       show: (s) => {
         this.settings = s;
-        this.env.onTheme(s.theme);
+        this.env.onTheme(s.theme, s.corners);
         this.render();
       },
       fail: (message) => this.toast(message),
     });
-    this.env.onTheme(this.settings.theme);
+    this.env.onTheme(this.settings.theme, this.settings.corners);
     await this.notes.load(storage.local);
     this.notes.subscribe(() => this.render());
     await this.hidden.load(storage.local);
@@ -199,6 +207,7 @@ export class Menu {
     const kept = (await storage.local.get(FOLDED_KEY).catch(() => ({}) as Record<string, unknown>))[FOLDED_KEY];
     if (Array.isArray(kept)) this.folded = new Set(kept.filter((k): k is string => typeof k === 'string').slice(0, 200));
     if (route) this.route = route;
+    if (route?.view === 'category') this.expanded.add(route.id);
     this.ready = true;
     this.render();
     if (route?.view === 'category' && route.page) this.jumpTo(route.id, route.page, false);
@@ -220,6 +229,7 @@ export class Menu {
   /** Opens a view; `page` scrolls to that sub-page. Focus moves to the view's title when asked. */
   go(route: Route, focus = false): void {
     this.route = route;
+    if (route.view === 'category') this.expanded.add(route.id);
     this.query = '';
     this.search.value = '';
     this.env.onRoute?.(route);
@@ -264,10 +274,10 @@ export class Menu {
         this.render();
       },
       openPage: this.env.mode === 'dialog' ? (href) => this.env.openPage(href) : null,
-      permissions: this.env.mode === 'page' ? 'request' : 'elsewhere',
+      permissions: this.env.mode === 'page' || /^(chrome|moz)-extension:$/.test(this.env.doc.location?.protocol ?? '') ? 'request' : 'elsewhere',
       permissionNote: this.permissionNote,
       ...(this.env.others ? { others: () => this.env.others!() } : {}),
-      ...(this.env.mode === 'dialog' && this.env.hasPermission ? { hasPermission: (key: PermissionKey, next: Settings) => this.env.hasPermission!(key, next) } : {}),
+      ...(this.env.mode === 'dialog' && this.env.hasPermission ? { hasPermission: this.env.hasPermission } : {}),
       ...(this.env.mode === 'dialog' && this.env.releaseUnused ? { releaseUnused: () => this.env.releaseUnused!() } : {}),
       notePermission: (n) => {
         this.permissionNote = n;
@@ -311,6 +321,12 @@ export class Menu {
   }
 
   private renderRail(): void {
+    const motion = typeof this.nav.animate === 'function' && !this.collapsed && this.env.doc.defaultView?.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
+    const previous = new Map<string, { list: HTMLElement; height: number }>();
+    if (motion) for (const list of this.nav.querySelectorAll<HTMLElement>('.nav-subs')) {
+      previous.set(list.dataset.category!, { list, height: list.getBoundingClientRect().height });
+    }
+    const transitions: [HTMLElement, number, boolean][] = [];
     const searching = !!this.query.trim();
     const r = this.route;
     const home = this.railButton('Home', RAIL_ICON.home, 'nav:home', () => this.go({ view: 'home' }, true));
@@ -318,23 +334,45 @@ export class Menu {
     if (!searching && r.view === 'home') home.setAttribute('aria-current', 'page');
     if (!searching && r.view === 'changelog') log.setAttribute('aria-current', 'page');
     const kids: HTMLElement[] = [el('div', { className: 'nav-group' }, home, log)];
+    const collapse = el('button', { type: 'button', className: 'link nav-collapse', disabled: searching || !this.expanded.size }, 'Collapse all');
+    collapse.setAttribute('aria-label', 'Collapse all categories');
+    collapse.addEventListener('click', () => {
+      this.expanded.clear();
+      this.renderRail();
+      this.nav.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+    });
+    kids[0]!.append(collapse);
     for (const g of GROUPS) {
       const cats = CATEGORIES.filter((c) => c.group === g && c.pages.length);
       if (!cats.length) continue;
       const group = el('div', { className: 'nav-group' }, el('p', { className: 'label nav-label' }, g));
       for (const c of cats) {
-        const open = r.view === 'category' && r.id === c.id;
-        const b = this.railButton(c.title, c.icon, `nav:${c.id}`, () => this.go({ view: 'category', id: c.id }, true));
-        b.setAttribute('aria-expanded', String(open && !searching));
-        if (open && !searching) b.setAttribute('aria-current', 'page');
+        const current = r.view === 'category' && r.id === c.id && !searching;
+        const open = this.expanded.has(c.id) && !searching && c.pages.length > 1;
+        const b = this.railButton(c.title, c.icon, `nav:${c.id}`, () => {
+          if (!open || this.collapsed) return this.go({ view: 'category', id: c.id }, true);
+          this.expanded.delete(c.id);
+          this.renderRail();
+          this.nav.querySelector<HTMLElement>(`[data-fk="nav:${c.id}"]`)?.focus({ preventScroll: true });
+        });
+        if (c.pages.length > 1) {
+          b.setAttribute('aria-expanded', String(open));
+          b.append(icon(CHEVRON));
+        }
+        if (current) b.setAttribute('aria-current', 'page');
         group.append(b);
-        if (open && !searching && c.pages.length > 1) {
+        const before = previous.get(c.id);
+        if (open) {
           const list = el('div', { className: 'nav-subs' });
+          list.dataset.category = c.id;
+          if (motion && (!before || before.list.inert || before.list.getAnimations().length)) {
+            transitions.push([list, before?.height ?? 0, true]);
+          }
           for (const p of c.pages) {
             const s = el('button', { type: 'button', className: 'nav-sub' }, p.title);
             s.dataset.fk = `nav:${c.id}/${p.id}`;
             s.dataset.page = p.id;
-            if (this.inView === p.id) s.setAttribute('aria-current', 'location');
+            if (current && this.inView === p.id) s.setAttribute('aria-current', 'location');
             s.addEventListener('click', () => {
               this.env.onRoute?.({ view: 'category', id: c.id, page: p.id });
               this.jumpTo(c.id, p.id, true);
@@ -343,17 +381,31 @@ export class Menu {
             list.append(s);
           }
           group.append(list);
+        } else if (before && before.height > 0) {
+          before.list.inert = true;
+          before.list.querySelectorAll('button').forEach(b => { b.disabled = true; });
+          before.list.getAnimations().forEach(a => a.cancel());
+          group.append(before.list);
+          transitions.push([before.list, before.height, false]);
         }
       }
       kids.push(group);
     }
     this.nav.replaceChildren(...kids);
+    for (const [list, from, opening] of transitions) {
+      const full = list.scrollHeight;
+      const animation = list.animate([
+        { height: from + 'px', opacity: from / (full || 1), overflow: 'hidden' },
+        { height: (opening ? full : 0) + 'px', opacity: opening ? 1 : 0, overflow: 'hidden' },
+      ], { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+      if (!opening) animation.onfinish = () => list.remove();
+    }
   }
 
   /** Up and Down move through the rail; Home and End go to its ends. */
   private railKeys(e: KeyboardEvent): void {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-    const all = [...this.nav.querySelectorAll<HTMLButtonElement>('button')];
+    const all = [...this.nav.querySelectorAll<HTMLButtonElement>('button:enabled')].filter(b => !this.collapsed || b.classList.contains('nav-item'));
     const at = all.indexOf(this.env.root.activeElement as HTMLButtonElement);
     if (at < 0) return;
     e.preventDefault();
@@ -393,15 +445,33 @@ export class Menu {
   private mark(page: string | null): void {
     this.inView = page;
     for (const b of this.nav.querySelectorAll<HTMLElement>('.nav-sub')) {
-      if (b.dataset.page === page) b.setAttribute('aria-current', 'location');
+      if (this.route.view === 'category' && b.dataset.fk === `nav:${this.route.id}/${page}`) b.setAttribute('aria-current', 'location');
       else b.removeAttribute('aria-current');
     }
   }
 
   /** Scrolls the content to a sub-page of the open category (opening it first if needed). */
+  focusUsercard(key: string): void {
+    this.jumpTo('users', 'usercard', false);
+    const row = [...this.content.querySelectorAll<HTMLElement>('[data-setting]')].find(n => n.dataset.setting === key);
+    if (!row) return;
+    const focus = row.querySelector<HTMLElement>('button:not([disabled]),input:not([disabled]),[tabindex="0"]') ?? row;
+    if (focus === row) row.tabIndex = -1;
+    focus.focus({preventScroll:true});
+    const center = () => {
+      if (!row.isConnected) return;
+      const rect = row.getBoundingClientRect();
+      const view = this.content.getBoundingClientRect();
+      this.content.scrollTop += rect.top - view.top - (view.height - rect.height) / 2;
+    };
+    center();
+    row.closest('.sub-page')?.addEventListener('transitionend',center,{once:true});
+  }
+
   jumpTo(category: string, page: string, smooth: boolean): void {
     const r = this.route;
-    if (r.view !== 'category' || r.id !== category || this.query) {
+    if (r.view !== 'category' || r.id !== category || this.query || !this.expanded.has(category)) {
+      this.expanded.add(category);
       this.route = { view: 'category', id: category, page };
       this.query = '';
       this.search.value = '';
@@ -454,8 +524,9 @@ export class Menu {
     let panel: HTMLElement | null = null;
     items.forEach((item, i) => {
       const node = itemNode(ctx, item);
+      if ('key' in item) node.dataset.setting = item.key;
       this.nameControls(node, `${c.id}:${s.title}:${'key' in item ? item.key : `${item.kind}${i}`}`);
-      if (item.kind === 'toggle' || item.kind === 'choice' || item.kind === 'number' || item.kind === 'link') {
+      if (item.kind === 'toggle' || item.kind === 'choice' || item.kind === 'color' || item.kind === 'number' || item.kind === 'link') {
         if (!panel) stack.append((panel = el('div', { className: 'panel' })));
         panel.append(node);
       } else {
@@ -477,11 +548,15 @@ export class Menu {
   }
 
   /** Folds one sub-page shut or open, and remembers it. */
-  private fold(node: HTMLElement, key: string, shut: boolean): void {
+  private fold(node: HTMLElement, key: string, shut: boolean, save = true): void {
     if (shut) this.folded.add(key);
     else this.folded.delete(key);
     node.toggleAttribute('data-closed', shut);
+    node.querySelector<HTMLElement>('.fold-body')!.inert = shut;
     node.querySelector('.fold')?.setAttribute('aria-expanded', String(!shut));
+    if (!save) return;
+    const toggle = this.content.querySelector<HTMLButtonElement>('.fold-all');
+    if (toggle) toggle.textContent = this.content.querySelector('.sub-page:not([data-closed])') ? 'Collapse all' : 'Expand all';
     void this.env.storage.local.set({ [FOLDED_KEY]: [...this.folded] }).catch(() => {});
     this.spySoon();
   }
@@ -499,15 +574,18 @@ export class Menu {
     node.toggleAttribute('data-closed', this.folded.has(key));
     node.dataset.page = p.id;
     node.setAttribute('aria-labelledby', (h2.id = `${subId(c.id, p.id)}-title`));
-    if (p.hint) node.append(el('p', { className: 'hint' }, p.hint));
+    const body = el('div', { className: 'fold-body' });
+    body.inert = this.folded.has(key);
+    node.append(el('div', { className: 'fold-track' }, body));
+    if (p.hint) body.append(el('p', { className: 'hint' }, p.hint));
     const only = p.sections.length === 1 ? p.sections[0]! : null;
     if (only) {
       const reset = this.resetButton(c, only);
       if (reset) head.append(reset);
-      if (only.hint) node.append(el('p', { className: 'hint' }, only.hint));
-      node.append(this.stack(c, only, only.items));
+      if (only.hint) body.append(el('p', { className: 'hint' }, only.hint));
+      body.append(this.stack(c, only, only.items));
     } else {
-      for (const s of p.sections) node.append(this.sectionNode(c, s, s.items, s.title));
+      for (const s of p.sections) body.append(this.sectionNode(c, s, s.items, s.title));
     }
     return node;
   }
@@ -517,7 +595,18 @@ export class Menu {
   }
 
   private categoryView(c: Category): HTMLElement[] {
-    return [this.viewHead(c.title, c.hint), ...c.pages.map((p) => this.subPageNode(c, p))];
+    const header = this.viewHead(c.title, c.hint);
+    const pages = c.pages.map((p) => this.subPageNode(c, p));
+    if (pages.length > 1) {
+      const anyOpen = () => pages.some(p => !p.hasAttribute('data-closed'));
+      const toggle = el('button', { type: 'button', className: 'link fold-all' }, anyOpen() ? 'Collapse all' : 'Expand all');
+      toggle.addEventListener('click', () => {
+        const shut = anyOpen();
+        pages.forEach((node, i) => this.fold(node, `${c.id}/${c.pages[i]!.id}`, shut, i === pages.length - 1));
+      });
+      header.prepend(toggle);
+    }
+    return [header, ...pages];
   }
 
   private searchView(): HTMLElement[] {

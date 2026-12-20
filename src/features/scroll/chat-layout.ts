@@ -1,0 +1,154 @@
+import type { Feature } from '../types';
+
+const KEY = 'twitchChatWidth';
+const COLUMN = '.channel-root__right-column';
+const CSS = `
+:is(.chat-paused-footer,[data-a-target="chat-paused-footer"],[class*="chat-paused-footer"],[data-cx-scroll-notice]) :is(button,[role="button"]),
+html body [data-cx-scroll-notice],html body .cyextv-paused>button{
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;
+ box-sizing:border-box!important;min-height:28px!important;height:28px!important;width:max-content!important;
+ max-width:calc(100% - 8px)!important;padding:0 10px!important;white-space:nowrap!important;
+ font:600 12px/16px system-ui!important;color:#efeff1!important;background:#18181bf5!important;
+ border:1px solid #ffffff30!important;border-radius:var(--cx-notice-radius)!important;box-shadow:0 1px 4px #0004!important}
+html body [data-cx-scroll-notice] :is(div,span,p){font:inherit!important;color:inherit!important;background:transparent!important;border:0!important;border-radius:inherit!important;padding:0!important;height:auto!important}
+html body [data-cx-scroll-notice] svg{width:14px!important;height:14px!important}
+html[data-cyextv-paused] body [data-cx-scroll-notice]{display:none!important}
+
+.chat-room__content > .chat-input{flex-shrink:0!important;padding-bottom:8px!important}
+.chat-room__content > .chat-input:has(.chat-input-tray__open){padding-top:4px!important}
+.chat-room__content > .chat-input .chat-input-tray__open{position:relative!important;inset:auto!important}
+.chat-room__content > .chat-input .chat-input-container__input-wrapper{margin-bottom:0!important}
+.chat-room__content > .chat-list--default{min-height:0!important;flex:1 1 0!important}
+.chat-room__content .cyextv-paused{bottom:6px}
+.chat-room__content,.chat-room,.stream-chat,.chat-shell__expanded{min-height:0!important}
+.chat-room__content > .chat-room__viewer-card{position:absolute!important;inset:0!important;z-index:20!important;pointer-events:none}
+.chat-room__viewer-card .viewer-card-layer__draggable,.chat-room__viewer-card .viewer-card{pointer-events:auto}
+.channel-root__right-column--expanded:has(.viewer-card) > .cyextv-chat-grip{visibility:hidden}
+.cyextv-chat-grip{display:none}
+@media(min-width:800px){
+.right-column--beside .channel-root__right-column--expanded > .cyextv-chat-grip{
+ display:block;position:absolute;inset:54px auto 0 -4px;width:8px;touch-action:none;cursor:ew-resize;z-index:2}
+.cyextv-chat-grip:is(:hover,:focus-visible,[data-moving]){background:linear-gradient(90deg,transparent 3px,#999 3px 5px,transparent 5px)}
+html[data-cx-width]:has(.right-column--beside .channel-root__right-column--expanded){
+ --cx-chat:min(var(--cx-preferred),45vw)}
+html[data-cx-width] .right-column--beside .channel-root__right-column--expanded{
+ width:var(--cx-chat)!important;right:calc(-1 * var(--cx-chat))!important;transform:translateX(-100%)!important;transition:none!important}
+html[data-cx-width] .right-column--beside .channel-root__right-column--expanded :is(.chat-shell__expanded,.stream-chat,.chat-room,.chat-room__content){width:100%!important;min-width:0!important}
+html[data-cx-width]:has(.right-column--beside .channel-root__right-column--expanded) .channel-root__player--with-chat{left:0!important;width:auto!important;right:var(--cx-chat)!important;transition:none!important}
+html[data-cx-width]:has(.right-column--beside .channel-root__right-column--expanded) .root-scrollable__wrapper:has(.channel-root__player--with-chat) > .persistent-player[style*="position: absolute"][style*="top: 0px"]:not([class*="mini"]){
+ left:0!important;right:var(--cx-chat)!important;width:auto!important;transform:none!important;transition:none!important}
+html[data-cx-width]:has(.right-column--beside .channel-root__right-column--expanded) .channel-root__info--with-chat > .channel-info-content{width:calc(100% - var(--cx-chat))!important}
+}
+`;
+
+export function chatLayout(): Feature {
+  let cleanup: (() => void) | undefined;
+  return {
+    id: 'chatLayout',
+    enabled: () => true,
+    start({doc,site,local,settings}) {
+      const win = doc.defaultView;
+      if (site.platform !== 'twitch' || !win) return;
+      const root = doc.documentElement;
+      const style = doc.createElement('style');
+      style.textContent = CSS.replaceAll('var(--cx-notice-radius)',settings.corners === 'sharp' ? '3px' : '14px');
+      doc.head.append(style);
+      const grip = doc.createElement('div');
+      grip.className = 'cyextv-chat-grip';
+      grip.tabIndex = 0;
+      grip.role = 'separator';
+      grip.title = 'Drag to resize chat. Double-click to reset.';
+      grip.setAttribute('aria-label','Chat width');
+      grip.setAttribute('aria-orientation','vertical');
+      grip.setAttribute('aria-valuemin','300');
+      let width = 0, frame = 0, changed = false, stopped = false;
+      const max = () => Math.min(800, Math.floor(win.innerWidth * .45));
+      const apply = () => {
+        frame = 0;
+        root.toggleAttribute('data-cx-width', !!width);
+        if (width) root.style.setProperty('--cx-preferred', width + 'px');
+        else root.style.removeProperty('--cx-preferred');
+        grip.setAttribute('aria-valuemax',String(max()));
+        grip.setAttribute('aria-valuenow',String(Math.min(width || 340,max())));
+      };
+      const set = (value: number, save = false) => {
+        changed = true;
+        width = value === 0 ? 0 : Math.max(300, Math.min(max(), Math.round(value)));
+        if (!frame) frame = win.requestAnimationFrame(apply);
+        if (save) void local?.set({[KEY]:width}).catch(() => {});
+      };
+      void local?.get(KEY).then(data => {
+        const n = data[KEY];
+        if (!stopped && !changed && typeof n === 'number' && n >= 300 && n <= 800) { width = n; apply(); }
+      }).catch(() => {});
+      let origin = 0;
+      grip.onpointerdown = e => {
+        if (e.button !== 0 || !e.isPrimary) return;
+        e.preventDefault();
+        origin = e.clientX + grip.parentElement!.getBoundingClientRect().width;
+        grip.setPointerCapture(e.pointerId);
+        grip.dataset.moving = '';
+      };
+      grip.onpointermove = e => {
+        if (grip.hasPointerCapture(e.pointerId)) set(origin - e.clientX);
+      };
+      grip.onlostpointercapture = () => { delete grip.dataset.moving; set(width,true); };
+      grip.ondblclick = () => set(0,true);
+      grip.onkeydown = e => {
+        if (!['ArrowLeft','ArrowRight','Home','End','Enter'].includes(e.key)) return;
+        e.preventDefault();
+        const current = Math.min(width || 340,max());
+        set(e.key === 'Enter' ? 0 : e.key === 'Home' ? 300 : e.key === 'End' ? max() : current + (e.key === 'ArrowLeft' ? 16 : -16),true);
+      };
+      let chat: Element | null = null;
+      const flagNotice = (node: Element) => {
+        if (node.closest('.cyextv-paused,[data-test-selector="chat-scrollable-area__message-container"]')) return;
+        // Twitch sometimes replaces the named footer with generated layout classes.
+        const selector = 'button,[role="button"],[data-a-target="chat-paused-footer"]';
+        const candidates = node.matches(selector) ? [node] : node.querySelectorAll(selector);
+        for (const b of candidates) {
+          if (b.closest('[data-a-target="chat-line-message"],[data-test-selector="chat-scrollable-area__message-container"],.cyextv-paused')) continue;
+          if (b.closest('[class*="chat-paused-footer"],[data-a-target="chat-paused-footer"]') ||
+              /^chat paused(?: due to scroll| while scrolling)?$/i.test(b.textContent?.trim() ?? '')) {
+            b.setAttribute('data-cx-scroll-notice','');
+          }
+        }
+      };
+      const notices = new MutationObserver(records => {
+        for (const r of records) {
+          if (!(r.target instanceof Element) || r.target.closest('[data-test-selector="chat-scrollable-area__message-container"]')) continue;
+          for (const child of r.addedNodes) if (child instanceof Element) flagNotice(child);
+        }
+      });
+      const attach = () => {
+        if (!chat?.isConnected) {
+          notices.disconnect();
+          chat = doc.querySelector('.chat-list--default');
+          if (chat) {
+            flagNotice(chat);
+            notices.observe(chat,{childList:true,subtree:true});
+          }
+        }
+        if (!grip.isConnected && doc.getElementById('live-page-chat')) doc.querySelector(COLUMN)?.append(grip);
+      };
+      apply();
+      attach();
+      // Twitch replaces the column on navigation. Avoid observing every incoming message.
+      const timer = win.setInterval(attach, 1500);
+      win.addEventListener('resize', apply);
+      cleanup = () => {
+        stopped = true;
+        win.clearInterval(timer);
+        win.removeEventListener('resize', apply);
+        win.cancelAnimationFrame(frame);
+        notices.disconnect();
+        chat?.querySelectorAll('[data-cx-scroll-notice]').forEach(n => n.removeAttribute('data-cx-scroll-notice'));
+        grip.remove();
+        style.remove();
+        root.removeAttribute('data-cx-width');
+        root.style.removeProperty('--cx-preferred');
+      };
+    },
+    stop() { cleanup?.(); cleanup = undefined; },
+  };
+}

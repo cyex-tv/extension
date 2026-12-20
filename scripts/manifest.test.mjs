@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { manifest } from './manifest.mjs';
 
 describe('manifest flavours', () => {
+  it.each(['chrome', 'firefox'])('limits extra Twitch domains to styling in %s', (target) => {
+    const scripts = manifest(target, '0.1.2').content_scripts;
+    expect(scripts.filter(s => s.matches.includes('https://*.twitch.tv/*'))).toEqual([
+      { matches: ['https://*.twitch.tv/*'], js: ['appearance.js'], run_at: 'document_end', all_frames: true },
+    ]);
+    for (const s of scripts.filter(s => !s.js.includes('appearance.js'))) {
+      expect(s.matches).toEqual(['https://www.twitch.tv/*', 'https://kick.com/*']);
+      expect(s.all_frames).toBeFalsy();
+    }
+  });
+
   it('store build is unchanged', () => {
     const m = manifest('firefox', '0.1.0');
     expect(m.name).toBe('cyex.tv');
@@ -22,9 +33,9 @@ describe('manifest flavours', () => {
     expect(m.host_permissions).toContain('http://localhost/*');
   });
 
-  it('exposes only the menu module, and only to the two sites', () => {
-    const m = manifest('chrome', '0.1.0');
-    expect(m.web_accessible_resources).toEqual([{ resources: ['menu.js'], matches: ['https://www.twitch.tv/*', 'https://kick.com/*'] }]);
+  it.each(['chrome', 'firefox'])('limits the menu module and permission button to the two sites on %s', (target) => {
+    const m = manifest(target, '0.1.0');
+    expect(m.web_accessible_resources).toEqual([{ resources: ['menu.js', 'permission.html'], matches: ['https://www.twitch.tv/*', 'https://kick.com/*'] }]);
   });
 });
 
@@ -48,6 +59,7 @@ describe('optional permissions', () => {
         'https://flxrs.com/*',
         'https://chatterinohomies.com/*',
         'https://itzalex.github.io/*',
+        'https://satorino.satos.cc/*',
       ]);
       // Narrow: one https host each, no wildcards.
       for (const h of m.optional_host_permissions) expect(h).toMatch(/^https:\/\/[a-z0-9.-]+\/\*$/);

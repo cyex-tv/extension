@@ -250,12 +250,25 @@ describe('deleted', () => {
     await tick();
     return { f, m, body };
   };
+  it.each(['strike', 'faded', 'hidden'] as const)('preserves native notices and their tags in %s mode', (mode) => {
+    const kinds = ['sub', 'announcement', 'raid', 'streak', ''];
+    document.body.innerHTML = twitchList(kinds.map(kind =>
+      `<div class="user-notice-line" data-cyextv-notice="${kind}">Native notice</div>`).join(''));
+    const f = deleted();
+    f.start!(ctxFor(twitch, { deleted: mode }));
+    const rows = [...document.querySelectorAll('.user-notice-line')];
+    expect(rows).toHaveLength(kinds.length);
+    for (const row of rows) expect(getComputedStyle(row).display).not.toBe('none');
+    f.stop!();
+    expect(rows.map(row => row.getAttribute('data-cyextv-notice'))).toEqual(kinds);
+  });
+
   it('keeps the text after the notice and hides the notice (strike)', async () => {
     const { f, m, body } = await fire('strike');
     expect(m.hasAttribute('data-cyextv-deleted')).toBe(true);
     expect(m.classList.contains('cyextv-deleted')).toBe(true);
     const notice = twitch.deletedNotice(m)!;
-    expect(notice.hasAttribute('data-cyextv-notice')).toBe(true);
+    expect(notice.hasAttribute('data-cyextv-deleted-placeholder')).toBe(true);
     const kept = m.querySelector('.cyextv-kept')!;
     expect(kept.textContent).toBe('secret text');
     expect(notice.nextElementSibling).toBe(kept);
@@ -265,7 +278,7 @@ describe('deleted', () => {
     f.stop!();
     expect(m.querySelector('.cyextv-kept, .cyextv-deleted-note')).toBeNull();
     expect(m.hasAttribute('data-cyextv-deleted')).toBe(false);
-    expect(notice.hasAttribute('data-cyextv-notice')).toBe(false);
+    expect(notice.hasAttribute('data-cyextv-deleted-placeholder')).toBe(false);
     expect(document.getElementById('cyextv-deleted')).toBeNull();
   });
   it('faded and hidden styles', async () => {

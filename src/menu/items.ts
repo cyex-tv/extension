@@ -6,7 +6,9 @@ import { regexProblem } from '../features/highlights/match';
 import { COMMAND_BODY_MAX, COMMANDS_MAX, type LocalLists, QUICK_LENGTH, QUICK_MAX } from '../features/composer/lists';
 import { NICK_MAX, NOTE_MAX, type NotesStore, splitNoteKey } from '../features/people/notes';
 import { type Imported, backupFile, readBackup, regexNotice } from '../options/model';
-import { type Item, type RuleField, getPath, pageOf, setPath } from '../options/schema';
+import { type Item, type RuleField, getPath, setPath } from '../options/schema';
+import { ext } from '../ext';
+import type { PermissionAnswer } from '../permissions';
 import { type PermissionKey, addedFor, needsPermission, releaseUnused, requestFor } from '../permissions';
 import { COSMETIC_LABEL, PROVIDER_LABEL, move, setCosmetics, setEmotes } from '../popup/model';
 import type { ProviderId } from '../providers/types';
@@ -17,7 +19,7 @@ import { compatItem } from './compat';
 
 export type RuleError = { key: string; index: number; text: string };
 /** A change held back for a browser permission, shown under its row until the next change. */
-export type PermissionNote = { key: string; text: string; /** The options page's address for that setting (`chat/history`). */ open?: string };
+export type PermissionNote = { key: string; text: string; inline?: { token: string; finish(granted: boolean): void } };
 
 export type ItemCtx = {
   settings(): Settings;
@@ -43,7 +45,7 @@ export type ItemCtx = {
   permissions: 'request' | 'elsewhere';
   permissionNote: PermissionNote | null;
   /** Over a site: asks the background whether what `next` needs for `key` is granted already. */
-  hasPermission?: (key: PermissionKey, next: Settings) => Promise<boolean>;
+  hasPermission?: (key: PermissionKey, next: Settings, ask: boolean) => Promise<PermissionAnswer>;
   /** Over a site: asks the background to give back what the saved settings don't use. */
   releaseUnused?: () => void;
   /** Shows a change held back for a permission (redraws, so the control shows what is stored). */
@@ -56,17 +58,14 @@ export type ItemCtx = {
 
 const set = (ctx: ItemCtx, key: string, value: unknown) => ctx.update(setPath(ctx.settings(), key, value));
 
-export const PERMISSION_ELSEWHERE = 'Needs your OK in the browser.';
+export const PERMISSION_ELSEWHERE = 'Confirm access here to turn this on.';
 export const PERMISSION_DENIED = 'The browser didn’t allow it, so nothing changed.';
 
 /**
  * A switch or choice whose change can need an optional permission (src/permissions.ts). On the
  * options page the browser is asked straight from the click, before any await (it only prompts
  * for a user gesture), and the change is saved only once granted; then whatever nothing uses any
- * more is given back. Over a site's page the browser can't be asked: a change that needs nothing
- * new (switching off) saves and the background gives back what is unused; one that needs more
- * saves when the background says it is granted already, else it waits, with a way to the
- * options page.
+ * more is given back. Over a site the background requests access from the same click.
  */
 function setGuarded(ctx: ItemCtx, key: string, value: unknown): void {
   if (!needsPermission(key)) return void set(ctx, key, value);
@@ -74,13 +73,25 @@ function setGuarded(ctx: ItemCtx, key: string, value: unknown): void {
   const next = setPath(before, key, value);
   if (ctx.permissions === 'elsewhere') {
     const added = addedFor(key, before, next);
-    const wait = () => ctx.notePermission({ key, text: PERMISSION_ELSEWHERE, open: pageOf(key) ?? undefined });
+    const denied = () => ctx.notePermission({ key, text: PERMISSION_DENIED });
     const save = async () => {
-      if (await ctx.update(next)) ctx.releaseUnused?.();
+      if (await set(ctx, key, value)) ctx.releaseUnused?.();
     };
     if (!added.permissions.length && !added.origins.length) return void save();
-    if (!ctx.hasPermission) return wait();
-    void ctx.hasPermission(key, next).then((granted) => (granted ? save() : wait()), wait);
+    const check = ctx.hasPermission;
+    if (!check) return denied();
+    void check(key, next, true).then((answer) => {
+      if (answer === true) return save();
+      if (!answer) return denied();
+      ctx.notePermission({ key, text: PERMISSION_ELSEWHERE, inline: {
+        token: answer.token,
+        finish: (granted) => {
+          if (!granted) return denied();
+          void check(key, setPath(ctx.settings(), key, value), false)
+            .then((ok) => ok === true ? save() : denied(), denied);
+        },
+      } });
+    }, denied);
     return;
   }
   const asked = requestFor(key, next);
@@ -90,14 +101,27 @@ function setGuarded(ctx: ItemCtx, key: string, value: unknown): void {
   });
 }
 
-/** The held-back change's note under its row, with the way to the options page when there is one. */
+/** Keep the confirmation in the row, including on browsers requiring a second click. */
 function withPermissionNote(ctx: ItemCtx, key: string, node: HTMLElement): HTMLElement {
   const n = ctx.permissionNote;
   if (n?.key !== key) return node;
   const note = el('p', { className: 'perm-note', role: 'status' }, el('span', {}, n.text));
-  if (n.open && ctx.openPage) {
-    const open = ctx.openPage;
-    note.append(button('Open settings', 'link', () => open(`options.html#${n.open}`)));
+  if (n.inline) {
+    const { token, finish } = n.inline;
+    const frame = ctx.doc.createElement('iframe');
+    frame.title = 'Allow access';
+    frame.src = ext().runtime.getURL('permission.html');
+    frame.onload = () => {
+      if (!frame.contentWindow || !frame.isConnected) return;
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = (event) => {
+        port1.close();
+        if (frame.isConnected) finish(event.data === true);
+      };
+      const dark = frame.closest('.cx')?.getAttribute('data-theme') !== 'light';
+      frame.contentWindow.postMessage({ token, dark }, ext().runtime.getURL(''), [port2]);
+    };
+    note.append(frame);
   }
   return el('div', { className: 'perm' }, node, note);
 }
@@ -282,6 +306,7 @@ export function providers(ctx: ItemCtx, withOrder = true): HTMLElement {
   const s = ctx.settings();
   s.order.forEach((id: ProviderId, i) => {
     const row = toggle(PROVIDER_LABEL[id], s.emotes[id], (on) => ctx.update(setEmotes(ctx.settings(), id, on)));
+    row.querySelector('input')?.setAttribute('aria-label', `${PROVIDER_LABEL[id]} emotes`);
     if (withOrder) {
       const up = el('button', { type: 'button', className: 'icon', title: 'Wins earlier', ariaLabel: `Move ${PROVIDER_LABEL[id]} up`, disabled: i === 0 }, icon(ICON.up));
       const down = el('button', { type: 'button', className: 'icon', title: 'Wins later', ariaLabel: `Move ${PROVIDER_LABEL[id]} down`, disabled: i === s.order.length - 1 }, icon(ICON.down));
@@ -298,7 +323,7 @@ function cosmetics(ctx: ItemCtx): HTMLElement {
   const panel = el('div', { className: 'panel' });
   const s = ctx.settings();
   for (const id of Object.keys(COSMETIC_LABEL) as (keyof Settings['cosmetics'])[]) {
-    panel.append(toggle(COSMETIC_LABEL[id], s.cosmetics[id], (on) => ctx.update(setCosmetics(ctx.settings(), id, on)), id === '7tv' || id === 'cyextv' ? 'Badges and name paints' : 'Twitch'));
+    panel.append(toggle(COSMETIC_LABEL[id], s.cosmetics[id], (on) => ctx.update(setCosmetics(ctx.settings(), id, on)), id === '7tv' || id === 'cyextv' ? 'Badges and name paints' : 'Badges'));
   }
   return panel;
 }
@@ -538,6 +563,12 @@ function choiceControl(label: string, options: [string, string][], value: string
 export function itemNode(ctx: ItemCtx, item: Item): HTMLElement {
   const s = ctx.settings();
   switch (item.kind) {
+    case 'color': {
+      const input = inputEl({ type: 'color', value: String(getPath(s, item.key)), className: 'input accent-picker' });
+      input.setAttribute('aria-label', item.label);
+      input.addEventListener('change', () => set(ctx, item.key, input.value));
+      return field(item.label, item.hint, el('span', { className: 'unit' }, input.value, input));
+    }
     case 'toggle':
       return withPermissionNote(ctx, item.key, toggle(item.label, getPath(s, item.key) === true, (on) => setGuarded(ctx, item.key, on), item.hint));
     case 'choice':

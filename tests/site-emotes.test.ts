@@ -121,7 +121,7 @@ describe('Twitch’s emotes in the emote menu', () => {
     await tick();
     expect(asked).toEqual(['12345678']);
     open();
-    expect(tabs().map((t) => t.textContent)).toEqual(['★ Favorites', 'Twitch']);
+    expect(tabs().map((t) => t.textContent)).toEqual(['★', 'Twitch']);
     tabs()[1]!.click();
     expect(titles()).toEqual(['Some Channel', 'Zed', 'Global']);
     expect(cells().map((c) => c.title)).toEqual(['someLove', 'zedHi', 'Kappa', ':)']);
@@ -185,7 +185,7 @@ describe('Twitch’s emotes in the emote menu', () => {
       expect(asked).toEqual([]);
       expect(urls).toEqual(['/emotes/somechannel']);
       open();
-      expect(tabs().map((t) => t.textContent)).toEqual(['★ Favorites', 'Kick']);
+      expect(tabs().map((t) => t.textContent)).toEqual(['★', 'Kick']);
       tabs()[1]!.click();
       expect(titles()).toEqual(['Some Channel', 'Some Channel subscribers', 'Global', 'Emojis']);
       expect(cells().map((c) => c.title)).toEqual(['someHi', 'someSub', 'KEKW', 'emojiAngel']);

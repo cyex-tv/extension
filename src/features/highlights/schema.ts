@@ -64,7 +64,7 @@ export const BUILTIN_SECTION: Section = {
     builtin('redeemed', 'Highlighted with points', 'Messages someone highlighted with channel points.'),
     builtin('subs', 'Subs and gifts', 'Subs, resubs and gifted subs.'),
     builtin('announcements', 'Announcements', 'Messages sent with /announce.'),
-    builtin('watchStreaks', 'Watch streaks', 'Shared watch streaks.'),
+    builtin('watchStreaks', 'Watch streaks', 'Highlight streaks that Twitch shows in chat. To unhide them, open Layout → Twitch.'),
   ],
 };
 

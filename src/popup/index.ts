@@ -1,6 +1,6 @@
 // The popup: quick switches, saved as soon as they change (the content scripts pick them up).
-// Open settings opens the full menu on the options page. It follows changes made elsewhere (the
-// menu, the options page) and saves only what it changed itself.
+// Settings opens over the active site or inside the toolbar popup itself.
+import { openFromToolbar } from '../menu/launcher';
 import { ext } from '../ext';
 import { HEALTH_MESSAGE } from '../health/check';
 import { INBOX_KEY, type Mention, readInbox } from '../features/highlights/inbox';
@@ -49,6 +49,7 @@ function render() {
   emotes.replaceChildren(
     ...settings.order.map((id: ProviderId, i) => {
       const row = toggle(PROVIDER_LABEL[id], settings.emotes[id], (on) => update(setEmotes(settings, id, on)));
+      row.querySelector('input')?.setAttribute('aria-label', `${PROVIDER_LABEL[id]} emotes`);
       const up = el('button', { type: 'button', className: 'icon', title: 'Wins earlier', ariaLabel: `Move ${PROVIDER_LABEL[id]} up`, disabled: i === 0 }, icon(ICON.up));
       const down = el('button', { type: 'button', className: 'icon', title: 'Wins later', ariaLabel: `Move ${PROVIDER_LABEL[id]} down`, disabled: i === settings.order.length - 1 }, icon(ICON.down));
       up.addEventListener('click', (e) => (e.preventDefault(), update(move(settings, id, -1))));
@@ -61,7 +62,7 @@ function render() {
   const cosmetics = $('#cosmetics');
   cosmetics.replaceChildren(
     ...(Object.keys(COSMETIC_LABEL) as (keyof Settings['cosmetics'])[]).map((id) => {
-      return toggle(COSMETIC_LABEL[id], settings.cosmetics[id], (on) => update(setCosmetics(settings, id, on)), id === '7tv' || id === 'cyextv' ? 'Badges and name paints' : 'Twitch');
+      return toggle(COSMETIC_LABEL[id], settings.cosmetics[id], (on) => update(setCosmetics(settings, id, on)), id === '7tv' || id === 'cyextv' ? 'Badges and name paints' : 'Badges');
     }),
   );
 
@@ -85,7 +86,9 @@ function render() {
     toggle('Draw anyway', settings.overrideOthers, (on) => update({ ...settings, overrideOthers: on }), 'Also show a provider’s emotes when its own extension is installed.'),
   );
   const all = el('button', { type: 'button', className: 'wide' }, 'Open settings');
-  all.addEventListener('click', () => void ext().runtime.openOptionsPage());
+  all.addEventListener('click', () => {
+    void openFromToolbar(onSite ? tabId : undefined, all).catch(() => toast('Couldn’t open settings. Reopen the popup and try again.'));
+  });
   more.append(all);
   if (onSite && tabId !== undefined) {
     const check = el('button', { type: 'button', className: 'wide' }, 'Check this page’s selectors');
@@ -104,7 +107,7 @@ async function main() {
     initial: settings,
     show: (s) => {
       settings = s;
-      useTheme(document, s.theme);
+      useTheme(document, s.theme, s.corners);
       render();
     },
     fail: (message) => toast(message),
@@ -113,7 +116,7 @@ async function main() {
   ext().storage.onChanged.addListener((changes, area) => {
     if (area === 'sync' && STORAGE_KEY in changes) saver.stored(changes[STORAGE_KEY]?.newValue);
   });
-  useTheme(document, settings.theme);
+  useTheme(document, settings.theme, settings.corners);
   try {
     const [tab] = await ext().tabs.query({ active: true, currentWindow: true });
     here = channelKey(tab?.url);

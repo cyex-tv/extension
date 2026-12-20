@@ -18,8 +18,8 @@ export const USER_SCROLL_MS = 300;
 export const AT_BOTTOM_PX = 30;
 
 const CSS = `
-.${PILL}{position:sticky;bottom:0;height:0;display:flex;justify-content:center;z-index:3;pointer-events:none}
-.${PILL}>button{pointer-events:auto;transform:translateY(calc(-100% - 8px));padding:4px 10px;border:0;border-radius:3px;font:600 12px/1.4 inherit;color:#fff;background:rgba(20,20,22,.88);box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
+.${PILL}{position:sticky;bottom:0;height:0;display:flex;align-items:flex-start;justify-content:center;z-index:3;pointer-events:none}
+.${PILL}>button{pointer-events:auto;transform:translateY(calc(-100% - 8px));padding:4px 10px;border:0;border-radius:3px;font:600 12px/1.4 system-ui;white-space:nowrap;color:#fff;background:rgba(20,20,22,.88);box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
 .${PILL}>button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 html[${ATTR}] :is(.chat-paused-footer,[data-a-target="chat-paused-footer"],[class*="chat-paused-footer"]){display:none!important}
 `;
@@ -103,7 +103,7 @@ export function chatPause(): Feature {
 
   const drawPill = () => {
     if (!ctx || !pinned) return;
-    const list = ctx.site.chatList(ctx.doc);
+    const list = pill?.isConnected ? pill.previousElementSibling : ctx.site.chatList(ctx.doc);
     if (!list) return;
     if (!pill) {
       pill = ctx.doc.createElement('div');
@@ -165,8 +165,8 @@ export function chatPause(): Feature {
   // Hover: over the chat's scroll area.
   const inChat = (t: EventTarget | null) => {
     if (!ctx || !(t instanceof Node)) return false;
-    const b = box?.isConnected ? box : ctx.site.chatScroller?.(ctx.doc);
-    return !!b && b.contains(t);
+    if (!box?.isConnected) box = ctx.site.chatScroller?.(ctx.doc) ?? null;
+    return !!box && box.contains(t);
   };
   const onOver = (e: Event) => {
     if (!ctx?.settings.chat.pauseOnHover) return;

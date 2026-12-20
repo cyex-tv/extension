@@ -81,7 +81,7 @@ describe('the welcome page patches', () => {
     document.querySelector<HTMLButtonElement>('[aria-label="Leave Hide what distracts while live as it is"]')!.click();
     press('Finish');
     await wait();
-    expect(sync[STORAGE_KEY]).toEqual({ animateOnlyFocused: true, chat: { repeats: 'count', deleted: 'faded' } });
+    expect(sync[STORAGE_KEY]).toEqual({ animateOnlyFocused: true, chat: { deleted: 'faded' } });
   });
 });
 

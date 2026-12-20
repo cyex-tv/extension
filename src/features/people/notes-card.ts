@@ -1,13 +1,16 @@
 // Nickname and note fields on the site's user card. Drawn once per person shown, so typing is
 // never interrupted by chat; saved when a field loses focus or on Enter (in the nickname).
+import { watchCard } from './card-watch';
 import type { Feature, FeatureContext } from '../types';
 import { NICK_MAX, NOTE_MAX, type NotePlatform, type NotesStore, notes } from './notes';
 
 const ATTR = 'data-cyextv-usercard-notes';
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
-[${ATTR}]{display:grid;gap:6px;padding:8px 10px;border-top:1px solid ${BORDER};font-size:12px;text-align:left;color:inherit}
-[${ATTR}] .cyextv-nc-head{font-weight:600}
+[${ATTR}]{padding:0 12px;border-top:1px solid ${BORDER};font-size:12px;text-align:left;color:inherit}
+[${ATTR}] .cyextv-nc-head{font-weight:500;cursor:pointer;padding:6px 0;opacity:.8}
+[${ATTR}] .cyextv-nc-head:hover,[${ATTR}][open] .cyextv-nc-head{opacity:1}
+[${ATTR}] .cyextv-nc-fields{display:grid;gap:5px;padding-bottom:8px}
 [${ATTR}] label{display:grid;gap:2px}
 [${ATTR}] .cyextv-nc-label{opacity:.7}
 [${ATTR}] input,[${ATTR}] textarea{width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid ${BORDER};border-radius:3px;background:transparent;color:inherit;font:inherit}
@@ -21,11 +24,16 @@ const CSS = `
 
 export function buildNotes(doc: Document, platform: NotePlatform, login: string, store: NotesStore): HTMLElement {
   const entry = store.get(platform, login) ?? { nick: '', note: '' };
-  const wrap = doc.createElement('div');
+  const wrap = doc.createElement('details');
   wrap.setAttribute(ATTR, `${platform}:${login}`);
-  const head = doc.createElement('div');
+  const head = doc.createElement('summary');
   head.className = 'cyextv-nc-head';
-  head.textContent = 'Your notes';
+  head.textContent = 'Nickname and notes';
+  head.addEventListener('click', () => {
+    if (!wrap.open) doc.defaultView?.requestAnimationFrame(() => {
+      if (wrap.isConnected && wrap.open) nick.focus({ preventScroll: true });
+    });
+  });
 
   const field = <T extends HTMLInputElement | HTMLTextAreaElement>(label: string, control: T) => {
     const l = doc.createElement('label');
@@ -90,13 +98,16 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
   const colorRow = doc.createElement('span');
   colorRow.className = 'cyextv-nc-color';
   colorRow.append(color, clear);
-  wrap.append(head, field('Nickname', nick), field('Note', note), fieldFor('Name colour', colorRow), hint);
+  const fields = doc.createElement('div');
+  fields.className = 'cyextv-nc-fields';
+  fields.append(field('Nickname', nick), field('Note', note), fieldFor('Name colour', colorRow), hint);
+  wrap.append(head, fields);
   return wrap;
 }
 
 export function usercardNotes(store: NotesStore = notes): Feature {
   let ctx: FeatureContext | null = null;
-  let observer: MutationObserver | null = null;
+  let unwatch: (() => void) | null = null;
   let style: HTMLStyleElement | null = null;
   let frame = 0;
 
@@ -130,19 +141,17 @@ export function usercardNotes(store: NotesStore = notes): Feature {
       style.id = 'cyextv-usercardNotes';
       style.textContent = CSS;
       c.doc.head.append(style);
-      observer = new MutationObserver((records) => {
-        const list = c.site.chatList(c.doc);
+      unwatch = watchCard(c, (records, list) => {
         for (const r of records) {
           if (list && list.contains(r.target)) continue;
           for (const n of r.addedNodes) if (n instanceof Element && !n.hasAttribute(ATTR)) return schedule();
         }
       });
-      observer.observe(c.doc.body, { childList: true, subtree: true });
       schedule();
     },
     stop() {
-      observer?.disconnect();
-      observer = null;
+      unwatch?.();
+      unwatch = null;
       if (frame) ctx?.doc.defaultView?.cancelAnimationFrame(frame);
       frame = 0;
       ctx?.doc.querySelectorAll(`[${ATTR}]`).forEach((n) => n.remove());

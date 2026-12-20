@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Usercard messages and shortcuts.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { EmoteIndex } from '../src/chat/index';
 import { shortcuts } from '../src/features/people/shortcuts';
 import { MessageLog, clock, usercardMessages } from '../src/features/people/usercard';
 import type { FeatureContext } from '../src/features/types';
@@ -16,7 +17,7 @@ function ctx(site = twitch): FeatureContext {
     doc: document,
     site,
     settings: DEFAULTS,
-    index: undefined as never,
+    index: new EmoteIndex([]),
     now: () => time,
     channel: () => ({ platform: site.platform, id: channelId, login: 'chan' }),
     others: () => [],

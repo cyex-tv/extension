@@ -148,7 +148,7 @@ function commonAncestor(a: Element, b: Element): Element | null {
  * (or the anchor and any other item of the bar) meet, so the button lands between whole items, not
  * inside one item's wrapper. Items the user hid with our CSS are still in the page, so they still count.
  */
-export function barSlot(after: Element | null, before: Element | null, others: Element[]): Slot | null {
+export function barSlot(bar: Element, after: Element | null, before: Element | null, others: Element[]): Slot | null {
   const anchor = after ?? before;
   if (!anchor) return null;
   const partner = after && before ? before : others.find((o) => o !== anchor && !o.contains(anchor) && !anchor.contains(o));
@@ -156,7 +156,7 @@ export function barSlot(after: Element | null, before: Element | null, others: E
     // The anchor alone (the bar is still filling in): out of its own wrappers, as far as they hold
     // nothing else, so the button isn't put inside the item.
     let item = anchor;
-    while (item.parentElement && [...item.parentElement.children].filter((c) => !c.hasAttribute('data-cyextv')).length === 1) item = item.parentElement;
+    while (item.parentElement && item.parentElement !== bar && [...item.parentElement.children].filter((c) => !c.hasAttribute('data-cyextv')).length === 1) item = item.parentElement;
     if (!item.parentElement) return null;
     return after ? { parent: item.parentElement, before: item.nextSibling } : { parent: item.parentElement, before: item };
   }
@@ -196,7 +196,12 @@ export function loginFromPath(path: string): string | null {
 export function cookie(doc: Document, name: string): string | null {
   for (const part of doc.cookie.split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (k === name) return decodeURIComponent(v.join('=')) || null;
+    if (k !== name) continue;
+    try {
+      return decodeURIComponent(v.join('=')) || null;
+    } catch {
+      return null;
+    }
   }
   return null;
 }

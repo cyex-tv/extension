@@ -3,8 +3,8 @@
 // once; on Twitch their earlier messages are then looked up (Twitch's mod view, then
 // logs.cyex.app, as the user picked; see ./card-logs.ts) and replace them, with "Load more" for
 // older pages, and their earlier names from logs.cyex.app under them.
+import { watchCard } from './card-watch';
 import type { Find } from '../../chat/tokenize';
-import { OPEN_PAGE_MESSAGE } from '../../menu/button';
 import { LOGS_EVENT } from '../names/clicks';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
 import {
@@ -93,22 +93,22 @@ const EMPTY = 'No messages from them since you opened this chat.';
 export const LOOKING = 'Looking for earlier messages…';
 /** How long a name click's "Logs" ask waits for the site's card to open. */
 export const LOGS_WAIT_MS = 3000;
-export const SETTINGS_PAGE = 'options.html#users/usercard';
 
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
-[${SECTION}]{color:inherit;font-size:12px;padding:8px 10px;border-top:1px solid ${BORDER};text-align:left}
+[${SECTION}]{color:inherit;font-size:13px;padding:10px 12px;border-top:1px solid ${BORDER};text-align:left}
 [${SECTION}] .cyextv-uc-head{display:flex;align-items:center;gap:6px;font-weight:600;margin-bottom:6px}
 [${SECTION}] .cyextv-uc-count{font-weight:400;padding:0 6px;border:1px solid ${BORDER};border-radius:3px;font-variant-numeric:tabular-nums}
-[${SECTION}] .cyextv-uc-list{max-height:180px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:3px}
-[${SECTION}] .cyextv-uc-row{display:flex;gap:8px;line-height:1.35}
-[${SECTION}] .cyextv-uc-time{flex:none;opacity:.6;font-variant-numeric:tabular-nums}
+[${SECTION}] .cyextv-uc-list{max-height:min(32vh,280px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:3px}
+[${SECTION}] .cyextv-uc-row{display:flex;gap:10px;line-height:1.45;padding:3px 0}
+[${SECTION}] .cyextv-uc-row + .cyextv-uc-row{border-top:1px solid color-mix(in srgb,currentColor 6%, transparent)}
+[${SECTION}] .cyextv-uc-time{flex:none;opacity:.7;font-size:12px;font-variant-numeric:tabular-nums}
 [${SECTION}] .cyextv-uc-dated .cyextv-uc-time{min-width:6.4em}
 [${SECTION}] .cyextv-uc-text{min-width:0;overflow-wrap:anywhere}
 [${SECTION}] .cyextv-uc-row[data-deleted] .cyextv-uc-text{text-decoration:line-through;opacity:.6}
 [${SECTION}] .cyextv-uc-text .cyextv-emote img,[${SECTION}] .cyextv-uc-emote{height:20px;width:auto;vertical-align:middle;margin:-3px 0}
 [${SECTION}] .cyextv-uc-empty{opacity:.6}
-[${SECTION}] .cyextv-uc-foot{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:6px}
+[${SECTION}] .cyextv-uc-foot{font-size:11px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:6px}
 [${SECTION}] .cyextv-uc-from{flex:1 1 auto;min-width:0;opacity:.6}
 [${SECTION}] .cyextv-uc-btn{font:inherit;color:inherit;background:transparent;border:1px solid ${BORDER};border-radius:3px;padding:2px 8px;cursor:pointer}
 [${SECTION}] .cyextv-uc-btn:hover{background:color-mix(in srgb, currentColor 8%, transparent)}
@@ -191,6 +191,10 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
     const entries = log.latest(login, SHOWN);
     if (!entries.length) list.append(div(doc, 'cyextv-uc-empty', EMPTY));
     for (const e of entries) {
+      if (hooks) {
+        list.append(lineRow(doc, { id: '', at: e.time, parts: [{ text: e.text }], deleted: false }, hooks.find, hooks.opts, hooks.now));
+        continue;
+      }
       const row = div(doc, 'cyextv-uc-row');
       const t = doc.createElement('span');
       t.className = 'cyextv-uc-time';
@@ -239,7 +243,7 @@ export function usercardMessages(): Feature {
   let ctx: FeatureContext | null = null;
   const log = new MessageLog();
   let channelId: string | null = null;
-  let observer: MutationObserver | null = null;
+  let unwatch: (() => void) | null = null;
   let frame = 0;
   let style: HTMLStyleElement | null = null;
   // The section in the open card and what it was drawn with (to redraw when that changes).
@@ -258,7 +262,7 @@ export function usercardMessages(): Feature {
       opts: { animations: c.settings.animations, tooltips: c.settings.tooltips },
       now: c.now(),
       loadMore: () => void more(),
-      ...(c.send ? { openSettings: () => void c.send!({ type: OPEN_PAGE_MESSAGE, page: SETTINGS_PAGE }).catch(() => {}) } : {}),
+      ...(c.openUsercardSettings ? { openSettings: () => c.openUsercardSettings?.('chat.usercardLogs') } : {}),
     };
   }
 
@@ -415,8 +419,7 @@ export function usercardMessages(): Feature {
       style.textContent = CSS;
       c.doc.head.append(style);
       // Only a node added outside the chat list (and outside our own section) can be a card.
-      observer = new MutationObserver((records) => {
-        const list = c.site.chatList(c.doc);
+      unwatch = watchCard(c, (records, list) => {
         for (const r of records) {
           if (list && list.contains(r.target)) continue;
           if (shown?.el.contains(r.target)) continue;
@@ -425,7 +428,6 @@ export function usercardMessages(): Feature {
           }
         }
       });
-      observer.observe(c.doc.body, { childList: true, subtree: true });
       schedule();
     },
     message(_m: Element, info: MessageInfo) {
@@ -440,14 +442,14 @@ export function usercardMessages(): Feature {
       log.add(info.login, info.text, ctx.now());
       if (info.sender && /^\d{1,20}$/.test(info.sender)) log.setId(info.login, info.sender);
       // While a card is open: its count, or the person it shows, may have changed.
-      if (shown) schedule();
+      if (shown?.login === info.login) schedule();
     },
     stop() {
       if (onLogs) ctx?.doc.removeEventListener(LOGS_EVENT, onLogs);
       onLogs = null;
       wanted = null;
-      observer?.disconnect();
-      observer = null;
+      unwatch?.();
+      unwatch = null;
       if (frame) ctx?.doc.defaultView?.cancelAnimationFrame(frame);
       frame = 0;
       ctx?.doc.querySelectorAll(`[${SECTION}]`).forEach((n) => n.remove());

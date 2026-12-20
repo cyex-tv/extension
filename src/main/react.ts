@@ -58,6 +58,46 @@ export function twitchFirst(el: Element): boolean {
 
 type Props = Record<string, unknown>;
 const isProps = (v: unknown): v is Props => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** Read only public fields Twitch already supplied to this viewer card. */
+export function publicCard(link: HTMLAnchorElement) {
+  const login = link.pathname.split('/')[1]?.toLowerCase();
+  if (!login || !/^[a-z0-9_]{1,25}$/.test(login)) return;
+  const data = climb(link, 22, p => {
+    for (const user of [p.user,p.targetUser,p.viewer,isProps(p.data) && p.data.user]) {
+      if (!isProps(user) || typeof user.login !== 'string' || user.login.toLowerCase() !== login) continue;
+      const roles = isProps(user.roles) ? user.roles : {};
+      const stream = isProps(user.stream) ? user.stream : null;
+      const last = stream || (isProps(user.lastBroadcast) ? user.lastBroadcast : {});
+      const startedAt = last.startedAt ?? last.createdAt;
+      const followers = isProps(user.followers) ? user.followers.totalCount : user.followers;
+      if (!user.createdAt && typeof followers !== 'number' && !startedAt && !roles.isPartner && !roles.isAffiliate) continue;
+      return {login,id:idText(user.id),createdAt:typeof user.createdAt === 'string' ? user.createdAt.slice(0,40) : null,
+        followers:typeof followers === 'number' ? followers : null,
+        roles:{isPartner:roles.isPartner === true,isAffiliate:roles.isAffiliate === true,isStaff:roles.isStaff === true},
+        lastBroadcast:{startedAt:typeof startedAt === 'string' ? startedAt.slice(0,40) : null,
+          title:typeof last.title === 'string' ? last.title.slice(0,200) : null},stream:stream ? {} : null};
+    }
+    return null;
+  });
+  if (data) link.dataset.cyextvPublic = JSON.stringify(data);
+}
+
+/** Only copy display text from the badge under the pointer. */
+export function badgeInfo(img: HTMLImageElement) {
+  const badge = climb(img, 16, p => {
+    for (const v of [p.badge, p.badgeData, p.badgeVersion, p]) {
+      if (!isProps(v) || typeof v.description !== 'string' || !v.description) continue;
+      const name = v.title ?? v.displayName ?? v.name;
+      if (typeof name === 'string') return {name, description:v.description};
+    }
+    return null;
+  });
+  if (badge) {
+    img.dataset.cyextvBadgeName = badge.name.slice(0,120);
+    img.dataset.cyextvBadgeInfo = badge.description.slice(0,700);
+  }
+}
+
 const BADGE_NAME = /^[a-z0-9_-]{1,40}$/;
 
 /** A Twitch chat line's `props.message` object, or null. */
@@ -107,6 +147,14 @@ export function twitchViewerRole(el: Element): 'broadcaster' | 'mod' | 'none' | 
     const channel = typeof p.channelLogin === 'string' ? p.channelLogin.toLowerCase() : null;
     if (me && channel && me === channel) return 'broadcaster';
     return p.isCurrentUserModerator ? 'mod' : 'none';
+  });
+}
+
+export function twitchViewerId(el: Element): string | null {
+  return climb(el, 40, p => {
+    const current = isProps(p.currentUser) ? p.currentUser : null;
+    const id = idText(p.currentUserID ?? p.currentUserId ?? current?.id);
+    return id && /^\d{1,20}$/.test(id) ? id : null;
   });
 }
 
@@ -252,7 +300,9 @@ export function twitchExtras(el: Element): { reply: string | null; redeemed: boo
 }
 
 /** IRC notice ids (`msg-id`) and the built-in highlight they belong to. */
-const NOTICE_IDS: Record<string, 'sub' | 'announcement' | 'streak'> = {
+const NOTICE_IDS: Record<string, 'sub' | 'announcement' | 'streak' | 'raid'> = {
+  raid: 'raid',
+  watchstreak: 'streak',
   sub: 'sub',
   resub: 'sub',
   subgift: 'sub',
@@ -267,13 +317,15 @@ const NOTICE_IDS: Record<string, 'sub' | 'announcement' | 'streak'> = {
 };
 
 /** What a Twitch notice row is, from its props: a `msgId`-like string with a known IRC notice id. */
-export function twitchNotice(el: Element): 'sub' | 'announcement' | 'streak' | null {
+export function twitchNotice(el: Element): 'sub' | 'announcement' | 'streak' | 'raid' | null {
   return climb(el, 10, (p) => {
     for (const o of [p, p.message, p.notice, p.event]) {
       if (!isProps(o)) continue;
       const tags = isProps(o.tags) ? o.tags : {};
-      for (const v of [o.msgId, o.msgID, o.noticeType, o.type, tags['msg-id']]) {
-        if (typeof v === 'string' && Object.hasOwn(NOTICE_IDS, v.toLowerCase())) return NOTICE_IDS[v.toLowerCase()]!;
+      for (const v of [o.msgId, o.msgID, o.noticeType, o.type, tags['msg-id'], tags.msgId]) {
+        if (typeof v !== 'string' || v.length > 48) continue;
+        const key = v.toLowerCase().replace(/[-_]/g, '');
+        if (Object.hasOwn(NOTICE_IDS, key)) return NOTICE_IDS[key]!;
       }
     }
     return null;

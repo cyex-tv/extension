@@ -46,7 +46,7 @@ export function restoreSection(settings: Settings, s: Section, before: Settings)
 /** What a search matches: the item's words, its section's, its sub-page's and its category's. */
 function words(category: Category, page: SubPage, section: Section, item: Item): string {
   const own = 'label' in item ? `${item.label} ${item.hint ?? ''}` : '';
-  const drawn = item.kind === 'providers' ? 'cyex.tv 7TV BetterTTV FrankerFaceZ order emotes' : item.kind === 'cosmetics' ? 'badges paints cyex deck supporters' : item.kind === 'hiddenEmotes' ? 'hidden emotes unhide show again' : item.kind === 'compat' ? 'compatibility 7TV BetterTTV FrankerFaceZ other extensions draw anyway' : '';
+  const drawn = item.kind === 'providers' ? 'cyex.tv 7TV BetterTTV FrankerFaceZ order emotes' : item.kind === 'cosmetics' ? 'badges paints cyex deck' : item.kind === 'hiddenEmotes' ? 'hidden emotes unhide show again' : item.kind === 'compat' ? 'compatibility 7TV BetterTTV FrankerFaceZ other extensions draw anyway' : '';
   return `${category.title} ${page.title} ${section.title} ${section.hint ?? ''} ${own} ${drawn}`.toLowerCase();
 }
 

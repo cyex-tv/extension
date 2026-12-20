@@ -34,7 +34,6 @@ interface ExtApi {
     };
     getURL(path: string): string;
     getManifest(): { version: string };
-    openOptionsPage(): Promise<void>;
     onInstalled: { addListener(cb: (details: { reason: string; previousVersion?: string }) => void): void };
   };
   tabs: {

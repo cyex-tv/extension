@@ -37,10 +37,12 @@ export function suggestions(
   const q = query.toLowerCase();
   if (!q) return [];
   const out: Suggestion[] = [];
-  const byKey = new Map(o.emotes.map((e) => [`${e.provider}:${e.id}`, e]));
-  for (const a of o.aliases) {
-    const e = byKey.get(`${a.provider}:${a.id}`);
-    if (e && matches(a.alias, q, o.match)) out.push({ label: a.alias, insert: e.name, emote: e, note: `${e.name}, your alias` });
+  if (o.aliases.length) {
+    const byKey = new Map(o.emotes.map((e) => [`${e.provider}:${e.id}`, e]));
+    for (const a of o.aliases) {
+      const e = byKey.get(`${a.provider}:${a.id}`);
+      if (e && matches(a.alias, q, o.match)) out.push({ label: a.alias, insert: e.name, emote: e, note: `${e.name}, your alias` });
+    }
   }
   for (const e of o.emotes) if (matches(e.name, q, o.match)) out.push({ label: e.name, insert: e.name, emote: e, note: PROVIDER_LABEL[e.provider] });
   // Emoji only after a colon: in "always" mode plain words would fill the list with them.
@@ -67,7 +69,7 @@ export function emoteSuggest(lists: LocalLists = localLists): Feature {
   let pop: Popover | null = null;
   let shown: Suggestion[] = [];
   let pickIndex = 0;
-  let wordLength = 0;
+  let typed = '';
 
   const close = () => {
     pop?.close();
@@ -80,8 +82,8 @@ export function emoteSuggest(lists: LocalLists = localLists): Feature {
     const box = ctx.site.chatInput(ctx.doc);
     const caret = box ? caretOf(ctx.doc, box) : null;
     close();
-    if (!box || !caret) return;
-    replaceBefore(ctx.doc, box, caret, wordLength, `${s.insert} `);
+    if (!box || !caret || caret.before.split(SPACE).pop() !== typed) return;
+    replaceBefore(ctx.doc, box, caret, typed.length, `${s.insert} `);
   };
 
   const draw = (box: HTMLElement) => {
@@ -138,7 +140,7 @@ export function emoteSuggest(lists: LocalLists = localLists): Feature {
     if (!q && !mods) return close();
     shown = mods ?? suggestions(q!.query, { emotes: ctx.index.all(), aliases: ctx.settings.emoteFx.aliases ? lists.aliases.list() : [], emoji: c.emoji, match: c.match, colon: q!.colon });
     if (!shown.length) return close();
-    wordLength = word.length;
+    typed = word;
     pickIndex = 0;
     draw(box);
   };
@@ -146,12 +148,17 @@ export function emoteSuggest(lists: LocalLists = localLists): Feature {
   const onInput = (e: Event) => {
     if (!ctx) return;
     const box = ctx.site.chatInput(ctx.doc);
-    if (box && e.target instanceof Node && box.contains(e.target)) update();
+    if (box && e.target instanceof Node && box.contains(e.target)) {
+      if ((e as InputEvent).isComposing) close();
+      else update();
+    }
   };
 
   // On the window, before the document's handlers (Tab completion, sending on Enter).
   const onKey = (e: KeyboardEvent) => {
     if (!pop || !shown.length || !ctx) return;
+    if (e.isComposing || (e as KeyboardEvent & { cyextv?: boolean }).cyextv) return close();
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     const box = ctx.site.chatInput(ctx.doc);
     if (!box || !(e.target instanceof Node) || !box.contains(e.target)) return;
     if (e.key === 'Escape') {

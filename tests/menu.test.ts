@@ -175,6 +175,21 @@ describe('the dialog', () => {
   const shadow = () => document.getElementById(MENU_ID)!.shadowRoot!;
   const dialog = () => shadow().querySelector<HTMLElement>('[role="dialog"]')!;
 
+  it('opens usercard settings over the current card without bubbling outside clicks', async () => {
+    stubChrome();
+    const outside = vi.fn();
+    document.addEventListener('click', outside);
+    await openMenu({ opener, usercard:true });
+    expect(shadow().querySelector('#sp-users-usercard:not([data-closed])')).not.toBeNull();
+    expect(shadow().activeElement?.closest('[data-setting]')?.getAttribute('data-setting')).toBe('card.ivr');
+    await openMenu({opener,usercard:'chat.usercardLogs'});
+    expect(shadow().activeElement?.closest('[data-setting]')?.getAttribute('data-setting')).toBe('chat.usercardLogs');
+    dialog().dispatchEvent(new MouseEvent('click', { bubbles:true, composed:true }));
+    document.removeEventListener('click', outside);
+    expect(outside).not.toHaveBeenCalled();
+    expect(opener.isConnected).toBe(true);
+  });
+
   it('opens over the page in its own shadow root, modal, labelled, focus inside', async () => {
     stubChrome();
     await openMenu({ opener });
@@ -306,6 +321,30 @@ describe('scroll-spy', () => {
     expect(pickInView(tops, 699, 500, 1500)).toBe(2);
     expect(pickInView(tops, 1000, 500, 1500)).toBe(3);
     expect(pickInView([], 0, 500, 1500)).toBe(-1);
+  });
+
+  it('keeps multiple categories open and folds the sidebar independently from the current settings', async () => {
+    stubChrome();
+    document.body.replaceChildren();
+    const menu = new Menu({ doc: document, root: document, mode: 'page', storage: chrome!.storage, version: '0.1.0', channel: () => null, openPage: () => {}, onTheme: () => {} });
+    document.body.append(menu.element);
+    await menu.start({ view: 'category', id: 'twitch' });
+    const click = (selector: string) => menu.element.querySelector<HTMLButtonElement>(selector)!.click();
+    const expanded = () => menu.element.querySelectorAll('.nav-item[aria-expanded="true"]').length;
+    click('[data-fk="nav:extension"]');
+    expect(expanded()).toBe(2);
+    click('[data-fk="nav:twitch"]');
+    expect(expanded()).toBe(1);
+    expect(menu.current).toMatchObject({ id: 'extension' });
+    click('.nav-collapse');
+    expect(expanded()).toBe(0);
+    click('.fold-all');
+    expect(menu.content.querySelectorAll('.sub-page:not([data-closed])')).toHaveLength(0);
+    click('.fold-all');
+    expect(menu.content.querySelectorAll('.sub-page[data-closed]')).toHaveLength(0);
+    menu.jumpTo('twitch', 'player', false);
+    expect(expanded()).toBe(1);
+    expect(menu.element.querySelector('.nav-sub[aria-current="location"]')?.textContent).toBe('Player');
   });
 
   it('marks the sub-page in view in the rail, and a click jumps to it', async () => {

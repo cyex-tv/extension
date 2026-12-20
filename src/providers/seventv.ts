@@ -15,7 +15,7 @@ import {
   num,
   str,
 } from './types';
-import { cdnUrl } from './cdn';
+import { cdnUrl, sevenImage } from './cdn';
 
 export const API = 'https://7tv.io/v3';
 const ZERO_WIDTH = 1;
@@ -33,7 +33,7 @@ function images(host: Record<string, unknown>, still: boolean): EmoteImage[] {
     if (!name || !m || !width || !height || Boolean(m[2]) !== still) continue;
     const scale = Number(m[1]);
     if (![1, 2, 3, 4].includes(scale)) continue;
-    const url = cdnUrl(`${https(base)}/${name}`);
+    const url = sevenImage(cdnUrl(`${https(base)}/${name}`));
     if (url) out.push({ scale: scale as EmoteImage['scale'], url, width, height });
   }
   return out.sort((a, b) => a.scale - b.scale);
@@ -63,6 +63,10 @@ export function active(raw: unknown): Emote | null {
   if (raw.data.listed === false) emote.unlisted = true;
   const owner = isObject(raw.data.owner) ? str(raw.data.owner.display_name) : undefined;
   if (owner) emote.owner = owner;
+  const added = num(raw.timestamp);
+  if (added && added > 1e12 && added < 1e13) emote.addedAt = added;
+  const actor = isObject(raw.actor) ? str(raw.actor.display_name) : undefined;
+  if (actor) emote.addedBy = actor;
   return emote;
 }
 

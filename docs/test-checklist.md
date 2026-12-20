@@ -2,7 +2,19 @@
 
 Run in Chrome and in Firefox, each on Twitch and on Kick, before a release. Load the build from `dist/chrome` or `dist/firefox` (see the README). Tick each line per browser and site.
 
+## Appearance and navigation
+
+- [ ] Open Extension → Look in the popup’s settings page and in the chat dialog. Switch between System, Light and Dark. Compare Rounded and Sharp. Check keyboard focus and resize across 640px with the sidebar open.
+- [ ] Check native Twitch styling by default. Try Sharp on Home, Browse and a channel. Compare avatars, thumbnails, search, menus and chat in both themes. Check that toggles and status dots remain distinct and Rounded restores native corners. Try black and white accents, disabled Chat, keyboard focus, forced colors and channel opt-out. Check Follow, selected tabs, analytics links and dashboard navigation. Confirm disabling the accent restores Twitch colors.
+- [ ] Check expanding and collapsing settings groups with normal and reduced motion. Verify keyboard navigation skips folded controls.
+- [ ] On a mock usercard, open and close Nickname and notes. Try account facts, role lists, recent messages and custom actions.
+- [ ] Test Satorino with permission granted and denied. Confirm the default and mirror 7TV URLs for animated and static images. Verify private and active presence using mocks only.
+- [ ] Verify that Kick keeps its native chat buttons. Export and reimport mock settings and check the appearance choices.
+
 ## Chat
+
+- [ ] In a mixed sidebar, hide recommendations and check followed channels stay visible. Change the site theme and confirm the selection survives.
+- [ ] Hide subscriptions, then check a shared watch streak, raid and announcement stay visible. Try the separate raid and streak switches. Undo each switch and verify the same native rows return. A highlight changes a row that Twitch supplies. It cannot recover a notice Twitch never delivered.
 
 - [ ] Global emotes of each provider show in chat (7TV, BTTV, FFZ on Twitch; 7TV on Kick; cyex.tv on both once live).
 - [ ] A channel's own emotes show, on at least three Twitch channels and two Kick channels.
@@ -41,6 +53,7 @@ Run in Chrome and in Firefox, each on Twitch and on Kick, before a release. Load
 - [ ] Each emote provider can be switched off; its emotes disappear without a reload.
 - [ ] "Animations off" shows still pictures; "on hover" animates only the emote under the pointer.
 - [ ] Switching the extension off for a channel leaves that chat untouched.
+- [ ] With subscription hiding and emotes on, disable a channel from the popup. Check that original text, native emotes, subscriptions and reply controls are visible. Visit another enabled channel in the same tab and go back twice. Check that the settings menu stays available, and that re-enabling the channel restores your choices without reloading.
 
 ## Blocked users
 

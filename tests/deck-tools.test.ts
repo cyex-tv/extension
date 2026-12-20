@@ -8,6 +8,9 @@ import { EmoteIndex } from '../src/chat/index';
 import { allowed, createFetcher, optionalOrigin } from '../src/background/fetcher';
 import { createNotifier } from '../src/background/notify';
 import { badgeTooltip } from '../src/cosmetics/badges';
+import { profile as twitchProfile } from '../src/main/card-profile';
+import { badgeInfo, publicCard } from '../src/main/react';
+import { cyexPicture, sevenCard, equipped } from '../src/features/people/card-header';
 import { homiesBadges, picture, readChatsen, readDankchat, readFfzap, readHomies } from '../src/cosmetics/extra-badges';
 import { chatBox, cheerBits, flagShortcodes, measure, readNotice } from '../src/features/composer/box';
 import { readCommands } from '../src/features/composer/lists';
@@ -66,7 +69,7 @@ describe('settings', () => {
     const s = DEFAULTS;
     expect(CARD_ITEMS.every((k) => s.card.show[k])).toBe(true);
     expect([s.card.ivr, s.card.roles, s.card.buttons.length]).toEqual([false, false, 0]);
-    expect(Object.values(s.badgeSets)).toEqual([false, false, false, false]);
+    expect(Object.values(s.badgeSets)).toEqual([false, false, false, false, false]);
     expect(s.modPlus).toEqual({ roleButtons: true, commercial: true, adPresets: [30, 60, 90, 120, 150], offIn: [] });
     expect(s.box).toEqual({ cheerConfirm: 1000, counter: true, countdown: true, drafts: true, flags: true });
     expect(s.alerts).toEqual({ liveSound: false, liveScope: 'all', liveChannels: [], bell: false });
@@ -217,6 +220,126 @@ describe('the user card', () => {
     expect(fromLine({ doc: document, site: twitch }, 'zed').id).toBeNull();
   });
 
+  it('matches custom pictures to the right account and honors still mode', () => {
+    const custom = { animated: true, sizes: [256,128].map(size => ({ size,
+      static_url: `https://cdn.cyex.tv/avatars/${size}.webp`, animated_url: `https://cdn.cyex.tv/avatars/${size}-a.webp` })) };
+    const raw = { users: [{ platform_user_id: '701', custom }] };
+    expect(cyexPicture(raw, '701', true)).toBe('https://cdn.cyex.tv/avatars/128-a.webp');
+    expect(cyexPicture(raw, '701', false)).toBe('https://cdn.cyex.tv/avatars/128.webp');
+    expect(cyexPicture(raw, '700', true)).toBeNull();
+    const host = { url: '//cdn.7tv.app/user/123/profile-picture/456', files: [{ name: '2x.webp', static_name: '2x_static.webp' }] };
+    const user = { connections: [{ platform: 'TWITCH', id: '701' }] };
+    const bridge = [{ type: 'cosmetic.create', body: { object: { kind: 'AVATAR', data: { host, user } } } }];
+    expect(sevenCard(bridge,'701',false).picture).toContain('/2x_static.webp');
+    expect(sevenCard(bridge,'702',true).picture).toBeNull();
+  });
+
+  it('reads account roles from the open Twitch profile and checks the login', async () => {
+    const client = {query:vi.fn(async () => ({data:{user:{id:'77',login:'Nora',roles:{isAffiliate:true,isPartner:false},followers:{totalCount:55}}}}))};
+    const result = await twitchProfile(client,'nora');
+    expect(readIvrUser([result])).toMatchObject({affiliate:true,partner:false,followers:55});
+    expect(await twitchProfile(client,'other')).toBeNull();
+  });
+
+  it('loads only equipped cosmetics when the bridge has no paint or badge', async () => {
+    const paint_id = '123456789012', badge_id = 'abcdefabcdef';
+    const fetch = vi.fn(async (url: string) => url.endsWith('/gql') ? {data:{cosmetics:{
+      paints:[{id:'other',name:'Wrong',color:0},{id:paint_id,name:'Sky',color:12345}],
+      badges:[{id:badge_id,name:'Star',host:{url:'//cdn.7tv.app/badge/' + badge_id,files:[{name:'1x.webp'}]}}]
+    }}} : {id:'701',user:{style:{paint_id,badge_id}}});
+    const look = await equipped(fetch, '701');
+    expect(look?.paint?.name).toBe('Sky');
+    expect(look?.badge?.title).toBe('Star');
+    expect(fetch).toHaveBeenCalledWith('https://7tv.io/v3/gql', expect.objectContaining({body:expect.objectContaining({variables:{ids:[paint_id,badge_id]}})}));
+    expect(await equipped(fetch, '702')).toBeUndefined();
+    const empty = vi.fn(async () => ({user:{style:{}}}));
+    await equipped(empty,'701');
+    expect(empty).toHaveBeenCalledOnce();
+  });
+
+  it('adds header actions, one copy of earned badges, channel roles and paint, then restores the native card', async () => {
+    running = cardFacts({ lists: lists() });
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1)) + `<div class="viewer-card">
+      <div class="viewer-card-header__banner"><div class="tw-avatar"><img alt="native"></div>
+      <div class="viewer-card-header__display-name"><h4><a href="/nora">Nora</a></h4></div></div>
+      <div class="viewer-card-drag-cancel"><div><div><div><button><div><img src="https://static-cdn.jtvnw.net/badges/v1/sub/4"></div></button></div></div></div></div>
+      <details data-cyextv-usercard-notes><summary>Notes</summary></details></div>`;
+    document.querySelector('.chat-line__message')!.setAttribute('data-cyextv-badges', 'moderator,vip');
+    const profile = document.querySelector<HTMLAnchorElement>('.viewer-card-header__display-name a')!;
+    Object.assign(profile,{__reactFiber$test:{memoizedProps:{user:{login:'nora',followers:{totalCount:132},createdAt:'2020-04-02T12:00:00Z'}}}});
+    profile.addEventListener('cyextv-public-card',()=>publicCard(profile));
+    running.start!(ctx(with_({}), { fetch: fetchFor(), cardPaint: () => ({
+      name: 'Sky', source: '7TV', css: { backgroundImage: 'linear-gradient(red, blue)', backgroundSize: 'cover', backgroundRepeat: '', filter: '' }
+    }) }));
+    await tick(5);
+    const card = document.querySelector('.viewer-card')!;
+    expect(card.querySelectorAll('img[src*="/badges/v1/"]')).toHaveLength(1);
+    expect(card.querySelector('.cyextv-tools a[title="7TV profile"]')).not.toBeNull();
+    expect(card.querySelector('.cyextv-card-painted')).not.toBeNull();
+    expect(card.querySelector('.cyextv-seven-logo')).not.toBeNull();
+    expect(card.textContent).toContain('Followers132');
+    expect(card.textContent).toContain('Created2020/04/02');
+    const badge = card.querySelector<HTMLImageElement>('button img[src*="/badges/v1/"]')!;
+    Object.assign(badge, {__reactFiber$test:{memoizedProps:{badge:{title:'Award',description:'Earned in June'}}}});
+    badgeInfo(badge);
+    badge.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
+    expect(document.querySelector('.cyextv-badge-tip')?.textContent).toContain('Earned in June');
+    expect(document.querySelector('.cyextv-badge-tip img')).toBeNull();
+    const clicked = vi.fn();
+    badge.parentElement!.addEventListener('click',clicked);
+    badge.click();
+    expect(clicked).not.toHaveBeenCalled();
+    badge.dispatchEvent(new MouseEvent('mouseout',{bubbles:true}));
+    expect(document.querySelector('.cyextv-badge-tip')).toBeNull();
+    card.insertAdjacentHTML('beforeend','<div class="viewer-card-drag-cancel"><img src="/badges/v1/a/4"><button>Back</button><p>Earned</p><a>Learn More</a></div>');
+    await tick(2);
+    expect(card.querySelector('.cyextv-badge-more')?.textContent).toBe('Learn More');
+    expect(card.querySelectorAll('.cyextv-badge-more')).toHaveLength(1);
+    expect(card.querySelector('.cyextv-cf-chips')).toBeNull();
+    profile.dispatchEvent(new CustomEvent('cyextv-profile-answer',{detail:JSON.stringify({login:'nora',id:'701',roles:{isAffiliate:true}})}));
+    await tick(2);
+    expect(card.querySelector('.cyextv-cf-chips')?.textContent).toBe('Affiliate');
+    expect(card.querySelector('h4 [title="Copy name"]')).not.toBeNull();
+    expect(card.querySelector('.cyextv-paint-hint')?.textContent).toBe('Sky');
+    card.querySelector<HTMLButtonElement>('[title="Nickname and notes"]')!.click();
+    expect(card.querySelector('details')!.open).toBe(true);
+    running.stop!();
+    expect(card.querySelector('.cyextv-card-painted,.cyextv-tools,.cyextv-native-badges')).toBeNull();
+    expect(card.querySelector('.tw-avatar img')).not.toBeNull();
+  });
+
+  it('cycles cyex.tv, 7TV and Twitch pictures without changing the native image', async () => {
+    running = cardFacts({ lists: lists() });
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1)) + `<div class="viewer-card">
+      <div class="viewer-card-header__banner"><div class="tw-avatar"><img alt="native"></div>
+      <div class="viewer-card-header__display-name"><h4><a href="/nora">Nora</a></h4></div></div></div>`;
+    const create = vi.spyOn(document,'createElement');
+    const host = { url: '//cdn.7tv.app/user/123/profile-picture/456', files: [{ name: '2x.webp' }] };
+    const user = { connections: [{ platform: 'TWITCH', id: '701' }] };
+    const fetch = async (url: string) => {
+      if (url.includes('/avatars/users')) return { users: [{ platform_user_id: '701', custom: { static_url: 'https://cdn.cyex.tv/avatars/701.webp' } }] };
+      if (url.includes('bridge/event-api')) return [{ type: 'cosmetic.create', body: { object: { kind: 'AVATAR', data: { host, user } } } }];
+      return null;
+    };
+    try {
+      running.start!(ctx(with_({}), { fetch }));
+      await tick(4);
+      const probes = create.mock.results.map(r => r.value).filter(el => el instanceof HTMLImageElement && el.classList.contains('cyextv-picture'));
+      expect(probes).toHaveLength(2);
+      for (const img of probes) img.dispatchEvent(new Event('load'));
+      const toggle = document.querySelector<HTMLButtonElement>('.cyextv-pic-switch')!;
+      const picture = () => document.querySelector<HTMLImageElement>('.cyextv-picture')?.src;
+      expect(picture()).toContain('cdn.cyex.tv');
+      toggle.click();
+      expect(picture()).toContain('cdn.7tv.app');
+      toggle.click();
+      expect(picture()).toBeUndefined();
+      expect(document.querySelector('img[alt="native"]')).not.toBeNull();
+      toggle.click();
+      expect(picture()).toContain('cdn.cyex.tv');
+    } finally { create.mockRestore(); }
+  });
+
   it('shows what the page knows without asking anyone, when lookups are off', async () => {
     const fetch = fetchFor();
     running = cardFacts({ lists: lists() });
@@ -245,7 +368,9 @@ describe('the user card', () => {
     expect(text).toContain('Partner');
     expect(text).toContain('Followers12,345');
     expect(text).toContain('Created2019/05/01');
-    expect(text).toContain('Last live2 days ago: cozy  stream');
+    expect(text).toContain('Last live');
+    expect(root.querySelector('[title*="cozy"]')?.getAttribute('title')).toContain('2 days ago');
+    expect(root.querySelector('[title*="followers on Twitch"]')).not.toBeNull();
     expect(text).toContain('SubTier 2, 14 months, gift from Zed');
     expect(text).toContain('Followssince 2024/01/01');
     expect(text).toContain('Mod in 2');
@@ -259,20 +384,20 @@ describe('the user card', () => {
     expect(urls).toContain('https://roles.tv/api/user/id/701');
     [...root.querySelectorAll('button')].find((b) => b.textContent === 'Mod in 2')!.click();
     await tick(3);
-    expect(document.querySelector('.cyextv-cf-list')!.textContent).toBe('Alpha, Beta');
+    expect(Array.from(document.querySelectorAll('.cyextv-cf-list a'), a => a.textContent)).toEqual(['Alpha', 'Beta']);
   });
 
   it('says when a host needs the browser’s OK, with a way to the settings', async () => {
     const send = vi.fn(async () => true);
     running = cardFacts({ lists: lists() });
     document.body.innerHTML = PAGE('');
-    running.start!(ctx(with_({ card: { ivr: true } }), { fetch: fetchFor('api.ivr.fi'), send }));
+    running.start!(ctx(with_({ card: { ivr: true } }), { fetch: fetchFor('api.ivr.fi'), openUsercardSettings: send }));
     document.body.insertAdjacentHTML('beforeend', CARD('nora'));
     await tick(4);
     const note = document.querySelector('[data-cyextv-cardfacts] [role="status"]')!;
     expect(note.textContent).toContain('api.ivr.fi needs your OK in the browser.');
     note.querySelector('button')!.click();
-    expect(send).toHaveBeenCalledWith({ type: 'open-page', page: 'options.html#users/usercard' });
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it('runs your buttons through your custom commands, from your message box', async () => {

@@ -65,9 +65,9 @@ describe('roles and presets', () => {
     expect(out.mod).toEqual(DEFAULTS.mod);
   });
 
-  it('streamer: counted repeats, the live hide set, faded deletes, still when unfocused, first messages', () => {
+  it('streamer: repeats off, the live hide set, faded deletes, still when unfocused, first messages', () => {
     const out = finish(picked('streamer'));
-    expect(out.chat).toMatchObject({ readableColors: true, repeats: 'count', deleted: 'faded', firstMessages: true, timestamps: true, mentionSound: false });
+    expect(out.chat).toMatchObject({ readableColors: true, repeats: 'off', deleted: 'faded', firstMessages: true, timestamps: true, mentionSound: false });
     expect(out.animateOnlyFocused).toBe(true);
     for (const k of STREAMER_HIDE) expect(out.chat.hide[k], k).toBe(true);
     // Streamers react to these, so they stay.
@@ -106,7 +106,7 @@ describe('combining', () => {
     expect(CHOICE_ORDER).toEqual(['mod', 'streamer', 'viewer']);
     expect(combine(['streamer', 'mod']).deleted).toBe('strike');
     expect(combine(['streamer']).deleted).toBe('faded');
-    expect(combine(['viewer', 'streamer']).repeats).toBe('count');
+    expect(combine(['viewer', 'streamer']).repeats).toBe('off');
     expect(combine(['viewer']).repeats).toBe('off');
   });
 
@@ -120,7 +120,7 @@ describe('combining', () => {
 
   it('all three together', () => {
     const out = finish(picked('viewer', 'streamer', 'mod'));
-    expect(out.chat).toMatchObject({ deleted: 'strike', repeats: 'count', mentionSound: true, timestamps: true, firstMessages: true });
+    expect(out.chat).toMatchObject({ deleted: 'strike', repeats: 'off', mentionSound: true, timestamps: true, firstMessages: true });
     expect(out.animateOnlyFocused).toBe(true);
     expect(out.mod.nuke).toBe(false);
     for (const k of [...CLEAN_TWITCH, ...STREAMER_HIDE]) expect(out.chat.hide[k], k).toBe(true);
@@ -195,8 +195,7 @@ describe('review', () => {
     expect(ids).not.toContain('readableColors');
     expect(ids).toContain('cleanTwitch');
     expect(groups[0]!.lines.find((l) => l.id === 'mentions')).toMatchObject({ label: 'Your name', value: 'Highlight and sound' });
-    // Repeats is shared with the viewer step, so it sits there (with the streamer's Count).
-    expect(groups[0]!.lines.find((l) => l.id === 'repeats')).toMatchObject({ value: 'Count' });
+    expect(ids).not.toContain('repeats');
     // Deleted messages: the moderator's Strike wins over Faded, and Strike is the default.
     expect(groups[1]!.lines.map((l) => l.id)).toEqual(['liveClutter', 'animateOnlyFocused']);
     // Strike is the default, and so are mod tools, slider and buttons: only the highlights change.
@@ -431,7 +430,8 @@ describe('the page', () => {
     expect(readProgress(data.local[ONBOARDING_KEY])?.version).toBe(ONBOARDING_VERSION);
     expect(document.querySelector('a[href="https://cyex.tv"]')).not.toBeNull();
     expect(document.querySelector('a[href="https://www.twitch.tv"]')).not.toBeNull();
-    expect(document.querySelector('a[href="options.html#home"]')).not.toBeNull();
+    expect(document.querySelector('a[href*="options.html"]')).toBeNull();
+    expect([...document.querySelectorAll('button')].some(b => b.textContent === 'Open settings')).toBe(true);
     await press('Done');
     expect(removeTab).toHaveBeenCalledWith(7);
   });

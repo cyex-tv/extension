@@ -1,0 +1,332 @@
+import { API_ORIGIN } from '../../env';
+import { cardDrag } from './card-drag';
+import { imageUrl } from '../../cosmetics/cyextv';
+import { SeventvCosmetics, paint, badge } from '../../cosmetics/seventv';
+import { sevenImage } from '../../providers/cdn';
+import { arr, isObject, str } from '../../providers/types';
+import type { FeatureContext } from '../types';
+import type { Facts, FactsHooks } from './card-facts';
+
+export function cyexPicture(raw: unknown, id: string, animated: boolean) {
+  const user = isObject(raw) && arr(raw.users).filter(isObject).find(u => u.platform_user_id === id);
+  if (!user || !isObject(user.custom)) return null;
+  const c = user.custom;
+  const sizes = arr(c.sizes).filter(isObject).filter(s => typeof s.size === 'number')
+    .sort((a, b) => Number(a.size) - Number(b.size));
+  const best = sizes.find(s => Number(s.size) >= 128) ?? sizes.at(-1) ?? c;
+  const own = (value: unknown) => {
+    const url = str(value) ?? '';
+    const slash = url.lastIndexOf('/');
+    return imageUrl(url.slice(0, slash), url.slice(slash + 1));
+  };
+  return (animated && c.animated === true && c.animated_preferred !== false && own(best.animated_url)) || own(best.static_url);
+}
+
+export function sevenCard(raw: unknown, id: string, animated: boolean) {
+  const looks = new SeventvCosmetics('twitch');
+  let picture: string | null = null;
+  for (const event of arr(raw)) {
+    looks.handle(event);
+    if (!isObject(event) || !isObject(event.body) || !isObject(event.body.object)) continue;
+    const o = event.body.object;
+    if (o.kind !== 'AVATAR' || !isObject(o.data)) continue;
+    const { user, host } = o.data;
+    if (!isObject(user) || !isObject(host) || !arr(user.connections).filter(isObject).some(c => c.platform === 'TWITCH' && c.id === id)) continue;
+    const base = str(host.url)?.replace(/^\/\//, 'https://');
+    if (!base || !/^https:\/\/cdn\.7tv\.app\/user\/[\w-]+\/profile-picture\/[\w-]+$/.test(base)) continue;
+    const files = arr(host.files).filter(isObject);
+    const file = files.find(f => f.name === '2x.webp') ?? files.find(f => f.name === '1x.webp');
+    const name = file && str((!animated && file.static_name) || file.name);
+    if (name && /^[12]x(_static)?\.webp$/.test(name)) picture = sevenImage(base + '/' + name);
+  }
+  return { picture, paint: looks.paintOf(id), badge: looks.badgeOf(id) };
+}
+
+// The presence bridge can return just the avatar after a reload.
+export async function equipped(fetch: NonNullable<FeatureContext['fetch']>, id: string) {
+  const raw = await fetch('https://7tv.io/v3/users/twitch/' + id);
+  if (!isObject(raw) || (raw.id != null && String(raw.id) !== id) || !isObject(raw.user) || !isObject(raw.user.style)) return;
+  const {paint_id, badge_id} = raw.user.style;
+  const ids = [paint_id, badge_id].filter((v): v is string => typeof v === 'string' && /^[a-z0-9]{10,40}$/i.test(v));
+  if (!ids.length) return;
+  const query = 'query CardCosmetics($ids: [ObjectID!]!) { cosmetics(list: $ids) { paints { id name color function repeat angle shape image_url stops { at color } gradients { function repeat angle shape image_url stops { at color } } shadows { x_offset y_offset radius color } } badges { id name tooltip host { url files { name } } } } }';
+  const res = await fetch('https://7tv.io/v3/gql', {method:'POST', body:{query, variables:{ids}}});
+  if (!isObject(res) || !isObject(res.data) || !isObject(res.data.cosmetics)) return;
+  const cosmetics = res.data.cosmetics;
+  const p = arr(cosmetics.paints).filter(isObject).find(o => o.id === paint_id);
+  const b = arr(cosmetics.badges).filter(isObject).find(o => o.id === badge_id);
+  return {
+    paint: p && typeof paint_id === 'string' ? paint(paint_id,p) : null,
+    badge: b && typeof badge_id === 'string' && isObject(b.host) && /^(https:)?\/\/cdn\.7tv\.app\/badge\/[\w-]+$/.test(str(b.host.url) ?? '') ? badge(badge_id,b) : null,
+  };
+}
+
+function sevenLogo(doc: Document) {
+  const svg = doc.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 33 23.551');
+  svg.setAttribute('aria-hidden','true');
+  svg.classList.add('cyextv-seven-logo');
+  const path = doc.createElementNS(svg.namespaceURI,'path');
+  path.setAttribute('d','M2.383,0,0,4.127,1.473,6.676H11.7L3.426,21,4.9,23.551H9.66Q14.532,15.113,19.4,6.676L15.549,0ZM18.492,0l3.856,6.676h2.945l2.381-4.125L26.2,0Zm2.383,9.225L17.021,15.9l4.417,7.649H26.2L33,11.775l-1.473-2.55H26.764l-2.944,5.1Z');
+  svg.append(path);
+  return svg;
+}
+
+export const HEADER_CSS = `
+.viewer-card-header__banner:has(.cyextv-tools){position:relative;box-sizing:border-box;min-height:92px!important;height:auto!important;padding-bottom:29px!important}
+.viewer-card-header__background:has(.cyextv-tools),.viewer-card-header__overlay:has(.cyextv-tools){height:auto!important;min-height:96px!important}
+.channel-root__right-column:has(.viewer-card),.viewer-card-layer:has(.viewer-card){z-index:2147482900!important}
+[class*="Layout-"]:has(> div > .right-column .viewer-card){min-height:0!important;overflow:visible!important}
+.cyextv-paint-hint{position:absolute;left:62px;bottom:5px;max-width:40%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:3px;background-size:cover;color:white;font:600 11px/19px system-ui;padding:0 6px;text-shadow:0 1px 3px #000;box-shadow:inset 0 0 0 20px #0005}
+.cyextv-tools svg.cyextv-seven-logo,.cyextv-pic-switch svg.cyextv-seven-logo{width:16px;height:13px;stroke:none;fill:currentColor}
+.cyextv-badge-tip{position:fixed;z-index:2147482999;background:#343436;border:1px solid #ffffff24;box-shadow:0 4px 14px #0005;box-sizing:border-box;width:max-content;max-width:min(260px,100vw - 8px);border-radius:3px;padding:7px 9px;color:#c5c5ca;pointer-events:none;text-align:left;font:12px/1.45 system-ui;overflow:hidden;overflow-wrap:anywhere}
+.cyextv-badge-tip strong{display:block;color:#efeff1;font-size:13px}
+.viewer-card .cyextv-native-badges button{cursor:default}
+.viewer-card .cyextv-badge-more{display:none!important}
+.viewer-card :is(.cyextv-native-badges,:has(> .cyextv-native-badges)),.viewer-card{scrollbar-width:thin;scrollbar-color:#8888 transparent}
+@supports selector(::-webkit-scrollbar){
+.viewer-card,.viewer-card :is(.cyextv-native-badges,:has(> .cyextv-native-badges)){scrollbar-width:auto;scrollbar-color:auto}
+.viewer-card::-webkit-scrollbar,.viewer-card *::-webkit-scrollbar{width:4px}
+.viewer-card::-webkit-scrollbar-thumb,.viewer-card *::-webkit-scrollbar-thumb{background:#8888;border-radius:4px}
+.viewer-card *::-webkit-scrollbar-button{display:none}
+}
+.viewer-card .cyextv-cf-badges{display:flex;gap:3px;flex-wrap:wrap;padding:4px 9px}
+.viewer-card .cyextv-native-badges .cyextv-cf-badges{display:contents}
+.viewer-card .cyextv-cf-badges img{width:17px;height:17px;object-fit:contain}
+.viewer-card-header__banner:has(.cyextv-tools) .viewer-card-header__display-name{min-width:0}
+.viewer-card-header__banner:has(.cyextv-tools) h4{display:flex;align-items:center;gap:4px}
+.viewer-card-header__banner:has(.cyextv-tools) h4 a{max-width:188px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.cyextv-tools{position:absolute;right:8px;bottom:4px;display:flex;align-items:center;gap:1px;z-index:2}
+.cyextv-name-copy,.cyextv-tools :is(button,a),.cyextv-pic-switch{display:grid;place-items:center;width:20px;height:21px;padding:0;border:0;background:transparent;color:#efeff1;font:600 11px/1 sans-serif;cursor:pointer;border-radius:3px;text-decoration:none}
+.cyextv-tools :is(button,a):hover,.cyextv-pic-switch:hover{color:white;background:#ffffff30}
+.cyextv-tools :is(button,a):focus-visible,.cyextv-pic-switch:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.cyextv-pic-switch svg,.cyextv-name-copy svg,.cyextv-tools svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.tw-avatar:has(.cyextv-picture){position:relative}
+.tw-avatar .cyextv-picture{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;pointer-events:none}
+.viewer-card-header__banner .cyextv-pic-switch{position:absolute;top:40px;left:40px;width:22px!important;height:22px!important;min-width:22px;aspect-ratio:1;box-sizing:border-box;padding:0!important;background:#18181be8;border:1px solid #ffffff50;z-index:3;font-size:10px}
+.cyextv-streamer-avatars :is(.cyextv-picture,.cyextv-pic-switch){display:none!important}
+.viewer-card-header__display-name a.cyextv-card-painted{background-image:var(--cx-art);background-size:var(--cx-size,cover);background-repeat:var(--cx-repeat,no-repeat);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:var(--cx-ink);filter:var(--cx-shadow);font-weight:700}
+.viewer-card:has([data-cyextv-cardfacts]) .viewer-card-drag-cancel:has(button img[src*="/badges/v1/"]) > div{padding:4px 9px!important}
+.viewer-card .cyextv-native-badges{display:flex!important;flex-wrap:wrap;gap:3px!important;height:auto!important;margin:2px 0!important}
+.viewer-card .cyextv-native-badges > div,.viewer-card .cyextv-native-badges button,.viewer-card .cyextv-native-badges button > div{width:18px!important;height:18px!important;min-width:0!important;min-height:0!important;border:0!important;padding:0!important;margin:0!important;background:transparent!important}
+.viewer-card .cyextv-native-badges button img{width:17px!important;height:17px!important}
+.viewer-card .cyextv-native-badges button:hover{outline:1px solid currentColor}
+.viewer-card > div:has([data-a-target="usercard-whisper-button"]) button{height:25px!important;min-height:0!important;font-size:12px!important}
+.viewer-card > div:has([data-a-target="usercard-whisper-button"]) button > div{height:100%!important;padding-inline:6px!important}
+.viewer-card > div:has([data-a-target="usercard-whisper-button"]) button svg{width:15px;height:15px}
+.viewer-card > div:has([data-a-target="usercard-whisper-button"]) button:is([class*="ScButtonIcon"],[aria-label*="more" i]){min-width:28px!important;padding:0!important;color:#efeff1!important}
+.viewer-card > div:has([data-a-target="usercard-whisper-button"]) button:is([class*="ScButtonIcon"],[aria-label*="more" i]) div{padding:0!important;display:grid;place-items:center}
+.viewer-card > div:has([data-a-target="usercard-whisper-button"]) button:is([class*="ScButtonIcon"],[aria-label*="more" i]) svg{width:22px!important;height:22px!important}
+`;
+
+const icons = {
+  copy: 'M8 8h12v13H8z M4 16H3V3h12v1',
+  edit: 'M4 16 16 4l4 4L8 20l-5 1z M14 6l4 4',
+  logs: 'M5 3h14v18H5z M9 8h6M9 12h6M9 16h4',
+  twitch: 'M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z',
+  roles: 'M12 2 3 6v6q1 6 9 10 8-4 9-10V6z M8 12l3 3 5-6',
+};
+
+/** Preserve Twitch's name link, native avatar and action handlers. */
+export class CardHeader {
+  private bar: HTMLElement;
+  private copy: HTMLElement;
+  private hint: HTMLElement;
+  private fallback: Awaited<ReturnType<typeof equipped>>;
+  private selector: HTMLButtonElement;
+  private pictures = new Map<string, HTMLImageElement>();
+  private chosen = '';
+  private loadedId = '';
+  private seven: ReturnType<typeof sevenCard> | undefined;
+  private closed = false;
+  private painted: HTMLElement | null = null;
+  private probes = new Set<HTMLImageElement>();
+  private profile = '';
+
+  private stopDrag: () => void;
+  constructor(private ctx: FeatureContext, readonly banner: HTMLElement, private f: Facts,
+    hooks: FactsHooks, private redraw: () => void) {
+    this.stopDrag = cardDrag(banner);
+    const doc = ctx.doc;
+    this.bar = doc.createElement('div');
+    this.bar.className = 'cyextv-tools viewer-card-drag-cancel';
+    this.bar.setAttribute('role', 'toolbar');
+    this.bar.setAttribute('aria-label', 'User actions');
+    const tool = (label: string, glyph: keyof typeof icons, action: string | (() => void)) => {
+      const item = typeof action === 'string' ? doc.createElement('a') : doc.createElement('button');
+      if (typeof action === 'string' && item instanceof HTMLAnchorElement) {
+        item.href = action;
+        item.target = '_blank';
+        item.rel = 'noopener noreferrer';
+      } else if (typeof action === 'function') {
+        item.setAttribute('type','button');
+        item.addEventListener('click', action);
+      }
+      item.title = label;
+      item.setAttribute('aria-label', label);
+      const svg = doc.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 24 24');
+      const path = doc.createElementNS(svg.namespaceURI,'path');
+      path.setAttribute('d',icons[glyph]);
+      if (glyph === 'twitch') {
+        path.setAttribute('fill','currentColor');
+        path.setAttribute('stroke','none');
+      }
+      svg.append(path);
+      item.append(svg);
+      this.bar.append(item);
+      return item;
+    };
+    const card = banner.closest('.viewer-card,[data-a-target="viewer-card"],[data-test-selector="viewer-card"]');
+    this.hint = doc.createElement('span');
+    this.hint.className = 'cyextv-paint-hint';
+    this.copy = tool('Copy name','copy',() => hooks.copy(f.login));
+    this.copy.className = 'cyextv-name-copy';
+    if (ctx.settings.chat.usercardNotes) tool('Nickname and notes','edit',() => {
+      const notes = card?.querySelector<HTMLDetailsElement>('[data-cyextv-usercard-notes]');
+      if (!notes) return;
+      notes.open = !notes.open;
+      if (notes.open) notes.querySelector('input')?.focus();
+    });
+    if (ctx.settings.chat.usercardMessages) tool('Recent messages','logs',() => card?.querySelector('[data-cyextv-usercard]')?.scrollIntoView({block:'nearest'}));
+    if (hooks.openSettings) tool('Account details and roles settings','roles',() => hooks.openSettings?.('card.ivr'));
+    tool('Twitch profile','twitch',`https://www.twitch.tv/${encodeURIComponent(f.login)}`);
+    this.selector = doc.createElement('button');
+    this.selector.type = 'button';
+    this.selector.className = 'cyextv-pic-switch viewer-card-drag-cancel';
+    this.selector.onclick = () => {
+      const choices = this.choices();
+      this.chosen = choices[(choices.indexOf(this.selected()) + 1) % choices.length]!;
+      this.drawPicture();
+    };
+    banner.append(this.bar);
+  }
+
+  private choices() { return ['cyex.tv','7TV'].filter(s => this.pictures.has(s)).concat('Twitch'); }
+  private selected() { return this.chosen || this.choices()[0]!; }
+  private drawPicture() {
+    const host = this.banner.querySelector('.tw-avatar');
+    if (!host || !this.pictures.size) return;
+    const source = this.selected();
+    const picture = this.pictures.get(source);
+    const old = host.querySelector('.cyextv-picture');
+    if (old !== picture) {
+      old?.remove();
+      if (picture) host.append(picture);
+    }
+    this.selector.textContent = source === 'Twitch' ? 'T' : source === '7TV' ? '7' : 'cx';
+    if (source === 'Twitch') {
+      const logo = this.bar.querySelector('[title="Twitch profile"] svg');
+      if (logo) this.selector.replaceChildren(logo.cloneNode(true));
+    }
+    if (source === '7TV') this.selector.replaceChildren(sevenLogo(this.ctx.doc));
+    this.selector.title = `${source} picture · Switch profile picture`;
+    this.selector.setAttribute('aria-label', this.selector.title);
+    if (!this.selector.isConnected) this.banner.append(this.selector);
+  }
+
+  private probe(source: string, url: string | null) {
+    if (!url || this.closed) return;
+    const img = this.ctx.doc.createElement('img');
+    img.referrerPolicy = 'no-referrer';
+    img.className = 'cyextv-picture';
+    img.alt = '';
+    this.probes.add(img);
+    const finish = (ok: boolean) => {
+      clearTimeout(timeout);
+      img.onload = img.onerror = null;
+      this.probes.delete(img);
+      if (!ok || this.closed) return;
+      this.pictures.set(source,img);
+      this.drawPicture();
+    };
+    const timeout = setTimeout(() => finish(false), 4000);
+    img.onload = () => finish(true);
+    img.onerror = () => {
+      if (img.src.startsWith('https://cdn.lilb.dev/')) img.src = img.src.replace('cdn.lilb.dev','cdn.7tv.app');
+      else finish(false);
+    };
+    img.src = url;
+  }
+
+  update() {
+    const { settings: s, fetch, cardPaint } = this.ctx;
+    const f = this.f;
+    if (!this.banner.contains(this.bar)) this.banner.append(this.bar);
+    if (f.seventv.state === 'ok' && f.seventv.value !== this.profile) {
+      this.profile = f.seventv.value;
+      const a = this.ctx.doc.createElement('a');
+      a.href = this.profile;
+      a.title = '7TV profile';
+      a.setAttribute('aria-label', a.title);
+      a.append(sevenLogo(this.ctx.doc));
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      this.bar.insertBefore(a, this.bar.lastChild);
+    }
+    const heading = this.banner.querySelector('.viewer-card-header__display-name h4');
+    if (heading && !heading.contains(this.copy)) heading.append(this.copy);
+    const id = f.id;
+    if (!id) return;
+    const pics = s.card.show.avatars;
+    if (fetch && id !== this.loadedId && /^\d{1,20}$/.test(id)) {
+      this.loadedId = id;
+      const animated = s.animations === 'on';
+      if (pics && s.cosmetics.cyextv) void fetch(`${API_ORIGIN}/v1/avatars/users?platform=twitch&ids=${id}`)
+        .then(raw => this.probe('cyex.tv',cyexPicture(raw,id,animated))).catch(() => {});
+      if (s.cosmetics['7tv'] && (s.card.show.paint || s.card.show.badges)) {
+        void equipped(fetch,id).then(looks => {
+          if (this.closed || !looks || this.f.id !== id) return;
+          this.fallback = looks;
+          this.ctx.seedSeven?.(id, looks.paint, looks.badge);
+          this.redraw();
+        }).catch(() => {});
+      }
+      if (s.cosmetics['7tv'] && (pics || s.card.show.paint || s.card.show.badges) && /^[a-z0-9_]{1,25}$/i.test(f.login)) {
+        void fetch('https://7tv.io/v3/bridge/event-api',{method:'POST',body:{identifiers:[`username:${f.login}`]}}).then(raw => {
+          if (this.closed) return;
+          this.seven = sevenCard(raw,id,animated);
+          if (pics) this.probe('7TV',this.seven.picture);
+          this.redraw();
+        }).catch(() => {});
+      }
+    }
+    const live = cardPaint?.(id);
+    const p = this.seven?.paint ?? this.fallback?.paint;
+    const css = live?.css ?? p;
+    const name = this.banner.querySelector<HTMLElement>('.viewer-card-header__display-name a');
+    if (s.card.show.paint && css && name) {
+      f.paint = live ? `${live.name} (${live.source})` : `${p!.name} (7TV)`;
+      const label = live?.name ?? p!.name;
+      if (this.hint.textContent !== label) this.hint.textContent = label;
+      this.hint.title = f.paint;
+      this.hint.style.backgroundImage = css.backgroundImage || 'none';
+      this.hint.style.backgroundColor = css.color || '#35353a';
+      if (!this.hint.isConnected) this.banner.append(this.hint);
+      this.painted = name;
+      name.style.setProperty('--cx-art',css.backgroundImage || 'none');
+      name.style.setProperty('--cx-ink',css.backgroundImage ? 'transparent' : css.color || 'currentColor');
+      name.style.setProperty('--cx-shadow',css.filter || 'none');
+      name.style.setProperty('--cx-size',live?.css.backgroundSize || 'cover');
+      name.style.setProperty('--cx-repeat',live?.css.backgroundRepeat || 'no-repeat');
+      name.classList.add('cyextv-card-painted');
+    }
+    const badge = this.seven?.badge ?? this.fallback?.badge;
+    if (badge && /^https:\/\/cdn\.(7tv\.app|lilb\.dev)\//.test(badge.urls[0]) && !f.badges.some(b => b.src === badge.urls[0])) {
+      f.badges.push({ src: badge.urls[0], alt: badge.title });
+    }
+  }
+
+  stop() {
+    this.stopDrag();
+    this.closed = true;
+    this.bar.remove();
+    this.copy.remove();
+    this.hint.remove();
+    this.selector.remove();
+    for (const img of this.pictures.values()) img.remove();
+    for (const img of this.probes) img.onload = img.onerror = null;
+    this.painted?.classList.remove('cyextv-card-painted');
+    for (const k of ['art','ink','shadow','size','repeat']) this.painted?.style.removeProperty('--cx-' + k);
+  }
+}

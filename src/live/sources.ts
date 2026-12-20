@@ -21,7 +21,13 @@ const silenceFor = (intervalMs: number) => intervalMs * 3 + 5000;
 type Frame = Record<string, unknown>;
 const isFrame = (v: unknown): v is Frame => typeof v === 'object' && v !== null;
 
+/** ADR 0005 spreads reconnects across a deployment. Invalid hints use local backoff. */
+export function reconnectHint(ms: unknown) {
+  return { reconnectIn: typeof ms === 'number' && ms >= 0 && ms <= 15_000 ? ms : 0 };
+}
+
 export function cyextvHandlers(platform: Platform, channelId: string, setId: string | undefined, changed: () => void): Handlers {
+  let subscribed = false;
   return {
     open() {},
     frame(data, send) {
@@ -31,8 +37,13 @@ export function cyextvHandlers(platform: Platform, channelId: string, setId: str
         case 'hello': {
           const topics = [`channel:${platform}:${channelId}`, ...(setId ? [`set:${setId}`] : [])];
           send({ op: 'subscribe', d: { topics } });
+          // A new subscription does not replay changes from the previous connection.
+          if (subscribed) changed();
+          subscribed = true;
           return typeof d.heartbeat_interval === 'number' ? silenceFor(d.heartbeat_interval) : undefined;
         }
+        case 'reconnect':
+          return reconnectHint(d.retry_in_ms);
         case 'heartbeat':
           send({ op: 'heartbeat', d: {} });
           return;
@@ -46,6 +57,7 @@ export function cyextvHandlers(platform: Platform, channelId: string, setId: str
 }
 
 export type SeventvWatch = {
+  session?: ((id: string) => void) | undefined;
   platform: Platform;
   channelId: string;
   /** The channel's emote set, when its emotes are wanted. */
@@ -69,6 +81,7 @@ export function seventvHandlers(w: SeventvWatch, changed: () => void, reconnect:
             const condition = { ctx: 'channel', platform: w.platform.toUpperCase(), id: w.channelId };
             send({ op: 35, d: { type: 'cosmetic.*', condition } });
             send({ op: 35, d: { type: 'entitlement.*', condition } });
+            if (typeof d.session_id === 'string') w.session?.(d.session_id);
           }
           return typeof d.heartbeat_interval === 'number' ? silenceFor(d.heartbeat_interval) : undefined;
         }
@@ -108,6 +121,7 @@ export class ChannelLive {
       cyextv: boolean;
       seventv: boolean;
       seventvCosmetics?: SeventvCosmetics | undefined;
+      session?: (id: string) => void;
       looks?: (userIds: string[]) => void;
     },
     changed: () => void,
@@ -126,7 +140,7 @@ export class ChannelLive {
     }
     const setId = opts.seventv ? opts.seventvSet : undefined;
     if (setId || opts.seventvCosmetics) {
-      const w: SeventvWatch = { platform: opts.platform, channelId: opts.channelId, setId, cosmetics: opts.seventvCosmetics, ...(opts.looks ? { looks: opts.looks } : {}) };
+      const w: SeventvWatch = { platform: opts.platform, channelId: opts.channelId, setId, cosmetics: opts.seventvCosmetics, session: opts.session, ...(opts.looks ? { looks: opts.looks } : {}) };
       const s: LiveSocket = new LiveSocket(SEVENTV_EVENTS, seventvHandlers(w, soon, () => s.reconnect()), this.factory);
       this.sockets.push(s);
     }

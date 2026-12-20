@@ -4,7 +4,7 @@
 // settings, and the menu's permission questions to the background.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
-import { answerHasPermission, createOptionsOpener, releaseSaved } from '../src/background/pages';
+import { answerHasPermission, releaseSaved } from '../src/background/pages';
 import { allowed, optionalOrigin } from '../src/background/fetcher';
 import {
   type LineSource,
@@ -475,27 +475,6 @@ describe('the background, for the menu over a site', () => {
     const release = vi.fn(async () => {});
     await releaseSaved(area, release);
     expect(release).toHaveBeenCalledWith(expect.objectContaining({ history: expect.objectContaining({ enabled: true }) }));
-  });
-
-  it('opens the options page and tells an open one where to go; a new one asks once', async () => {
-    const openOptionsPage = vi.fn(async () => {});
-    let open = true;
-    const sendMessage = vi.fn(async () => (open ? true : Promise.reject(new Error('no receiver'))));
-    let t = 0;
-    const o = createOptionsOpener({ openOptionsPage, sendMessage, now: () => t });
-    await o.open('options.html#users/usercard');
-    expect(openOptionsPage).toHaveBeenCalled();
-    expect(sendMessage).toHaveBeenCalledWith({ type: 'options-route', hash: '#users/usercard' });
-    expect(o.take()).toBeNull();
-    open = false;
-    await o.open('options.html#chat/history');
-    expect(o.take()).toBe('#chat/history');
-    expect(o.take()).toBeNull();
-    await o.open('options.html#chat/history');
-    t = 60_000;
-    expect(o.take()).toBeNull();
-    await o.open('https://example.com/#x');
-    expect(openOptionsPage).toHaveBeenCalledTimes(3);
   });
 });
 

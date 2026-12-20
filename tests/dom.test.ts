@@ -137,6 +137,10 @@ describe('the app', () => {
     document.body.innerHTML = TWITCH_LINE;
     app.process(document.querySelector('[data-a-target="chat-line-message"]')!);
     expect(document.querySelectorAll('.cyextv-emote')).toHaveLength(3);
+    app.stop({ restoreText: true });
+    expect(document.querySelector('.cyextv-emote')).toBeNull();
+    expect(document.querySelector('.text-fragment')?.textContent).toBe('hi catJAM there ');
+    expect(document.querySelector('[data-a-target="emote-name"] img')?.getAttribute('alt')).toBe('LUL');
   });
 
   it('leaves a provider to its own extension unless told otherwise', async () => {

@@ -4,6 +4,7 @@
 // and no API call. Nothing shows until the viewer is known to moderate this chat (roles.ts).
 import type { ModButton, ModSettings } from '../../settings';
 import { ownNames } from '../highlights/match';
+import { watchCard } from '../people/card-watch';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
 import { type ChatMode, type ModAction, MODE_LABEL, command, describe, formatDuration, supports, validLogin } from './commands';
 import { type NukeCommand, SeenLog, type Seen, nukeMatcher, nukeTargets, parseNuke } from './nuke';
@@ -64,11 +65,12 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   let style: HTMLStyleElement | null = null;
   let template: HTMLElement | null = null;
   let htmlObserver: MutationObserver | null = null;
-  let cardObserver: MutationObserver | null = null;
+  let stopCardWatch: (() => void) | null = null;
   let checkTimer: ReturnType<typeof setInterval> | null = null;
   let frame = 0;
   let on = false;
   let channelLogin: string | null = null;
+  let channelPath = '';
   let own: Set<string> = new Set();
   let cardLogin: string | null = null;
   let modesButton: HTMLButtonElement | null = null;
@@ -93,6 +95,10 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const ch = ctx?.channel() ?? null;
     const login = ch?.login ?? null;
     if (login !== channelLogin) {
+      queue.stop();
+      closePanel();
+      ctx?.doc.getElementById(TOAST)?.remove();
+      channelPath = ctx?.doc.location?.pathname ?? '';
       channelLogin = login;
       seen.clear();
       lastNuke = null;
@@ -121,7 +127,10 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       if (list) for (const msg of ctx.site.messages(list)) decorate(msg);
       ensureModesButton();
       scheduleCard();
-    } else removeAll();
+    } else {
+      queue.stop();
+      removeAll();
+    }
   }
 
   function removeAll() {
@@ -383,7 +392,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!ctx) return;
+    if (!ctx || e.isComposing) return;
     if (e.key === 'Escape' && drag) {
       e.stopPropagation();
       endDrag(false);
@@ -514,7 +523,8 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     if (!ctx || !(on || (moderates() && offHere())) || !m.modesMenu) return;
     const slot = ctx.site.inputButtonSlot(ctx.doc);
     if (!slot?.parentNode) return;
-    if (slot === modesButton || (modesButton?.isConnected && modesButton.nextElementSibling === slot)) return;
+    // The emote button owns the last position. Don't move both buttons every second.
+    if (slot === modesButton || (modesButton?.isConnected && modesButton.parentNode === slot.parentNode)) return;
     if (!modesButton) {
       const b = ctx.doc.createElement('button');
       b.type = 'button';
@@ -885,11 +895,19 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       m = c.settings.mod;
       own = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
       roles = new RoleWatch(c.doc, () => own);
-      const send = deps.sender ? deps.sender(c) : chatSender(c.doc, c.site);
-      queue = new CommandQueue(send, onProgress, deps.timers);
+      // A command can outlive the chat it was queued in, even before the next role check.
+      const current = () => ctx === c && on && c.doc.location?.pathname === channelPath && (c.channel()?.login ?? null) === channelLogin;
+      const send = deps.sender?.(c);
+      queue = new CommandQueue((text) => {
+        if (!current()) return false;
+        if (send) return send(text);
+        const login = channelLogin;
+        return chatSender(c.doc, c.site, undefined, () => current() && channelLogin === login)(text);
+      }, onProgress, deps.timers);
       seen.clear();
       on = false;
       channelLogin = null;
+      channelPath = c.doc.location?.pathname ?? '';
       template = buildTemplate();
       style = c.doc.createElement('style');
       style.id = 'cyextv-moderation';
@@ -897,16 +915,15 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       c.doc.head.append(style);
       htmlObserver = new MutationObserver(() => updateActive());
       htmlObserver.observe(c.doc.documentElement, { attributes: true, attributeFilter: ['data-cyextv-role'] });
-      cardObserver = new MutationObserver((records) => {
+      stopCardWatch = watchCard(c, (records, list) => {
         if (!on) return;
-        const list = c.site.chatList(c.doc);
         for (const r of records) {
           if (list && list.contains(r.target)) continue;
           if (r.target instanceof Element && r.target.closest(`[${BAR}], .cyextv-mp, #${TOAST}`)) continue;
           if (r.addedNodes.length || r.removedNodes.length) return scheduleCard();
         }
       });
-      cardObserver.observe(c.doc.body, { childList: true, subtree: true });
+
       c.doc.addEventListener('click', onClick, true);
       c.doc.addEventListener('keydown', onKeyDown, true);
       c.doc.addEventListener('pointerdown', onPointerDown);
@@ -953,8 +970,9 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       d.removeEventListener('pointercancel', onPointerCancel);
       d.removeEventListener('focusout', onFocusOut);
       htmlObserver?.disconnect();
-      cardObserver?.disconnect();
-      htmlObserver = cardObserver = null;
+      stopCardWatch?.();
+      htmlObserver = null;
+      stopCardWatch = null;
       if (checkTimer) clearInterval(checkTimer);
       checkTimer = null;
       if (frame) d.defaultView?.cancelAnimationFrame(frame);

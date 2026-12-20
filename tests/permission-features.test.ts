@@ -490,6 +490,7 @@ describe('optional permissions', () => {
         'https://flxrs.com/*',
         'https://chatterinohomies.com/*',
         'https://itzalex.github.io/*',
+        'https://satorino.satos.cc/*',
       ],
     });
     expect(unused(settings({ notify: { mentions: true } })).permissions).toBeUndefined();

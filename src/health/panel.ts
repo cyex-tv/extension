@@ -29,9 +29,9 @@ h2 { margin: 0; flex: 1; font-size: .95rem; font-weight: 700; }
 .sum { margin: 0; color: var(--muted); font-size: .8rem; }
 .sum b { color: var(--text); font-weight: 700; }
 .seg { display: flex; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--strong); border-radius: 3px; }
-.seg button { flex: 1; height: 26px; border: 0; border-radius: 2px; background: none; color: var(--muted); font-size: .8rem; font-weight: 400; cursor: pointer; }
+.seg button { flex: 1; height: 26px; border: 0; border-radius: 2px; background: none; color: var(--muted); font-size: .8rem; font-weight: 600; cursor: pointer; }
 .seg button:hover { background: var(--hover); color: var(--text); }
-.seg button[aria-pressed='true'] { background: var(--hover); color: var(--text); font-weight: 700; }
+.seg button[aria-pressed='true'] { background: var(--hover); color: var(--text); }
 .list { overflow: auto; overscroll-behavior: contain; flex: 1; min-height: 0; }
 .group { margin: 0; padding: 10px 14px 4px; font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); position: sticky; top: 0; background: var(--bg); }
 ul { margin: 0; padding: 0; list-style: none; background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }

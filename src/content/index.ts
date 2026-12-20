@@ -2,6 +2,7 @@
 // the app. When the settings change (the popup), it starts over with the new ones. The app
 // starts before any emote provider has answered, so a slow provider never holds chat up.
 import type { Answer, Request } from '../background/fetcher';
+import { useSevenMirror } from '../providers/cdn';
 import { ext } from '../ext';
 import type { FetchJson } from '../providers/types';
 import { storeFor } from '../features/composer/store';
@@ -11,10 +12,13 @@ import { listsChanged, loadLists, localLists } from '../features/composer/lists'
 import { migrateEmoteIds } from '../migrate-ids';
 import { startHealth } from '../health/index';
 import { streamer } from '../features/streamer/state';
-import { OPEN_PAGE_MESSAGE, startMenuButton } from '../menu/button';
+import { startMenuButton } from '../menu/button';
+import { listenForMenu, showMenu } from '../menu/launcher';
 import { STORAGE_KEY, type Theme, load } from '../settings';
 import { kick } from '../sites/kick';
 import { twitch } from '../sites/twitch';
+import { loginFromPath } from '../sites/index';
+import type { Settings } from '../settings';
 import { App } from './app';
 
 export const fetchJson: FetchJson = async (url, init) => {
@@ -28,18 +32,57 @@ let app: App | null = null;
 
 let generation = 0;
 let theme: Theme = 'system';
+const site = location.hostname.endsWith('kick.com') ? kick : twitch;
+let unwatchChannel: (() => void) | undefined;
 
 async function start() {
   // Saved twice quickly: only the latest start may finish.
   const mine = ++generation;
-  const site = location.hostname.endsWith('kick.com') ? kick : twitch;
   const settings = await load(ext().storage.sync);
   if (mine !== generation) return;
   theme = settings.theme;
+  unwatchChannel?.();
+  unwatchChannel = undefined;
+  if (!settings.disabledChannels.length) return applySettings(settings);
+
+  // A disabled channel still needs the menu and a way back on when navigating
+  // inside the same tab. Avoid starting chat observers, shortcuts or sockets.
+  const disabled = new Set(settings.disabledChannels);
+  let previous: boolean | undefined;
+  const check = () => {
+    const path = location.pathname;
+    const owner = site === twitch && path.startsWith('/videos/') ? document.documentElement.dataset.cyextvChannelLogin : null;
+    const login = loginFromPath(path) ?? owner?.toLowerCase();
+    const off = !!login && disabled.has(`${site.platform}:${login}`);
+    if (off === previous) return;
+    previous = off;
+    if (off) {
+      app?.stop({ restoreText: true });
+      app = null;
+    } else applySettings(settings);
+  };
+  const observer = new MutationObserver(check);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-cyextv-channel', 'data-cyextv-channel-login'] });
+  window.addEventListener('popstate', check);
+  const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+  navigation?.addEventListener('currententrychange', check);
+  const timer = navigation ? null : setInterval(check, 500);
+  unwatchChannel = () => {
+    observer.disconnect();
+    window.removeEventListener('popstate', check);
+    navigation?.removeEventListener('currententrychange', check);
+    if (timer !== null) clearInterval(timer);
+  };
+  check();
+}
+
+function applySettings(settings: Settings) {
+  if (app?.updateAppearance(settings)) return;
   // Streamer mode's state outlives the App; the feature only runs when it can switch on.
   streamer.configure(settings.streamer);
-  const next = new App({ site, fetch: fetchJson, settings, local: ext().storage.local, send: (m) => ext().runtime.sendMessage(m) });
-  app?.stop();
+  useSevenMirror(settings.sevenMirror);
+  const next = new App({ openUsercardSettings: (key = 'card.ivr') => openMenu(document.activeElement as HTMLElement ?? document.body, key), site, fetch: fetchJson, settings, local: ext().storage.local, send: (m) => ext().runtime.sendMessage(m) });
+  app?.stop({ restoreText: true });
   app = next;
   // Fail open: hidden people, ignores and highlights work at once; emotes and badges are drawn
   // as each provider answers (the background gives up on one after 5 s).
@@ -76,18 +119,17 @@ void migrateIds();
 startHealth(location.hostname.endsWith('kick.com') ? kick : twitch, () => theme);
 
 // The settings menu: its button is placed now, the menu itself (menu.js) loads on the first press.
-type MenuModule = typeof import('../menu/index');
-let menuModule: Promise<MenuModule> | null = null;
-function openMenu(button: HTMLElement) {
-  menuModule ??= import(/* @vite-ignore */ ext().runtime.getURL('menu.js')) as Promise<MenuModule>;
-  menuModule
-    .then((m) => m.openMenu({ opener: button }))
-    .catch((e) => {
-      // Couldn't load or open it here: the same menu on the options page instead.
-      menuModule = null;
-      console.warn('[cyex.tv]', e);
-      void ext().runtime.sendMessage({ type: OPEN_PAGE_MESSAGE, page: 'options.html' }).catch(() => {});
-    });
+listenForMenu();
+function openMenu(button: HTMLElement, usercard: boolean | string = false) {
+  void showMenu({ opener: button, usercard }).catch((e) => {
+    console.warn('[cyex.tv]', e);
+    const note = document.createElement('div');
+    note.setAttribute('role', 'alert');
+    note.textContent = 'Refresh this page or open settings from the cyex.tv toolbar icon.';
+    note.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483001;padding:10px 14px;background:#222;color:#fff;font:13px system-ui';
+    document.body.append(note);
+    setTimeout(() => note.remove(), 6000);
+  });
 }
 startMenuButton(location.hostname.endsWith('kick.com') ? kick : twitch, document, openMenu);
 
