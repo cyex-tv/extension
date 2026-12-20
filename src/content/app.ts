@@ -284,7 +284,7 @@ export class App {
     later(this.doc, () => {
       this.redrawQueued = false;
       if (this.stopped) return;
-      this.deps.site.messages(this.doc).forEach((m) => this.process(m));
+      this.draw(this.deps.site.messages(this.doc));
     });
   }
 
@@ -506,20 +506,69 @@ export class App {
     if (this.settings.tooltips) name.title = `${paint.name}\n${paint.source} paint`;
   }
 
+  // A cold page can deliver hundreds of lines and several catalogs together.
+  // Merge work for the same node and yield to Twitch between short slices.
+  private readonly drawing = new Map<Element, 'full' | 'looks'>();
+  private drawingFrame = false;
+  private drawTicket = 0;
+  private continueDrawing() {
+    const ticket = ++this.drawTicket;
+    later(this.doc, () => {
+      if (ticket === this.drawTicket && !this.stopped) this.drain();
+    });
+  }
+  private draw(lines: Iterable<Element>, mode: 'full' | 'looks' = 'full') {
+    for (const line of lines) {
+      if (!line.isConnected) continue;
+      if (mode === 'full' || !this.drawing.has(line)) this.drawing.set(line, mode);
+    }
+    if (this.drawing.size > PENDING_MAX) {
+      for (const line of this.drawing.keys()) if (!line.isConnected) this.drawing.delete(line);
+    }
+    if (!this.drawingFrame && this.drawing.size) this.drain();
+  }
+
+  private drain = () => {
+    this.drawingFrame = true;
+    const start = performance.now();
+    let count = 0;
+    try {
+      for (const [line, mode] of this.drawing) {
+        this.drawing.delete(line);
+        if (this.stopped) break;
+        if (!line.isConnected) continue;
+        if (mode === 'full') this.process(line);
+        else this.refreshLook(line);
+        if (++count >= 16 || performance.now() - start >= 5) break;
+      }
+    } finally {
+      this.drawingFrame = !this.stopped && this.drawing.size > 0;
+      if (this.drawingFrame) this.continueDrawing();
+    }
+  };
+
+  // One pass over tagged lines per batch, even for a catalog with thousands of users.
+  private linesFor(users: string[]) {
+    const wanted = new Set(users.filter(id => /^\d+$/.test(id)));
+    if (!wanted.size) return [];
+    return [...this.doc.querySelectorAll('[data-cyextv-uid]')].filter(line => wanted.has(line.getAttribute('data-cyextv-uid')!));
+  }
+
   /** A chatter's badge or paint changed: redraw those parts of their messages on screen. */
   private relook(userIds: string[]) {
-    for (const id of userIds) {
-      if (!/^\d+$/.test(id)) continue;
-      this.doc.querySelectorAll(`[data-cyextv-uid="${id}"]`).forEach((m) => {
-        if (this.settings.page?.replay === false && this.deps.site.replay?.(m)) return;
-        m.querySelector('.cyextv-badges')?.remove();
-        this.placeBadges(m, id);
-        // A cyex.tv paint can change under the same ID, so it is drawn again from scratch.
-        const name = this.deps.site.nameElement(m);
-        if (name?.dataset.cyextvPaint?.startsWith('cyextv:')) this.clearPaint(name);
-        this.applyPaint(m, id);
-      });
-    }
+    this.draw(this.linesFor(userIds), 'looks');
+  }
+
+  private refreshLook(m: Element) {
+    const id = m.getAttribute('data-cyextv-uid');
+    if (!id) return;
+    if (this.settings.page?.replay === false && this.deps.site.replay?.(m)) return;
+    m.querySelector('.cyextv-badges')?.remove();
+    this.placeBadges(m, id);
+    // A cyex.tv paint can change under the same ID, so it is drawn again from scratch.
+    const name = this.deps.site.nameElement(m);
+    if (name?.dataset.cyextvPaint?.startsWith('cyextv:')) this.clearPaint(name);
+    this.applyPaint(m, id);
   }
 
   private placeBadges(message: Element, sender: string) {
@@ -776,10 +825,7 @@ export class App {
 
   /** Draws these chatters' messages on screen again. */
   private redrawChatters(users: string[]) {
-    for (const id of users) {
-      // IDs are digits only (the page script checks), so they're safe in a selector.
-      if (/^\d+$/.test(id)) this.doc.querySelectorAll(`[data-cyextv-uid="${id}"]`).forEach((m) => this.process(m));
-    }
+    this.draw(this.linesFor(users));
   }
 
   private scheduleEventRefresh() {
@@ -890,7 +936,7 @@ export class App {
       const batch = pending;
       pending = new Set();
       void this.syncChannel().then(() => {
-        if (!this.stopped) batch.forEach((m) => m.isConnected && this.process(m));
+        if (!this.stopped) this.draw(batch);
       });
     };
     const add = (m: Element) => {
@@ -912,8 +958,9 @@ export class App {
     };
     // Hidden after a frame was asked for: that frame won't come until the tab is shown again.
     const visibility = () => {
-      if (this.stopped || !this.doc.hidden || !pending.size) return;
-      setTimeout(flush, 16);
+      if (this.stopped || !this.doc.hidden) return;
+      if (this.drawingFrame) this.continueDrawing();
+      if (pending.size) setTimeout(flush, 16);
     };
     this.doc.addEventListener('visibilitychange', visibility);
     this.pendingSize = () => pending.size;
@@ -931,10 +978,17 @@ export class App {
         });
       }
     };
+    let checkingRoots = false;
     this.observer = new MutationObserver((records) => {
       handle(records);
-      // Watching the whole page (no chat found yet): look for chat once per batch, then narrow.
-      if (this.broad && this.deps.site.chatRoots?.(this.doc).length) this.attach((m) => add(m), handle);
+      // Twitch mounts the page over many mutation batches. Discover chat at most once per frame.
+      if (this.broad && !checkingRoots && this.deps.site.chatRoots) {
+        checkingRoots = true;
+        later(this.doc, () => {
+          checkingRoots = false;
+          if (!this.stopped && this.broad && this.attach(add, handle)) schedule();
+        });
+      }
       schedule();
     });
     this.attach((m) => add(m), handle);
@@ -998,7 +1052,7 @@ export class App {
   private pendingSize: () => number = () => 0;
   /** Messages waiting for the next flush. */
   queued(): number {
-    return this.pendingSize();
+    return this.pendingSize() + this.drawing.size;
   }
 
   private restarting = false;
@@ -1063,6 +1117,8 @@ export class App {
 
   stop({ restoreText = false } = {}) {
     this.stopped = true;
+    this.drawTicket++;
+    this.drawing.clear();
     delete this.doc.documentElement.dataset.cyextvCorners;
     this.appearanceStyle?.remove();
     this.appearanceStyle = null;

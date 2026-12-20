@@ -173,7 +173,7 @@ function others(): string {
 // Only what was added is looked at (Twitch changes far more of its page every second than chat);
 // the props above the lists are read at most every META_MS.
 const META_MS = 250;
-let added: Element[] = [];
+let added = new Set<Element>();
 let queued = false;
 let metaTimer: ReturnType<typeof setTimeout> | null = null;
 let metaAt = 0;
@@ -196,18 +196,22 @@ new MutationObserver((records) => {
     }
     for (const n of r.addedNodes) {
       if (!(n instanceof Element) || n.hasAttribute('data-cyextv') || n.classList.contains('cyextv-emote') || n.classList.contains('cyextv-badges')) continue;
-      added.push(n);
+      added.add(n);
     }
   }
-  if (queued || !added.length) return;
+  if (queued || !added.size) return;
   queued = true;
   queueMicrotask(() => {
     queued = false;
     const batch = added;
-    added = [];
+    added = new Set<Element>();
     // Replay lines only live inside a replay list. Avoid scanning the document per batch.
     for (const n of batch) {
       if (!n.isConnected) continue;
+      // Hydration often adds both a subtree and its descendants in one delivery.
+      let parent = n.parentElement;
+      while (parent && !batch.has(parent)) parent = parent.parentElement;
+      if (parent) continue;
       const replay = !kick && !!(n.closest(TWITCH_REPLAY_LIST) || n.querySelector(TWITCH_REPLAY_LIST));
       tagIn(n, replay);
     }
