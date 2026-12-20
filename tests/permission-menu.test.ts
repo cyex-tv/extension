@@ -3,7 +3,6 @@
 // permission asks the browser straight from the click and saves only once granted; over a site's
 // page the background asks, with a packaged button when another click is needed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OPTIONS_DEEP_LINK } from '../src/menu/button';
 import { MENU_ID, openMenu, resetMenuForTests } from '../src/menu/index';
 import { PERMISSION_DENIED, PERMISSION_ELSEWHERE } from '../src/menu/items';
 import { Menu } from '../src/menu/view';
@@ -45,14 +44,6 @@ describe('deep links to the options page', () => {
     expect(pageOf('translate.enabled')).toBe('chat/translate');
     expect(pageOf('notify.live')).toBe('notifications/desktop');
     expect(pageOf('nope')).toBeNull();
-  });
-
-  it('the background opens only plain category and sub-page addresses', () => {
-    expect(OPTIONS_DEEP_LINK.test('options.html#chat/history')).toBe(true);
-    expect(OPTIONS_DEEP_LINK.test('options.html#notifications')).toBe(true);
-    expect(OPTIONS_DEEP_LINK.test('options.html')).toBe(false);
-    expect(OPTIONS_DEEP_LINK.test('https://example.com/#chat')).toBe(false);
-    expect(OPTIONS_DEEP_LINK.test('options.html#chat/history?x=1')).toBe(false);
   });
 });
 

@@ -68,7 +68,7 @@ export function manifest(target, version, { beta = false, api = '' } = {}) {
     // The settings menu, imported by the content script on the first press of its button. Only
     // the two sites may load it; it is the same code as the options page, nothing secret.
     web_accessible_resources: [{ resources: ['menu.js', 'permission.html'], matches: SITES }],
-    options_ui: { page: 'options.html', open_in_tab: true },
+    options_ui: { page: 'options.html', open_in_tab: false },
     icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' },
   };
   if (target === 'chrome') return { ...base, background: { service_worker: 'background.js' }, minimum_chrome_version: '116' };

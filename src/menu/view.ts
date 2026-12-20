@@ -274,7 +274,7 @@ export class Menu {
         this.render();
       },
       openPage: this.env.mode === 'dialog' ? (href) => this.env.openPage(href) : null,
-      permissions: this.env.mode === 'page' ? 'request' : 'elsewhere',
+      permissions: this.env.mode === 'page' || /^(chrome|moz)-extension:$/.test(this.env.doc.location?.protocol ?? '') ? 'request' : 'elsewhere',
       permissionNote: this.permissionNote,
       ...(this.env.others ? { others: () => this.env.others!() } : {}),
       ...(this.env.mode === 'dialog' && this.env.hasPermission ? { hasPermission: this.env.hasPermission } : {}),

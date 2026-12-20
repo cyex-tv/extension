@@ -1,6 +1,6 @@
 // The popup: quick switches, saved as soon as they change (the content scripts pick them up).
-// Open settings opens the full menu on the options page. It follows changes made elsewhere (the
-// menu, the options page) and saves only what it changed itself.
+// Settings opens over the active site or inside the toolbar popup itself.
+import { openFromToolbar } from '../menu/launcher';
 import { ext } from '../ext';
 import { HEALTH_MESSAGE } from '../health/check';
 import { INBOX_KEY, type Mention, readInbox } from '../features/highlights/inbox';
@@ -86,7 +86,9 @@ function render() {
     toggle('Draw anyway', settings.overrideOthers, (on) => update({ ...settings, overrideOthers: on }), 'Also show a provider’s emotes when its own extension is installed.'),
   );
   const all = el('button', { type: 'button', className: 'wide' }, 'Open settings');
-  all.addEventListener('click', () => void ext().runtime.openOptionsPage());
+  all.addEventListener('click', () => {
+    void openFromToolbar(onSite ? tabId : undefined, all).catch(() => toast('Couldn’t open settings. Reopen the popup and try again.'));
+  });
   more.append(all);
   if (onSite && tabId !== undefined) {
     const check = el('button', { type: 'button', className: 'wide' }, 'Check this page’s selectors');

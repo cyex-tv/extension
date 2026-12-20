@@ -430,7 +430,8 @@ describe('the page', () => {
     expect(readProgress(data.local[ONBOARDING_KEY])?.version).toBe(ONBOARDING_VERSION);
     expect(document.querySelector('a[href="https://cyex.tv"]')).not.toBeNull();
     expect(document.querySelector('a[href="https://www.twitch.tv"]')).not.toBeNull();
-    expect(document.querySelector('a[href="options.html#home"]')).not.toBeNull();
+    expect(document.querySelector('a[href*="options.html"]')).toBeNull();
+    expect([...document.querySelectorAll('button')].some(b => b.textContent === 'Open settings')).toBe(true);
     await press('Done');
     expect(removeTab).toHaveBeenCalledWith(7);
   });

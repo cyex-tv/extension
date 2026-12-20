@@ -12,7 +12,8 @@ import { listsChanged, loadLists, localLists } from '../features/composer/lists'
 import { migrateEmoteIds } from '../migrate-ids';
 import { startHealth } from '../health/index';
 import { streamer } from '../features/streamer/state';
-import { OPEN_PAGE_MESSAGE, startMenuButton } from '../menu/button';
+import { startMenuButton } from '../menu/button';
+import { listenForMenu, showMenu } from '../menu/launcher';
 import { STORAGE_KEY, type Theme, load } from '../settings';
 import { kick } from '../sites/kick';
 import { twitch } from '../sites/twitch';
@@ -118,18 +119,17 @@ void migrateIds();
 startHealth(location.hostname.endsWith('kick.com') ? kick : twitch, () => theme);
 
 // The settings menu: its button is placed now, the menu itself (menu.js) loads on the first press.
-type MenuModule = typeof import('../menu/index');
-let menuModule: Promise<MenuModule> | null = null;
+listenForMenu();
 function openMenu(button: HTMLElement, usercard: boolean | string = false) {
-  menuModule ??= import(/* @vite-ignore */ ext().runtime.getURL('menu.js')) as Promise<MenuModule>;
-  menuModule
-    .then((m) => m.openMenu({ opener: button, usercard }))
-    .catch((e) => {
-      // Couldn't load or open it here: the same menu on the options page instead.
-      menuModule = null;
-      console.warn('[cyex.tv]', e);
-      if (!usercard) void ext().runtime.sendMessage({ type: OPEN_PAGE_MESSAGE, page: 'options.html' }).catch(() => {});
-    });
+  void showMenu({ opener: button, usercard }).catch((e) => {
+    console.warn('[cyex.tv]', e);
+    const note = document.createElement('div');
+    note.setAttribute('role', 'alert');
+    note.textContent = 'Refresh this page or open settings from the cyex.tv toolbar icon.';
+    note.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483001;padding:10px 14px;background:#222;color:#fff;font:13px system-ui';
+    document.body.append(note);
+    setTimeout(() => note.remove(), 6000);
+  });
 }
 startMenuButton(location.hostname.endsWith('kick.com') ? kick : twitch, document, openMenu);
 
