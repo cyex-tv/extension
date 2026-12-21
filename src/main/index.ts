@@ -34,6 +34,8 @@ import {
   twitchReplayChannel,
   twitchReplaySender,
   twitchSender,
+  openMention,
+  badgeCatalogue,
   twitchViewerRole,
   twitchViewerId,
 } from './react';
@@ -54,7 +56,7 @@ const html = document.documentElement;
 function tag(el: Element) {
   if (el.hasAttribute('data-cyextv-uid')) return;
   const message = kick ? null : twitchMessage(el);
-  const user = message?.user as {userID?: unknown} | undefined;
+  const user = message?.user as {userID?: unknown; color?: unknown} | undefined;
   const id = kick ? kickSender(el) : typeof user?.userID === 'string' && /^\d+$/.test(user.userID)
     ? user.userID : twitchSender(el);
   if (!kick && (typeof message?.isFirstMsg === "boolean" ? message.isFirstMsg : twitchFirst(el))) el.setAttribute('data-cyextv-first', '');
@@ -62,6 +64,8 @@ function tag(el: Element) {
     const badges = kickBadges(el);
     if (badges) el.setAttribute('data-cyextv-badges', badges);
   } else {
+    const color = user?.color ?? message?.color;
+    if (typeof color === 'string' && /^#[a-f0-9]{6}$/i.test(color)) el.setAttribute('data-cyextv-chat-color', color);
     const line = twitchLine(el, message);
     if (line.id) el.setAttribute('data-cyextv-msgid', line.id);
     if (line.badges) el.setAttribute('data-cyextv-badges', line.badges);
@@ -250,5 +254,19 @@ if (!kick) {
     const img = e.target;
     if (img instanceof HTMLImageElement && img.matches('.viewer-card button img[src*="/badges/v1/"]')) badgeInfo(img);
   });
+  document.addEventListener('cyextv-badge-catalogue', e => {
+    const list = e.target;
+    if (list instanceof HTMLElement && list.matches('[data-test-selector="chat-scrollable-area__message-container"]')) {
+      list.dataset.cyextvArt = JSON.stringify(badgeCatalogue(list));
+    }
+  });
+  document.addEventListener('click', e => {
+    if (!e.isTrusted || e.button || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const target = e.target instanceof Element && e.target.closest('[data-cyextv-at]');
+    if (target && openMention(target)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
   listenInsert(document);
 } else listenKickInsert(document);

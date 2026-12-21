@@ -1,9 +1,8 @@
 // The toolbar and store icons: the cyex mark (three bars on the 32 grid, the middle one in the
-// accent) on the dark ground, drawn here so no binary files live in the repo. Edges are
+// accent) on transparency, drawn here so no binary files live in the repo. Edges are
 // supersampled so the small sizes stay crisp.
 import { deflateSync } from 'node:zlib';
 
-const GROUND = [8, 9, 12];
 const INK = [232, 232, 234];
 const ACCENT = [20, 90, 255];
 // x, y, w, h on the 32 grid (cyex-design brand.md).
@@ -12,16 +11,11 @@ const BARS = [
   [10, 13, 18, 6, ACCENT],
   [3, 21, 15, 6, INK],
 ];
-const RADIUS = 6; // corner of the ground, on the 32 grid
 const SS = 4;
 
 function colourAt(x, y) {
-  // Outside the rounded ground: transparent.
-  const cx = Math.min(Math.max(x, RADIUS), 32 - RADIUS);
-  const cy = Math.min(Math.max(y, RADIUS), 32 - RADIUS);
-  if ((x - cx) ** 2 + (y - cy) ** 2 > RADIUS ** 2) return null;
   for (const [bx, by, bw, bh, c] of BARS) if (x >= bx && x < bx + bw && y >= by && y < by + bh) return c;
-  return GROUND;
+  return null;
 }
 
 function draw(size) {

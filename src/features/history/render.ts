@@ -59,7 +59,7 @@ export function lineElement(doc: Document, l: HistoryLine, deleted: DeletedStyle
     const name = span(doc, 'chat-author__display-name', l.displayName.toLowerCase() === l.login ? l.displayName : l.login);
     name.setAttribute('data-a-user', l.login);
     name.dir = 'auto';
-    if (l.color) name.style.color = l.color;
+    if (l.color) name.style.color = row.dataset.cyextvChatColor = l.color;
     user.append(name);
     who.append(user);
     const sep = span(doc, '', l.action ? ' ' : ': ');

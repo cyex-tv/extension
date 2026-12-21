@@ -8,7 +8,7 @@
 // 7tv.io for the profile. Text goes in with textContent only.
 import { watchCard } from './card-watch';
 import { badgeHover } from './badge-hover';
-import { CardHeader, HEADER_CSS } from './card-header';
+import { CardHeader, HEADER_CSS, markCardActions } from './card-header';
 import { type CardButton, type CardSettings, ivrNeeds } from '../tools-settings';
 import { expandBody, expandTyped } from '../composer/commands';
 import { type LocalLists, localLists } from '../composer/lists';
@@ -400,6 +400,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     const banner = card.querySelector<HTMLElement>('.viewer-card-header__banner');
     if (header && header.banner !== banner) { header.stop(); header = null; }
     if (banner && !header) header = new CardHeader(c, banner, f, hooks(c, f), schedule);
+    markCardActions(card);
     header?.update();
     f.toolbar = !!header;
     if (!badgesChanged && f.earned) return;
@@ -625,6 +626,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
       header = null;
       extras?.remove();
       extras = null;
+      ctx?.doc.querySelectorAll('.cyextv-card-action,.cyextv-action-wrap').forEach(n => n.classList.remove('cyextv-card-action','cyextv-action-wrap'));
       ctx?.doc.querySelectorAll('.cyextv-badge-more').forEach(n => n.classList.remove('cyextv-badge-more'));
       ctx?.doc.querySelectorAll('.cyextv-native-badges').forEach(n => n.classList.remove('cyextv-native-badges'));
       unwatch = null;

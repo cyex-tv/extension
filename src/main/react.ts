@@ -337,3 +337,39 @@ export function twitchNotice(el: Element): 'sub' | 'announcement' | 'streak' | '
     return null;
   });
 }
+
+/** Use Twitch's own viewer-card controller, with the mentioned login and the line's position. */
+export function openMention(target: Element): boolean {
+  const login = target.getAttribute('data-cyextv-at');
+  const row = target.closest('[data-a-target="chat-line-message"]');
+  if (!row || !login || !/^[a-z0-9_]{1,25}$/i.test(login)) return false;
+  const pick = (p: Record<string, unknown>) => typeof p.onUsernameClick === 'function' ? p : null;
+  let props = climb(row, 32, pick);
+  if (!props && row.hasAttribute('data-cyextv-history')) {
+    const list = row.ownerDocument.querySelector('[data-test-selector="chat-scrollable-area__message-container"]');
+    const live = list?.querySelector('[data-a-target="chat-line-message"]:not([data-cyextv-history])');
+    if (list) props = climb(live ?? list, 90, pick);
+  }
+  if (typeof props?.onUsernameClick !== 'function') return false;
+  try {
+    props.onUsernameClick(login, 'chat_message', row.getAttribute('data-cyextv-msgid') ?? undefined, target.getBoundingClientRect().bottom);
+    return true;
+  } catch { return false; }
+}
+
+/** Only export public badge identifiers. Channel artwork wins over a global version. */
+export function badgeCatalogue(list: Element): Record<string, string> {
+  const out: Record<string, string> = {};
+  const global = climb(list, 90, p => isProps(p.globalBadgeData) && Array.isArray(p.globalBadgeData.badges) ? p.globalBadgeData.badges : null);
+  const channel = climb(list, 90, p => isProps(p.data) && isProps(p.data.user) && Array.isArray(p.data.user.broadcastBadges) ? p.data.user.broadcastBadges : null);
+  for (const items of [global, channel]) {
+    for (const b of items?.slice(0, 4000) ?? []) {
+      if (!isProps(b) || typeof b.setID !== 'string' || !/^[\w-]{1,80}$/.test(b.setID)) continue;
+      if (!/^[\w-]{1,80}$/.test(String(b.version ?? ''))) continue;
+      const url = b.image2x ?? b.image1x ?? b.imageURL ?? b.image4x;
+      const id = typeof url === 'string' && /^https:\/\/static-cdn\.jtvnw\.net\/badges\/v1\/([\da-f-]{36})\//i.exec(url)?.[1];
+      if (id) out[b.setID + '/' + b.version] = id;
+    }
+  }
+  return out;
+}
