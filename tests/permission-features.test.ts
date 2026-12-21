@@ -469,13 +469,12 @@ describe('optional permissions', () => {
     expect(needsFor('history.enabled', settings({ history: { enabled: true, fromLogs: false } })).origins).toEqual(['https://recent-messages.zneix.eu/*']);
     expect(needsFor('history.fromLogs', settings({ history: { enabled: true, fromLogs: true } })).origins).toContain('https://logs.cyex.app/*');
     expect(needsFor('notify.live', settings({ notify: { live: true } })).permissions).toEqual(['notifications']);
-    // The user card's earlier messages and names (on by default) need logs.cyex.app; nothing else does.
-    expect(allNeeds(DEFAULTS)).toEqual({ permissions: [], origins: ['https://logs.cyex.app/*'] });
-    expect(allNeeds(settings({ chat: { usercardLogs: 'twitch', usercardNames: false } }))).toEqual({ permissions: [], origins: [] });
+    expect(allNeeds(DEFAULTS)).toEqual({ permissions: [], origins: ['https://recent-messages.zneix.eu/*'] });
+    expect(allNeeds(settings({ history:{enabled:false}, chat: { usercardLogs: 'twitch', usercardNames: false } }))).toEqual({ permissions: [], origins: [] });
   });
 
   it('gives back what nothing switched on needs', () => {
-    const s = settings({ notify: { live: true }, links: { enabled: true, resolver: 'chatterino' }, chat: { usercardLogs: 'off', usercardNames: false } });
+    const s = settings({ history: {enabled:false}, notify: { live: true }, links: { enabled: true, resolver: 'chatterino' }, chat: { usercardLogs: 'off', usercardNames: false } });
     expect(unused(s)).toEqual({
       origins: [
         'https://recent-messages.zneix.eu/*',
@@ -519,8 +518,8 @@ describe('optional permissions', () => {
 });
 
 describe('settings', () => {
-  it('start off (each needs a permission), with cyex deck’s sources', () => {
-    expect(DEFAULTS.history).toEqual({ enabled: false, lines: 500, fromLogs: true });
+  it('prefer recent history and leave log access optional', () => {
+    expect(DEFAULTS.history).toEqual({ enabled: true, lines: 500, fromLogs: false });
     expect(DEFAULTS.links).toEqual({ enabled: false, thumbnails: 'medium', resolver: 'cyex' });
     expect(DEFAULTS.notify).toEqual({ mentions: false, onlyUnfocused: true, live: false });
     expect(DEFAULTS.translate).toEqual({ enabled: false, to: '' });
@@ -528,7 +527,7 @@ describe('settings', () => {
 
   it('merge checks every value', () => {
     const m = merge({ history: { enabled: 'yes', lines: 5000, fromLogs: 0 }, links: { enabled: true, thumbnails: 'huge', resolver: 'evil' }, notify: { live: 1 }, translate: { enabled: true, to: 'xx' } });
-    expect(m.history).toEqual({ enabled: false, lines: HISTORY_MAX, fromLogs: true });
+    expect(m.history).toEqual({ enabled: true, lines: HISTORY_MAX, fromLogs: false });
     expect(m.links).toEqual({ enabled: true, thumbnails: 'medium', resolver: 'cyex' });
     expect(m.notify.live).toBe(false);
     expect(m.translate).toEqual({ enabled: true, to: '' });

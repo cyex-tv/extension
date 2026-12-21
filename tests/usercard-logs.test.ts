@@ -14,6 +14,7 @@ import {
   failure,
   firstPage,
   lineRow,
+  recentSource,
   logsSource,
   logsUserUrl,
   readLogLines,
@@ -198,7 +199,8 @@ describe('sources', () => {
   const line = { id: UUID1, at: 1, parts: [{ text: 'x' }], deleted: false };
 
   it('follow the picked order', () => {
-    expect(sourceOrder('twitch-logs')).toEqual(['twitch', 'logs']);
+    expect(sourceOrder('recent')).toEqual(['recent']);
+    expect(sourceOrder('twitch-logs')).toEqual(['logs']);
     expect(sourceOrder('twitch')).toEqual(['twitch']);
     expect(sourceOrder('off')).toEqual([]);
   });
@@ -246,6 +248,17 @@ describe('sources', () => {
 
 describe('logs.cyex.app', () => {
   const raw = (id: string, ts: number, text: string) => `@emotes=25:0-4;id=${id};tmi-sent-ts=${ts};user-id=77;display-name=Vay :vay!vay@vay.tmi.twitch.tv PRIVMSG #chan :${text}`;
+
+  it('filters recent messages locally, newest first, without disclosing the selected user', async () => {
+    const fetch = vi.fn(async (_url:string) => ({messages:[
+      raw(UUID1, 1764500000000, 'first'),
+      raw(UUID2, 1764500000001, 'second'),
+      raw(UUID1, 1764500000002, 'other').replace('user-id=77','user-id=11'),
+    ]}));
+    const source = recentSource(fetch,'chan','vay','77');
+    expect(await source.page(null)).toMatchObject({kind:'lines',lines:[{id:UUID2},{id:UUID1}],next:null});
+    expect(fetch.mock.calls[0]![0]).toBe('https://recent-messages.zneix.eu/api/v2/recent-messages/chan?limit=800');
+  });
 
   it('uses cyex deck’s endpoints: by id, else by login, newest first, 50 a page by offset', () => {
     const url = new URL(logsUserUrl('chan', { id: '77', login: 'vay' }, 50, Date.UTC(2026, 0, 2)));
@@ -386,7 +399,7 @@ describe('the feature on Twitch', () => {
     twitchAnswers(true);
     const fetch = vi.fn(async () => []);
     const f = usercardMessages();
-    f.start?.(ctx(merge({ chat: { usercardNames: false } }), fetch));
+    f.start?.(ctx(merge({ chat: { usercardLogs:'twitch', usercardNames: false } }), fetch));
     f.message?.(document.createElement('div'), { sender: '77', login: 'vay', text: 'seen here', at: 1 });
     document.body.innerHTML = card;
     await raf();
@@ -397,7 +410,29 @@ describe('the feature on Twitch', () => {
     f.stop?.();
   });
 
-  it('falls back to logs.cyex.app and loads earlier names', async () => {
+  it('loads the next archive page on scroll and preserves position', async () => {
+    const fetch = vi.fn(async (url: string) => {
+      const offset = Number(new URL(url).searchParams.get('offset'));
+      return {messages:Array.from({length:offset ? 1 : 50}, (_,i) => ({
+        raw: '@id=' + (i+offset) + ';tmi-sent-ts=1767254400000;user-id=77 :vay!vay@vay.tmi.twitch.tv PRIVMSG #chan :line ' + (offset+i),
+      }))};
+    });
+    const f = usercardMessages();
+    try {
+      f.start?.(ctx(merge({chat:{usercardLogs:'twitch-logs'}}), fetch));
+      document.body.innerHTML = card;
+      await vi.waitFor(() => expect(document.querySelectorAll('.cyextv-uc-row')).toHaveLength(50));
+      const list = document.querySelector<HTMLElement>('.cyextv-uc-list')!;
+      list.scrollTop = 120;
+      list.dispatchEvent(new Event('scroll'));
+      await vi.waitFor(() => expect(document.querySelectorAll('.cyextv-uc-row')).toHaveLength(51));
+      expect(document.querySelector('.cyextv-uc-list')?.scrollTop).toBe(120);
+      expect(fetch.mock.calls[1]![0]).toContain('offset=50');
+      expect(document.querySelector('.cyextv-uc-more')).toBeNull();
+    } finally { f.stop?.(); }
+  });
+
+  it('selects logs.cyex.app and loads earlier names', async () => {
     twitchAnswers(false);
     const fetch = vi.fn(async (url: string) =>
       url.includes('/namehistory/')
@@ -405,7 +440,8 @@ describe('the feature on Twitch', () => {
         : { messages: [{ raw: `@id=${UUID2};tmi-sent-ts=1767254400000;user-id=77 :vay!vay@vay.tmi.twitch.tv PRIVMSG #chan :from logs` }] },
     );
     const f = usercardMessages();
-    f.start?.(ctx(DEFAULTS, fetch));
+    f.start?.(ctx(merge({chat:{usercardLogs:'twitch-logs',usercardNames:true}}), fetch));
+    f.message?.(document.createElement('div'), {sender:'77',login:'vay',text:'live',at:1});
     document.body.innerHTML = card;
     for (let i = 0; i < 4; i++) await raf();
     expect(document.querySelector('.cyextv-uc-text')!.textContent).toBe('from logs');
@@ -458,10 +494,10 @@ describe('the feature on Twitch', () => {
 });
 
 describe('settings', () => {
-  it('default to Twitch then logs.cyex.app, with earlier names, and check every value', () => {
-    expect(DEFAULTS.chat.usercardLogs).toBe('twitch-logs');
-    expect(DEFAULTS.chat.usercardNames).toBe(true);
-    expect(merge({ chat: { usercardLogs: 'evil', usercardNames: 'yes' } }).chat).toMatchObject({ usercardLogs: 'twitch-logs', usercardNames: true });
+  it('default to recent messages without earlier names, and check every value', () => {
+    expect(DEFAULTS.chat.usercardLogs).toBe('recent');
+    expect(DEFAULTS.chat.usercardNames).toBe(false);
+    expect(merge({ chat: { usercardLogs: 'evil', usercardNames: 'yes' } }).chat).toMatchObject({ usercardLogs: 'recent', usercardNames: false });
     expect(merge({ chat: { usercardLogs: 'twitch', usercardNames: false } }).chat).toMatchObject({ usercardLogs: 'twitch', usercardNames: false });
   });
 
@@ -530,13 +566,14 @@ describe('the menu over a site', () => {
   const historySwitch = () => shadow().querySelector<HTMLInputElement>('#sp-chat-history .switch')!;
 
   it('saves straight away when the background says it is granted already', async () => {
+    sync[STORAGE_KEY] = { history: { enabled: false } };
     stub(true);
     await open();
     historySwitch().click();
     await flush();
     expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'has-permission', key: 'history.enabled' }));
     expect(merge(sync[STORAGE_KEY]).history.enabled).toBe(true);
-    expect(shadow().querySelector('.perm-note')).toBeNull();
+    expect(shadow().querySelector('#sp-chat-history .perm-note')?.textContent).toContain('Browser access granted');
   });
 
   it('switching off saves and asks the background to give back what is unused', async () => {
@@ -547,6 +584,6 @@ describe('the menu over a site', () => {
     await flush();
     expect(merge(sync[STORAGE_KEY]).history.enabled).toBe(false);
     expect(sendMessage).toHaveBeenCalledWith({ type: 'release-unused' });
-    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'has-permission' }));
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'has-permission',ask:true }));
   });
 });

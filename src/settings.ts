@@ -59,7 +59,7 @@ export type Repeats = 'off' | 'count' | 'dim';
 /** What a hidden emote shows as: its name, or nothing. */
 export type HiddenEmoteStyle = 'text' | 'none';
 export type Sound = 'chime' | 'ping' | 'pop';
-export type UsercardLogs = 'twitch-logs' | 'twitch' | 'off';
+export type UsercardLogs = 'recent' | 'twitch-logs' | 'twitch' | 'off';
 /** A key that stops chat while it is held (cyex deck's "Pause while holding"). */
 export type PauseKey = 'none' | 'ctrl' | 'alt' | 'shift';
 export const PAUSE_KEYS: readonly PauseKey[] = ['none', 'ctrl', 'alt', 'shift'];
@@ -211,7 +211,7 @@ export type HistorySettings = {
   enabled: boolean;
   /** How many earlier lines, HISTORY_MIN to HISTORY_MAX (cyex deck's range and default). */
   lines: number;
-  /** When the history service has nothing, logs.cyex.app stands in (cyex deck's default: on). */
+  /** Optionally fill short history windows from logs.cyex.app. */
   fromLogs: boolean;
 };
 export type Thumbnails = 'small' | 'medium' | 'large';
@@ -457,8 +457,8 @@ export const CHAT_DEFAULTS: ChatSettings = {
   emoteMenu: true,
   emoteMenuOnly: true,
   usercardMessages: true,
-  usercardLogs: 'twitch-logs',
-  usercardNames: true,
+  usercardLogs: 'recent',
+  usercardNames: false,
   hide: offAll(TWITCH_HIDE_KEYS),
   hideKick: offAll(KICK_HIDE_KEYS),
   autoClaim: false,
@@ -597,7 +597,7 @@ export const DEFAULTS: Settings = {
   twitchColor: '#9147ff',
   chat: CHAT_DEFAULTS,
   // Everything below needs a permission the user grants when switching it on, so it starts off.
-  history: { enabled: false, lines: 500, fromLogs: true },
+  history: { enabled: true, lines: 500, fromLogs: false },
   links: { enabled: false, thumbnails: 'medium', resolver: 'cyex' },
   notify: { mentions: false, onlyUnfocused: true, live: false },
   translate: { enabled: false, to: '' },
@@ -747,7 +747,7 @@ export function mergeChat(stored: unknown): ChatSettings {
     emoteMenu: b('emoteMenu'),
     emoteMenuOnly: b('emoteMenuOnly'),
     usercardMessages: b('usercardMessages'),
-    usercardLogs: oneOf(c.usercardLogs, ['twitch-logs', 'twitch', 'off'] as const, d.usercardLogs),
+    usercardLogs: oneOf(c.usercardLogs, ['recent', 'twitch-logs', 'twitch', 'off'] as const, d.usercardLogs),
     usercardNames: b('usercardNames'),
     hide: flags(TWITCH_HIDE_KEYS, c.hide, d.hide),
     hideKick: flags(KICK_HIDE_KEYS, c.hideKick, d.hideKick),

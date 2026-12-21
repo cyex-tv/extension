@@ -63,7 +63,8 @@ Optional: each host below is asked for only when the user switches its feature o
 
 | Feature | Host | What is sent |
 |---|---|---|
-| Recent history | recent-messages.zneix.eu, logs.cyex.app | the channel's name |
+| Recent chat and usercards | recent-messages.zneix.eu | channel name, with browser access |
+| Optional archived messages and earlier names | logs.cyex.app | channel name and, for individual lookups, a username or user ID |
 | Link previews | embed.cyex.app, braize.pajlada.com | the link being hovered |
 | Translate | translate.googleapis.com | the one message the button was pressed on |
 | User card lookups | api.ivr.fi, roles.tv | the login or ID of the person whose card is open |

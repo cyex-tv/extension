@@ -14,6 +14,8 @@ html body [data-cx-scroll-notice],html body .cyextv-paused>button{
  font:600 12px/16px system-ui!important;color:#efeff1!important;background:#18181bf5!important;
  border:1px solid #ffffff30!important;border-radius:var(--cx-notice-radius)!important;box-shadow:0 1px 4px #0004!important}
 html body [data-cx-scroll-notice] :is(div,span,p){box-shadow:none!important;font:inherit!important;color:inherit!important;background:transparent!important;border:0!important;border-radius:inherit!important;padding:0!important;height:auto!important}
+html[data-cyextv-corners="sharp"] body :is([data-cx-scroll-notice],.cyextv-paused>button){border-radius:3px!important}
+html[data-cyextv-corners="rounded"] body :is([data-cx-scroll-notice],.cyextv-paused>button){border-radius:14px!important}
 html body [data-cx-scroll-notice] svg{width:14px!important;height:14px!important}
 html[data-cyextv-paused] body [data-cx-scroll-notice]{display:none!important}
 
@@ -21,8 +23,10 @@ html[data-cyextv-paused] body [data-cx-scroll-notice]{display:none!important}
 .chat-room__content > .chat-input:has(.chat-input-tray__open){padding-top:4px!important}
 .chat-room__content > .chat-input .chat-input-tray__open{position:relative!important;inset:auto!important}
 .chat-room__content > .chat-input .chat-input-container__input-wrapper{margin-bottom:0!important}
-.chat-room__content > .chat-list--default{min-height:0!important;flex:1 1 0!important}
-.chat-room__content .cyextv-paused{bottom:6px}
+.chat-room__content > .chat-list--default{min-height:0!important;flex:1 1 0!important;position:relative;overflow:hidden!important}
+.chat-list--default [data-a-target="chat-scroller"]{max-height:100%;overscroll-behavior-y:contain}
+.chat-room__content > .chat-input [data-a-target="emote-picker-button"]{display:inline-flex;align-items:center;justify-content:center}
+.chat-room__content > .chat-input [data-a-target="emote-picker-button"] svg{display:block;translate:0 1px}
 .chat-room__content,.chat-room,.stream-chat,.chat-shell__expanded{min-height:0!important}
 .chat-room__content > .chat-room__viewer-card{position:absolute!important;inset:0!important;z-index:20!important;pointer-events:none}
 .chat-room__viewer-card .viewer-card-layer__draggable,.chat-room__viewer-card .viewer-card{pointer-events:auto}
@@ -125,6 +129,19 @@ export function chatLayout(): Feature {
           for (const child of r.addedNodes) if (child instanceof Element) flagNotice(child);
         }
       });
+      // Preserve the live edge when a tray, input line or reward banner changes
+      // height. A reader who scrolled up keeps their place.
+      let viewport: HTMLElement | null = null;
+      let height = 0;
+      const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+        const box = viewport;
+        if (!box?.isConnected) return;
+        const previous = height;
+        height = box.clientHeight;
+        if (!previous || height === previous || !height || root.hasAttribute('data-cyextv-paused')) return;
+        if (box.scrollHeight - box.scrollTop - previous <= 3 &&
+            !chat?.querySelector('[data-cx-scroll-notice]')) box.scrollTop = box.scrollHeight;
+      });
       const attach = () => {
         if (!chat?.isConnected) {
           notices.disconnect();
@@ -132,6 +149,14 @@ export function chatLayout(): Feature {
           if (chat) {
             flagNotice(chat);
             notices.observe(chat,{childList:true,subtree:true});
+          }
+        }
+        if (!viewport?.isConnected && resized) {
+          resized.disconnect();
+          viewport = site.chatScroller?.(doc) ?? null;
+          if (viewport) {
+            height = viewport.clientHeight;
+            resized.observe(viewport);
           }
         }
         if (!grip.isConnected && doc.getElementById('live-page-chat')) doc.querySelector(COLUMN)?.append(grip);
@@ -143,6 +168,7 @@ export function chatLayout(): Feature {
       win.addEventListener('resize', apply);
       cleanup = () => {
         stopped = true;
+        resized?.disconnect();
         win.clearInterval(timer);
         win.removeEventListener('resize', apply);
         win.cancelAnimationFrame(frame);

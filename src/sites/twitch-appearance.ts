@@ -47,6 +47,12 @@ html body :is(
   [class*="ScCardImage"], [class*="ScInputBase"], [class*="ScTagCore"], [class*="ScBalloon"],
   [class*="ScCoreButton"], [class*="ScIconButton"], [class*="ScToken"]
 ) { border-radius: 3px !important; }
+/* Twitch clips notification and Bits controls on their wrappers as well. */
+html body .channel-info-content :is(div,span,a):has(> :is(button,[role="button"])),
+html body .channel-info-content :is(div,span):has(> :is(div,span) > button),
+html body .channel-info-content :is(button,[role="button"]) :is(span,div),
+html body :is([data-a-target*="notification" i],[data-a-target*="bits" i],[data-test-selector*="bits" i]):is(button,div,a,span),
+html body .channel-info-content :is(button,[role="button"]) { border-radius:3px!important; }
 /* The channel Follow animation clips the button at two separate ancestors. */
 html body div:has(> :is([data-a-target="follow-button"], [data-a-target="unfollow-button"])),
 html body div:has(> div > div > div > div > :is([data-a-target="follow-button"], [data-a-target="unfollow-button"])),

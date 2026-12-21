@@ -72,7 +72,7 @@ describe('on the options page', () => {
   const historySwitch = () => document.querySelector<HTMLInputElement>('#sp-chat-history .switch')!;
 
   beforeEach(() => {
-    sync = {};
+    sync = { [STORAGE_KEY]: {history:{enabled:false,fromLogs:true}} };
   });
 
   it('asks from the click itself, saves once granted, and gives back what is unused', async () => {
@@ -97,7 +97,7 @@ describe('on the options page', () => {
     historySwitch().click();
     expect(api!.request).toHaveBeenCalledTimes(1);
     await flush();
-    expect(sync[STORAGE_KEY]).toBeUndefined();
+    expect(sync[STORAGE_KEY]).toEqual({history:{enabled:false,fromLogs:true}});
     expect(historySwitch().checked).toBe(false);
     const note = document.querySelector('#sp-chat-history .perm-note')!;
     expect(note.textContent).toBe(PERMISSION_DENIED);
@@ -115,7 +115,8 @@ describe('on the options page', () => {
     expect(merge(sync[STORAGE_KEY]).history.enabled).toBe(false);
     expect(api!.request).not.toHaveBeenCalled();
     const given = (api!.remove.mock.calls.at(-1) as unknown as [ExtPermissions])[0];
-    expect(given.origins).toContain(HISTORY_ORIGIN);
+    // The recent usercard source still needs the same permission.
+    expect(given.origins).not.toContain(HISTORY_ORIGIN);
   });
 });
 
@@ -138,7 +139,7 @@ describe('in the menu over a site', () => {
     shadow().querySelector<HTMLButtonElement>('[data-fk="nav:chat"]')!.click();
   }
 
-  it.each([true, false])('shows missing browser access even with the default logs selection, grant %s', async (grant) => {
+  it.each([true, false])('shows missing browser access even with the default recent selection, grant %s', async (grant) => {
     const { sendMessage } = stubChrome(sync);
     let allowed = false;
     sendMessage.mockImplementation(async (...args: unknown[]) => {
@@ -158,13 +159,25 @@ describe('in the menu over a site', () => {
     expect(sync[STORAGE_KEY]).toBeUndefined();
   });
 
+  it('opens the history permission from the join prompt', async () => {
+    const {sendMessage} = stubChrome(sync);
+    sendMessage.mockResolvedValue(false);
+    await openMenu({opener: document.querySelector<HTMLButtonElement>('#opener'),usercard:'history.enabled'});
+    await flush();
+    const row = shadow().querySelector('[data-setting="history.enabled"]')!;
+    expect(row.textContent).toContain('Browser access required for recent-messages.zneix.eu');
+    row.querySelector<HTMLButtonElement>('.perm-note button')!.click();
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ask:true,key:'history.enabled'}));
+  });
+
   it('keeps a browser requiring another click inside the menu', async () => {
     const { sendMessage } = stubChrome(sync);
+    sync[STORAGE_KEY] = {history:{enabled:false}};
     sendMessage.mockResolvedValueOnce({ token: 'pending' });
     await open();
     historySwitch().click();
     await flush();
-    expect(sync[STORAGE_KEY]).toBeUndefined();
+    expect(sync[STORAGE_KEY]).toEqual({history:{enabled:false}});
     expect(historySwitch().checked).toBe(false);
     const note = shadow().querySelector('#sp-chat-history .perm-note')!;
     expect(note.textContent).toContain(PERMISSION_ELSEWHERE);

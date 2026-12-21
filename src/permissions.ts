@@ -108,8 +108,11 @@ export function groupNeeds(group: Group, s: Settings): Needs {
     case 'translate':
       return s.translate.enabled ? { permissions: [], origins: [TRANSLATE_ORIGIN] } : none;
     case 'usercard':
-      // Earlier messages (logs.cyex.app after Twitch) or earlier names on the card.
-      return s.chat.usercardMessages && (s.chat.usercardLogs === 'twitch-logs' || s.chat.usercardNames) ? { permissions: [], origins: [LOGS_ORIGIN] } : none;
+      if (!s.chat.usercardMessages) return none;
+      return { permissions: [], origins: [
+        ...(s.chat.usercardLogs === 'recent' ? [HISTORY_ORIGIN] : []),
+        ...(s.chat.usercardLogs === 'twitch-logs' || s.chat.usercardNames ? [LOGS_ORIGIN] : []),
+      ] };
     case 'card':
       // api.ivr.fi for the account, stream and sub facts; roles.tv for roles elsewhere.
       return { permissions: [], origins: [...(s.card.ivr ? [IVR_ORIGIN] : []), ...(s.card.roles ? [ROLES_ORIGIN] : [])] };

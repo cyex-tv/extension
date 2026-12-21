@@ -1,6 +1,4 @@
-// The user card's earlier messages and names (Twitch). Two sources, tried in the order the user
-// picked (Settings > Users > Usercard, "Earlier messages"):
-//
+// The user card uses the selected source. Recent filters a channel page locally.
 // 1. Twitch's own mod view (the viewer card's mod logs), asked by the page-world script through
 //    the page's own GraphQL client (src/modlogs.ts, src/main/modlogs.ts). Nothing leaves the
 //    browser through us; Twitch answers mods, the broadcaster, and anyone on their own card.
@@ -17,12 +15,14 @@ import { type RenderOptions, emoteElement } from '../../chat/render';
 import { type ModLogsReply, type Part, DIGITS, LOGIN, askPage, cleanText, isoMs } from '../../modlogs';
 import type { FetchJson } from '../../providers/types';
 import type { UsercardLogs } from '../../settings';
-import { fragments, parseIrc, toLine } from '../history/irc';
+import { recentLines, recentUrl } from '../history';
+import { HISTORY_SERVICE_MAX } from '../../settings';
+import { fragments, parseIrc, toLine, readHistory, type HistoryLine } from '../history/irc';
 
 export type LineBadge = { label: string; src?: string };
 export type LineIdentity = { name?: string; badges?: LineBadge[] };
 export type CardLine = LineIdentity & { id: string; at: number; parts: Part[]; deleted: boolean };
-export type SourceId = 'twitch' | 'logs';
+export type SourceId = 'recent' | 'twitch' | 'logs';
 export type Failure = 'permission' | 'opted-out' | 'failed';
 export type PageResult = { kind: 'lines'; lines: CardLine[]; next: string | null } | { kind: 'none' } | { kind: 'error'; reason: Failure };
 
@@ -38,7 +38,7 @@ export const LOGS_PAGE = 50;
 
 /** The sources to try, in order. */
 export function sourceOrder(mode: UsercardLogs): SourceId[] {
-  return mode === 'twitch-logs' ? ['twitch', 'logs'] : mode === 'twitch' ? ['twitch'] : [];
+  return mode === 'recent' ? ['recent'] : mode === 'twitch-logs' ? ['logs'] : mode === 'twitch' ? ['twitch'] : [];
 }
 
 export type FirstPage =
@@ -94,6 +94,37 @@ export function logsUserUrl(channel: string, who: { id: string | null; login: st
 
 export const namesUrl = (id: string) => `${LOGS_BASE}/namehistory/${encodeURIComponent(id)}`;
 
+function cardLine(l: HistoryLine): CardLine {
+  const parts = fragments(l.text, l.emotes).map((f): Part => (f.kind === 'emote' ? { text: f.name, emote: f.id } : { text: cleanText(f.text) }));
+  return { id: l.id, at: l.at, parts, deleted: l.deleted, name: l.displayName,
+    badges: l.badges.slice(0, 12).map(({name, version}) => ({
+      label: name === 'subscriber' && /^[1-9]\d{0,2}$/.test(version) ? 'Sub · ' + version + ' mo' : name.replaceAll('-', ' '),
+    })) };
+}
+
+// The service has a channel window, not a per-user archive. Never send it the target's identity.
+export function recentSource(fetch: FetchJson, channel: string, login: string, id: string | null): LineSource {
+  let matches: CardLine[] = [];
+  return {
+    id: 'recent',
+    async page(cursor) {
+      if (!LOGIN.test(channel) || !LOGIN.test(login)) return { kind: 'error', reason: 'failed' };
+      if (!cursor) {
+        try {
+          const raw = recentLines(await fetch(recentUrl(channel, HISTORY_SERVICE_MAX)));
+          matches = readHistory(raw ?? [], HISTORY_SERVICE_MAX)
+            .filter(l => l.kind === 'message' && l.at && (id && l.userId ? id === l.userId : l.login === login))
+            .reverse().map(cardLine);
+        } catch (e) { return { kind: 'error', reason: failure(e) }; }
+      }
+      const offset = Number(cursor ?? 0);
+      const lines = matches.slice(offset, offset + LOGS_PAGE);
+      const end = offset + lines.length;
+      return lines.length ? { kind: 'lines', lines, next: end < matches.length ? String(end) : null } : { kind: 'none' };
+    },
+  };
+}
+
 /** logs.cyex.app's lines (raw IRC) as card lines, in the order given; anything else is left out. */
 export function readLogLines(data: unknown): { lines: CardLine[]; count: number } {
   const m = typeof data === 'object' && data !== null ? (data as Record<string, unknown>).messages : null;
@@ -104,11 +135,7 @@ export function readLogLines(data: unknown): { lines: CardLine[]; count: number 
     const irc = typeof raw === 'string' ? parseIrc(raw) : null;
     const l = irc ? toLine(irc) : null;
     if (!l || l.kind !== 'message' || !l.at) continue;
-    const parts = fragments(l.text, l.emotes).map((f): Part => (f.kind === 'emote' ? { text: f.name, emote: f.id } : { text: cleanText(f.text) }));
-    lines.push({ id: l.id, at: l.at, parts, deleted: l.deleted, name: l.displayName,
-      badges: l.badges.slice(0, 12).map(({name, version}) => ({
-        label: name === 'subscriber' && /^[1-9]\d{0,2}$/.test(version) ? 'Sub · ' + version + ' mo' : name.replaceAll('-', ' '),
-      })) });
+    lines.push(cardLine(l));
   }
   return { lines, count: m.length };
 }
@@ -123,6 +150,7 @@ export function failure(e: unknown): Failure {
 
 /** logs.cyex.app, through the background's fetch. `who.id` is read at each page (Twitch may have said it). */
 export function logsSource(fetch: FetchJson, channel: string, who: { login: string; id: () => string | null }, now: () => number): LineSource {
+  const until = now();
   return {
     id: 'logs',
     async page(cursor) {
@@ -131,7 +159,7 @@ export function logsSource(fetch: FetchJson, channel: string, who: { login: stri
       if (!LOGIN.test(channel) || !LOGIN.test(who.login)) return { kind: 'error', reason: 'failed' };
       let data: unknown;
       try {
-        data = await fetch(logsUserUrl(channel, { id: id && DIGITS.test(id) ? id : null, login: who.login }, offset, now()));
+        data = await fetch(logsUserUrl(channel, { id: id && DIGITS.test(id) ? id : null, login: who.login }, offset, until));
       } catch (e) {
         return { kind: 'error', reason: failure(e) };
       }
@@ -250,10 +278,15 @@ export function lineRow(doc: Document, l: CardLine, find: Find, opts: RenderOpti
   return row;
 }
 
-export const FROM_TEXT: Record<SourceId, string> = { twitch: 'From Twitch’s mod view', logs: 'From logs.cyex.app' };
+export const FROM_TEXT: Record<SourceId, string> = { recent: 'From recent-messages.zneix.eu', twitch: 'From Twitch’s mod view', logs: 'From logs.cyex.app' };
 
 /** The quiet line when no source had anything: the most telling reason, in the order tried. */
 export function emptyText(why: { id: SourceId; result: PageResult }[]): { text: string; settings: boolean } {
+  const recent = why.find(w => w.id === 'recent')?.result;
+  if (recent) {
+    if (recent.kind === 'error' && recent.reason === 'permission') return { text: 'Allow recent-messages.zneix.eu to load earlier messages.', settings: true };
+    return { text: recent.kind === 'error' ? 'Couldn’t load recent messages.' : 'No matches in recent chat. Try cyex logs for older messages.', settings: true };
+  }
   const logs = why.find((w) => w.id === 'logs')?.result;
   if (logs?.kind === 'error' && logs.reason === 'permission') return { text: 'Earlier messages from logs.cyex.app need your OK.', settings: true };
   if (logs?.kind === 'error' && logs.reason === 'opted-out') return { text: 'They asked logs.cyex.app not to keep their messages.', settings: false };

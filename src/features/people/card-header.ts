@@ -78,8 +78,11 @@ const ACTION = '.viewer-card :is(' + [
   'button[data-a-target="follow-button"]', 'button[data-a-target="unfollow-button"]',
   'button[data-test-selector="follow-button"]', 'button[data-test-selector="unfollow-button"]',
   'button[data-a-target="usercard-whisper-button"]',
-  'button[data-a-target="gift-sub-button"]', 'button[data-a-target="usercard-gift-sub-button"]',
+  'button[data-a-target*="gift" i]', 'button[data-test-selector*="gift" i]',
+  'button[aria-label*="gift a sub" i]', 'a[role="button"][data-a-target*="gift" i]',
+  'div:has(> [data-a-target="usercard-whisper-button"]) > :is(div,span) :is(button,a[role="button"]):not([role="menuitem"])',
   'div:has(> [data-a-target="usercard-whisper-button"]) > button',
+  'div:has(> div > [data-a-target="usercard-whisper-button"]):has(> div [data-a-target="follow-button"]) > div > button',
   'div:has(> div > [data-a-target="usercard-whisper-button"]) button:is([class*="ScButtonIcon"],[aria-label*="more" i])',
 ].join(',') + '):not([hidden],[aria-hidden="true"])';
 
@@ -126,6 +129,10 @@ export const HEADER_CSS = `
 .viewer-card .cyextv-native-badges > div,.viewer-card .cyextv-native-badges button,.viewer-card .cyextv-native-badges button > div{width:18px!important;height:18px!important;min-width:0!important;min-height:0!important;border:0!important;padding:0!important;margin:0!important;background:transparent!important}
 .viewer-card .cyextv-native-badges button img{width:17px!important;height:17px!important}
 .viewer-card .cyextv-native-badges button:hover{outline:1px solid currentColor}
+.viewer-card div:has(> [data-a-target="usercard-whisper-button"]){align-items:center!important}
+.viewer-card div:has(> [data-a-target="usercard-whisper-button"]) > :is(div,span):has(button,a[role="button"]){
+ display:inline-flex!important;align-items:center!important;box-sizing:border-box;height:26px!important;min-height:0!important;line-height:0!important
+}
 ${ACTION}{
   box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
   vertical-align:middle!important;height:26px!important;min-height:26px!important;max-height:26px!important;
@@ -134,7 +141,7 @@ ${ACTION}{
 }
 .viewer-card > button[data-a-target="follow-button"] + button[data-a-target="usercard-whisper-button"],
 .viewer-card > button[data-a-target="unfollow-button"] + button[data-a-target="usercard-whisper-button"]{margin-inline-start:4px}
-${ACTION} > :is(span,div){display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;height:100%!important;padding:0!important}
+${ACTION} > :is(span,div){display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;height:100%!important;min-height:0!important;max-height:26px!important;font-size:inherit!important;padding:0!important}
 ${ACTION} svg{width:16px!important;height:16px!important;flex:none}
 ${ACTION}:is([class*="ScButtonIcon"],[aria-label*="more" i]){min-width:28px!important;padding:0!important;color:inherit!important}
 ${ACTION}:is([class*="ScButtonIcon"],[aria-label*="more" i]) svg{width:20px!important;height:20px!important}
