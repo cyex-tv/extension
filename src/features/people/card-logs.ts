@@ -3,7 +3,7 @@
 //    the page's own GraphQL client (src/modlogs.ts, src/main/modlogs.ts). Nothing leaves the
 //    browser through us; Twitch answers mods, the broadcaster, and anyone on their own card.
 // 2. logs.cyex.app (optional host permission), the same endpoints cyex deck's usercard uses:
-//    `/channel/{channel}/userid/{id}` (or `/user/{login}`) for the messages, newest first, 50 a
+//    `/channel/{channel}/userid/{id}` (or `/user/{login}`) for the messages, newest first, 100 a
 //    page by offset, and `/namehistory/{id}` for earlier names. Sent: the channel's and the
 //    person's login or id, nothing else.
 //
@@ -34,7 +34,7 @@ export interface LineSource {
 export const LOGS_BASE = 'https://logs.cyex.app';
 /** Logs go back to before logs.cyex.app existed. */
 const LOGS_FROM = '2015-01-01T00:00:00Z';
-export const LOGS_PAGE = 50;
+export const LOGS_PAGE = 100;
 
 /** The sources to try, in order. */
 export function sourceOrder(mode: UsercardLogs): SourceId[] {
@@ -87,7 +87,7 @@ export const pageAsk =
 
 /** A person's messages in a channel, newest first, from `offset`. By id where known, else by login. */
 export function logsUserUrl(channel: string, who: { id: string | null; login: string }, offset: number, now: number): string {
-  const q = new URLSearchParams({ from: LOGS_FROM, to: new Date(now).toISOString(), json: '1', reverse: '1', limit: String(LOGS_PAGE), offset: String(offset) });
+  const q = new URLSearchParams({ from: LOGS_FROM, to: new Date(now).toISOString(), json: '1', reverse: '1', limit: String(LOGS_PAGE + 1), offset: String(offset) });
   const path = who.id ? `userid/${encodeURIComponent(who.id)}` : `user/${encodeURIComponent(who.login)}`;
   return `${LOGS_BASE}/channel/${encodeURIComponent(channel)}/${path}?${q}`;
 }
@@ -167,7 +167,7 @@ export function logsSource(fetch: FetchJson, channel: string, who: { login: stri
       if (data === null) return { kind: 'none' };
       const { lines, count } = readLogLines(data);
       if (!lines.length && !offset) return { kind: 'none' };
-      return { kind: 'lines', lines, next: count >= LOGS_PAGE ? String(offset + count) : null };
+      return { kind: 'lines', lines: lines.slice(0, LOGS_PAGE), next: count > LOGS_PAGE ? String(offset + LOGS_PAGE) : null };
     },
   };
 }

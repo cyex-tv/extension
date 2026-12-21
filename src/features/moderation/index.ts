@@ -1,3 +1,4 @@
+import { arrangeCard } from '../people/card-layout';
 // Mod tools: buttons and a slider at the start of each chat line, a mod bar on the site's user
 // card, a chat mode menu by the message box, /nuke, and mod-only highlights. Every action is a
 // chat command typed into the site's own message box (commands.ts, send.ts); there is no token
@@ -137,6 +138,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   function removeAll() {
     const d = ctx?.doc;
     if (!d) return;
+    d.querySelectorAll('.cyextv-protected-action').forEach(el => el.classList.remove('cyextv-protected-action'));
     d.querySelectorAll(`[${MOD}], [data-cyextv-pin], [${BAR}], .cyextv-mod-flag, .cyextv-mod-slide, .${NOTE}`).forEach((n) => n.remove());
     d.querySelectorAll(`[${CARDED}], [${FLAG}], [data-cyextv-sliding]`).forEach((n) => {
       n.removeAttribute(CARDED);
@@ -860,7 +862,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
         const now = seen.lastOf(login);
         if (now?.id) run({ kind: 'delete', id: now.id });
       }, '', last ? `Delete: ${last.text.slice(0, 80)}` : 'No message from them seen here');
-      if (!last) del.disabled = true;
+      if (!last) del.disabled = del.hidden = true;
       const r2 = div('cyextv-mb-row');
       r2.append(del);
       bar.append(r2);
@@ -868,12 +870,28 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     return bar;
   }
 
+  function protectCard(card: Element, login: string) {
+    const link = card.querySelector('.viewer-card-header__display-name a[href]');
+    link?.dispatchEvent(new Event('cyextv-public-card', { bubbles: true }));
+    const protectedUser = protectedLogin(login) || link?.hasAttribute('data-cyextv-protected') ||
+      [...card.querySelectorAll('img[alt],img[title]')].some(img =>
+        !img.closest('[data-cyextv-usercard],[role="tabpanel"]') &&
+        /^(?:head |lead )?moderator$|^broadcaster$/i.test((img.getAttribute('alt') || img.getAttribute('title') || '').trim()));
+    for (const button of card.querySelectorAll('button,[role="button"]')) {
+      if (button.closest('[data-cyextv-modbar],[role="menu"],[role="tabpanel"]')) continue;
+      const label = [button.getAttribute('aria-label'), button.getAttribute('title'), button.getAttribute('data-a-target'), button.getAttribute('data-test-selector'), button.parentElement?.getAttribute('data-a-target')].join(' ');
+      if (/(?:^|[ -])(?:ban|timeout|time out|warn|unban)(?:$|[ -])/i.test(label))
+        button.classList.toggle('cyextv-protected-action', !!protectedUser);
+    }
+    return protectedUser;
+  }
+
   function syncCard() {
     frame = 0;
     if (!ctx) return;
     const found = on && m.usercardBar ? ctx.site.userCard(ctx.doc) : null;
     const existing = ctx.doc.querySelector<HTMLElement>(`[${BAR}]`);
-    if (!found || protectedLogin(found.login) || !validLogin(platform(), found.login)) {
+    if (!found || protectCard(found.card, found.login) || !validLogin(platform(), found.login)) {
       existing?.remove();
       setCarded(on && found ? found.login : null);
       return;
@@ -882,7 +900,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     if (existing && existing.getAttribute(BAR) === found.login && found.card.contains(existing)) {
       // The last message may have arrived since: keep the delete button's state current.
       const del = existing.querySelector<HTMLButtonElement>('.cyextv-mb-row:last-child button');
-      if (del && del.textContent === 'Delete last message') del.disabled = !seen.lastOf(found.login);
+      if (del && del.textContent === 'Delete last message') del.disabled = del.hidden = !seen.lastOf(found.login);
       return;
     }
     existing?.remove();
@@ -890,6 +908,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const first = found.card.querySelector('[data-cyextv-usercard-notes], [data-cyextv-usercard]');
     if (first) first.before(bar);
     else found.card.append(bar);
+    arrangeCard(found.card);
   }
 
   function scheduleCard() {
@@ -925,7 +944,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       template = buildTemplate();
       style = c.doc.createElement('style');
       style.id = 'cyextv-moderation';
-      style.textContent = modCss(m);
+      style.textContent = modCss(m) + '.cyextv-protected-action,[data-cyextv-modbar] button[hidden],[data-cyextv-modbar] .cyextv-mb-row:has(>button[hidden]:only-child){display:none!important}';
       c.doc.head.append(style);
       htmlObserver = new MutationObserver(() => updateActive());
       htmlObserver.observe(c.doc.documentElement, { attributes: true, attributeFilter: ['data-cyextv-role'] });
@@ -960,7 +979,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       if (own.has(info.login) && roles.sawOwnLine(badges)) updateActive();
       if (!on) return;
       decorate(msg);
-      if (cardLogin && info.login === cardLogin) msg.setAttribute(CARDED, '');
+      if (cardLogin && info.login === cardLogin) { msg.setAttribute(CARDED, ''); scheduleCard(); }
       const flags = ctx.site.modFlags(msg).filter((f) => m.flags[f as keyof ModSettings['flags']]);
       if (flags.length && !msg.hasAttribute(FLAG)) {
         msg.setAttribute(FLAG, flags[0]!);

@@ -68,12 +68,12 @@ export const doc = (op: string, vars: unknown[], selections: unknown[]) => ({
   definitions: [{ kind: 'OperationDefinition', operation: 'query', name: name(op), variableDefinitions: vars, directives: [], selectionSet: set(selections) }],
 });
 
-export const PAGE_SIZE = 50;
+export const PAGE_SIZE = 100;
 
 /**
  * query CyexTvUserCardMessages($channelID: ID!, $senderID: ID!, $cursor: Cursor) {
  *   viewerCardModLogs(channelID: $channelID, targetID: $senderID) {
- *     messages(first: 50, after: $cursor) { ... on ViewerCardModLogsMessagesConnection {
+ *     messages(first: 100, after: $cursor) { ... on ViewerCardModLogsMessagesConnection {
  *       edges { cursor node { ... on ViewerCardModLogsChatMessage { id sentAt isDeleted
  *         content { text fragments { text content { ... on Emote { id } } } } } } }
  *       pageInfo { hasNextPage } } } } }

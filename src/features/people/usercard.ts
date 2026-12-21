@@ -1,3 +1,4 @@
+import { arrangeCard, cardTabClick, nativeTabs } from './card-layout';
 // Usercard messages: the latest messages of whoever's card is open, added to the site's own card.
 // The messages seen in this tab (kept in memory for this session only, per channel) show at
 // once. On Twitch the selected source can supply older pages and optional earlier names.
@@ -28,13 +29,19 @@ import {
 
 export type Entry = LineIdentity & { time: number; text: string; id?: string };
 
-export const PER_USER = 50;
+export const PER_USER = 100;
 export const MAX_USERS = 2000;
-export const SHOWN = 10;
+export const SHOWN = PER_USER;
+
+export function messageCount(n: number, more: boolean) {
+  if (n > 999) return '999+';
+  return more && n >= 100 ? Math.floor(n / 100) * 100 + '+' : String(n);
+}
 
 /** Latest messages per login; the least recently active logins are dropped past the cap. */
 export class MessageLog {
   // A Map keeps insertion order, so re-inserting on each message makes the first key the stalest.
+  private total = 0;
   private users = new Map<string, Entry[]>();
   private ids = new Map<string, string>();
 
@@ -46,10 +53,16 @@ export class MessageLog {
   add(login: string, text: string, time: number, identity?: LineIdentity & { id?: string }): void {
     const list = this.users.get(login) ?? [];
     this.users.delete(login);
+    this.total -= list.length;
     list.push({ time, text, ...identity });
     if (list.length > this.perUser) list.splice(0, list.length - this.perUser);
     this.users.set(login, list);
-    if (this.users.size > this.maxUsers) this.users.delete(this.users.keys().next().value as string);
+    this.total += list.length;
+    while (this.users.size && (this.users.size > this.maxUsers || this.total > 10000)) {
+      const oldest = this.users.keys().next().value as string;
+      this.total -= this.users.get(oldest)!.length;
+      this.users.delete(oldest);
+    }
   }
 
   /** Newest first. */
@@ -77,6 +90,7 @@ export class MessageLog {
   }
 
   clear(): void {
+    this.total = 0;
     this.users.clear();
     this.ids.clear();
   }
@@ -97,6 +111,8 @@ export const LOGS_WAIT_MS = 3000;
 
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
+.cyextv-native-tabs [data-cyextv-usercard] .cyextv-uc-head{display:none}
+[data-cyextv-usercard][hidden]{display:none!important}
 [${SECTION}]{color:inherit;font-size:13px;padding:10px 12px;border-top:1px solid ${BORDER};text-align:left}
 [${SECTION}] .cyextv-uc-head{display:flex;align-items:center;gap:6px;font-weight:600;margin-bottom:6px}
 [${SECTION}] .cyextv-uc-count{font-weight:400;padding:0 6px;border:1px solid ${BORDER};border-radius:3px;font-variant-numeric:tabular-nums}
@@ -152,6 +168,7 @@ function readBadgeArt(doc: Document): Record<string, string> {
 }
 
 export type SectionHooks = {
+  localLimit?: number;
   artwork?: () => Record<string, string>;
   find: Find;
   opts: { animations: FeatureContext['settings']['animations']; tooltips: boolean };
@@ -192,18 +209,20 @@ export function buildSection(doc: Document, login: string, log: MessageLog, view
 export function fillSection(el: HTMLElement, login: string, log: MessageLog, view?: CardView, hooks?: SectionHooks): void {
   const doc = el.ownerDocument;
   let fetched = view?.lines?.length && hooks ? view.lines : null;
-  if (fetched && view?.from === 'recent') {
+  if (fetched) {
     const ids = new Set(fetched.map(l => l.id));
-    const newest = fetched[0]!.at;
+    const newest = Math.max(...fetched.map(line => line.at));
     const live = log.latest(login, PER_USER).filter(e => e.time > newest && e.id && !ids.has(e.id));
-    fetched = [...live.map((e): CardLine => ({id:e.id!,at:e.time,name:e.name ?? login,deleted:false,parts:[{text:e.text}]})), ...fetched];
+    fetched = [...live.map((e): CardLine => ({id:e.id!,at:e.time,name:e.name ?? login,deleted:false,parts:[{text:e.text}]})), ...fetched].reverse().sort((a,b) => a.at - b.at);
   }
   const head = div(doc, 'cyextv-uc-head');
   const title = doc.createElement('span');
   title.textContent = 'Messages';
   const count = doc.createElement('span');
   count.className = 'cyextv-uc-count';
-  count.textContent = fetched ? `${fetched.length}${view!.more ? '+' : ''}` : String(log.count(login));
+  const limit = hooks?.localLimit ?? SHOWN;
+  const localMore = !fetched && log.count(login) > limit;
+  count.textContent = messageCount(fetched?.length ?? Math.min(log.count(login), limit), localMore || !!view?.more);
   head.append(title, count);
   const list = div(doc, 'cyextv-uc-list');
   if (fetched && hooks) {
@@ -230,7 +249,7 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
       list.append(lineRow(doc, line, hooks.find, hooks.opts, hooks.now));
     }
   } else {
-    const entries = log.latest(login, SHOWN);
+    const entries = log.latest(login, limit).reverse();
     if (!entries.length) list.append(div(doc, 'cyextv-uc-empty', EMPTY));
     for (const e of entries) {
       if (hooks) {
@@ -249,6 +268,12 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
     }
   }
   el.replaceChildren(head, list);
+  if (localMore && hooks?.loadMore) {
+    list.before(btn(doc, 'cyextv-uc-btn cyextv-uc-more', 'Load more', hooks.loadMore));
+    list.addEventListener('scroll', () => {
+      if (list.scrollTop <= 16 && list.scrollHeight > list.clientHeight) hooks.loadMore?.();
+    }, { passive: true });
+  }
   if (!view) return;
   const foot = div(doc, 'cyextv-uc-foot');
   const status = div(doc, 'cyextv-uc-from');
@@ -261,9 +286,9 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
   if (fetched && view.more && hooks?.loadMore) {
     const more = btn(doc, 'cyextv-uc-btn cyextv-uc-more', view.busy ? 'Loading…' : 'Load more', hooks.loadMore);
     more.disabled = view.busy;
-    foot.append(more);
+    list.before(more);
     if (!view.busy && !view.note) list.addEventListener('scroll', () => {
-      if (list.scrollTop > 0 && list.scrollHeight - list.clientHeight - list.scrollTop < 16) hooks.loadMore?.();
+      if (list.scrollTop <= 16 && list.scrollHeight > list.clientHeight) hooks.loadMore?.();
     }, { passive: true });
   }
   if (foot.childNodes.length) el.append(foot);
@@ -286,7 +311,8 @@ type Lookup = {
 
 export function usercardMessages(): Feature {
   let ctx: FeatureContext | null = null;
-  const log = new MessageLog();
+  const log = new MessageLog(1000);
+  let localLimit = SHOWN;
   let channelId: string | null = null;
   let unwatch: (() => void) | null = null;
   let frame = 0;
@@ -314,18 +340,26 @@ export function usercardMessages(): Feature {
       find: (w) => c.index.find(w, id ?? undefined),
       opts: { animations: c.settings.animations, tooltips: c.settings.tooltips },
       now: c.now(),
-      loadMore: () => void more(),
+      localLimit,
+      loadMore: () => {
+        if (l?.view.lines?.length) void more();
+        else if (shown) {
+          localLimit += SHOWN;
+          shown.sig = '';
+          schedule();
+        }
+      },
       ...(c.openUsercardSettings ? { openSettings: () => c.openUsercardSettings?.('chat.usercardLogs') } : {}),
     };
   }
 
   const signature = (login: string, l: Lookup | null) =>
     l?.login === login
-      ? `${l.view.lines ? `f${l.view.lines.length}-${l.view.from === 'recent' ? log.count(login) : 0}` : `s${log.count(login)}`}:${l.view.loading}:${l.view.busy}:${l.view.more}:${l.view.note?.text ?? ''}:${l.view.names?.length ?? -1}`
+      ? `${l.view.lines ? `f${l.view.lines.length}-${log.count(login)}` : `s${log.count(login)}`}:${l.view.loading}:${l.view.busy}:${l.view.more}:${l.view.note?.text ?? ''}:${l.view.names?.length ?? -1}`
       : `s${log.count(login)}`;
 
   /** Starts the lookups for `login` (once per person, channel and settings). */
-  function begin(c: FeatureContext, login: string): Lookup | null {
+  function begin(c: FeatureContext, login: string, card: Element): Lookup | null {
     if (!wantsLookup(c)) return null;
     const ch = c.channel();
     if (!ch) return null;
@@ -336,6 +370,10 @@ export function usercardMessages(): Feature {
     const idNow = () => twitch.userId() ?? log.idOf(login);
     const fetch = c.fetch;
     const sources: LineSource[] = [];
+    const nativeAccess = c.site.self(c.doc) === login || ch.login === c.site.self(c.doc) ||
+      !!c.doc.querySelector('html[data-cyextv-role="mod"],html[data-cyextv-role="broadcaster"]') ||
+      nativeTabs(card).length > 0;
+    if (nativeAccess && s.usercardLogs === 'recent') sources.push(twitch);
     for (const id of sourceOrder(s.usercardLogs)) {
       if (id === 'twitch') sources.push(twitch);
       else if (fetch && id === 'recent') sources.push(recentSource(fetch, ch.login, login, idNow()));
@@ -345,6 +383,7 @@ export function usercardMessages(): Feature {
     lookup = l;
     const current = () => lookup === l && ctx === c;
     void (async () => {
+      if (nativeAccess && s.usercardLogs === 'twitch-logs') sources.push(twitch);
       if (sources.length) {
         const got = await firstPage(sources);
         if (!current()) return;
@@ -406,11 +445,14 @@ export function usercardMessages(): Feature {
     if (shown.login !== wanted.login) return;
     wanted = null;
     shown.el.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
-    shown.el.querySelector<HTMLElement>('.cyextv-uc-list')?.scrollTo?.({ top: 0 });
+    const list = shown.el.querySelector<HTMLElement>('.cyextv-uc-list');
+    if (list) list.scrollTop = list.scrollHeight;
   }
 
   function sync(): void {
     sync1();
+    const card = shown?.el.closest('.viewer-card,[data-a-target="viewer-card"],[data-test-selector="viewer-card"]');
+    if (card) arrangeCard(card);
     reveal();
   }
 
@@ -419,25 +461,35 @@ export function usercardMessages(): Feature {
     const c = ctx;
     if (!c) return;
     const found = c.site.userCard(c.doc);
-    if (!found || shown?.login !== found.login) artwork = null;
+    if (!found || shown?.login !== found.login) {
+      artwork = null;
+      localLimit = SHOWN;
+    }
     if (!found) {
       lookup = null;
       shown = null;
       return;
     }
-    const l = begin(c, found.login);
+    const l = begin(c, found.login, found.card);
     const view = l?.login === found.login ? l.view : undefined;
     const existing = found.card.querySelector<HTMLElement>(`[${SECTION}]`);
     const sig = signature(found.login, l);
     if (existing && shown?.el === existing && shown.login === found.login) {
       if (shown.sig === sig) return;
       // Same person, new content: redraw in place, keeping the list's scroll and the focus.
-      const top = existing.querySelector('.cyextv-uc-list')?.scrollTop ?? 0;
+      const previous = existing.querySelector('.cyextv-uc-list');
+      const top = previous?.scrollTop ?? 0;
+      const height = previous?.scrollHeight ?? 0;
+      const atEnd = !previous || height - previous.clientHeight - top < 3;
+      const last = previous?.lastElementChild?.textContent;
       const active = c.doc.activeElement;
       const focused = !!active && existing.contains(active) && active.classList.contains('cyextv-uc-more');
       fillSection(existing, found.login, log, view, hooks(c, l));
       const list = existing.querySelector<HTMLElement>('.cyextv-uc-list');
-      if (list && top) list.scrollTop = top;
+      if (list) {
+        const prepend = last && last === list.lastElementChild?.textContent;
+        list.scrollTop = atEnd ? list.scrollHeight : top + (prepend ? list.scrollHeight - height : 0);
+      }
       if (focused) (existing.querySelector<HTMLElement>('.cyextv-uc-more') ?? list)?.focus({ preventScroll: true });
       shown.sig = sig;
       return;
@@ -446,6 +498,8 @@ export function usercardMessages(): Feature {
     existing?.remove();
     const el = buildSection(c.doc, found.login, log, view, hooks(c, l));
     found.card.append(el);
+    const list = el.querySelector('.cyextv-uc-list');
+    if (list) list.scrollTop = list.scrollHeight;
     shown = { el, login: found.login, sig };
   }
 
@@ -471,6 +525,7 @@ export function usercardMessages(): Feature {
         wanted = { login: login.toLowerCase(), until: c.now() + LOGS_WAIT_MS };
         schedule();
       };
+      c.doc.addEventListener('click', cardTabClick, true);
       c.doc.addEventListener(LOGS_EVENT, onLogs);
       c.doc.addEventListener(LOGS_GRANTED, retryLogs);
       style = c.doc.createElement('style');
@@ -512,12 +567,17 @@ export function usercardMessages(): Feature {
       log.add(info.login, info.text, ctx.now(), { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}) });
       if (info.sender && /^\d{1,20}$/.test(info.sender)) log.setId(info.login, info.sender);
       // While a card is open: its count, or the person it shows, may have changed.
-      if (shown?.login === info.login && (!lookup?.view.lines?.length || lookup.view.from === 'recent')) {
+      if (shown?.login === info.login) {
         shown.sig = ''; // Count stops growing when the oldest local message rolls off.
         schedule();
       }
     },
     stop() {
+      ctx?.doc.removeEventListener('click', cardTabClick, true);
+      ctx?.doc.querySelectorAll('.cyextv-native-tabs').forEach(card => {
+        card.classList.remove('cyextv-native-tabs');
+        card.removeAttribute('data-cyextv-native-open');
+      });
       ctx?.doc.removeEventListener(LOGS_GRANTED, retryLogs);
       if (onLogs) ctx?.doc.removeEventListener(LOGS_EVENT, onLogs);
       onLogs = null;

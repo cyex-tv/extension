@@ -569,6 +569,15 @@ describe('mod slider', () => {
 
 describe('user card mod bar', () => {
   const card = (login: string) => `<div data-a-target="viewer-card"><h4><a href="/${login}">${login}</a></h4></div>`;
+  it('protects a lead moderator even without a message in chat', async () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE('');
+    start();
+    document.body.insertAdjacentHTML('beforeend', card('lead').replace('</h4>', '</h4><img alt="Lead Moderator"><button aria-label="Ban lead"></button>'));
+    await raf();
+    expect(document.querySelector('[data-cyextv-modbar]')).toBeNull();
+    expect(document.querySelector('.cyextv-protected-action')).not.toBeNull();
+  });
   it('has the presets, ban, unban, warn with a reason and delete-last', async () => {
     document.documentElement.dataset.cyextvRole = 'mod';
     document.body.innerHTML = PAGE(line('nora', 'first', 1) + line('nora', 'second', 2) + line('bob', 'x', 3));
@@ -619,6 +628,7 @@ describe('user card mod bar', () => {
     expect(kids).toEqual(['H4', 'data-cyextv-modbar', 'data-cyextv-usercard-notes', 'data-cyextv-usercard']);
     const del = [...document.querySelectorAll<HTMLButtonElement>('[data-cyextv-modbar] button')].find((b) => b.textContent === 'Delete last message')!;
     expect(del.disabled).toBe(true);
+    expect(del.hidden).toBe(true);
   });
 });
 

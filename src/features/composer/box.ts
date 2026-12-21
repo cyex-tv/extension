@@ -227,8 +227,31 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     return box && e.target instanceof Node && box.contains(e.target) ? box : null;
   };
 
+  // Session only. A local echo confirms the message was actually sent. Never retain commands.
+  const sent: string[] = [];
+  let cursor = -1;
+  let draft = '';
+  let recalled = '';
+  function recall(e: KeyboardEvent, c: FeatureContext) {
+    if (e.defaultPrevented || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey ||
+        !sent.length || c.channel()?.login !== channel) return;
+    const box = inBox(e);
+    if (!box || box.getAttribute('aria-expanded') === 'true' ||
+        c.doc.querySelector('#cyextv-suggest,[data-a-target="chat-input-suggestions"],.chat-input-tray__open [role="listbox"]')) return;
+    const text = boxText(box);
+    if (text !== recalled) cursor = -1;
+    if (cursor < 0 && (e.key === 'ArrowDown' || text.includes('\n'))) return;
+    if (cursor < 0) draft = text;
+    cursor = Math.min(sent.length - 1, cursor + (e.key === 'ArrowUp' ? 1 : -1));
+    recalled = sent[cursor] ?? draft;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    setBox(c.doc, box, recalled);
+  }
+
   const onKey = (e: KeyboardEvent) => {
     const c = ctx;
+    if (c && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return recall(e, c);
     if (!c || e.key !== 'Enter' || e.shiftKey || e.isComposing || (e as KeyboardEvent & { cyextv?: boolean }).cyextv) return;
     const box = inBox(e);
     if (!box) return;
@@ -277,6 +300,9 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     const box = c.site.chatInput(c.doc);
     if (now !== channel) {
       closeAsk();
+      sent.length = 0;
+      cursor = -1;
+      draft = recalled = '';
       channel = now;
       slow = 0;
       waitUntil = 0;
@@ -291,7 +317,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
 
   return {
     id: 'chatBox',
-    enabled: (s) => s.box.cheerConfirm > 0 || s.box.counter || s.box.countdown || s.box.drafts || s.box.flags,
+    enabled: () => true,
     start(c) {
       ctx = c;
       channel = null;
@@ -328,9 +354,18 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     message(m, info) {
       const c = ctx;
       if (!c || !info.login || info.login !== c.site.self(c.doc)) return;
+      if (!m.hasAttribute('data-cyextv-history') && info.at && info.text && info.text.length <= 2000 &&
+          !info.text.startsWith('/') && info.text !== sent[0] && channel === c.channel()?.login) {
+        sent.unshift(info.text);
+        if (sent.length > 100) sent.pop();
+        cursor = -1;
+      }
       exempt = c.site.badges(m).some((b) => EXEMPT.has(b));
     },
     stop() {
+      sent.length = 0;
+      draft = recalled = '';
+      cursor = -1;
       ctx?.doc.removeEventListener('keydown', onKey, true);
       ctx?.doc.removeEventListener('input', onInput, true);
       observer?.disconnect();
