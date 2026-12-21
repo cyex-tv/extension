@@ -5,6 +5,17 @@ export type ChangelogEntry = { version: string; date: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.3',
+    date: '2026/12/21',
+    items: [
+      'Reply sits at the end of a Twitch message. Pin is at the top right for moderators. The Copy button is gone.',
+      'Twitch chat does less work as new messages arrive. Usercards take up less space.',
+      'See emote counts from this browser on your channel dashboard.',
+      'Help estimate channel emote use with an optional switch in Emotes. Counts can have gaps.',
+      'Clearer access prompts for earlier messages and more consistent chat pause notices.',
+    ],
+  },
+  {
     version: '0.1.2',
     date: '2026/12/14',
     items: [

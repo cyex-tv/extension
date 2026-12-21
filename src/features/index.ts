@@ -1,3 +1,4 @@
+import { inlineReply } from './actions/reply';
 // Every chat feature, in the order they see a message. A feature group adds its factory here.
 // Clean text comes first (so the rest see the words as shown), then ignores: a hidden message
 // skips everything after it.
@@ -40,7 +41,7 @@ import { nameClicks } from './names/clicks';
 import { nameDisplay } from './names/display';
 import { scrollMarks } from './lines/marks';
 import { similarMessages } from './lines/similar';
-import { copyButton, daySeparators, hideShared, meStyle, mentionStyle } from './lines/messages';
+import { daySeparators, hideShared, meStyle, mentionStyle } from './lines/messages';
 import { composerSend } from './composer/send';
 import { quickReplies } from './composer/quick';
 import { emoteSuggest } from './composer/suggest';
@@ -96,7 +97,7 @@ export const FEATURES: FeatureFactory[] = [
   () => quickReplies(),
   linkPreviews,
   translate,
-  copyButton,
+  inlineReply,
   liveAlerts,
   // Deck tools.
   bellAlerts,

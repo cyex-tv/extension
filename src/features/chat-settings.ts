@@ -52,12 +52,10 @@ export type LineSettings = {
   meStyle: MeStyle;
   /** @mentions in the mentioned person's colour, or with their name paint. */
   mentionStyle: MentionStyle;
-  /** A copy button in each line's hover row (Shift copies with time and name). */
-  copyButton: boolean;
   /** Twitch shared chat: lines from the other channels of the session. */
   hideShared: boolean;
 };
-export const LINE_DEFAULTS: LineSettings = { scrollMarks: true, daySeparators: true, meStyle: 'colored', mentionStyle: 'colored', copyButton: true, hideShared: false };
+export const LINE_DEFAULTS: LineSettings = { scrollMarks: true, daySeparators: true, meStyle: 'colored', mentionStyle: 'colored', hideShared: false };
 
 export function mergeLines(v: unknown): LineSettings {
   const o = isObj(v) ? v : {};
@@ -67,7 +65,6 @@ export function mergeLines(v: unknown): LineSettings {
     daySeparators: bool(o.daySeparators, d.daySeparators),
     meStyle: oneOf(o.meStyle, ['none', 'italic', 'colored', 'both'] as const, d.meStyle),
     mentionStyle: oneOf(o.mentionStyle, ['default', 'colored', 'painted'] as const, d.mentionStyle),
-    copyButton: bool(o.copyButton, d.copyButton),
     hideShared: bool(o.hideShared, d.hideShared),
   };
 }

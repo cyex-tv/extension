@@ -63,6 +63,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   let queue: CommandQueue;
   const seen = new SeenLog();
   let style: HTMLStyleElement | null = null;
+  let pinTemplate: HTMLButtonElement | null = null;
   let template: HTMLElement | null = null;
   let htmlObserver: MutationObserver | null = null;
   let stopCardWatch: (() => void) | null = null;
@@ -136,7 +137,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   function removeAll() {
     const d = ctx?.doc;
     if (!d) return;
-    d.querySelectorAll(`[${MOD}], [${BAR}], .cyextv-mod-flag, .cyextv-mod-slide, .${NOTE}`).forEach((n) => n.remove());
+    d.querySelectorAll(`[${MOD}], [data-cyextv-pin], [${BAR}], .cyextv-mod-flag, .cyextv-mod-slide, .${NOTE}`).forEach((n) => n.remove());
     d.querySelectorAll(`[${CARDED}], [${FLAG}], [data-cyextv-sliding]`).forEach((n) => {
       n.removeAttribute(CARDED);
       n.removeAttribute(FLAG);
@@ -219,6 +220,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
 
   function buildTemplate(): HTMLElement | null {
     const d = doc();
+    pinTemplate = null;
     const buttons = m.buttons.filter((b) => supports(platform(), b));
     if (!buttons.length && !m.slider) return null;
     const wrap = d.createElement('span');
@@ -249,15 +251,22 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       face.title = label;
       face.append(svg(d, ICONS[b]));
       btn.append(face);
-      wrap.append(btn);
+      if (b === 'pin') {
+        btn.setAttribute('data-cyextv-pin', '');
+        btn.setAttribute('data-cyextv', '');
+        pinTemplate = btn;
+      } else wrap.append(btn);
     }
-    return wrap;
+    return wrap.childElementCount ? wrap : null;
   }
 
   function decorate(msg: Element) {
-    if (!ctx || !on || !template || msg.querySelector(`[${MOD}]`)) return;
+    if (!ctx || !on || (!template && !pinTemplate) || msg.querySelector(`[${MOD}], [data-cyextv-pin]`)) return;
     const login = ctx.site.login(msg);
-    if (!login || !validLogin(platform(), login) || protectedLogin(login, ctx.site.badges(msg))) return;
+    if (!login || !validLogin(platform(), login)) return;
+    // Pin is a message action. Even a moderator's own line can be pinned.
+    if (pinTemplate && ctx.site.body(msg) && !ctx.site.replay?.(msg)) msg.append(pinTemplate.cloneNode(true));
+    if (!template || protectedLogin(login, ctx.site.badges(msg))) return;
     const slot = ctx.site.timeSlot(msg);
     if (!slot) return;
     // Ahead of our own timestamp, when there is one.
@@ -289,6 +298,11 @@ export function moderation(deps: ModerationDeps = {}): Feature {
         warnPrompt(login, anchor);
         return;
       case 'pin': {
+        const direct = ctx.site.lineButton?.(msg, 'pin');
+        if (direct && !deps.pin) {
+          direct.click();
+          return;
+        }
         const pin = deps.pin ?? pinFromMenu;
         void pin(ctx.doc, msg).then((ok) => toast(ok ? `Pinned: ${login}’s message` : 'Twitch’s pin isn’t reachable on this line. Use its own menu.'));
         return;

@@ -162,6 +162,10 @@ Run in Chrome and in Firefox, each on Twitch and on Kick, before a release. Load
 
 ## Usercard and shortcuts
 
+- [ ] Compare direct and wrapped Twitch action rows at 280, 300 and 342 CSS pixels. Gift a Sub, Follow, Whisper and More have equal 26px border boxes and identical top and bottom edges. Check the labels and icons at 100% and 125% zoom, including disabled and following states.
+- [ ] On a short and a wrapped line, hover and tab to Reply. It follows the text and opens the native composer once. Check the hide switch and confirm there is no Copy action. No message needs to be sent.
+- [ ] In a mock chat, change the viewer from a regular user to a moderator and back. Pin appears once at the upper right and disappears on role loss. Check touch, keyboard, the channel disable switch and protected senders.
+
 - [ ] Twitch: click a chatter's name; their card gets a "Messages" section at the bottom with a count and their latest 10 messages since you opened the chat, newest first, `HH:mm` before each. Readable on dark and light themes.
 - [ ] A chatter with no messages seen shows "No messages from them since you opened this chat."; a message they send while the card is open appears in it.
 - [ ] Opening another chatter's card (or the same card element reused) shows that chatter's messages, never doubled sections.

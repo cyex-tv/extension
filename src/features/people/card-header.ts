@@ -72,6 +72,17 @@ function sevenLogo(doc: Document) {
   return svg;
 }
 
+// Twitch uses both a wrapped action bar and direct buttons on compact cards.
+// Don't resize unrelated controls such as badge, avatar or header buttons.
+const ACTION = '.viewer-card :is(' + [
+  'button[data-a-target="follow-button"]', 'button[data-a-target="unfollow-button"]',
+  'button[data-test-selector="follow-button"]', 'button[data-test-selector="unfollow-button"]',
+  'button[data-a-target="usercard-whisper-button"]',
+  'button[data-a-target="gift-sub-button"]', 'button[data-a-target="usercard-gift-sub-button"]',
+  'div:has(> [data-a-target="usercard-whisper-button"]) > button',
+  'div:has(> div > [data-a-target="usercard-whisper-button"]) button:is([class*="ScButtonIcon"],[aria-label*="more" i])',
+].join(',') + '):not([hidden],[aria-hidden="true"])';
+
 export const HEADER_CSS = `
 .viewer-card-header__banner:has(.cyextv-tools){position:relative;box-sizing:border-box;min-height:80px!important;height:auto!important;padding-bottom:29px!important}
 .viewer-card-header__background:has(.cyextv-tools),.viewer-card-header__overlay:has(.cyextv-tools){height:auto!important;min-height:80px!important}
@@ -115,12 +126,18 @@ export const HEADER_CSS = `
 .viewer-card .cyextv-native-badges > div,.viewer-card .cyextv-native-badges button,.viewer-card .cyextv-native-badges button > div{width:18px!important;height:18px!important;min-width:0!important;min-height:0!important;border:0!important;padding:0!important;margin:0!important;background:transparent!important}
 .viewer-card .cyextv-native-badges button img{width:17px!important;height:17px!important}
 .viewer-card .cyextv-native-badges button:hover{outline:1px solid currentColor}
-.viewer-card > div:has([data-a-target="usercard-whisper-button"]) button{height:25px!important;min-height:0!important;font-size:12px!important}
-.viewer-card > div:has([data-a-target="usercard-whisper-button"]) button > div{height:100%!important;padding-inline:6px!important}
-.viewer-card > div:has([data-a-target="usercard-whisper-button"]) button svg{width:15px;height:15px}
-.viewer-card > div:has([data-a-target="usercard-whisper-button"]) button:is([class*="ScButtonIcon"],[aria-label*="more" i]){min-width:28px!important;padding:0!important;color:#efeff1!important}
-.viewer-card > div:has([data-a-target="usercard-whisper-button"]) button:is([class*="ScButtonIcon"],[aria-label*="more" i]) div{padding:0!important;display:grid;place-items:center}
-.viewer-card > div:has([data-a-target="usercard-whisper-button"]) button:is([class*="ScButtonIcon"],[aria-label*="more" i]) svg{width:22px!important;height:22px!important}
+${ACTION}{
+  box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  vertical-align:middle!important;height:26px!important;min-height:26px!important;max-height:26px!important;
+  padding:0 9px!important;font-family:inherit!important;line-height:16px!important;font-size:12px!important;font-weight:600!important;
+  white-space:nowrap;gap:4px
+}
+.viewer-card > button[data-a-target="follow-button"] + button[data-a-target="usercard-whisper-button"],
+.viewer-card > button[data-a-target="unfollow-button"] + button[data-a-target="usercard-whisper-button"]{margin-inline-start:4px}
+${ACTION} > :is(span,div){display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;height:100%!important;padding:0!important}
+${ACTION} svg{width:16px!important;height:16px!important;flex:none}
+${ACTION}:is([class*="ScButtonIcon"],[aria-label*="more" i]){min-width:28px!important;padding:0!important;color:inherit!important}
+${ACTION}:is([class*="ScButtonIcon"],[aria-label*="more" i]) svg{width:20px!important;height:20px!important}
 `;
 
 const icons = {

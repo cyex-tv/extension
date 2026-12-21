@@ -409,6 +409,30 @@ describe('for someone who isn’t a mod', () => {
 });
 
 describe('line buttons', () => {
+  it('keeps pin outside the inline controls and removes it on role loss', async () => {
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1) + line('me', 'update', 2));
+    const f = start(settingsWith({ buttons: ['pin'], slider: false }));
+    feed(f);
+    const msg = twitch.messages(document)[0]!;
+    expect(msg.querySelector('[data-cyextv-pin]')).toBeNull();
+    document.documentElement.dataset.cyextvRole = 'mod';
+    await Promise.resolve();
+    const pin = msg.querySelector<HTMLButtonElement>('[data-cyextv-pin]')!;
+    expect(pin?.parentElement).toBe(msg);
+    expect(twitch.messages(document)[1]!.querySelector('[data-cyextv-pin]')).not.toBeNull();
+    const native = document.createElement('button');
+    native.setAttribute('aria-label', 'Pin message');
+    const act = vi.fn();
+    native.onclick = act;
+    msg.append(native);
+    pin.click();
+    expect(act).toHaveBeenCalledTimes(1);
+    document.documentElement.dataset.cyextvRole = 'none';
+    await Promise.resolve();
+    expect(pin.isConnected).toBe(false);
+    f.stop!();
+  });
+
   it('appear for mods, in the order set, and send their command', () => {
     document.documentElement.dataset.cyextvRole = 'mod';
     document.body.innerHTML = PAGE(line('nora', 'hi', 1) + line('modguy', 'hey', 2, 'moderator') + line('me', 'yo', 3) + line('chan', 'sup', 4));

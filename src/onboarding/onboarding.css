@@ -91,3 +91,12 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
   .row.pick > .seg button { flex: 1 1 auto; padding: 0 6px; }
   .welcome .fine { padding: 14px 16px 18px; }
 }
+
+/* Keep all seven steps in view. Retain the other names for screen readers. */
+@media (max-width: 659px) {
+  .strip { justify-content: space-between; padding-inline: 8px; }
+  .strip li { padding-inline: 3px; gap: 4px; }
+  .strip li:not([aria-current]) span:not(.num) {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+  }
+}
