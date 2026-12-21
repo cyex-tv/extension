@@ -628,7 +628,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
       header = null;
       extras?.remove();
       extras = null;
-      ctx?.doc.querySelectorAll('.cyextv-card-action,.cyextv-action-wrap').forEach(n => n.classList.remove('cyextv-card-action','cyextv-action-wrap','cyextv-gift'));
+      ctx?.doc.querySelectorAll('.cyextv-action-row,.cyextv-card-action,.cyextv-action-wrap').forEach(n => n.classList.remove('cyextv-action-row','cyextv-card-action','cyextv-action-wrap','cyextv-gift'));
       ctx?.doc.querySelectorAll('.cyextv-badge-more').forEach(n => n.classList.remove('cyextv-badge-more'));
       ctx?.doc.querySelectorAll('.cyextv-native-badges').forEach(n => n.classList.remove('cyextv-native-badges'));
       unwatch = null;

@@ -659,9 +659,20 @@ describe('native chat integration', () => {
     const card = document.createElement('div');
     card.innerHTML = '<button>Close</button><div><div><span><button disabled>Gift a Sub</button></span></div><div><div><button data-a-target="follow-button">Follow</button></div><div><button data-a-target="usercard-whisper-button">Whisper</button></div></div></div>';
     markCardActions(card);
+    expect(card.querySelector('.cyextv-action-row')).toBe(card.lastElementChild);
     expect(card.querySelectorAll('.cyextv-card-action')).toHaveLength(3);
     expect(card.querySelector('button:disabled')?.classList.contains('cyextv-card-action')).toBe(true);
     expect(card.firstElementChild?.className).toBe('');
+  });
+
+  it('compacts the padded outer bar including More without resizing moderation controls', async () => {
+    const { markCardActions } = await import('../src/features/people/card-header');
+    const card = document.createElement('div');
+    card.innerHTML = '<section><div><div><button>Gift a Sub</button><button data-a-target="unfollow-button">Heart</button><button data-a-target="usercard-whisper-button">Whisper</button></div><div><button aria-label="More">…</button></div></div></section><div><button>Ban</button><button>Warn</button></div>';
+    markCardActions(card);
+    expect(card.querySelector('.cyextv-action-row')).toBe(card.firstElementChild);
+    expect(card.querySelectorAll('.cyextv-card-action')).toHaveLength(4);
+    expect(card.lastElementChild?.querySelector('[class]')).toBeNull();
   });
 });
 
