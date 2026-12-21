@@ -321,7 +321,10 @@ export class App {
     if (!this.observer) for (const line of this.doc.querySelectorAll('[data-cyextv-uid]')) {
       this.indexLine(line, this.deps.site.sender(line) ?? undefined);
     }
-    if (this.deps.local) this.usage?.watch(ch, this.deps.local);
+    if (this.deps.local) this.usage?.watch(ch, this.deps.local,
+      this.settings.shareEmoteCounts ? () => this.channel === ch && !this.stopped &&
+        !!this.channelSets.get('cyextv')?.emotes.length && !!this.deps.site.chatRoots?.(this.doc).length &&
+        !/^\/(videos|clip)\//.test(this.doc.location?.pathname ?? '') : undefined);
     this.styleAppearance();
     this.presence?.stop();
     this.presence = null;
@@ -1111,6 +1114,7 @@ export class App {
     this.restarting = true;
     queueMicrotask(async () => {
       if (this.stopped) return;
+      this.usage?.stop();
       this.channel = null;
       this.channelRequest++;
       this.channelSets.clear();

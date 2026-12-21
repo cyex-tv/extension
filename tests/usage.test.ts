@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
+import { REPORT } from '../src/content/reporter';
 import { updateBook, type RecordBook, storeKey } from '../src/usage';
 import { UsageCounter } from '../src/content/usage';
 import type { EmoteSet } from '../src/providers/types';
@@ -34,4 +35,24 @@ it('counts channel matches only after opt-in and ignores duplicate Twitch messag
   counter.observe(root,set,'b');
   counter.stop();
   expect(send).toHaveBeenLastCalledWith({type:'cyextv-usage-v1',channel:'twitch:52',action:'record',since:5,hits:[{id:'12',name:'Wave',count:2}]});
+});
+
+it('sends only counts from the active set and releases on a channel change', async () => {
+  vi.useFakeTimers();
+  try {
+    const send = vi.fn(async (_m: unknown) => ({ticket:'one'}));
+    const counter = new UsageCounter(send);
+    const storage = {get:async () => ({}), set:async () => {}};
+    const set: EmoteSet={provider:'cyextv',scope:'channel',emotes:[{id:'12',name:'Wave',provider:'cyextv',images:[],animated:false,zeroWidth:false}]};
+    const body = document.createElement('div');
+    body.innerHTML = 'secret <span class="cyextv-emote" data-provider="cyextv" data-id="12" data-name="Wave"></span>';
+    counter.watch({platform:'twitch',id:'52',login:'test'}, storage, () => true);
+    await vi.advanceTimersByTimeAsync(1600);
+    counter.observe(body,set,'message');
+    counter.observe(body,set,'message');
+    counter.watch({platform:'kick',id:'42',login:'next'},storage);
+    expect(send).toHaveBeenLastCalledWith({type:REPORT,channel:'twitch:52',ticket:'one',leave:true,hits:[['12',1]]});
+    expect(counter.enabled).toBe(false);
+    counter.stop();
+  } finally { vi.useRealTimers(); }
 });

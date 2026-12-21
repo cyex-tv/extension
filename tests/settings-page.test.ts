@@ -40,7 +40,7 @@ describe('categories', () => {
   it('keeps every key and drawn item the settings page had, each once', () => {
     const items = CATEGORIES.flatMap(sectionsOf).flatMap((s) => s.items);
     const all = items.flatMap(itemKeys);
-    const since = ['mod.', 'history.', 'links.', 'notify.', 'translate.', 'chat.usercardLogs', 'chat.usercardNames', 'page.', 'streamer.', 'names.', 'lines.', 'similar.', 'highlight.', 'composer.', 'emoteFx.', 'card.', 'badgeSets.', 'modPlus.', 'box.', 'alerts.',
+    const since = ['shareEmoteCounts', 'mod.', 'history.', 'links.', 'notify.', 'translate.', 'chat.usercardLogs', 'chat.usercardNames', 'page.', 'streamer.', 'names.', 'lines.', 'similar.', 'highlight.', 'composer.', 'emoteFx.', 'card.', 'badgeSets.', 'modPlus.', 'box.', 'alerts.',
       'sevenMirror', 'sevenPresence', 'corners', 'twitchColor', 'twitchAccent', 'twitchCorners',
       // Deck parity, chat part.
       'chat.pause', 'chat.scrollback', 'chat.hiddenIn', 'chat.emoteChanges', 'chat.plainNames', 'chat.emoteMenuOnly'];

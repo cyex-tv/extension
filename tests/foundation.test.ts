@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { App, textOf } from '../src/content/app';
 import { type Feature, shouldRun } from '../src/features/types';
 import { CATEGORIES, getPath, sectionsOf, setPath } from '../src/options/schema';
-import { CHAT_DEFAULTS, DEFAULTS, MAX_RULES, merge, mergeChat } from '../src/settings';
+import { CHAT_DEFAULTS, DEFAULTS, MAX_RULES, merge, mergeChat, syncBytes } from '../src/settings';
 import { cookie } from '../src/sites/index';
 import { twitch } from '../src/sites/twitch';
 
@@ -44,7 +44,8 @@ describe('chat settings', () => {
   it('fit in synced storage with full lists', () => {
     const rule = { pattern: 'x'.repeat(40), regex: false, wholeWord: true, matchCase: false, color: '#ff0000', sound: false, wordsOnly: false };
     const full = merge({ chat: { highlights: Array(10).fill(rule), ignores: Array(10).fill({ pattern: 'y'.repeat(40) }), hiddenPeople: Array.from({ length: 30 }, (_, i) => `name_${i}`) } });
-    expect(JSON.stringify(full).length).toBeLessThan(8192);
+    // Measure the actual stored representation including its key and the opt-in.
+    expect(syncBytes({ ...full, shareEmoteCounts: true })).toBeLessThan(8192);
   });
 });
 

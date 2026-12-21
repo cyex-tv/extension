@@ -324,6 +324,7 @@ export type Settings = {
   order: ProviderId[];
   animations: Animations;
   /** With Animations on: emotes, badges and cyex.tv paints hold still while the window isn't the one in use. */
+  shareEmoteCounts: boolean;
   animateOnlyFocused: boolean;
   /** `platform:login` of channels where the extension stays out. */
   disabledChannels: string[];
@@ -582,6 +583,7 @@ export const DEFAULTS: Settings = {
   cosmetics: { cyextv: true, cyexdeck: true, '7tv': true, bttv: true, ffz: true },
   order: [...DEFAULT_ORDER],
   animations: 'on',
+  shareEmoteCounts: false,
   animateOnlyFocused: false,
   disabledChannels: [],
   tooltips: true,
@@ -840,6 +842,7 @@ export function merge(stored: unknown): Settings {
     // Keep the user's order, then add any provider they haven't placed (a new one, say).
     order: [...new Set([...order, ...DEFAULT_ORDER])],
     animations: s.animations === 'off' || s.animations === 'hover' ? s.animations : 'on',
+    shareEmoteCounts: s.shareEmoteCounts === true,
     animateOnlyFocused: typeof s.animateOnlyFocused === 'boolean' ? s.animateOnlyFocused : DEFAULTS.animateOnlyFocused,
     disabledChannels: Array.isArray(s.disabledChannels) ? [...new Set(s.disabledChannels.filter((c): c is string => typeof c === 'string').map((c) => c.slice(0, 60)))].slice(0, MAX_CHANNELS) : [],
     tooltips: typeof s.tooltips === 'boolean' ? s.tooltips : DEFAULTS.tooltips,

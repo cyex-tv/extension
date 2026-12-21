@@ -52,6 +52,7 @@ export const OPTIONAL_PERMISSIONS = ['notifications'] as const;
 
 /** The settings whose change can need a permission (the settings UI calls `requestFor` on these). */
 export const PERMISSION_KEYS = [
+  'shareEmoteCounts',
   'history.enabled',
   'history.fromLogs',
   'links.enabled',
@@ -81,7 +82,7 @@ export const INLINE_PERMISSION_MESSAGE = 'inline-permission';
 export type PermissionAnswer = boolean | { token: string };
 export const RELEASE_UNUSED_MESSAGE = 'release-unused';
 
-export type Group = 'history' | 'links' | 'notify' | 'translate' | 'usercard' | 'card' | 'badgeSets';
+export type Group = 'shareEmoteCounts' | 'history' | 'links' | 'notify' | 'translate' | 'usercard' | 'card' | 'badgeSets';
 const groupOf = (key: PermissionKey): Group => {
   if (key.startsWith('chat.usercard')) return 'usercard';
   // The bell's pop-ups are desktop notifications like the others.
@@ -96,6 +97,7 @@ type Needs = { permissions: string[]; origins: string[] };
 export function groupNeeds(group: Group, s: Settings): Needs {
   const none = { permissions: [], origins: [] };
   switch (group) {
+    case 'shareEmoteCounts': return none;
     case 'history':
       return s.history.enabled ? { permissions: [], origins: s.history.fromLogs ? [HISTORY_ORIGIN, LOGS_ORIGIN] : [HISTORY_ORIGIN] } : none;
     case 'links':
@@ -117,12 +119,13 @@ export function groupNeeds(group: Group, s: Settings): Needs {
 }
 
 /** The features that send what's on the page (a link, a message, a name) to another service. */
-const CONTENT_GROUPS: readonly Group[] = ['links', 'translate', 'usercard', 'card'];
+const CONTENT_GROUPS: readonly Group[] = ['shareEmoteCounts', 'links', 'translate', 'usercard', 'card'];
 /** Firefox's optional data category for that (scripts/manifest.mjs declares it). */
 export const CONTENT_DATA = 'websiteContent';
 
 /** Firefox's data consent a feature needs under `s`: website content while a content feature is on. */
 export function dataNeeds(group: Group, s: Settings): string[] {
+  if (group === 'shareEmoteCounts') return s.shareEmoteCounts ? [CONTENT_DATA] : [];
   return CONTENT_GROUPS.includes(group) && groupNeeds(group, s).origins.length ? [CONTENT_DATA] : [];
 }
 
@@ -166,7 +169,7 @@ export function addedFor(key: PermissionKey, before: Settings, next: Settings): 
  */
 export function requestFor(key: PermissionKey, next: Settings): Promise<boolean> {
   const want = permissionSpec(key, next);
-  if (!want.permissions?.length && !want.origins?.length) return Promise.resolve(true);
+  if (!want.permissions?.length && !want.origins?.length && !want.data_collection?.length) return Promise.resolve(true);
   const api = ext().permissions;
   if (!api) return Promise.resolve(false);
   return api.request(want).catch(() => false);
@@ -178,11 +181,11 @@ export function permissionSpec(key: PermissionKey, next: Settings): ExtPermissio
 
 /** Whether everything `s` needs for `key`'s feature is granted (the user can take it back in the browser). */
 export async function hasFor(key: PermissionKey, s: Settings): Promise<boolean> {
-  const want = needsFor(key, s);
-  if (!want.permissions.length && !want.origins.length) return true;
+  const want = permissionSpec(key, s);
+  if (!want.permissions?.length && !want.origins?.length && !want.data_collection?.length) return true;
   const api = ext().permissions;
   if (!api) return false;
-  return api.contains(withData(trim(want), groupOf(key), s)).catch(() => false);
+  return api.contains(want).catch(() => false);
 }
 
 /** The optional permissions `s` doesn't need. */

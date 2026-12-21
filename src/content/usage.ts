@@ -1,3 +1,4 @@
+import { Reporter } from './reporter';
 import type { Channel } from '../sites';
 import type { EmoteSet } from '../providers/types';
 import { storeKey, USAGE, type Hit, type RecordBook } from '../usage';
@@ -5,6 +6,8 @@ import { storeKey, USAGE, type Hit, type RecordBook } from '../usage';
 // Observe fresh rendered tokens only. The background accepts one tab per channel.
 export class UsageCounter {
   private channel = '';
+  private reporter?: Reporter;
+  private ready?: () => boolean;
   private since = 0;
   private timer?: ReturnType<typeof setInterval>;
   private counts = new Map<string, Hit>();
@@ -14,13 +17,25 @@ export class UsageCounter {
 
   constructor(private send: (payload: unknown) => Promise<unknown>) {}
 
-  get enabled() { return this.since > 0; }
+  get enabled() { return this.since > 0 || !!this.reporter?.counting; }
 
-  watch(ch: Channel, storage: ExtStorageArea) {
+  suspend() {
+    this.flush();
+    this.reporter?.stop();
+    this.reporter = undefined;
+  }
+
+  resume() {
+    if (this.channel && this.ready && !this.reporter) this.reporter = new Reporter(this.send, this.channel, this.ready);
+  }
+
+  watch(ch: Channel, storage: ExtStorageArea, ready?: () => boolean) {
     this.stop();
     this.channel = ch.platform + ':' + ch.id;
+    this.ready = ready;
+    this.resume();
     const key = storeKey(this.channel);
-    void storage.get(key).then((items) => this.changed({ [key]: { newValue: items[key] } })).catch(() => {});
+    void storage.get(key).then((items) => { if (this.channel) this.changed({ [key]: { newValue: items[key] } }); }).catch(() => {});
   }
 
   changed(changes: Record<string, ExtStorageChange>) {
@@ -39,7 +54,8 @@ export class UsageCounter {
   }
 
   observe(body: Element, set: EmoteSet | undefined, messageId: string | null) {
-    if (!this.since || !set) return;
+    if (!this.enabled || !set) return;
+    const reporter = this.reporter?.counting ? this.reporter : undefined;
     if (messageId && this.recent.has(messageId)) return;
     if (this.source !== set) {
       this.source = set;
@@ -49,6 +65,8 @@ export class UsageCounter {
       const { id, name } = node.dataset;
       if (!id || !name || this.allowed.get(name) !== id) continue;
       if (messageId) this.recent.add(messageId);
+      reporter?.add(id);
+      if (!this.since) continue;
       const hit = this.counts.get(id);
       if (hit) hit.count++;
       else this.counts.set(id, { id, name, count: 1 });
@@ -65,7 +83,8 @@ export class UsageCounter {
 
   stop() {
     clearInterval(this.timer);
-    this.flush();
+    this.suspend();
+    this.ready = undefined;
     this.since = 0;
     this.channel = '';
     this.source = undefined;

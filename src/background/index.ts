@@ -2,6 +2,10 @@
 // scripts' fetches for the providers' APIs, and, once the user switched them on, link previews
 // (through a link resolver) and desktop notifications.
 import { ext } from '../ext';
+import { load as readSettings } from '../settings';
+import { hasFor } from '../permissions';
+import { REPORT } from '../content/reporter';
+import { API_ORIGIN as reportOrigin } from '../env';
 import { USAGE } from '../usage';
 import { usageRequest } from './usage';
 import { HEALTH_MESSAGE } from '../health/check';
@@ -43,6 +47,19 @@ ext().commands.onCommand.addListener((command) => {
 
 ext().runtime.onMessage.addListener((message, sender, reply) => {
   const m = message as { type?: string; request?: Request; url?: unknown; resolver?: unknown; page?: unknown };
+  if (sender.id === ext().runtime.id && m?.type === REPORT && sender.tab?.id != null) {
+    const { channel, ticket, hits, leave } = message as { channel: string; ticket?: string; hits: unknown; leave: boolean };
+    if (!/^(twitch|kick):\d{1,20}$/.test(channel) ||
+        !sender.url?.startsWith(channel.startsWith('twitch:') ? 'https://www.twitch.tv/' : 'https://kick.com/')) return false;
+    void readSettings(ext().storage.sync).then(async settings => {
+      if (!settings.shareEmoteCounts || !(await hasFor('shareEmoteCounts', settings))) return null;
+      return fetch(reportOrigin + '/v1/usage/report', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit', redirect: 'error',
+        body: JSON.stringify({ channel, ticket, hits, leave }), signal: AbortSignal.timeout(7000),
+      });
+    }).then(async r => reply(r?.ok ? await r.json() : { retry: 180 })).catch(() => reply({ retry: 180 }));
+    return true;
+  }
   if (sender.id === ext().runtime.id && m?.type === USAGE) {
     usageRequest(message as Parameters<typeof usageRequest>[0], sender, reply);
     return true;
