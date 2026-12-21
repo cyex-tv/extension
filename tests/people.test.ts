@@ -41,11 +41,11 @@ afterEach(() => {
 });
 
 describe('MessageLog', () => {
-  it('keeps 50 per login, newest first', () => {
+  it('keeps 100 per login, newest first', () => {
     const l = new MessageLog();
-    for (let i = 0; i < 60; i++) l.add('a', `m${i}`, i);
-    expect(l.count('a')).toBe(50);
-    expect(l.latest('a', 3).map((e) => e.text)).toEqual(['m59', 'm58', 'm57']);
+    for (let i = 0; i < 110; i++) l.add('a', `m${i}`, i);
+    expect(l.count('a')).toBe(100);
+    expect(l.latest('a', 3).map((e) => e.text)).toEqual(['m109', 'm108', 'm107']);
   });
   it('drops the least recently active login past the cap', () => {
     const l = new MessageLog(50, 3);
@@ -99,8 +99,8 @@ describe('usercardMessages', () => {
     expect(text).toContain('Messages');
     expect(sections[0]!.querySelector('.cyextv-uc-count')?.textContent).toBe('2');
     const rows = [...sections[0]!.querySelectorAll('.cyextv-uc-row')];
-    expect(rows.map((r) => r.querySelector('.cyextv-uc-text')?.textContent)).toEqual(['<b>second</b>', 'first']);
-    expect(rows[1]!.querySelector('.cyextv-uc-time')?.textContent).toBe('09:05');
+    expect(rows.map((r) => r.querySelector('.cyextv-uc-text')?.textContent)).toEqual(['first', '<b>second</b>']);
+    expect(rows[0]!.querySelector('.cyextv-uc-time')?.textContent).toBe('09:05');
     expect(sections[0]!.querySelector('b')).toBeNull(); // text, never markup
     await raf();
     expect(document.querySelectorAll('[data-cyextv-usercard]')).toHaveLength(1);
@@ -124,14 +124,14 @@ describe('usercardMessages', () => {
     f.stop?.();
   });
 
-  it('shows at most 10, handles long and unicode text, and resets on a new channel', async () => {
+  it('shows the session history, handles long and unicode text, and resets on a new channel', async () => {
     const f = usercardMessages();
     f.start?.(ctx());
     for (let i = 0; i < 20; i++) f.message?.(document.createElement('div'), info('lumen_fox', i === 19 ? `漢字🙂${'x'.repeat(5000)}` : `m${i}`));
     document.body.innerHTML = '<div data-a-target="viewer-card"><h4><a href="/lumen_fox">L</a></h4></div>';
     await raf();
-    expect(document.querySelectorAll('.cyextv-uc-row')).toHaveLength(10);
-    expect(document.querySelector('.cyextv-uc-text')?.textContent?.startsWith('漢字🙂')).toBe(true);
+    expect(document.querySelectorAll('.cyextv-uc-row')).toHaveLength(20);
+    expect(document.querySelector('.cyextv-uc-row:last-child .cyextv-uc-text')?.textContent?.startsWith('漢字🙂')).toBe(true);
     channelId = '999';
     f.message?.(document.createElement('div'), info('someone', 'x'));
     document.body.innerHTML = '<div data-a-target="viewer-card"><h4><a href="/lumen_fox">L</a></h4></div>';

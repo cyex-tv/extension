@@ -767,3 +767,19 @@ describe('live alerts and the bell', () => {
     expect((create.mock.calls[0] as unknown as [string, { title: string }])[1].title).toBe('3 new on Twitch');
   });
 });
+
+it('cycles through confirmed own messages and restores a draft without sending', () => {
+  document.body.innerHTML = '<textarea data-a-target="chat-input">draft</textarea>';
+  const box = document.querySelector('textarea')!;
+  running = chatBox({ storage: null });
+  running.start!(ctx(DEFAULTS, {}, { ...twitch, self: () => 'nora' }));
+  for (const text of ['one','two','/ban skip']) running.message!(document.createElement('div'), {login:'nora',sender:'1',text,at:12});
+  const step = (key: string) => {
+    box.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    return box.value;
+  };
+  expect(step('ArrowUp')).toBe('two');
+  expect(step('ArrowUp')).toBe('one');
+  expect(step('ArrowDown')).toBe('two');
+  expect(step('ArrowDown')).toBe('draft');
+});

@@ -1,3 +1,4 @@
+import { arrangeCard } from './card-layout';
 // Nickname and note fields on the site's user card. Drawn once per person shown, so typing is
 // never interrupted by chat; saved when a field loses focus or on Enter (in the nickname).
 import { watchCard } from './card-watch';
@@ -124,6 +125,7 @@ export function usercardNotes(store: NotesStore = notes): Feature {
     const messages = found.card.querySelector('[data-cyextv-usercard]');
     if (messages) messages.before(el);
     else found.card.append(el);
+    arrangeCard(found.card);
   }
   function schedule() {
     if (frame || !ctx) return;

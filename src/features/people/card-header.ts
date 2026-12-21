@@ -78,6 +78,18 @@ function sevenLogo(doc: Document) {
 export function markCardActions(card: Element) {
   const whisper = card.querySelector('[data-a-target="usercard-whisper-button"]');
   const follow = card.querySelector('[data-a-target$="follow-button"],[data-test-selector$="follow-button"]');
+  // Gift can be a standalone anchor, a disabled button or an unlabelled tooltip trigger.
+  for (const gift of card.querySelectorAll('button,a,[role="button"],[data-a-target*="gift" i],span:not([class]),div[class*="Button"]')) {
+    if ((gift.children.length && gift.matches('span,div:not([role="button"])') && gift.querySelector('button,a,[role="button"]')) || gift.closest('[data-cyextv-usercard],[role="menu"],[role="tooltip"]')) continue;
+    if (!/^gift a sub$/i.test(gift.textContent?.trim() ?? '')) continue;
+    const control = gift.closest('button,a,[role="button"]') ?? gift.closest('div[class*="Button"]') ?? gift;
+    if (control.classList.contains('cyextv-gift')) continue;
+    control.classList.add('cyextv-card-action','cyextv-gift');
+    for (let wrap = control.parentElement; wrap && wrap !== card; wrap = wrap.parentElement) {
+      if (wrap.contains(whisper) || wrap.contains(follow) || wrap.querySelector('button:not(.cyextv-gift),.viewer-card-header__banner')) break;
+      wrap.classList.add('cyextv-action-wrap');
+    }
+  }
   if (!whisper || !follow) return;
   for (let group = whisper.parentElement; group && group !== card; group = group.parentElement) {
     if (!group.contains(follow)) continue;
@@ -112,10 +124,12 @@ export const HEADER_CSS = `
 .viewer-card-header__banner:has(.cyextv-tools){position:relative;box-sizing:border-box;min-height:80px!important;height:auto!important;padding-bottom:29px!important}
 .viewer-card-header__background:has(.cyextv-tools),.viewer-card-header__overlay:has(.cyextv-tools){height:auto!important;min-height:80px!important}
 .viewer-card-layer:has(.viewer-card){z-index:20!important}
-.cyextv-card-roles{display:flex;gap:3px;position:absolute;left:62px;bottom:28px;max-width:calc(100% - 70px);overflow:hidden}
+.cyextv-card-roles{display:flex;gap:3px;margin:2px 0;max-width:100%;overflow:hidden}
 .cyextv-card-roles .cyextv-cf-chip{font:600 11px/16px system-ui;background:#18181bd9;color:#efeff1;padding:0 4px;border:1px solid #ffffff38;border-radius:3px;white-space:nowrap}
-.viewer-card-header__banner:has(.cyextv-card-roles){padding-bottom:48px!important;min-height:105px!important}
-.cyextv-paint-hint{position:absolute;left:62px;bottom:5px;max-width:40%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:3px;background-size:cover;color:white;font:600 11px/19px system-ui;padding:0 6px;text-shadow:0 1px 3px #000;box-shadow:inset 0 0 0 20px #0005}
+.viewer-card-header__display-name:has(.cyextv-identity){display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:0!important;height:auto!important}
+.cyextv-identity{display:flex;align-items:flex-start;flex-direction:column;max-width:100%}
+.cyextv-identity:empty{display:none}
+.cyextv-paint-hint{display:block;margin:2px 0;max-width:155px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:3px;background-size:cover;color:white;font:600 11px/19px system-ui;padding:0 6px;text-shadow:0 1px 3px #000;box-shadow:inset 0 0 0 20px #0005}
 .cyextv-tools svg.cyextv-seven-logo,.cyextv-pic-switch svg.cyextv-seven-logo{width:16px;height:13px;stroke:none;fill:currentColor}
 .cyextv-badge-tip{position:fixed;z-index:2147482999;background:#343436;border:1px solid #ffffff24;box-shadow:0 4px 14px #0005;box-sizing:border-box;width:max-content;max-width:min(260px,100vw - 8px);border-radius:3px;padding:7px 9px;color:#c5c5ca;pointer-events:none;text-align:left;font:12px/1.45 system-ui;overflow:hidden;overflow-wrap:anywhere}
 .cyextv-badge-tip strong{display:block;color:#efeff1;font-size:13px}
@@ -132,7 +146,7 @@ export const HEADER_CSS = `
 .viewer-card .cyextv-native-badges .cyextv-cf-badges{display:contents}
 .viewer-card .cyextv-cf-badges img{width:17px;height:17px;object-fit:contain}
 .viewer-card-header__banner:has(.cyextv-tools) .viewer-card-header__display-name{min-width:0}
-.viewer-card-header__banner:has(.cyextv-tools) h4{display:flex;align-items:center;gap:4px}
+.viewer-card-header__banner:has(.cyextv-tools) h4{margin:0!important;display:flex;align-items:center;gap:4px}
 .viewer-card-header__banner:has(.cyextv-tools) h4 a{max-width:188px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .cyextv-tools{position:absolute;right:8px;bottom:4px;display:flex;align-items:center;gap:1px;z-index:2}
 .cyextv-name-copy,.cyextv-tools :is(button,a),.cyextv-pic-switch{display:grid;place-items:center;width:20px;height:21px;padding:0;border:0;background:transparent;color:#efeff1;font:600 11px/1 sans-serif;cursor:pointer;border-radius:3px;text-decoration:none}
@@ -164,6 +178,8 @@ ${ACTION}{
 .viewer-card > button[data-a-target="follow-button"] + button[data-a-target="usercard-whisper-button"],
 .viewer-card > button[data-a-target="unfollow-button"] + button[data-a-target="usercard-whisper-button"]{margin-inline-start:4px}
 ${ACTION} > :is(span,div){display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;height:100%!important;min-height:0!important;max-height:26px!important;font-size:inherit!important;padding:0!important}
+.viewer-card .cyextv-gift,.viewer-card .cyextv-gift :is(span,div){font-size:12px!important;line-height:16px!important;min-height:0!important;max-height:26px!important;box-sizing:border-box!important}
+.viewer-card .cyextv-gift svg{width:16px!important;height:16px!important}
 .viewer-card .cyextv-action-wrap{display:inline-flex!important;align-items:center!important;height:26px!important;min-height:0!important;box-sizing:border-box!important}
 ${ACTION} :is(span,div){font-size:inherit!important;line-height:16px!important;min-height:0!important;max-height:26px!important}
 ${ACTION} svg{width:16px!important;height:16px!important;flex:none}
@@ -183,6 +199,7 @@ const icons = {
 export class CardHeader {
   private bar: HTMLElement;
   private copy: HTMLElement;
+  private identity: HTMLElement;
   private hint: HTMLElement;
   private roles?: HTMLElement;
 
@@ -191,7 +208,7 @@ export class CardHeader {
     this.roles = row ?? undefined;
     if (!row) return;
     row.classList.add('cyextv-card-roles');
-    this.banner.append(row);
+    this.identity.prepend(row);
   }
   private fallback: Awaited<ReturnType<typeof equipped>>;
   private selector: HTMLButtonElement;
@@ -242,6 +259,8 @@ export class CardHeader {
       return item;
     };
     const card = banner.closest('.viewer-card,[data-a-target="viewer-card"],[data-test-selector="viewer-card"]');
+    this.identity = doc.createElement('div');
+    this.identity.className = 'cyextv-identity';
     this.hint = doc.createElement('span');
     this.hint.className = 'cyextv-paint-hint';
     this.copy = tool('Copy name','copy',() => hooks.copy(f.login));
@@ -330,6 +349,8 @@ export class CardHeader {
     }
     const heading = this.banner.querySelector('.viewer-card-header__display-name h4');
     if (heading && !heading.contains(this.copy)) heading.append(this.copy);
+    if (heading && heading.nextElementSibling !== this.identity) heading.after(this.identity);
+    else if (!heading && !this.identity.isConnected) this.banner.append(this.identity);
     const id = f.id;
     if (!id) return;
     const pics = s.card.show.avatars;
@@ -367,7 +388,7 @@ export class CardHeader {
       this.hint.title = f.paint;
       this.hint.style.backgroundImage = css.backgroundImage || 'none';
       this.hint.style.backgroundColor = css.color || '#35353a';
-      if (!this.hint.isConnected) this.banner.append(this.hint);
+      if (!this.hint.isConnected) this.identity.append(this.hint);
       this.painted = this.banner.closest<HTMLElement>('.viewer-card') ?? name;
       this.painted.classList.add('cyextv-log-paint');
       this.painted.style.setProperty('--cx-art',css.backgroundImage || 'none');
@@ -392,7 +413,7 @@ export class CardHeader {
     this.closed = true;
     this.bar.remove();
     this.copy.remove();
-    this.roles?.remove();
+    this.identity.remove();
     this.selector.remove();
     for (const img of this.pictures.values()) img.remove();
     for (const img of this.probes) img.onload = img.onerror = null;

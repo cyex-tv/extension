@@ -62,6 +62,16 @@ const isProps = (v: unknown): v is Props => typeof v === 'object' && v !== null 
 export function publicCard(link: HTMLAnchorElement) {
   const login = link.pathname.split('/')[1]?.toLowerCase();
   if (!login || !/^[a-z0-9_]{1,25}$/.test(login)) return;
+  const protectedTarget = climb(link, 48, p => {
+    for (const u of [p.user, p.targetUser, isProps(p.data) && p.data.targetUser]) {
+      if (!isProps(u) || typeof u.login !== 'string' || u.login.toLowerCase() !== login) continue;
+      if (u.isModerator || u.isLeadModerator || u.isBroadcaster) return true;
+      if (Array.isArray(u.displayBadges) && u.displayBadges.some(b => isProps(b) &&
+          ['broadcaster', 'moderator', 'lead_moderator'].includes(String(b.setID)))) return true;
+    }
+    return null;
+  });
+  link.toggleAttribute('data-cyextv-protected', !!protectedTarget);
   const data = climb(link, 22, p => {
     for (const user of [p.user,p.targetUser,p.viewer,isProps(p.data) && p.data.user]) {
       if (!isProps(user) || typeof user.login !== 'string' || user.login.toLowerCase() !== login) continue;

@@ -1,3 +1,4 @@
+import { arrangeCard } from './card-layout';
 // More on the site's user card (Twitch), as cyex deck's usercard shows it, each item with its own
 // switch (Settings > Users > Usercard): Staff / Partner / Affiliate and Verified bot chips, the
 // 7TV or cyex.tv paint's name, every badge on their latest line, their user id and chat colour
@@ -400,7 +401,8 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     const banner = card.querySelector<HTMLElement>('.viewer-card-header__banner');
     if (header && header.banner !== banner) { header.stop(); header = null; }
     if (banner && !header) header = new CardHeader(c, banner, f, hooks(c, f), schedule);
-    markCardActions(card);
+    if (badgesChanged) markCardActions(card);
+    arrangeCard(card);
     header?.update();
     f.toolbar = !!header;
     if (!badgesChanged && f.earned) return;
@@ -626,7 +628,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
       header = null;
       extras?.remove();
       extras = null;
-      ctx?.doc.querySelectorAll('.cyextv-card-action,.cyextv-action-wrap').forEach(n => n.classList.remove('cyextv-card-action','cyextv-action-wrap'));
+      ctx?.doc.querySelectorAll('.cyextv-card-action,.cyextv-action-wrap').forEach(n => n.classList.remove('cyextv-card-action','cyextv-action-wrap','cyextv-gift'));
       ctx?.doc.querySelectorAll('.cyextv-badge-more').forEach(n => n.classList.remove('cyextv-badge-more'));
       ctx?.doc.querySelectorAll('.cyextv-native-badges').forEach(n => n.classList.remove('cyextv-native-badges'));
       unwatch = null;

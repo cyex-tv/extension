@@ -260,10 +260,10 @@ describe('logs.cyex.app', () => {
     expect(fetch.mock.calls[0]![0]).toBe('https://recent-messages.zneix.eu/api/v2/recent-messages/chan?limit=800');
   });
 
-  it('uses cyex deck’s endpoints: by id, else by login, newest first, 50 a page by offset', () => {
+  it('uses cyex deck’s endpoints: by id, else by login, newest first, 100 a page with one lookahead', () => {
     const url = new URL(logsUserUrl('chan', { id: '77', login: 'vay' }, 50, Date.UTC(2026, 0, 2)));
     expect(url.origin + url.pathname).toBe('https://logs.cyex.app/channel/chan/userid/77');
-    expect(Object.fromEntries(url.searchParams)).toEqual({ from: '2015-01-01T00:00:00Z', to: '2026-01-02T00:00:00.000Z', json: '1', reverse: '1', limit: '50', offset: '50' });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ from: '2015-01-01T00:00:00Z', to: '2026-01-02T00:00:00.000Z', json: '1', reverse: '1', limit: '101', offset: '50' });
     expect(logsUserUrl('chan', { id: null, login: 'vay' }, 0, 0)).toMatch(/^https:\/\/logs\.cyex\.app\/channel\/chan\/user\/vay\?/);
     expect(optionalOrigin('https://logs.cyex.app/namehistory/77')).toBe(LOGS_ORIGIN);
     expect(allowed('https://logs.cyex.app/namehistory/77')).toBe(true);
@@ -278,11 +278,11 @@ describe('logs.cyex.app', () => {
   });
 
   it('pages, says none for 404, and tells a missing permission or an opt-out apart', async () => {
-    const full = { messages: Array.from({ length: 50 }, (_, i) => ({ raw: raw(UUID1, 1764500000000 + i, 'hi') })) };
+    const full = { messages: Array.from({ length: 101 }, (_, i) => ({ raw: raw(UUID1, 1764500000000 + i, 'hi') })) };
     const fetch = vi.fn(async (url: string) => (url.includes('offset=0') ? full : { messages: [] }));
     const s = logsSource(fetch, 'chan', { login: 'vay', id: () => '77' }, () => 0);
-    expect(await s.page(null)).toMatchObject({ kind: 'lines', next: '50' });
-    expect(await s.page('50')).toEqual({ kind: 'lines', lines: [], next: null });
+    expect(await s.page(null)).toMatchObject({ kind: 'lines', next: '100' });
+    expect(await s.page('100')).toEqual({ kind: 'lines', lines: [], next: null });
     expect(await logsSource(async () => null, 'chan', { login: 'vay', id: () => null }, () => 0).page(null)).toEqual({ kind: 'none' });
     const denied = logsSource(async () => Promise.reject(new Error('no_permission (0) for x')), 'chan', { login: 'vay', id: () => null }, () => 0);
     expect(await denied.page(null)).toEqual({ kind: 'error', reason: 'permission' });
@@ -350,7 +350,7 @@ describe('the card’s list', () => {
     const hooks = { find: () => undefined, opts: { animations: 'on' as const, tooltips: true }, now: 0, loadMore: more, openSettings: opened };
     const el = buildSection(document, 'vay', log, { loading: false, lines: [{ id: UUID1, at: 1, parts: [{ text: 'hi' }], deleted: false }], from: 'twitch', more: true, busy: false, note: null, names: [{ login: 'old_one', first: 0, last: Date.UTC(2022, 0, 1, 12) }] }, hooks);
     expect(el.querySelector('.cyextv-uc-from')!.textContent).toBe('From Twitch’s mod view');
-    expect(el.querySelector('.cyextv-uc-count')!.textContent).toBe('1+');
+    expect(el.querySelector('.cyextv-uc-count')!.textContent).toBe('1');
     el.querySelector<HTMLButtonElement>('.cyextv-uc-more')!.click();
     expect(more).toHaveBeenCalled();
     expect(el.querySelector('.cyextv-uc-names')!.textContent).toBe('Earlier names: old_one (2022/01/01)');
@@ -412,10 +412,37 @@ describe('the feature on Twitch', () => {
     f.stop?.();
   });
 
+  it('uses native history first for moderators without contacting external logs', async () => {
+    twitchAnswers(true);
+    const fetch = vi.fn(async () => []);
+    const f = usercardMessages();
+    try {
+      document.documentElement.dataset.cyextvRole = 'mod';
+      f.start?.(ctx(merge({chat:{usercardLogs:'recent'}}), fetch));
+      document.body.innerHTML = card;
+      await vi.waitFor(() => expect(document.querySelector('.cyextv-uc-text')?.textContent).toBe('from twitch'));
+      expect(fetch).not.toHaveBeenCalled();
+    } finally { delete document.documentElement.dataset.cyextvRole; f.stop?.(); }
+  });
+
+  it('pages session messages without any external history', async () => {
+    const f = usercardMessages();
+    try {
+      f.start?.(ctx(merge({chat:{usercardLogs:'off'}})));
+      for (let i = 0; i < 201; i++) f.message?.(document.createElement('div'), { sender:'77', login:'vay', text:String(i), at:i+1 });
+      document.body.innerHTML = card;
+      await vi.waitFor(() => expect(document.querySelector('.cyextv-uc-count')?.textContent).toBe('100+'));
+      expect(document.querySelector('.cyextv-uc-text')?.textContent).toBe('101');
+      document.querySelector<HTMLButtonElement>('.cyextv-uc-more')!.click();
+      await vi.waitFor(() => expect(document.querySelector('.cyextv-uc-count')?.textContent).toBe('200+'));
+      expect(document.querySelector('.cyextv-uc-row:last-child .cyextv-uc-text')?.textContent).toBe('200');
+    } finally { f.stop?.(); }
+  });
+
   it('loads the next archive page on scroll and preserves position', async () => {
     const fetch = vi.fn(async (url: string) => {
       const offset = Number(new URL(url).searchParams.get('offset'));
-      return {messages:Array.from({length:offset ? 1 : 50}, (_,i) => ({
+      return {messages:Array.from({length:offset ? 1 : 101}, (_,i) => ({
         raw: '@id=' + (i+offset) + ';tmi-sent-ts=1767254400000;user-id=77 :vay!vay@vay.tmi.twitch.tv PRIVMSG #chan :line ' + (offset+i),
       }))};
     });
@@ -423,13 +450,14 @@ describe('the feature on Twitch', () => {
     try {
       f.start?.(ctx(merge({chat:{usercardLogs:'twitch-logs'}}), fetch));
       document.body.innerHTML = card;
-      await vi.waitFor(() => expect(document.querySelectorAll('.cyextv-uc-row')).toHaveLength(50));
+      await vi.waitFor(() => expect(document.querySelectorAll('.cyextv-uc-row')).toHaveLength(100));
       const list = document.querySelector<HTMLElement>('.cyextv-uc-list')!;
-      list.scrollTop = 120;
+      Object.defineProperty(list, 'scrollHeight', { value: 1000 });
+      list.scrollTop = 10;
       list.dispatchEvent(new Event('scroll'));
-      await vi.waitFor(() => expect(document.querySelectorAll('.cyextv-uc-row')).toHaveLength(51));
-      expect(document.querySelector('.cyextv-uc-list')?.scrollTop).toBe(120);
-      expect(fetch.mock.calls[1]![0]).toContain('offset=50');
+      await vi.waitFor(() => expect(document.querySelectorAll('.cyextv-uc-row')).toHaveLength(101));
+      expect(document.querySelector('.cyextv-uc-row .cyextv-uc-text')?.textContent).toBe('line 100');
+      expect(fetch.mock.calls[1]![0]).toContain('offset=100');
       expect(document.querySelector('.cyextv-uc-more')).toBeNull();
     } finally { f.stop?.(); }
   });
@@ -635,4 +663,25 @@ describe('native chat integration', () => {
     expect(card.querySelector('button:disabled')?.classList.contains('cyextv-card-action')).toBe(true);
     expect(card.firstElementChild?.className).toBe('');
   });
+});
+
+it('keeps details above native mod tabs and never shows a second panel', async () => {
+  const { arrangeCard, cardTabClick } = await import('../src/features/people/card-layout');
+  const card = document.createElement('div');
+  card.className = 'viewer-card';
+  card.innerHTML = '<div role="tablist"><button role="tab">Messages</button><button role="tab">Mod Actions</button><button role="tab">Mod Comments</button></div><div data-cyextv-cardfacts></div><div data-cyextv-modbar></div><details data-cyextv-usercard-notes></details><div data-cyextv-usercard></div>';
+  card.addEventListener('click', cardTabClick);
+  arrangeCard(card);
+  expect(card.children[0]?.hasAttribute('data-cyextv-cardfacts')).toBe(true);
+  expect(card.children[2]?.tagName).toBe('DETAILS');
+  expect(card.children[3]?.getAttribute('role')).toBe('tablist');
+  card.querySelectorAll('button')[1]!.click();
+  expect(card.querySelector<HTMLElement>('[data-cyextv-usercard]')!.hidden).toBe(true);
+});
+
+it('caps counters and marks only full pages with more history', async () => {
+  const { messageCount } = await import('../src/features/people/usercard');
+  expect([99,100,200,300,1000].map(n => messageCount(n,true))).toEqual(['99','100+','200+','300+','999+']);
+  expect(messageCount(100,false)).toBe('100');
+  expect(messageCount(1000,false)).toBe('999+');
 });

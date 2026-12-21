@@ -571,7 +571,7 @@ export const CATEGORIES: Category[] = [
                 kind: 'choice',
                 key: 'chat.usercardLogs',
                 label: 'Earlier messages',
-                hint: 'Recent filters the channel’s last 800 messages from recent-messages.zneix.eu. Choose cyex logs for older messages. Both need browser access.',
+                hint: 'Recent uses Twitch history when available to you, then checks recent-messages.zneix.eu. You can allow cyex logs for older messages.',
                 options: [
                   ['recent', 'Recent'],
                   ['twitch-logs', 'cyex logs'],
