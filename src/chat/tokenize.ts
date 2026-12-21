@@ -7,7 +7,18 @@ import { type Budget, type ModifierCode, type ModifierMode, allowed, parseModifi
 
 export type Token =
   | { kind: 'text'; text: string }
-  | { kind: 'emote'; emote: Emote; text: string; overlays: Emote[]; /** Modifier codes (`Name+w`) shown on the emote. */ mods?: ModifierCode[]; /** Modifier codes of each overlay, by its place in `overlays` (`Name+o`). */ overlayMods?: Record<number, ModifierCode[]>; /** BTTV-style effects typed before it (w, h, v, z). */ effects?: string[] };
+  | { kind: 'emote'; emote: Emote; text: string; overlays: Emote[]; /** Modifier codes (`Name+w`) shown on the emote. */ mods?: ModifierCode[]; /** Modifier codes of each overlay, by its place in `overlays` (`Name+o`). */ overlayMods?: Record<number, ModifierCode[]>; /** BTTV-style effects typed before it (w, h, v, z). */ effects?: string[] }
+  /** An emoji with zero-width emotes on top: `glyph` is the emoji as typed, `text` all of it. */
+  | { kind: 'emoji'; glyph: string; text: string; overlays: Emote[]; overlayMods?: Record<number, ModifierCode[]> };
+
+/** A word made of emoji only (with their joiners, skin tones and variation selectors). */
+const EMOJI_WORD = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u200d|\ufe0f|\u20e3|[\u{E0020}-\u{E007F}])+$/u;
+const PICTOGRAPH = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+
+/** Whether `word` is one or more emoji and nothing else. */
+export function isEmojiWord(word: string): boolean {
+  return EMOJI_WORD.test(word) && PICTOGRAPH.test(word);
+}
 
 /** BTTV's effect words, typed before an emote: wide, flipped across, flipped over, no space before. */
 const EFFECT_WORDS = /(^|\s)((?:[whvz]!\s+)+)$/;
@@ -82,32 +93,29 @@ export function tokenize(text: string, find: Find, opts: { effects?: boolean; mo
         pushText(out, piece);
         continue;
       }
-      if (over) {
-        // On top of the emote before it; with nothing before it, an emote of its own.
+      if (over || emote.zeroWidth) {
+        // On top of the emote (or emoji) before it, when only whitespace separates them.
         const last = out.at(-1);
         const before = out.at(-2);
-        const target = last?.kind === 'emote' ? last : last?.kind === 'text' && /^\s+$/.test(last.text) && before?.kind === 'emote' ? before : null;
+        const stacks = (t: Token | undefined) => t?.kind === 'emote' || t?.kind === 'emoji';
+        const target = stacks(last) ? last : last?.kind === 'text' && /^\s+$/.test(last.text) && stacks(before) ? before : null;
         if (target) {
           if (target !== last) out.pop();
-          target.overlayMods = { ...target.overlayMods, [target.overlays.length]: mods };
+          if (over || mods.length) target.overlayMods = { ...target.overlayMods, [target.overlays.length]: mods };
           target.overlays.push(emote);
           target.text += (target !== last ? (last as { text: string }).text : '') + piece;
           continue;
         }
-        mods = [];
-      }
-      if (emote.zeroWidth) {
-        // On top of the emote before it, when only whitespace separates them.
-        const last = out.at(-1);
-        const before = out.at(-2);
-        const target = last?.kind === 'emote' ? last : last?.kind === 'text' && /^\s+$/.test(last.text) && before?.kind === 'emote' ? before : null;
-        if (target) {
-          if (target !== last) out.pop();
-          target.overlays.push(emote);
-          target.text += (target !== last ? (last as { text: string }).text : '') + piece;
+        // An emoji typed just before it: the emoji becomes the base.
+        const m = last?.kind === 'text' ? /(^|\s)(\S+)(\s*)$/u.exec(last.text) : null;
+        if (last?.kind === 'text' && m && isEmojiWord(m[2]!)) {
+          last.text = last.text.slice(0, last.text.length - m[2]!.length - m[3]!.length);
+          if (!last.text) out.pop();
+          out.push({ kind: 'emoji', glyph: m[2]!, text: m[2]! + m[3]! + piece, overlays: [emote], ...(over || mods.length ? { overlayMods: { 0: mods } } : {}) });
           continue;
         }
       }
+      if (over) mods = [];
       out.push({ kind: 'emote', emote, text: piece, overlays: [], ...(mods.length ? { mods } : {}) });
     }
   }

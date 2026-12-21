@@ -99,9 +99,94 @@ export function tooltip(emote: Emote): string {
   return `${emote.name}\n${emote.event ? `Event: ${emote.event}` : PROVIDER_NAME[emote.provider]}${by}`;
 }
 
+type Stack = Exclude<Token, { kind: 'text' }>;
+
+function previousBase(node: Node, body: Element): HTMLElement | null {
+  let cursor: Node | null = node;
+  while (cursor && cursor !== body) {
+    const prev: Node | null = cursor.previousSibling;
+    if (!prev) {
+      cursor = cursor.parentNode;
+      continue;
+    }
+    if (prev.nodeType === 3 && !prev.textContent?.trim()) {
+      cursor = prev;
+      continue;
+    }
+    if (!(prev instanceof HTMLElement)) return null;
+    let el = prev;
+    while (true) {
+      if (el.matches('a, [role="link"], [class*="mention" i], [class*="badge" i], [data-a-target*="mention"]')) return null;
+      if (el.matches('.cyextv-emote,.cyextv-zw')) return el;
+      if (el instanceof HTMLImageElement) return el;
+      if (el.childElementCount !== 1 || !(el.firstElementChild instanceof HTMLElement)) return null;
+      if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim())) return null;
+      el = el.firstElementChild;
+    }
+  }
+  return null;
+}
+
+// Defer layout reads until the chat write finishes. Keep an image owned by Twitch
+// or another extension exactly where its renderer put it.
+const external = new WeakMap<Element, Map<HTMLElement, HTMLImageElement>>();
+
+function alignOverlay(base: HTMLImageElement, wrap: HTMLElement) {
+  const measure = () => {
+    if (!wrap.isConnected || !base.isConnected) return;
+    const a = base.getBoundingClientRect();
+    const b = wrap.getBoundingClientRect();
+    if (!a.width || !a.height) return;
+    wrap.style.setProperty('--zw-x', `${a.left + a.width / 2 - b.left}px`);
+    wrap.style.setProperty('--zw-y', `${a.top + a.height / 2 - b.top}px`);
+  };
+  if (!base.complete) base.addEventListener('load', measure, { once: true });
+  base.ownerDocument.defaultView?.requestAnimationFrame?.(measure);
+}
+
+function stackOn(body: Element, base: HTMLElement, t: Extract<Token, { kind: 'emote' }>, spaces: string, opts: RenderOptions): HTMLElement | null {
+  const native = base instanceof HTMLImageElement;
+  const wrap = native ? base.ownerDocument.createElement('span') : base;
+  if (native) {
+    wrap.className = 'cyextv-zw cyextv-external';
+    wrap.textContent = '\u2060';
+    let anchors = external.get(body);
+    if (!anchors) external.set(body, anchors = new Map());
+    anchors.set(wrap, base);
+    alignOverlay(base, wrap);
+  }
+  wrap.dataset.text = (wrap.dataset.text ?? '') + spaces + t.text;
+  const overlays = [t.emote, ...t.overlays];
+  if (!native && opts.tooltips) wrap.title = [wrap.title, ...overlays.map(tooltip)].filter(Boolean).join('\n\n');
+  overlays.forEach((o, i) => overlay(wrap, o, i === 0 ? t.mods : t.overlayMods?.[i - 1], opts));
+  return native ? wrap : null;
+}
+
+function overlay(wrap: HTMLElement, o: Emote, codes: string[] | undefined, opts: RenderOptions) {
+  const pic = picture(wrap.ownerDocument, o, opts, true);
+  if (codes) {
+    pic.dataset.modOver = '';
+    if (codes.length) pic.dataset.mod = codes.join(' ');
+  }
+  // A modifier that only changes the emote under it shows nothing of its own.
+  const flags = o.modifierFlags;
+  if (opts.effects && flags !== undefined && (flags & FFZ_HIDDEN || FFZ_EFFECTS.some(([bit]) => flags & bit))) pic.hidden = true;
+  wrap.append(pic);
+}
+
 /** One emote token as an element: the emote, any zero-width ones on top, the typed text kept. */
-export function emoteElement(doc: Document, token: Extract<Token, { kind: 'emote' }>, opts: RenderOptions): HTMLElement {
+export function emoteElement(doc: Document, token: Stack, opts: RenderOptions): HTMLElement {
   const wrap = doc.createElement('span');
+  if (token.kind === 'emoji') {
+    wrap.className = 'cyextv-zw';
+    wrap.dataset.text = token.text;
+    const glyph = doc.createElement('span');
+    glyph.textContent = token.glyph;
+    wrap.append(glyph);
+    if (opts.tooltips) wrap.title = token.overlays.map(tooltip).join('\n\n');
+    token.overlays.forEach((o, i) => overlay(wrap, o, token.overlayMods?.[i], opts));
+    return wrap;
+  }
   wrap.className = EMOTE_CLASS;
   describe(wrap, token.emote);
   if (opts.tooltips) wrap.title = [token.emote, ...token.overlays].map(tooltip).join('\n\n');
@@ -115,18 +200,7 @@ export function emoteElement(doc: Document, token: Extract<Token, { kind: 'emote
     wrap.style.setProperty('--cyextv-w', `${Math.round((28 * one.width) / Math.max(1, one.height))}px`);
   }
   if (used.length) wrap.dataset.modNames = namesOf(used);
-  token.overlays.forEach((o, i) => {
-    const pic = picture(doc, o, opts, true);
-    const codes = token.overlayMods?.[i];
-    if (codes) {
-      pic.dataset.modOver = '';
-      if (codes.length) pic.dataset.mod = codes.join(' ');
-    }
-    // A modifier that only changes the emote under it shows nothing of its own.
-    const flags = o.modifierFlags;
-    if (opts.effects && flags !== undefined && (flags & FFZ_HIDDEN || FFZ_EFFECTS.some(([bit]) => flags & bit))) pic.hidden = true;
-    wrap.append(pic);
-  });
+  token.overlays.forEach((o, i) => overlay(wrap, o, token.overlayMods?.[i], opts));
   const fx = opts.effects ? effectsOf(token) : [];
   if (fx.length) {
     wrap.dataset.fx = fx.join(' ');
@@ -146,7 +220,7 @@ export function textNodes(root: Element, skip: string): Text[] {
     acceptNode(node) {
       const parent = node.parentElement;
       if (!parent || !node.nodeValue?.trim()) return NodeFilter.FILTER_REJECT;
-      if (parent.closest(`.${EMOTE_CLASS}`) || (skip && parent.closest(skip) && root.contains(parent.closest(skip)))) return NodeFilter.FILTER_REJECT;
+      if (parent.closest(`.${EMOTE_CLASS}, .cyextv-zw`) || (skip && parent.closest(skip) && root.contains(parent.closest(skip)))) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     },
   });
@@ -156,6 +230,22 @@ export function textNodes(root: Element, skip: string): Text[] {
 
 /** Rewrites the emotes in `body`'s text. Returns how many emotes it placed. */
 export function renderEmotes(body: Element, find: Find, skip: string, opts: RenderOptions): number {
+  // Another provider may replace an image between passes. Reattach only
+  // affected measurements, without installing an observer per message.
+  const anchors = external.get(body);
+  if (anchors) for (const [wrap, base] of anchors) {
+    if (!body.contains(wrap)) anchors.delete(wrap);
+    else if (!body.contains(base)) {
+      const next = previousBase(wrap, body);
+      if (next instanceof HTMLImageElement) {
+        anchors.set(wrap, next);
+        alignOverlay(next, wrap);
+      } else {
+        anchors.delete(wrap);
+        wrap.replaceWith(body.ownerDocument.createTextNode(wrap.dataset.text ?? ''));
+      }
+    }
+  }
   let placed = 0;
   const doc = body.ownerDocument;
   // The cap on modified emotes counts the whole message, not each piece of text in it.
@@ -163,8 +253,19 @@ export function renderEmotes(body: Element, find: Find, skip: string, opts: Rend
   const budget = newBudget();
   for (const node of textNodes(body, skip)) {
     const tokens = tokenize(node.nodeValue ?? '', find, { effects: opts.effects, ...(mode !== 'off' ? { modifiers: { mode, budget } } : {}) });
-    if (!tokens.some((t) => t.kind === 'emote')) continue;
+    if (!tokens.some((t) => t.kind !== 'text')) continue;
     const frag = doc.createDocumentFragment();
+    const spaces = tokens[0]?.kind === 'text' && /^\s+$/.test(tokens[0].text) ? tokens[0].text : '';
+    const first = tokens[spaces ? 1 : 0];
+    if (first?.kind === 'emote' && first.emote.zeroWidth) {
+      const base = previousBase(node, body);
+      if (base) {
+        const stack = stackOn(body, base, first, spaces, opts);
+        if (stack) frag.append(stack);
+        tokens.splice(0, spaces ? 2 : 1);
+        placed++;
+      }
+    }
     for (const t of tokens) {
       if (t.kind === 'text') frag.append(doc.createTextNode(t.text));
       else {
@@ -184,7 +285,7 @@ export function renderEmotes(body: Element, find: Find, skip: string, opts: Rend
  * only drawn when the visitor hasn't asked for less motion.
  */
 export const MODIFIER_STYLES = `
-.${EMOTE_CLASS}[data-mod], .${EMOTE_CLASS} > img[data-mod] { scale: calc(var(--mw, 1) * var(--mf, 1) * var(--msm, 1)) calc(var(--mt, 1) * var(--mfv, 1) * var(--msm, 1)); transform-origin: center; }
+.${EMOTE_CLASS}[data-mod], :is(.${EMOTE_CLASS},.cyextv-zw) > img[data-mod] { scale: calc(var(--mw, 1) * var(--mf, 1) * var(--msm, 1)) calc(var(--mt, 1) * var(--mfv, 1) * var(--msm, 1)); transform-origin: center; }
 [data-mod~="w"] { --mw: 2; } [data-mod~="t"] { --mt: 1.6; } [data-mod~="f"] { --mf: -1; } [data-mod~="fv"] { --mfv: -1; } [data-mod~="sm"] { --msm: 0.6; }
 [data-mod~="g"] { opacity: 0.5; }
 .${EMOTE_CLASS}[data-mod~="w"] { margin-inline: calc(var(--cyextv-w, 28px) / 2 + 0.1em); }
@@ -202,6 +303,11 @@ export const MODIFIER_STYLES = `
 
 /** The page styles for placed emotes; sized like the sites' own (28 px tall at 1x). */
 export const STYLES = `
+.cyextv-zw { display:inline-grid; vertical-align:middle; line-height:1; font-size:1.35em; position:relative; }
+.cyextv-zw > * { grid-area:1/1; place-self:center; }
+.cyextv-zw > img { max-height:28px; width:auto; height:auto; pointer-events:none; }
+.cyextv-zw.cyextv-external { display:inline-block; width:0; height:0; pointer-events:none; }
+.cyextv-external > img { position:absolute; left:var(--zw-x,-14px); top:var(--zw-y,0); translate:-50% -50%; max-width:none; }
 .${EMOTE_CLASS} { display: inline-grid; vertical-align: middle; margin: -0.3em 0.1em; line-height: 0; }
 .${EMOTE_CLASS} > img { grid-area: 1 / 1; max-height: 28px; width: auto; height: auto; place-self: center; }
 .${EMOTE_CLASS} > img.cyextv-over { pointer-events: none; }

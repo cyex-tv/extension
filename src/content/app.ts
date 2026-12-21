@@ -661,7 +661,7 @@ export class App {
     const fresh = !this.seen.has(message);
     // Earlier lines we drew from the chat history count like the backlog at load: never news.
     if (!arrived.has(message)) arrived.set(message, message.hasAttribute('data-cyextv-history') ? 0 : this.now());
-    const info = { sender: sender ?? null, login: fresh || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? textOf(body) : '', at: arrived.get(message)! };
+    const info = { sender: sender ?? null, login: fresh || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? featureText(body) : '', at: arrived.get(message)! };
     // The page bridge can attach the sender ID a frame after the text.
     // Presence consumes a pending local send only once, even on redraw.
     if (sender && !replay) this.presence?.message(info.login, sender, info.at);
@@ -676,7 +676,7 @@ export class App {
         if (r === true) changed = true;
       }
       // A feature rewrote the words: later features should judge what is shown.
-      if (changed && body) info.text = textOf(body);
+      if (changed && body) info.text = featureText(body);
     }
     if (sender) {
       this.placeBadges(message, sender);
@@ -1159,9 +1159,10 @@ export class App {
     if (!sel || sel.rangeCount === 0 || !e.clipboardData) return;
     const range = sel.getRangeAt(0);
     const frag = range.cloneContents();
-    const emotes = frag.querySelectorAll(`.${EMOTE_CLASS}`);
+    const emotes = frag.querySelectorAll(`.${EMOTE_CLASS}, .cyextv-zw`);
     if (emotes.length === 0) return;
     emotes.forEach((el) => el.replaceWith(this.doc.createTextNode((el as HTMLElement).dataset.text ?? '')));
+    frag.querySelectorAll('img[alt]:not(.cyextv-badges img)').forEach((img) => img.replaceWith(this.doc.createTextNode(img.getAttribute('alt')!)));
     const holder = this.doc.createElement('div');
     holder.append(frag);
     e.clipboardData.setData('text/plain', holder.textContent ?? '');
@@ -1199,7 +1200,7 @@ export class App {
     // Restore the exact token, including overlay names and modifiers. A new
     // app may have a different provider order, or the channel may now be off.
     if (restoreText) {
-      this.doc.querySelectorAll<HTMLElement>(`.${EMOTE_CLASS}[data-provider][data-text]`).forEach((el) => {
+      this.doc.querySelectorAll<HTMLElement>(`.${EMOTE_CLASS}[data-provider][data-text], .cyextv-zw[data-text]`).forEach((el) => {
         el.replaceWith(this.doc.createTextNode(el.dataset.text!));
       });
     }
@@ -1229,16 +1230,20 @@ export class App {
 }
 
 /** A message body's text as typed: drawn emotes count as their names. */
+function featureText(body: Element): string {
+  return textOf(body).replace(/\s+/g, ' ').trim();
+}
+
 export function textOf(body: Element): string {
   let out = '';
   const walk = (n: Node) => {
-    if (n instanceof Element && n.classList.contains(EMOTE_CLASS)) out += (n as HTMLElement).dataset.text ?? '';
+    if (n instanceof Element && (n.classList.contains(EMOTE_CLASS) || n.classList.contains('cyextv-zw'))) out += (n as HTMLElement).dataset.text ?? '';
     else if (n instanceof HTMLImageElement) out += n.alt;
     else if (n.nodeType === 3) out += n.nodeValue ?? '';
     else n.childNodes.forEach(walk);
   };
   walk(body);
-  return out.replace(/\s+/g, ' ').trim();
+  return out;
 }
 
 /** Notes when `id` was asked about, keeping at most SEEN_MAX entries (the oldest go first). */

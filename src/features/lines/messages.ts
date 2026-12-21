@@ -161,7 +161,7 @@ export function mentionStyle(): Feature {
 export function lineText(body: Element): string {
   let out = '';
   const walk = (n: Node) => {
-    if (n instanceof Element && n.classList.contains(EMOTE_CLASS)) out += (n as HTMLElement).dataset.text ?? '';
+    if (n instanceof Element && (n.classList.contains(EMOTE_CLASS) || n.classList.contains('cyextv-zw'))) out += (n as HTMLElement).dataset.text ?? '';
     else if (n instanceof Element && n.hasAttribute('data-cyextv')) return;
     else if (n instanceof HTMLImageElement) out += n.alt;
     else if (n.nodeType === 3) out += n.nodeValue ?? '';
