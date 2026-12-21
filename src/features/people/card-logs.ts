@@ -19,8 +19,8 @@ import { recentLines, recentUrl } from '../history';
 import { HISTORY_SERVICE_MAX } from '../../settings';
 import { fragments, parseIrc, toLine, readHistory, type HistoryLine } from '../history/irc';
 
-export type LineBadge = { label: string; src?: string };
-export type LineIdentity = { name?: string; badges?: LineBadge[] };
+export type LineBadge = { label: string; src?: string; key?: string };
+export type LineIdentity = { color?: string; name?: string; badges?: LineBadge[] };
 export type CardLine = LineIdentity & { id: string; at: number; parts: Part[]; deleted: boolean };
 export type SourceId = 'recent' | 'twitch' | 'logs';
 export type Failure = 'permission' | 'opted-out' | 'failed';
@@ -96,8 +96,9 @@ export const namesUrl = (id: string) => `${LOGS_BASE}/namehistory/${encodeURICom
 
 function cardLine(l: HistoryLine): CardLine {
   const parts = fragments(l.text, l.emotes).map((f): Part => (f.kind === 'emote' ? { text: f.name, emote: f.id } : { text: cleanText(f.text) }));
-  return { id: l.id, at: l.at, parts, deleted: l.deleted, name: l.displayName,
+  return { id: l.id, at: l.at, parts, deleted: l.deleted, name: l.displayName, ...(l.color ? { color: l.color } : {}),
     badges: l.badges.slice(0, 12).map(({name, version}) => ({
+      key: name + '/' + version,
       label: name === 'subscriber' && /^[1-9]\d{0,2}$/.test(version) ? 'Sub · ' + version + ' mo' : name.replaceAll('-', ' '),
     })) };
 }
@@ -271,6 +272,7 @@ export function lineRow(doc: Document, l: CardLine, find: Find, opts: RenderOpti
     const name = doc.createElement('bdi');
     name.className = 'cyextv-uc-name';
     name.textContent = l.name;
+    if (l.color && /^(?:#[a-f0-9]{6}|rgb\(\d{1,3}, ?\d{1,3}, ?\d{1,3}\))$/i.test(l.color)) name.style.color = l.color;
     body.append(name, ': ');
   }
   body.append(x);

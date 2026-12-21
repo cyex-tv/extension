@@ -276,6 +276,8 @@ describe('the user card', () => {
     expect(card.querySelectorAll('img[src*="/badges/v1/"]')).toHaveLength(1);
     expect(card.querySelector('.cyextv-tools a[title="7TV profile"]')).not.toBeNull();
     expect(card.querySelector('.cyextv-card-painted')).not.toBeNull();
+    expect(card.classList.contains('cyextv-log-paint')).toBe(true);
+    expect((card as HTMLElement).style.getPropertyValue('--cx-art')).toBe('linear-gradient(red, blue)');
     expect(card.querySelector('.cyextv-seven-logo')).not.toBeNull();
     expect(card.textContent).toContain('Followers132');
     expect(card.textContent).toContain('Created2020/04/02');

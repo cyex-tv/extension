@@ -305,10 +305,12 @@ describe('logs.cyex.app', () => {
 
 describe('the card’s list', () => {
   it('keeps the display name and badges recorded with each historical message', () => {
-    const raw = '@badges=moderator/1,subscriber/48;display-name=Vay;tmi-sent-ts=1764500000000;user-id=77 :vay!vay@vay.tmi.twitch.tv PRIVMSG #chan :hello';
+    const raw = '@badges=moderator/1,subscriber/48;color=#9ACD32;display-name=Vay;tmi-sent-ts=1764500000000;user-id=77 :vay!vay@vay.tmi.twitch.tv PRIVMSG #chan :hello';
     const {lines} = readLogLines({messages:[{raw}]});
     const row = lineRow(document, lines[0]!, () => undefined, {animations:'on', tooltips:true}, Date.now());
     expect(row.querySelector('bdi')?.textContent).toBe('Vay');
+    expect(row.querySelector('bdi')?.style.color).toBe('rgb(154, 205, 50)');
+    expect(lines[0]?.badges?.[1]?.key).toBe('subscriber/48');
     expect([...row.querySelectorAll('.cyextv-uc-tag')].map(t => t.textContent)).toEqual(['moderator','Sub · 48 mo']);
     expect(row.querySelector('.cyextv-uc-text')?.textContent).toBe('hello');
   });
@@ -585,5 +587,52 @@ describe('the menu over a site', () => {
     expect(merge(sync[STORAGE_KEY]).history.enabled).toBe(false);
     expect(sendMessage).toHaveBeenCalledWith({ type: 'release-unused' });
     expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'has-permission',ask:true }));
+  });
+});
+
+describe('native chat integration', () => {
+  it('opens the mentioned login with the original message ID and leaves links and email alone', async () => {
+    const { linkMentions } = await import('../src/features/lines/messages');
+    const { openMention } = await import('../src/main/react');
+    const row = document.createElement('div');
+    row.dataset.aTarget = 'chat-line-message';
+    row.dataset.cyextvMsgid = UUID1;
+    row.innerHTML = '<span class="mention-fragment">@Nora</span>, hey @user_2! x@y.com <a>@link</a>';
+    const onUsernameClick = vi.fn();
+    Object.assign(row, { __reactFiber$test: { return: { memoizedProps: { onUsernameClick } } } });
+    linkMentions(row);
+    linkMentions(row);
+    const buttons = row.querySelectorAll('button');
+    expect(buttons).toHaveLength(2);
+    expect(row.textContent).toBe('@Nora, hey @user_2! x@y.com @link');
+    expect(openMention(buttons[0]!)).toBe(true);
+    expect(onUsernameClick).toHaveBeenCalledWith('nora', 'chat_message', UUID1, 0);
+  });
+
+  it('picks the recorded sub tier and month from channel art and rejects untrusted URLs', async () => {
+    const { badgeCatalogue } = await import('../src/main/react');
+    const list = document.createElement('div');
+    const badge = { setID: 'subscriber', version: '48', image1x: 'https://static-cdn.jtvnw.net/badges/v1/' + UUID1 + '/1' };
+    Object.assign(list, { __reactFiber$test: { memoizedProps: {
+      globalBadgeData: { badges: [{ ...badge, image1x: 'https://example.org/' }] },
+      data: { user: { broadcastBadges: [badge, { ...badge, version: '49', image1x: 'https://example.org/' }] } },
+    } } });
+    const art = badgeCatalogue(list);
+    expect(art).toEqual({ 'subscriber/48': UUID1 });
+    const el = buildSection(document, 'vay', new MessageLog(), {
+      loading: false, lines: [{ id: UUID1, name: 'Vay', at: 1, parts: [], deleted: false, badges: [{ key: 'subscriber/48', label: 'Sub' }] }],
+      from: 'logs', more: false, busy: false, note: null, names: null,
+    }, { find: () => undefined, opts: { animations:'on', tooltips:true }, now: 0, artwork: () => art });
+    expect(el.querySelector('img')?.src).toBe(badge.image1x.slice(0, -1) + '2');
+  });
+
+  it('sizes a disabled gift control nested beside follow and whisper without touching the header', async () => {
+    const { markCardActions } = await import('../src/features/people/card-header');
+    const card = document.createElement('div');
+    card.innerHTML = '<button>Close</button><div><div><span><button disabled>Gift a Sub</button></span></div><div><div><button data-a-target="follow-button">Follow</button></div><div><button data-a-target="usercard-whisper-button">Whisper</button></div></div></div>';
+    markCardActions(card);
+    expect(card.querySelectorAll('.cyextv-card-action')).toHaveLength(3);
+    expect(card.querySelector('button:disabled')?.classList.contains('cyextv-card-action')).toBe(true);
+    expect(card.firstElementChild?.className).toBe('');
   });
 });

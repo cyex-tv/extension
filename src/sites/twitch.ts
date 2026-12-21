@@ -285,7 +285,7 @@ export const twitch: Site = {
     return message.hasAttribute('data-cyextv-shared');
   },
   mentions(message) {
-    return [...message.querySelectorAll('[data-a-target="chat-line-message-body"] .mention-fragment')];
+    return [...message.querySelectorAll('[data-a-target="chat-line-message-body"] :is(.mention-fragment,button[data-cyextv-at])')];
   },
   // Lighter chat and deck parity.
   chatRoots(doc) {

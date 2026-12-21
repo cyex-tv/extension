@@ -156,6 +156,10 @@ export class App {
         if (this.seventvCosmeticsOn() && this.seventvLooks?.seed(id, paint, badge)) this.relook([id]);
       },
       cardPaint: id => this.paintFor(id),
+      watchCardPaint: listener => {
+        this.cardListener = listener;
+        return () => { if (this.cardListener === listener) this.cardListener = undefined; };
+      },
       now: this.now,
       channel: () => this.channel,
       others: () => this.others(),
@@ -604,7 +608,9 @@ export class App {
   }
 
   /** A chatter's badge or paint changed: redraw those parts of their messages on screen. */
+  private cardListener: ((ids: string[]) => void) | undefined;
   private relook(userIds: string[]) {
+    this.cardListener?.(userIds);
     this.draw(this.linesFor(userIds), 'looks');
   }
 

@@ -74,8 +74,30 @@ function sevenLogo(doc: Document) {
 
 // Twitch uses both a wrapped action bar and direct buttons on compact cards.
 // Don't resize unrelated controls such as badge, avatar or header buttons.
+/** Twitch also ships a disabled gift control without a data target, nested in tooltip wrappers. */
+export function markCardActions(card: Element) {
+  const whisper = card.querySelector('[data-a-target="usercard-whisper-button"]');
+  const follow = card.querySelector('[data-a-target$="follow-button"],[data-test-selector$="follow-button"]');
+  if (!whisper || !follow) return;
+  for (let group = whisper.parentElement; group && group !== card; group = group.parentElement) {
+    if (!group.contains(follow)) continue;
+    if (group.querySelector('.viewer-card-header__banner,[data-cyextv-usercard],.cyextv-native-badges')) break;
+    const actions = [...group.querySelectorAll('button,[role="button"],a[href]')]
+      .filter(el => !el.closest('[role="menu"],[role="menuitem"]'));
+    if (actions.length > 6) break;
+    if (actions.length < 3) continue;
+    for (const action of actions) {
+      action.classList.add('cyextv-card-action');
+      for (let wrap = action.parentElement; wrap && wrap !== group; wrap = wrap.parentElement) {
+        wrap.classList.add('cyextv-action-wrap');
+      }
+    }
+    if (actions.some(a => a !== whisper && a !== follow && a.textContent?.trim() && !a.matches('[aria-label*="more" i]'))) break;
+  }
+}
+
 const ACTION = '.viewer-card :is(' + [
-  'button[data-a-target="follow-button"]', 'button[data-a-target="unfollow-button"]',
+  '.cyextv-card-action', 'button[data-a-target="follow-button"]', 'button[data-a-target="unfollow-button"]',
   'button[data-test-selector="follow-button"]', 'button[data-test-selector="unfollow-button"]',
   'button[data-a-target="usercard-whisper-button"]',
   'button[data-a-target*="gift" i]', 'button[data-test-selector*="gift" i]',
@@ -123,7 +145,7 @@ export const HEADER_CSS = `
 .viewer-card-header__banner .cyextv-pic-switch svg{width:11px;height:11px}
 .viewer-card-header__banner .cyextv-pic-switch::after{content:"";position:absolute;inset:-4px}
 .cyextv-streamer-avatars :is(.cyextv-picture,.cyextv-pic-switch){display:none!important}
-.viewer-card-header__display-name a.cyextv-card-painted{background-image:var(--cx-art);background-size:var(--cx-size,cover);background-repeat:var(--cx-repeat,no-repeat);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:var(--cx-ink);filter:var(--cx-shadow);font-weight:700}
+.viewer-card-header__display-name a.cyextv-card-painted,.viewer-card.cyextv-log-paint .cyextv-uc-name{background-image:var(--cx-art);background-size:var(--cx-size,cover);background-repeat:var(--cx-repeat,no-repeat);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:var(--cx-ink);filter:var(--cx-shadow);font-weight:700}
 .viewer-card:has([data-cyextv-cardfacts]) .viewer-card-drag-cancel:has(button img[src*="/badges/v1/"]) > div{padding:4px 9px!important}
 .viewer-card .cyextv-native-badges{display:flex!important;flex-wrap:wrap;gap:3px!important;height:auto!important;margin:2px 0!important}
 .viewer-card .cyextv-native-badges > div,.viewer-card .cyextv-native-badges button,.viewer-card .cyextv-native-badges button > div{width:18px!important;height:18px!important;min-width:0!important;min-height:0!important;border:0!important;padding:0!important;margin:0!important;background:transparent!important}
@@ -142,6 +164,8 @@ ${ACTION}{
 .viewer-card > button[data-a-target="follow-button"] + button[data-a-target="usercard-whisper-button"],
 .viewer-card > button[data-a-target="unfollow-button"] + button[data-a-target="usercard-whisper-button"]{margin-inline-start:4px}
 ${ACTION} > :is(span,div){display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;height:100%!important;min-height:0!important;max-height:26px!important;font-size:inherit!important;padding:0!important}
+.viewer-card .cyextv-action-wrap{display:inline-flex!important;align-items:center!important;height:26px!important;min-height:0!important;box-sizing:border-box!important}
+${ACTION} :is(span,div){font-size:inherit!important;line-height:16px!important;min-height:0!important;max-height:26px!important}
 ${ACTION} svg{width:16px!important;height:16px!important;flex:none}
 ${ACTION}:is([class*="ScButtonIcon"],[aria-label*="more" i]){min-width:28px!important;padding:0!important;color:inherit!important}
 ${ACTION}:is([class*="ScButtonIcon"],[aria-label*="more" i]) svg{width:20px!important;height:20px!important}
@@ -180,10 +204,13 @@ export class CardHeader {
   private probes = new Set<HTMLImageElement>();
   private profile = '';
 
+  private unwatch: (() => void) | undefined;
+  private hadLivePaint = false;
   private stopDrag: () => void;
   constructor(private ctx: FeatureContext, readonly banner: HTMLElement, private f: Facts,
     hooks: FactsHooks, private redraw: () => void) {
     this.stopDrag = cardDrag(banner);
+    this.unwatch = ctx.watchCardPaint?.(ids => { if (f.id && ids.includes(f.id)) redraw(); });
     const doc = ctx.doc;
     this.bar = doc.createElement('div');
     this.bar.className = 'cyextv-tools viewer-card-drag-cancel';
@@ -330,7 +357,8 @@ export class CardHeader {
     }
     const live = cardPaint?.(id);
     const p = this.seven?.paint ?? this.fallback?.paint;
-    const css = live?.css ?? p;
+    if (live) this.hadLivePaint = true;
+    const css = live?.css ?? (this.hadLivePaint ? null : p);
     const name = this.banner.querySelector<HTMLElement>('.viewer-card-header__display-name a');
     if (s.card.show.paint && css && name) {
       f.paint = live ? `${live.name} (${live.source})` : `${p!.name} (7TV)`;
@@ -340,13 +368,17 @@ export class CardHeader {
       this.hint.style.backgroundImage = css.backgroundImage || 'none';
       this.hint.style.backgroundColor = css.color || '#35353a';
       if (!this.hint.isConnected) this.banner.append(this.hint);
-      this.painted = name;
-      name.style.setProperty('--cx-art',css.backgroundImage || 'none');
-      name.style.setProperty('--cx-ink',css.backgroundImage ? 'transparent' : css.color || 'currentColor');
-      name.style.setProperty('--cx-shadow',css.filter || 'none');
-      name.style.setProperty('--cx-size',live?.css.backgroundSize || 'cover');
-      name.style.setProperty('--cx-repeat',live?.css.backgroundRepeat || 'no-repeat');
+      this.painted = this.banner.closest<HTMLElement>('.viewer-card') ?? name;
+      this.painted.classList.add('cyextv-log-paint');
+      this.painted.style.setProperty('--cx-art',css.backgroundImage || 'none');
+      this.painted.style.setProperty('--cx-ink',css.backgroundImage ? 'transparent' : css.color || 'currentColor');
+      this.painted.style.setProperty('--cx-shadow',css.filter || 'none');
+      this.painted.style.setProperty('--cx-size',live?.css.backgroundSize || 'cover');
+      this.painted.style.setProperty('--cx-repeat',live?.css.backgroundRepeat || 'no-repeat');
       name.classList.add('cyextv-card-painted');
+    } else if (this.painted) {
+      this.clearPaint();
+      f.paint = null;
     }
     const badge = this.seven?.badge ?? this.fallback?.badge;
     if (badge && /^https:\/\/cdn\.(7tv\.app|lilb\.dev)\//.test(badge.urls[0]) && !f.badges.some(b => b.src === badge.urls[0])) {
@@ -355,16 +387,23 @@ export class CardHeader {
   }
 
   stop() {
+    this.unwatch?.();
     this.stopDrag();
     this.closed = true;
     this.bar.remove();
     this.copy.remove();
     this.roles?.remove();
-    this.hint.remove();
     this.selector.remove();
     for (const img of this.pictures.values()) img.remove();
     for (const img of this.probes) img.onload = img.onerror = null;
-    this.painted?.classList.remove('cyextv-card-painted');
+    this.clearPaint();
+  }
+
+  private clearPaint() {
+    this.hint.remove();
+    this.banner.querySelector('.cyextv-card-painted')?.classList.remove('cyextv-card-painted');
+    this.painted?.classList.remove('cyextv-log-paint');
     for (const k of ['art','ink','shadow','size','repeat']) this.painted?.style.removeProperty('--cx-' + k);
+    this.painted = null;
   }
 }

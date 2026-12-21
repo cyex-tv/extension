@@ -105,24 +105,61 @@ export function lookOf(name: HTMLElement): Look | null {
   return color || paint ? { color: color === 'transparent' ? '' : color, paint, filter } : null;
 }
 
+
+/** Keep native fragments and link only plain @tokens, never emote names or links. */
+export function linkMentions(body: Element) {
+  const doc = body.ownerDocument;
+  const walker = doc.createTreeWalker(body, 4);
+  const nodes: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeValue?.includes('@') && !node.parentElement?.closest('a,button,[role="button"],[data-cyextv],code,.cyextv-zw')) nodes.push(node as Text);
+  }
+  for (const node of nodes) {
+    const fragment = doc.createDocumentFragment();
+    let offset = 0;
+    for (const match of node.data.matchAll(/(?:^|[\s([,>])@([a-z0-9_]{1,25})(?![\p{L}\p{N}_])/giu)) {
+      const login = match[1]!;
+      const end = match.index! + match[0].length;
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.dataset.cyextvAt = login.toLowerCase();
+      button.textContent = '@' + login;
+      fragment.append(node.data.slice(offset, end - login.length - 1), button);
+      offset = end;
+    }
+    if (offset) {
+      fragment.append(node.data.slice(offset));
+      node.replaceWith(fragment);
+    }
+  }
+}
+
 export function mentionStyle(): Feature {
   let ctx: FeatureContext | null = null;
   let style: HTMLStyleElement | null = null;
   const seen = new Map<string, Look>();
   return {
     id: 'mentionStyle',
-    enabled: (s) => s.lines.mentionStyle !== 'default',
+    enabled: () => true,
     start(c) {
       ctx = c;
       seen.clear();
       style = c.doc.createElement('style');
       style.id = 'cyextv-mentions';
-      style.textContent = MENTION_CSS;
+      style.textContent = MENTION_CSS + `
+        button[data-cyextv-at]{appearance:none;display:inline;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;-webkit-text-fill-color:inherit}
+        button[data-cyextv-at]:is(:hover,:focus-visible){text-decoration:underline}
+      `;
       (c.doc.head ?? c.doc.documentElement).append(style);
     },
     // After the paints and readable colours: the name element carries its final look.
     message(message, info) {
       if (!ctx?.site.mentions) return;
+      if (ctx.site.platform === 'twitch' && info.text.includes('@')) {
+        const body = ctx.site.body(message);
+        if (body) linkMentions(body);
+      }
+      if (ctx.settings.lines.mentionStyle === 'default') return;
       const name = ctx.site.nameElement(message);
       const look = name ? lookOf(name) : null;
       if (look && info.login) {
@@ -145,6 +182,7 @@ export function mentionStyle(): Feature {
       }
     },
     stop() {
+      ctx?.doc.querySelectorAll('button[data-cyextv-at]').forEach(n => n.replaceWith(n.textContent ?? ''));
       ctx?.doc.querySelectorAll<HTMLElement>(`[${MENTION}]`).forEach((n) => {
         n.removeAttribute(MENTION);
         for (const p of ['--cyextv-mc', '--cyextv-mp', '--cyextv-mf']) n.style.removeProperty(p);

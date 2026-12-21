@@ -139,7 +139,20 @@ export type CardView = {
   names: NameChange[] | null;
 };
 
+function readBadgeArt(doc: Document): Record<string, string> {
+  const list = doc.querySelector<HTMLElement>('[data-test-selector="chat-scrollable-area__message-container"]');
+  if (!list) return {};
+  list.dispatchEvent(new Event('cyextv-badge-catalogue', { bubbles: true }));
+  const raw = list.dataset.cyextvArt;
+  delete list.dataset.cyextvArt;
+  if (raw && raw.length < 1500000) {
+    try { return JSON.parse(raw) ?? {}; } catch { /* Text badges still work. */ }
+  }
+  return {};
+}
+
 export type SectionHooks = {
+  artwork?: () => Record<string, string>;
   find: Find;
   opts: { animations: FeatureContext['settings']['animations']; tooltips: boolean };
   now: number;
@@ -201,7 +214,19 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
     for (const l of fetched) {
       const local = snapshots.get(l.id);
       const line = { ...l, name: l.name || local?.name || login };
-      if (local?.badges?.length) line.badges = local.badges;
+      if (!line.color && local?.color) line.color = local.color;
+      const captured = local?.badges ?? [];
+      if (!line.badges || captured.some(b => b.src?.includes('/badges/v1/'))) {
+        if (captured.length) line.badges = captured;
+      } else if (line.badges.length && hooks.artwork) {
+        const art = hooks.artwork();
+        line.badges = line.badges.map(b => {
+          const id = b.key && art[b.key];
+          return typeof id === 'string' && /^[a-f0-9-]{36}$/i.test(id)
+            ? { ...b, src: 'https://static-cdn.jtvnw.net/badges/v1/' + id + '/2' } : b;
+        });
+      }
+      if (captured.length && line.badges !== captured) line.badges = [...(line.badges ?? []), ...captured];
       list.append(lineRow(doc, line, hooks.find, hooks.opts, hooks.now));
     }
   } else {
@@ -209,7 +234,7 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
     if (!entries.length) list.append(div(doc, 'cyextv-uc-empty', EMPTY));
     for (const e of entries) {
       if (hooks) {
-        list.append(lineRow(doc, { id: '', name:e.name ?? login, ...(e.badges ? { badges:e.badges } : {}), at: e.time, parts: [{ text: e.text }], deleted: false }, hooks.find, hooks.opts, hooks.now));
+        list.append(lineRow(doc, { ...e, id: e.id ?? '', name:e.name ?? login, at: e.time, parts: [{ text: e.text }], deleted: false }, hooks.find, hooks.opts, hooks.now));
         continue;
       }
       const row = div(doc, 'cyextv-uc-row');
@@ -269,6 +294,7 @@ export function usercardMessages(): Feature {
   // The section in the open card and what it was drawn with (to redraw when that changes).
   let shown: { el: HTMLElement; login: string; sig: string } | null = null;
   let lookup: Lookup | null = null;
+  let artwork: Record<string, string> | null = null;
   // A name click's "Logs" ask: whose logs to bring into view once their card shows, until when.
   let wanted: { login: string; until: number } | null = null;
   let onLogs: ((e: Event) => void) | null = null;
@@ -284,6 +310,7 @@ export function usercardMessages(): Feature {
   function hooks(c: FeatureContext, l: Lookup | null): SectionHooks {
     const id = l ? log.idOf(l.login) : null;
     return {
+      artwork: () => artwork ??= readBadgeArt(c.doc),
       find: (w) => c.index.find(w, id ?? undefined),
       opts: { animations: c.settings.animations, tooltips: c.settings.tooltips },
       now: c.now(),
@@ -392,6 +419,7 @@ export function usercardMessages(): Feature {
     const c = ctx;
     if (!c) return;
     const found = c.site.userCard(c.doc);
+    if (!found || shown?.login !== found.login) artwork = null;
     if (!found) {
       lookup = null;
       shown = null;
@@ -477,9 +505,11 @@ export function usercardMessages(): Feature {
         if (src.length <= 2048 && /^https:\/\//.test(src)) badges.push({ src, label: (img.alt || img.title).slice(0, 100) });
         if (badges.length >= 12) break;
       }
-      const name = ctx.site.nameElement(_m)?.textContent?.trim().slice(0,60) || info.login;
+      const author = ctx.site.nameElement(_m);
+      const color = _m.getAttribute('data-cyextv-chat-color') || (!author?.dataset.cyextvPaint && author?.style.color) || '';
+      const name = author?.textContent?.trim().slice(0,60) || info.login;
       const messageId = _m.getAttribute('data-cyextv-msgid') ?? _m.getAttribute('data-cyextv-history-id');
-      log.add(info.login, info.text, ctx.now(), { name, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}) });
+      log.add(info.login, info.text, ctx.now(), { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}) });
       if (info.sender && /^\d{1,20}$/.test(info.sender)) log.setId(info.login, info.sender);
       // While a card is open: its count, or the person it shows, may have changed.
       if (shown?.login === info.login && (!lookup?.view.lines?.length || lookup.view.from === 'recent')) {
