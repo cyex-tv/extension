@@ -8,6 +8,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: '0.1.3',
     date: '2026/12/21',
     items: [
+      'Zero-width emotes now sit on top of emoji, Twitch emotes and other extensions’ emotes too.',
       'Reply sits at the end of a Twitch message. Pin is at the top right for moderators. The Copy button is gone.',
       'Twitch chat does less work as new messages arrive. Usercards take up less space.',
       'See emote counts from this browser on your channel dashboard.',
