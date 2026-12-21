@@ -74,7 +74,7 @@ describe('settings', () => {
     expect(s.box).toEqual({ cheerConfirm: 1000, counter: true, countdown: true, drafts: true, flags: true });
     expect(s.alerts).toEqual({ liveSound: false, liveScope: 'all', liveChannels: [], bell: false });
     // Nothing new is asked for at defaults.
-    expect(allNeeds(DEFAULTS)).toEqual({ permissions: [], origins: ['https://logs.cyex.app/*'] });
+    expect(allNeeds(DEFAULTS)).toEqual({ permissions: [], origins: ['https://recent-messages.zneix.eu/*'] });
   });
 
   it('take anything stored and fall back per field', () => {

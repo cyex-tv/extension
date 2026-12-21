@@ -203,6 +203,32 @@ describe('pause chat', () => {
     f.stop!();
   });
 
+  it('explicit resume clears a manual scroll and Twitch pause together, even on empty chat', () => {
+    const viewport = document.createElement('div');
+    viewport.className = 'chat-list--default';
+    const native = document.createElement('button');
+    native.dataset.cxScrollNotice = '';
+    const clicked = vi.fn();
+    native.onclick = clicked;
+    document.body.append(viewport);
+    viewport.append(box, native);
+    chatList().replaceChildren();
+    const f = chatPause();
+    f.start!(fctx());
+    over(box);
+    box.dispatchEvent(new WheelEvent('wheel'));
+    top = 120;
+    box.dispatchEvent(new Event('scroll'));
+    const button = viewport.querySelector<HTMLButtonElement>(':scope > .cyextv-paused button')!;
+    over(button);
+    button.click();
+    expect(top).toBe(500);
+    expect(clicked).toHaveBeenCalledTimes(1);
+    over(box);
+    expect(viewport.querySelector('.cyextv-paused')).toBeNull();
+    f.stop!();
+  });
+
   it('leaves your own scrolling alone, and doesn’t jump back after it', () => {
     clock = 1_000_000;
     const f = chatPause();
@@ -852,7 +878,7 @@ describe('defaults as cyex deck', () => {
     expect(DEFAULTS.chat.pauseKey).toBe('alt');
     // Sounds and permission features stay off.
     expect(DEFAULTS.chat.mentionSound).toBe(false);
-    expect(DEFAULTS.history.enabled).toBe(false);
+    expect(DEFAULTS.history.enabled).toBe(true);
     expect(DEFAULTS.notify).toEqual({ mentions: false, onlyUnfocused: true, live: false });
   });
   it('what someone changed stays: settings are kept as a diff from the defaults', () => {

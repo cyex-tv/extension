@@ -6,8 +6,8 @@ const NATIVE = ':is(button[data-a-target="chat-reply-button"],button[data-test-s
 const BUTTON = 'button[data-cyextv-reply-action]';
 const LINE = '[data-a-target="chat-line-message"]';
 const CSS = `
-${LINE} ${BUTTON}{all:unset;box-sizing:border-box;display:inline-grid;place-items:center;vertical-align:middle;width:22px;height:16px;visibility:hidden;color:inherit;cursor:pointer;border-radius:3px}
-${LINE} ${BUTTON} svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+${LINE} ${BUTTON}{all:unset;box-sizing:border-box;display:inline-grid;place-items:center;vertical-align:middle;width:16px;height:16px;visibility:hidden;color:inherit;cursor:pointer;border-radius:50%}
+${LINE} ${BUTTON} svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 ${LINE}:has(${BUTTON}) ${NATIVE}{display:none!important}
 ${LINE}:has(${NATIVE}:enabled:not([aria-disabled="true"])) ${BUTTON}{visibility:visible;opacity:0;pointer-events:none}
 ${LINE}:is(:hover,:focus-within):has(${NATIVE}:enabled:not([aria-disabled="true"])) ${BUTTON}{opacity:.8;pointer-events:auto}

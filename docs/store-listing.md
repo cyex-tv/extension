@@ -44,7 +44,7 @@ Your choices:
 Privacy:
 - No sign-in. You can opt in to help estimate channel emote use. Only the platform, channel ID, emote IDs and totals are shared for this feature, without chat text or viewer names.
 - To load the right emotes and badges, it asks the providers' public APIs (api.cyex.tv, 7tv.io, api.betterttv.net, api.frankerfacez.com, and api.cyex.app for cyex deck badges) for the open channel's lists and the badges of the people chatting, without cookies. Optional Satorino badges use satorino.satos.cc. You can switch 7TV images to cdn.lilb.dev. If you enable 7TV presence, 7TV receives account and channel identifiers for cosmetics on join and public presence when you chat.
-- Recent history, link previews, translation, user card lookups, extra badge sets and desktop notifications are off until you switch them on; each asks the browser for its own permission then, and says in its setting what it sends where.
+- Recent history is selected by default. It starts when you allow browser access. You can grant or revoke optional lookups in settings.
 - Your settings stay in your browser's own storage.
 
 Free and open source (AGPL-3.0): https://github.com/cyex-tv/extension
@@ -62,8 +62,8 @@ Chrome: Social & Communication. Firefox: Social & Communication.
 - Host access to the providers' APIs loads emote and badge lists. On Twitch usercards the extension can look up a custom profile picture by Twitch ID on cyex.tv and request public cosmetics by login from 7TV. You can turn off profile pictures and other card features under Users → Usercard.
 
 Optional, asked for only when you switch the feature on in the settings (nothing at install):
-- `recent-messages.zneix.eu`: Recent history. Gets the last messages of the Twitch chat you open (the channel's name is sent).
-- `logs.cyex.app`: Recent history's "Fill gaps from logs.cyex.app". Gets a channel's recent public chat lines when the history service has none.
+- `recent-messages.zneix.eu`: Recent chat and usercards. Sends the channel name and filters messages in your browser.
+- `logs.cyex.app`: Optional older channel messages, user messages and earlier names. Sends a channel name for chat and a username or user ID for individual lookups.
 - `embed.cyex.app` and `braize.pajlada.com`: Link previews. The link you hover in chat is sent to the preview source you picked (cyex's resolver, with Chatterino's for other sites, or Chatterino's alone), which answers with its title and picture. The extension never opens the link itself.
 - `translate.googleapis.com`: the Translate button. Sends the one message you pressed it on to Google Translate.
 - `notifications`: desktop notifications when someone mentions you, or (if you switch it on) when a channel you follow on Twitch goes live or new items show under Twitch's notification bell. Shown by your system; nothing is sent anywhere.

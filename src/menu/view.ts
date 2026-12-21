@@ -452,7 +452,8 @@ export class Menu {
 
   /** Scrolls the content to a sub-page of the open category (opening it first if needed). */
   focusUsercard(key: string): void {
-    this.jumpTo('users', 'usercard', false);
+    if (key.startsWith('history.') || key === 'chat.scrollback') this.jumpTo('chat', 'history', false);
+    else this.jumpTo('users', 'usercard', false);
     const row = [...this.content.querySelectorAll<HTMLElement>('[data-setting]')].find(n => n.dataset.setting === key);
     if (!row) return;
     const focus = row.querySelector<HTMLElement>('button:not([disabled]),input:not([disabled]),[tabindex="0"]') ?? row;

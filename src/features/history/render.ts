@@ -12,6 +12,9 @@ export const HISTORY_CLASS = 'cyextv-history';
 export const HISTORY_CSS = `
 .${HISTORY_CLASS} { padding: 4px 0 2px; }
 .${HISTORY_CLASS}-head, .${HISTORY_CLASS}-foot { display: flex; align-items: center; gap: 8px; padding: 2px 20px; color: color-mix(in srgb, currentColor 62%, transparent); font-size: 12px; line-height: 18px; }
+.${HISTORY_CLASS}-head{flex-wrap:wrap}
+.${HISTORY_CLASS}-head button{flex-basis:100%;font:600 12px/18px system-ui;color:inherit;text-decoration:underline;cursor:pointer}
+.${HISTORY_CLASS}-head button:disabled{text-decoration:none;cursor:default}
 .${HISTORY_CLASS}-foot::before, .${HISTORY_CLASS}-foot::after { content: ''; flex: 1; border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
 .${HISTORY_CLASS} [data-cyextv-history] { opacity: .62; padding: 4px 20px; overflow-wrap: anywhere; }
 .${HISTORY_CLASS} [data-cyextv-history]:hover, .${HISTORY_CLASS} [data-cyextv-history]:focus-within { opacity: .9; }
@@ -41,6 +44,7 @@ export function lineElement(doc: Document, l: HistoryLine, deleted: DeletedStyle
   const row = doc.createElement('div');
   row.className = `chat-line__message${l.action ? ` ${HISTORY_CLASS}-action` : ''}`;
   row.setAttribute('data-cyextv-history', '');
+  if (l.id) row.setAttribute('data-cyextv-history-id', l.id);
   if (l.deleted) row.setAttribute('data-deleted', deleted === 'faded' ? 'faded' : 'strike');
   if (l.at) row.title = `Earlier message, ${time(l.at)}`;
   if (l.reply) row.append(span(doc, l.kind === 'notice' ? `${HISTORY_CLASS}-notice` : `${HISTORY_CLASS}-reply`, l.reply.login ? `Replying to @${l.reply.login}: ${clean(l.reply.text)}` : clean(l.reply.text)));

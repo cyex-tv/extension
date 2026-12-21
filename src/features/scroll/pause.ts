@@ -19,6 +19,7 @@ export const AT_BOTTOM_PX = 30;
 
 const CSS = `
 .${PILL}{position:sticky;bottom:0;height:0;display:flex;align-items:flex-start;justify-content:center;z-index:3;pointer-events:none}
+.chat-list--default > .${PILL}{position:absolute;inset:auto 0 0}
 .${PILL}>button{pointer-events:auto;transform:translateY(calc(-100% - 8px));padding:4px 10px;border:0;border-radius:3px;font:600 12px/1.4 system-ui;white-space:nowrap;color:#fff;background:rgba(20,20,22,.88);box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
 .${PILL}>button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 html[${ATTR}] :is(.chat-paused-footer,[data-a-target="chat-paused-footer"],[class*="chat-paused-footer"]){display:none!important}
@@ -66,6 +67,9 @@ export function chatPause(): Feature {
   const anchorIn = (b: HTMLElement): HTMLElement | null => {
     const list = ctx?.site.chatList(ctx.doc);
     if (!list) return null;
+    const history = list.previousElementSibling;
+    if (history?.classList.contains('cyextv-history') && history.getBoundingClientRect().bottom > b.getBoundingClientRect().top)
+      return list as HTMLElement;
     for (const m of ctx!.site.messages(list)) {
       const el = m as HTMLElement;
       if (el.offsetTop + el.offsetHeight > b.scrollTop) return el;
@@ -106,7 +110,8 @@ export function chatPause(): Feature {
 
   const drawPill = () => {
     if (!ctx || !pinned) return;
-    const list = pill?.isConnected ? pill.previousElementSibling : ctx.site.chatList(ctx.doc);
+    if (pill?.isConnected) { pill.firstElementChild!.textContent = pausedText(count); return; }
+    const list = ctx.site.chatList(ctx.doc);
     if (!list) return;
     if (!pill) {
       pill = ctx.doc.createElement('div');
@@ -117,13 +122,13 @@ export function chatPause(): Feature {
       b.title = 'Back to live chat';
       b.addEventListener('click', (e) => {
         e.preventDefault();
-        hoverOff = true;
-        reasons.clear();
-        end();
+        resume(true);
       });
       pill.append(b);
     }
-    if (pill.previousElementSibling !== list) list.after(pill);
+    const viewport = box?.closest('.chat-list--default');
+    if (viewport && viewport !== box) viewport.append(pill);
+    else list.after(pill);
     pill.firstElementChild!.textContent = pausedText(count);
   };
 
@@ -175,7 +180,36 @@ export function chatPause(): Feature {
       nextLookup = time + 500;
       box = ctx.site.chatScroller?.(ctx.doc) ?? null;
     }
-    return !!box && box.contains(t);
+    return !!box && (box.contains(t) || !!box.closest('.chat-list--default')?.contains(t));
+  };
+  // Explicit resume overrides a manual scroll. Release our pin before asking
+  // Twitch to clear its own backlog, then follow the reconciled list once.
+  let resumeFrame = 0;
+  const cancelResume = () => {
+    if (resumeFrame) ctx?.doc.defaultView?.cancelAnimationFrame(resumeFrame);
+    resumeFrame = 0;
+  };
+  const resume = (notify: boolean) => {
+    if (!ctx) return;
+    const target = ctx.site.chatScroller?.(ctx.doc);
+    hoverOff = true;
+    reasons.clear();
+    userMoved = false;
+    userUntil = 0;
+    end();
+    if (!target) return;
+    if (notify) target.closest('.chat-list--default')?.querySelector<HTMLElement>(
+      'button[data-cx-scroll-notice],[role="button"][data-cx-scroll-notice],button[data-a-target="chat-paused-footer"]'
+    )?.click();
+    target.scrollTop = target.scrollHeight;
+    cancelResume();
+    resumeFrame = ctx.doc.defaultView?.requestAnimationFrame(() => {
+      resumeFrame = 0;
+      if (!pinned && target.isConnected) target.scrollTop = target.scrollHeight;
+    }) ?? 0;
+  };
+  const nativeClick = (e: Event) => {
+    if (e.isTrusted && e.target instanceof Element && e.target.closest('[data-cx-scroll-notice],[data-a-target="chat-paused-footer"],.chat-paused-footer')) resume(false);
   };
   const onOver = (e: Event) => {
     if (!ctx?.settings.chat.pauseOnHover) return;
@@ -218,6 +252,9 @@ export function chatPause(): Feature {
     start(c) {
       ctx = c;
       current = { set };
+      hoverOff = false;
+      c.doc.addEventListener('click', nativeClick, true);
+      c.doc.addEventListener('wheel', cancelResume, {capture:true, passive:true});
       style = c.doc.createElement('style');
       style.id = STYLE_ID;
       style.textContent = CSS;
@@ -244,6 +281,9 @@ export function chatPause(): Feature {
     },
     stop() {
       const c = ctx;
+      cancelResume();
+      c?.doc.removeEventListener('click', nativeClick, true);
+      c?.doc.removeEventListener('wheel', cancelResume, true);
       reasons.clear();
       end();
       if (stillTimer) clearTimeout(stillTimer);
