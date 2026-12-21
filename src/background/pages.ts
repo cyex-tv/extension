@@ -21,7 +21,7 @@ export function menuPermissions() {
       if (!api || typeof m.key !== 'string' || !needsPermission(m.key)) return false;
       const spec = permissionSpec(m.key, merge(m.settings));
       pending.delete(tab);
-      if (!spec.permissions?.length && !spec.origins?.length) return true;
+      if (!spec.permissions?.length && !spec.origins?.length && !spec.data_collection?.length) return true;
       // No await before request. A rejection can mean no user activation,
       // whereas a resolved false is a refusal and must never prompt again.
       if (!ext().runtime.getURL('').startsWith('moz-extension:')) {

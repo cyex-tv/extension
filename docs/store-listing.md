@@ -42,7 +42,7 @@ Your choices:
 - With the 7TV, BTTV or FFZ extension installed, that provider is left to it unless you say otherwise.
 
 Privacy:
-- No account, no sign-in, no tracking, no analytics.
+- No sign-in. You can opt in to help estimate channel emote use. Only the platform, channel ID, emote IDs and totals are shared for this feature, without chat text or viewer names.
 - To load the right emotes and badges, it asks the providers' public APIs (api.cyex.tv, 7tv.io, api.betterttv.net, api.frankerfacez.com, and api.cyex.app for cyex deck badges) for the open channel's lists and the badges of the people chatting, without cookies. Optional Satorino badges use satorino.satos.cc. You can switch 7TV images to cdn.lilb.dev. If you enable 7TV presence, 7TV receives account and channel identifiers for cosmetics on join and public presence when you chat.
 - Recent history, link previews, translation, user card lookups, extra badge sets and desktop notifications are off until you switch them on; each asks the browser for its own permission then, and says in its setting what it sends where.
 - Your settings stay in your browser's own storage.

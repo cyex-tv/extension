@@ -101,7 +101,8 @@ ext().storage.onChanged.addListener((changes, area) => {
   listsChanged(localLists, changes, area);
 });
 
-window.addEventListener('pagehide', () => app?.usage?.flush());
+window.addEventListener('pagehide', () => app?.usage?.suspend());
+window.addEventListener('pageshow', () => app?.usage?.resume());
 void notes.load(ext().storage.local);
 void loadLists(localLists, ext().storage.local);
 const loadedHidden = hiddenEmotes.load(ext().storage.local);

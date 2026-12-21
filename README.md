@@ -10,7 +10,9 @@ Phase 8 of the [platform plan](https://github.com/cyex-tv/platform) is in progre
 
 ## Channel dashboard
 
-Counting starts only when you enable it for a channel at cyex.tv/me/settings/dashboard. Keep live chat open in that browser. One tab at a time reports rendered cyexTV channel emotes to the local extension. The dashboard can read or clear those totals. No message text or viewer identities are stored for this feature. Counts cover the latest 30 UTC days, up to 2,000 distinct emotes per channel per day. Inactive records are pruned on the next update. Clearing stops counting.
+**Channel estimate** is optional on both sides. Owners enable it on the dashboard. Viewers can enable **Help count channel emotes** in Emotes. The extension checks in with the platform and channel ID. One selected device sends emote IDs and totals about every 22 seconds, without cookies, message text or viewer names. The owner can clear the last 30 UTC days. Offline periods, handoffs and filters can leave gaps.
+
+**This browser** stays separate. Counting starts only when you enable it for a channel at cyex.tv/me/settings/dashboard. Keep live chat open in that browser. One tab at a time reports rendered cyexTV channel emotes to the local extension. The dashboard can read or clear those totals. No message text or viewer identities are stored for this feature. Counts cover the latest 30 UTC days, up to 2,000 distinct emotes per channel per day. Inactive records are pruned on the next update. Clearing stops counting.
 
 ## Build
 
