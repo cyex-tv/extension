@@ -8,7 +8,7 @@ export type Source = { src: string; set: string };
 /** What a picture can show; the one drawn now depends on whether motion is paused. */
 export type Pair = { moving: Source; still: Source };
 
-export const MOVING_SELECTOR = '.cyextv-emote img[data-cyextv-moving], .cyextv-badges img[data-cyextv-moving]';
+export const MOVING_SELECTOR = '.cyextv-zw img[data-cyextv-moving], .cyextv-emote img[data-cyextv-moving], .cyextv-badges img[data-cyextv-moving]';
 
 function show(img: HTMLImageElement, s: Source): void {
   img.srcset = s.set;

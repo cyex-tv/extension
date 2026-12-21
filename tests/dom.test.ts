@@ -3,7 +3,7 @@
 // 2026/11/17), and the app's flow with a fake site and fake APIs.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderEmotes } from '../src/chat/render';
-import { App } from '../src/content/app';
+import { App, textOf } from '../src/content/app';
 import type { Emote } from '../src/providers/types';
 import { DEFAULTS, type Settings } from '../src/settings';
 import { loginFromPath, type Site } from '../src/sites/index';
@@ -123,6 +123,60 @@ describe('the app', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     delete document.documentElement.dataset.cyextvOthers;
+  });
+
+  it.each(['😀','🇩🇪','👩‍👩‍👧‍👦','👍🏾'])('stacks on %s, copies and restores the original text', (glyph) => {
+    const app = new App({ site: site(null), fetch: apis.fetch, settings: settings(), sockets: null });
+    const body = document.createElement('div');
+    document.body.append(body);
+    const input = glyph + '  Hat   Cap+w';
+    body.textContent = input;
+    const find = (name: string) => ['Hat','Cap'].includes(name) ? emote(name, { provider: name === 'Hat' ? '7tv' : 'cyextv', zeroWidth: true }) : undefined;
+    const draw = () => renderEmotes(body, find, '', { animations: 'off', tooltips: true, modifiers: 'all' });
+    expect(draw()).toBe(1);
+    expect(draw()).toBe(0);
+    expect(body.querySelectorAll('.cyextv-zw .cyextv-over')).toHaveLength(2);
+    expect(body.querySelector('[data-mod="w"]')).toBeTruthy();
+    expect(textOf(body)).toBe(input);
+    const range = document.createRange();
+    range.selectNodeContents(body);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(range);
+    const setData = vi.fn();
+    const event = Object.assign(new Event('copy'), { clipboardData: { setData } });
+    app['copy'](event as unknown as ClipboardEvent);
+    expect(setData).toHaveBeenCalledWith('text/plain', input);
+    app.stop({ restoreText: true });
+    expect(body.textContent).toBe(input);
+  });
+
+  it.each(['<img alt="LUL">', '<button data-a-target="emote-name"><img alt="LUL"></button>', '<span class="seventv-emote"><img alt="LUL"></span>', '<span data-emote-id="1"><img alt="LUL"></span>'])('keeps the foreign base intact in %s', (markup) => {
+    const body = document.createElement('div');
+    body.innerHTML = markup + '<span>  Hat Hat</span>';
+    const base = body.firstChild;
+    const draw = () => renderEmotes(body, () => emote('Hat', { zeroWidth: true }), '', { animations: 'off', tooltips: true });
+    expect(draw()).toBe(1);
+    expect(draw()).toBe(0);
+    expect(body.firstChild).toBe(base);
+    expect(body.querySelectorAll('.cyextv-external img')).toHaveLength(2);
+    expect(textOf(body)).toBe('LUL  Hat Hat');
+  });
+
+  it.each(['', '😀 then ', '<a><img alt="x"></a>', '<span class="mention-fragment">@name</span>'])('keeps a standalone overlay after %s', (before) => {
+    const body = document.createElement('div');
+    body.innerHTML = before + ' Hat';
+    renderEmotes(body, w => w === 'Hat' ? emote(w, { zeroWidth: true }) : undefined, 'a,.mention-fragment', { animations: 'off', tooltips: true });
+    expect(body.querySelector('.cyextv-emote[data-name="Hat"]')).toBeTruthy();
+  });
+
+  it.each(['cyextv', '7tv'] as const)('adds a late overlay to an earlier %s node', (provider) => {
+    const body = document.createElement('div');
+    body.textContent = 'Base  Hat';
+    const opts = { animations: 'off', tooltips: true } as const;
+    renderEmotes(body, w => w === 'Base' ? emote(w, { provider }) : undefined, '', opts);
+    renderEmotes(body, w => w === 'Hat' ? emote(w, { zeroWidth: true, provider: provider === '7tv' ? 'cyextv' : '7tv' }) : undefined, '', opts);
+    expect(body.querySelectorAll('.cyextv-emote .cyextv-over')).toHaveLength(1);
+    expect(textOf(body)).toBe('Base  Hat');
   });
 
   it('loads globals and the channel, then rewrites a message', async () => {

@@ -249,3 +249,7 @@ In **Users → Usercard**, Profile pictures tries cyex.tv and then 7TV. The pict
 Under **Emotes and badges → Providers**, enable Satorino to show equipped badges from the public feed. 7TV images use cdn.7tv.app unless you select the cdn.lilb.dev mirror. Twitch viewers can opt in to 7TV presence with 7TV cosmetics enabled. It requests cosmetics privately on join and publishes presence after you chat. The official 7TV extension takes priority for presence when detected.
 
 Under **Extension → Look**, Rounded keeps Twitch’s native corners and rounds the extension controls by default. Sharp gives the extension and Twitch smaller corners across navigation, avatars, cards, search, menus and chat. The Twitch accent setting recolors the brand palette, including buttons, links, selected tabs and Creator Dashboard controls. You can also round the chat buttons in Rounded mode. Changes take effect without a reload. Kick keeps its own controls.
+
+### Zero-width emotes
+
+Zero-width emotes stack on emoji, native Twitch and Kick emotes, and emote images from other extensions. The original image keeps its own hover and click actions. Hover an emoji stack to see its overlay names. A word, link or mention breaks the stack. Copying keeps the original names and spaces.

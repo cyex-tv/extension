@@ -14,7 +14,7 @@ const emote = (name: string, provider: ProviderId = '7tv', zeroWidth = false): E
 const set = (provider: ProviderId, scope: EmoteSet['scope'], ...emotes: Emote[]): EmoteSet => ({ provider, scope, emotes });
 
 /** Tokens in short form: text as is, emotes as [name+overlays]. */
-const show = (tokens: Token[]) => tokens.map((t) => (t.kind === 'text' ? t.text : `[${[t.emote.name, ...t.overlays.map((o) => o.name)].join('+')}]`)).join('');
+const show = (tokens: Token[]) => tokens.map((t) => (t.kind === 'text' ? t.text : `[${[t.kind === 'emoji' ? t.glyph : t.emote.name, ...t.overlays.map((o) => o.name)].join('+')}]`)).join('');
 
 describe('tokenize', () => {
   const known = new Map([emote('catJAM'), emote('Kappa'), emote('RainTime', '7tv', true), emote('ffzX', 'ffz', true)].map((e) => [e.name, e]));
