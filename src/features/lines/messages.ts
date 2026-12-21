@@ -2,11 +2,9 @@
 // - day separators: a thin line with the date (2026/11/30) on the first message of a new day;
 // - /me style: Twitch draws /me lines in the chatter's colour; italic, both, or neither instead;
 // - mention style: @mentions in the mentioned chatter's colour, or with their name paint;
-// - copy button: in the line's hover row, copies the text (Shift: "[14:03] Name: text");
 // - hide shared chat: Twitch lines from the other channels of a shared chat session.
 // Only our own nodes, attributes, inline custom properties and CSS: the site's text is untouched.
 import { EMOTE_CLASS } from '../../chat/render';
-import { addAction, removeActions, useActionStyles } from '../actions/row';
 import type { MeStyle } from '../chat-settings';
 import type { Feature, FeatureContext } from '../types';
 
@@ -171,63 +169,6 @@ export function lineText(body: Element): string {
   };
   walk(body);
   return out.replace(/\s+/g, ' ').trim();
-}
-
-/** What Shift+copy gives: `[14:03] Name: text`. */
-export function fullLine(at: number, name: string, text: string): string {
-  const d = new Date(at);
-  return `[${pad(d.getHours())}:${pad(d.getMinutes())}] ${name}: ${text}`;
-}
-
-const COPY_ICON = 'M8 8h12v12H8zM16 8V4H4v12h4';
-const DONE_ICON = 'M20 6 9 17l-5-5';
-
-export function copyButton(): Feature {
-  let ctx: FeatureContext | null = null;
-  const times = new WeakMap<Element, number>();
-  return {
-    id: 'copyButton',
-    enabled: (s) => s.lines.copyButton,
-    start(c) {
-      ctx = c;
-      useActionStyles(c.doc, c.site.messageSelector);
-    },
-    message(message, info) {
-      if (!ctx || !ctx.site.body(message)) return;
-      times.set(message, info.at);
-      const button = addAction(message, {
-        id: 'copy',
-        label: 'Copy message (Shift: with time and name)',
-        icon: COPY_ICON,
-        run: () => {},
-      });
-      // The row's own click handler runs `run`; this one sees Shift.
-      button.addEventListener('click', (e) => {
-        if (!ctx) return;
-        const body = ctx.site.body(message);
-        if (!body) return;
-        const text = lineText(body);
-        const name = ctx.site.nameElement(message)?.textContent?.trim() || ctx.site.login(message) || '';
-        const out = e.shiftKey ? fullLine(times.get(message) || ctx.now(), name, text) : text;
-        void ctx.doc.defaultView?.navigator.clipboard?.writeText(out).then(
-          () => {
-            const path = button.querySelector('path');
-            path?.setAttribute('d', DONE_ICON);
-            button.setAttribute('aria-label', 'Copied');
-            setTimeout(() => {
-              path?.setAttribute('d', COPY_ICON);
-              button.setAttribute('aria-label', 'Copy message (Shift: with time and name)');
-            }, 1200);
-          },
-          () => {},
-        );
-      });
-    },
-    stop() {
-      if (ctx) removeActions(ctx.doc, 'copy');
-      ctx = null;
-    },
-  };
 }
 
 const SHARED_CSS = '[data-cyextv-shared]{display:none!important}';

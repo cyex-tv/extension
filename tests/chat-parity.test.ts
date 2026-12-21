@@ -1,3 +1,4 @@
+import { inlineReply } from '../src/features/actions/reply';
 // @vitest-environment jsdom
 // Chat parity (phase 5a): names, name clicks, scroll marks, similar messages, badge highlights,
 // the message box (quick replies, custom commands, Ctrl+Enter, the duplicate bypass, command and
@@ -30,7 +31,7 @@ import { aliasTitle, emoteAliases, setAlias } from '../src/features/emotes/alias
 import { emoteLooksCss } from '../src/features/emotes/looks';
 import { badgeHighlights, badgeMatch, highlightLookCss } from '../src/features/highlights/badges';
 import { tickAt, scrollMarks } from '../src/features/lines/marks';
-import { copyButton, dayLabel, daySeparators, fullLine, hideShared, lineText, meCss, meStyle, mentionStyle } from '../src/features/lines/messages';
+import { dayLabel, daySeparators, hideShared, lineText, meCss, meStyle, mentionStyle } from '../src/features/lines/messages';
 import { alike, distance, similarMessages, similarity } from '../src/features/lines/similar';
 import { clickKey, nameClicks } from '../src/features/names/clicks';
 import { nameDisplay, nameLook } from '../src/features/names/display';
@@ -125,7 +126,7 @@ describe('settings', () => {
 
   it('every new feature is in the feature list', () => {
     const ids = FEATURES.map((f) => f().id);
-    for (const id of ['nameDisplay', 'nameClicks', 'scrollMarks', 'similar', 'badgeHighlights', 'highlightLook', 'composerSend', 'quickReplies', 'emoteSuggest', 'emoteLooks', 'emoteAliases', 'daySeparators', 'meStyle', 'mentionStyle', 'copyButton', 'hideShared']) expect(ids).toContain(id);
+    for (const id of ['nameDisplay', 'nameClicks', 'scrollMarks', 'similar', 'badgeHighlights', 'highlightLook', 'composerSend', 'quickReplies', 'emoteSuggest', 'emoteLooks', 'emoteAliases', 'daySeparators', 'meStyle', 'mentionStyle', 'inlineReply', 'hideShared']) expect(ids).toContain(id);
   });
 });
 
@@ -579,23 +580,32 @@ describe('line looks', () => {
     expect(mention.hasAttribute('data-cyextv-mention')).toBe(false);
   });
 
-  it('copy gives the text as typed, Shift with time and name', async () => {
-    const write = vi.fn(async () => {});
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
-    const f = copyButton();
+  it('delegates a single inline reply to the current native control and cleans up', () => {
+    const f = inlineReply();
+    expect(f.enabled(withS({ chat: { ...DEFAULTS.chat, hide: { ...DEFAULTS.chat.hide, replyButton: true } } }))).toBe(false);
     f.start!(ctx(twitch));
-    const m = say(f, 'hello there', 'nora', { at: new Date(2026, 10, 30, 14, 3).getTime() });
-    const button = m.querySelector<HTMLButtonElement>('[data-action="copy"]')!;
-    button.click();
-    expect(write).toHaveBeenLastCalledWith('hello there');
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
-    expect(write).toHaveBeenLastCalledWith('[14:03] nora: hello there');
-    expect(fullLine(0, 'a', 'b')).toMatch(/^\[\d\d:\d\d\] a: b$/);
+    const m = say(f, 'hello');
+    const reply = m.querySelector<HTMLButtonElement>('[data-cyextv-reply-action]')!;
+    expect(twitch.body(m)?.nextElementSibling).toBe(reply);
+    expect(m.querySelector('[data-action="copy"]')).toBeNull();
+    const native = document.createElement('button');
+    native.dataset.aTarget = 'chat-reply-button';
+    const act = vi.fn();
+    native.onclick = act;
+    m.append(native);
+    reply.click();
+    native.disabled = true;
+    reply.click();
+    expect(act).toHaveBeenCalledTimes(1);
+    f.stop!();
+    expect(reply.isConnected).toBe(false);
+    expect(native.isConnected).toBe(true);
+  });
+
+  it('reads emotes as typed without including line controls', () => {
     const body = document.createElement('span');
     body.innerHTML = `hi <span class="${EMOTE_CLASS}" data-text="KEKW"><img alt="x"></span><span data-cyextv>tag</span>`;
     expect(lineText(body)).toBe('hi KEKW');
-    f.stop!();
-    expect(m.querySelector('[data-action="copy"]')).toBeNull();
   });
 
   it('hiding shared chat is CSS on Twitch only', () => {

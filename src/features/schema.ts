@@ -19,7 +19,6 @@ const lines: Section = {
   items: [
     { kind: 'toggle', key: 'lines.daySeparators', label: 'Day separators', hint: 'A line with the date when a new day starts.' },
     { kind: 'toggle', key: 'lines.scrollMarks', label: 'Scroll marks', hint: 'Ticks on the chat’s edge at mentions and highlights. Click one to jump there.' },
-    { kind: 'toggle', key: 'lines.copyButton', label: 'Copy button', hint: 'In the buttons a line shows on hover. Shift copies with the time and name.' },
     {
       kind: 'choice',
       key: 'lines.meStyle',
@@ -196,7 +195,7 @@ const emoteLooks: Section = {
   title: 'Effects and unlisted',
   items: [
     { kind: 'toggle', key: 'emoteFx.effects', label: 'Emote effects', hint: 'BTTV’s w! h! v! z! before an emote, and FFZ’s flip, rotate and grow emotes.' },
-    { kind: 'toggle', key: 'emoteFx.modifiers', label: 'Emote modifiers', hint: 'cyex.tv�s KEKW+w, catJAM+f+rb: flip, stretch, spin and more, when the channel allows them.' },
+    { kind: 'toggle', key: 'emoteFx.modifiers', label: 'Emote modifiers', hint: 'cyex.tv’s KEKW+w, catJAM+f+rb: flip, stretch, spin and more, when the channel allows them.' },
     {
       kind: 'choice',
       key: 'emoteFx.unlisted',

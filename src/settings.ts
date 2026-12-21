@@ -485,7 +485,7 @@ const MAX_FOLLOW_MINUTES = 129_600;
 
 export const MOD_DEFAULTS: ModSettings = {
   enabled: true,
-  buttons: ['delete', 'timeout', 'ban'],
+  buttons: ['delete', 'timeout', 'ban', 'pin'],
   slider: true,
   timeouts: [60, 600, 3600, 86400],
   usercardBar: true,

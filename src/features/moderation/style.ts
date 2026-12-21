@@ -23,6 +23,13 @@ export function modCss(m: ModSettings): string {
 .cyextv-mod-btn{all:unset;box-sizing:border-box;width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;cursor:pointer;color:inherit;opacity:.55}
 .cyextv-mod-btn:hover{opacity:1;background:${HAIR}}
 .cyextv-mod-btn[data-cyextv-mod-act="ban"]:hover{color:${DANGER}}
+@layer cyextv-anchor { :where([data-a-target="chat-line-message"]:has(> [data-cyextv-pin])) { position:relative } }
+[data-a-target="chat-line-message"]:has(> [data-cyextv-pin]){padding-inline-end:26px}
+[data-a-target="chat-line-message"] > button[data-cyextv-pin]{position:absolute;inset-block-start:0;inset-inline-end:2px;width:24px;height:24px}
+@media (hover:hover){
+  [data-a-target="chat-line-message"]:not(:hover,:focus-within) > button[data-cyextv-pin]{opacity:0;pointer-events:none}
+}
+[data-a-target="chat-line-message"]:has(> [data-cyextv-pin]) :is(button[data-a-target="chat-pin-button"],button[data-test-selector="chat-pin-button"],button[aria-label="Pin message" i]):not([data-cyextv]){display:none!important}
 .cyextv-mod-btn:active{opacity:.6;transition:none}
 .cyextv-mod-face{display:inline-flex;align-items:center;justify-content:center;width:100%;height:100%}
 .cyextv-mod-btn:focus-visible,.cyextv-mod-grip:focus-visible{outline:2px solid currentColor;outline-offset:-2px;opacity:1}
