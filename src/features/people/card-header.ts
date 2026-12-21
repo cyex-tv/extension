@@ -91,6 +91,7 @@ export function markCardActions(card: Element) {
     }
   }
   if (!whisper || !follow) return;
+  let row: Element | undefined;
   for (let group = whisper.parentElement; group && group !== card; group = group.parentElement) {
     if (!group.contains(follow)) continue;
     if (group.querySelector('.viewer-card-header__banner,[data-cyextv-usercard],.cyextv-native-badges')) break;
@@ -98,6 +99,7 @@ export function markCardActions(card: Element) {
       .filter(el => !el.closest('[role="menu"],[role="menuitem"]'));
     if (actions.length > 6) break;
     if (actions.length < 3) continue;
+    row = group;
     for (const action of actions) {
       action.classList.add('cyextv-card-action');
       for (let wrap = action.parentElement; wrap && wrap !== group; wrap = wrap.parentElement) {
@@ -106,6 +108,26 @@ export function markCardActions(card: Element) {
     }
     if (actions.some(a => a !== whisper && a !== follow && a.textContent?.trim() && !a.matches('[aria-label*="more" i]'))) break;
   }
+  if (!row) return;
+  // Twitch can put the overflow button beside the action group and pad an outer wrapper.
+  while (row.parentElement && row.parentElement !== card) {
+    const parent: HTMLElement = row.parentElement;
+    if (parent.children.length === 2) {
+      const sibling: Element | null = row.nextElementSibling;
+      const more = 'button[aria-label*="more" i],button[data-a-target*="more" i]';
+      if (!sibling || sibling.querySelectorAll('button').length > 1) break;
+      const button: Element | null = sibling.matches(more) ? sibling : sibling.querySelector(more);
+      if (!button) break;
+      button.classList.add('cyextv-card-action');
+      for (let wrap: HTMLElement | null = button.parentElement; wrap && wrap !== parent; wrap = wrap.parentElement) {
+        wrap.classList.add('cyextv-action-wrap');
+      }
+    } else if (parent.children.length !== 1) break;
+    row.classList.add('cyextv-action-wrap');
+    row = parent;
+  }
+  row.classList.remove('cyextv-action-wrap');
+  row.classList.add('cyextv-action-row');
 }
 
 const ACTION = '.viewer-card :is(' + [
@@ -180,7 +202,9 @@ ${ACTION}{
 ${ACTION} > :is(span,div){display:inline-flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;height:100%!important;min-height:0!important;max-height:26px!important;font-size:inherit!important;padding:0!important}
 .viewer-card .cyextv-gift,.viewer-card .cyextv-gift :is(span,div){font-size:12px!important;line-height:16px!important;min-height:0!important;max-height:26px!important;box-sizing:border-box!important}
 .viewer-card .cyextv-gift svg{width:16px!important;height:16px!important}
-.viewer-card .cyextv-action-wrap{display:inline-flex!important;align-items:center!important;height:26px!important;min-height:0!important;box-sizing:border-box!important}
+.viewer-card .cyextv-action-row{box-sizing:border-box!important;height:auto!important;min-height:0!important;padding-block:4px!important;align-items:center!important;line-height:0!important}
+.viewer-card .cyextv-action-wrap:only-child:has([data-a-target="usercard-whisper-button"]){display:flex!important}
+.viewer-card .cyextv-action-wrap{padding-block:0!important;margin-block:0!important;display:inline-flex!important;align-items:center!important;height:26px!important;min-height:0!important;box-sizing:border-box!important}
 ${ACTION} :is(span,div){font-size:inherit!important;line-height:16px!important;min-height:0!important;max-height:26px!important}
 ${ACTION} svg{width:16px!important;height:16px!important;flex:none}
 ${ACTION}:is([class*="ScButtonIcon"],[aria-label*="more" i]){min-width:28px!important;padding:0!important;color:inherit!important}
