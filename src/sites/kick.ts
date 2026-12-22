@@ -247,7 +247,9 @@ export const kick: Site = {
   userCard(doc) {
     const identity = doc.querySelector('#user-identity');
     if (identity) {
-      const login = loginOf(identity.querySelector('a[title]')?.getAttribute('title'));
+      // Kick's name link, never one of ours (our toolbar sits in the banner, before the name).
+      const link = [...identity.querySelectorAll('a[title]')].find((a) => !ours(a));
+      const login = loginOf(link?.getAttribute('title'));
       return login ? { card: identity, login } : null;
     }
     for (const card of doc.querySelectorAll('[data-testid*="user-card"], [data-testid*="user-info"], [role="dialog"], [data-radix-popper-content-wrapper]')) {

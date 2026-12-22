@@ -1,4 +1,4 @@
-import { arrangeCard } from '../people/card-layout';
+import { arrangeCard, cardBody } from '../people/card-layout';
 // Mod tools: buttons and a slider at the start of each chat line, a mod bar on the site's user
 // card, a chat mode menu by the message box, /nuke, and mod-only highlights. Every action is a
 // chat command typed into the site's own message box (commands.ts, send.ts); there is no token
@@ -907,7 +907,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const bar = buildBar(found.login);
     const first = found.card.querySelector('[data-cyextv-usercard-notes], [data-cyextv-usercard]');
     if (first) first.before(bar);
-    else found.card.append(bar);
+    else cardBody(found.card).append(bar);
     arrangeCard(found.card);
   }
 

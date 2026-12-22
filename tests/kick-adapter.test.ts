@@ -92,6 +92,10 @@ describe('the usercard', () => {
     document.body.insertAdjacentHTML('beforeend', KICK_USERCARD);
     const card = document.querySelector(kick.userCardSelector!)!;
     expect(kick.userCard(document)).toEqual({ card, login: 'viewer1' });
+    // Our own toolbar link in the banner comes first in the card: it is never taken for the name.
+    card.insertAdjacentHTML('afterbegin', '<div data-cyextv><a title="kick profile" href="https://kick.com/x">K</a></div>');
+    expect(kick.userCard(document)?.login).toBe('viewer1');
+    card.querySelector('[data-cyextv]')!.remove();
     card.querySelector('a[title]')!.remove();
     expect(kick.userCard(document)).toBeNull();
   });
