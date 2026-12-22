@@ -38,6 +38,9 @@ function liveList(doc: Document): Element | null {
   return memo(doc, 'list', () => shownOf(doc, [LIST]) ?? doc.querySelector(LIST));
 }
 
+/** Whether the element scrolls itself (Kick's `#chatroom-messages` does). */
+const scrolls = (el: Element) => /^(auto|scroll)$/.test(el.ownerDocument.defaultView?.getComputedStyle(el).overflowY ?? '');
+
 const LOGIN = /^[a-z0-9_]{1,25}$/;
 const loginOf = (v: string | null | undefined): string | null => {
   const login = v?.trim().replace(/^@/, '').toLowerCase();
@@ -221,7 +224,7 @@ export const kick: Site = {
   },
   chatScroller(doc) {
     const list = liveList(doc);
-    return list ? memo(doc, 'scroller', () => scrollerOf(list) ?? (list as HTMLElement), (el) => el.contains(list)) : null;
+    return list ? memo(doc, 'scroller', () => (scrolls(list) ? (list as HTMLElement) : (scrollerOf(list) ?? (list as HTMLElement))), (el) => el.contains(list)) : null;
   },
   chatInput(doc) {
     return memo(doc, 'input', () => shownOf(doc, ['[data-testid="chat-input"], #message-input']) as HTMLElement | null);

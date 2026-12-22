@@ -505,7 +505,7 @@ describe('more mod tools', () => {
     expect(command('twitch', { kind: 'commercial', seconds: 90 })).toBe('/commercial 90');
     expect(command('twitch', { kind: 'commercial', seconds: 45 })).toBeNull();
     expect(command('kick', { kind: 'mod', login: 'nora' })).toBeNull();
-    expect([supports('kick', 'pin'), supports('twitch', 'pin'), supports('kick', 'commercial')]).toEqual([false, true, false]);
+    expect([supports('kick', 'pin'), supports('twitch', 'pin'), supports('kick', 'commercial')]).toEqual([true, true, false]);
   });
 
   it('puts mod and VIP on the card for the broadcaster, not for a mod', async () => {

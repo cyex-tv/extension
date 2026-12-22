@@ -306,7 +306,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
           return;
         }
         const pin = deps.pin ?? pinFromMenu;
-        void pin(ctx.doc, msg).then((ok) => toast(ok ? `Pinned: ${login}’s message` : 'Twitch’s pin isn’t reachable on this line. Use its own menu.'));
+        void pin(ctx.doc, msg).then((ok) => toast(ok ? `Pinned: ${login}’s message` : `${platform() === 'kick' ? 'Kick' : 'Twitch'}’s pin isn’t reachable on this line. Use its own menu.`));
         return;
       }
     }

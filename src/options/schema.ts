@@ -774,11 +774,11 @@ export const CATEGORIES: Category[] = [
             ],
           },
           {
-            title: 'Twitch appearance',
-            hint: 'Optional changes to Twitch’s own controls. Turn them off to restore the original appearance.',
+            title: 'Twitch and Kick appearance',
+            hint: 'Optional changes to Twitch’s and Kick’s own controls. Turn them off to restore the original appearance.',
             items: [
-              { kind: 'toggle', key: 'twitchCorners', label: 'Round chat buttons', hint: 'Give Chat, Settings and Emotes pill-shaped buttons in Rounded mode. Sharp keeps them square.' },
-              { kind: 'toggle', key: 'twitchAccent', label: 'Custom Twitch accent', hint: 'Apply your accent across Twitch, including links, buttons, tabs and Creator Dashboard.' },
+              { kind: 'toggle', key: 'twitchCorners', label: 'Round chat buttons', hint: 'Give the chat’s send, settings and emote buttons pill shapes in Rounded mode. Sharp keeps them square.' },
+              { kind: 'toggle', key: 'twitchAccent', label: 'Custom site accent', hint: 'Apply your accent across Twitch (links, buttons, tabs, Creator Dashboard) and Kick’s chat and channel buttons.' },
               { kind: 'color', key: 'twitchColor', label: 'Accent color', hint: 'Choose a color, then enable the custom accent to use it.' },
             ],
           },
