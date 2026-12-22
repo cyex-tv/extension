@@ -114,6 +114,13 @@ export function chatPause(): Feature {
 
   const pin = () => {
     if (!box || !pinned) return;
+    // The user scrolled since the last frame and it isn't recorded yet: record it now, or the
+    // old place would be written back over their scroll.
+    if (rememberFrame) {
+      cancelRemember();
+      remember();
+      return;
+    }
     // The top line moved (lines trimmed above it): follow it, so the view shows the same lines.
     const shift = anchor?.isConnected ? topIn(anchor, box) - anchorTop : 0;
     const target = savedTop + shift;

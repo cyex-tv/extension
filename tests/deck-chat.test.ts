@@ -243,6 +243,23 @@ describe('pause chat', () => {
     f.stop!();
   });
 
+  it('keeps your scroll when a line arrives before the next frame', async () => {
+    clock = 1_000_000;
+    const f = chatPause();
+    f.start!(fctx());
+    over(chatList().firstElementChild!);
+    box.dispatchEvent(new WheelEvent('wheel'));
+    top = 200;
+    box.dispatchEvent(new Event('scroll'));
+    // A line comes in the same frame: holding chat must not put the old place back.
+    chatList().insertAdjacentHTML('beforeend', line('new'));
+    f.message!(chatList().lastElementChild!, { sender: null, login: 'nora', text: 'new', at: clock });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(top).toBe(200);
+    f.stop!();
+  });
+
   it('doesn’t pin when you had scrolled up already (the site holds chat then)', () => {
     top = 100;
     const f = chatPause();
