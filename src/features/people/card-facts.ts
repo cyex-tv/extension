@@ -1,4 +1,4 @@
-import { arrangeCard } from './card-layout';
+import { arrangeCard, cardBody } from './card-layout';
 // More on the site's user card (Twitch), as cyex deck's usercard shows it, each item with its own
 // switch (Settings > Users > Usercard): Staff / Partner / Affiliate and Verified bot chips, the
 // 7TV or cyex.tv paint's name, every badge on their latest line, their user id and chat colour
@@ -9,7 +9,8 @@ import { arrangeCard } from './card-layout';
 // 7tv.io for the profile. Text goes in with textContent only.
 import { watchCard } from './card-watch';
 import { badgeHover } from './badge-hover';
-import { CardHeader, HEADER_CSS, markCardActions } from './card-header';
+import { CardHeader, HEADER_CSS, markCardActions, twitchShape } from './card-header';
+import { KICK_CSS, fillKickFacts, kickCardBadges, kickParts, kickShape, kickSlug, markKick, unmarkKick } from './kick-card';
 import { type CardButton, type CardSettings, ivrNeeds } from '../tools-settings';
 import { expandBody, expandTyped } from '../composer/commands';
 import { type LocalLists, localLists } from '../composer/lists';
@@ -31,6 +32,9 @@ import {
   seventvProfile,
   subAge,
   subText,
+  type KickFetch,
+  type KickUser,
+  kickUser,
 } from './card-data';
 import { day } from './card-logs';
 
@@ -38,6 +42,7 @@ const ATTR = 'data-cyextv-cardfacts';
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
 ${HEADER_CSS}
+${KICK_CSS}
 :is([data-a-target="viewer-card"],[data-test-selector="viewer-card"],.viewer-card):has(> [${ATTR}]){
   max-height:min(76dvh,660px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
 }
@@ -96,6 +101,10 @@ export type Facts = {
   roles: Ask<RoleCounts>;
   /** The role whose channels are open, and that page. */
   rolesOpen: { role: OtherRole; page: Ask<RolePage> } | null;
+  /** Kick: the slug in their profile link, Kick's own answer for this channel, its grid's labels. */
+  slug?: string | null;
+  kick?: Ask<KickUser>;
+  nativeCells?: string[];
 };
 
 export type FactsHooks = {
@@ -320,7 +329,8 @@ export function fromLine(ctx: Pick<FeatureContext, 'doc' | 'site'>, login: strin
     const sender = ctx.site.sender(m);
     const name = ctx.site.nameElement(m);
     const badges: CardBadge[] = [];
-    for (const img of m.querySelectorAll<HTMLImageElement>('img.chat-badge, [data-a-target="chat-badge"] img, .cyextv-badges img')) {
+    // Kick's own badges are on Kick's card already: only our providers' are taken there.
+    for (const img of m.querySelectorAll<HTMLImageElement>(ctx.site.platform === 'kick' ? '.cyextv-badges img' : 'img.chat-badge, [data-a-target="chat-badge"] img, .cyextv-badges img')) {
       const src = img.getAttribute('src') ?? '';
       const alt = (img.getAttribute('alt') ?? '').slice(0, 80);
       if (SAFE_SRC.test(src) && !badges.some((b) => b.src === src)) badges.push({ src, alt });
@@ -357,7 +367,12 @@ export function buttonText(b: CardButton, vars: { user: string; channel: string;
   return (custom ?? text) || null;
 }
 
-export type CardFactsDeps = { sender?: (ctx: FeatureContext) => (text: string) => boolean; lists?: LocalLists };
+export type CardFactsDeps = {
+  sender?: (ctx: FeatureContext) => (text: string) => boolean;
+  lists?: LocalLists;
+  /** Kick's same-origin fetch (the content script's own, with the viewer's cookies). */
+  kickFetch?: KickFetch;
+};
 
 export function cardFacts(deps: CardFactsDeps = {}): Feature {
   let ctx: FeatureContext | null = null;
@@ -382,7 +397,9 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
   function render(el: HTMLElement, f: Facts, c: FeatureContext) {
     extras?.remove();
     extras = null;
-    fillFacts(el, f, c.settings.card, hooks(c, f));
+    const kick = c.site.platform === 'kick' ? kickParts(cardOf(el)) : null;
+    if (kick) fillKickFacts(el, f, c.settings.card, hooks(c, f), kickCardBadges(kick));
+    else fillFacts(el, f, c.settings.card, hooks(c, f));
     if (!header) return;
     header.setRoles(el.querySelector<HTMLElement>('.cyextv-cf-chips'));
     el.hidden = !el.childElementCount;
@@ -390,17 +407,37 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     if (!row) return;
     extras = row;
     if (el.childElementCount === 1) el.hidden = true;
+    if (kick) {
+      // Ours after Kick's own in its badge row; without one, under the name.
+      if (kick.badges) kick.badges.append(row);
+      else (kick.panel.querySelector('.cyextv-identity') ?? header.banner).after(row);
+      return;
+    }
     const grid = el.parentElement?.querySelector('.cyextv-native-badges');
     if (grid) grid.prepend(row);
     else (header.banner.closest('.viewer-card-header__background') ?? header.banner).after(row);
   }
 
-  const signature = (f: Facts) => JSON.stringify([f.id, f.native, f.color, f.badges, f.earned, f.localRoles, f.toolbar, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state]);
+  const cardOf = (el: Element) => el.closest('#user-identity') ?? el.parentElement ?? el;
+
+  const signature = (f: Facts) => JSON.stringify([f.id, f.native, f.color, f.badges, f.earned, f.localRoles, f.toolbar, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state, f.kick?.state, f.nativeCells]);
+
+  /** Kick: our header layer on its card, its parts marked, its own cells given ages. */
+  function decorateKick(c: FeatureContext, card: Element, f: Facts) {
+    const parts = kickParts(card);
+    const banner = parts.banner ?? (parts.name ? parts.panel : null);
+    if (header && header.banner !== banner) { header.stop(); header = null; }
+    if (banner && !header && card instanceof HTMLElement) header = new CardHeader(c, kickShape(card, parts), f, hooks(c, f), schedule);
+    markKick(parts, f, c.now());
+    header?.update();
+    f.toolbar = !!header;
+  }
 
   function decorate(c: FeatureContext, card: Element, f: Facts) {
+    if (c.site.platform === 'kick') return decorateKick(c, card, f);
     const banner = card.querySelector<HTMLElement>('.viewer-card-header__banner');
     if (header && header.banner !== banner) { header.stop(); header = null; }
-    if (banner && !header) header = new CardHeader(c, banner, f, hooks(c, f), schedule);
+    if (banner && !header) header = new CardHeader(c, twitchShape(banner), f, hooks(c, f), schedule);
     if (badgesChanged) markCardActions(card);
     arrangeCard(card);
     header?.update();
@@ -449,8 +486,53 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     };
   }
 
+  /** Kick: one ask of Kick's own endpoint per card, then the 7TV profile by the Kick id. */
+  function beginKick(c: FeatureContext, login: string, card: Element): Facts {
+    const cs = c.settings.card;
+    const channel = c.channel()?.login ?? null;
+    const line = fromLine(c, login);
+    const slug = kickSlug(kickParts(card)) ?? (/^[a-z0-9_-]{1,40}$/i.test(login) ? login.replace(/_/g, '-') : null);
+    const kickFetch = deps.kickFetch ?? ((url: string, init: RequestInit) => fetch(url, init));
+    const f: Facts = {
+      login,
+      channel,
+      self: c.site.self(c.doc) === login,
+      ...line,
+      native: null,
+      id: line.id,
+      slug,
+      followMissing: false,
+      seventv: { state: 'off' },
+      ivr: { state: 'off' },
+      sub: { state: 'off' },
+      roles: { state: 'off' },
+      rolesOpen: null,
+      kick: slug && channel ? { state: 'loading' } : { state: 'off' },
+    };
+    const current = () => shown?.facts === f && ctx === c;
+    const kickAsk = f.kick?.state === 'loading' ? ask(() => kickUser(kickFetch, channel!, slug!)) : null;
+    if (kickAsk)
+      void kickAsk.then((r) => {
+        // Failing (cross-origin, signed out answers, Kick down): Kick's own cells still show.
+        f.kick = r;
+        if (r.state === 'ok' && r.value.id && !f.id) f.id = r.value.id;
+        if (current()) schedule();
+      });
+    const fetchJson = c.fetch;
+    if (fetchJson && cs.show.seventvProfile)
+      void (async () => {
+        const r = f.id ? null : kickAsk ? await kickAsk : null;
+        const id = f.id ?? (r?.state === 'ok' ? r.value.id : null);
+        if (!id) return;
+        f.seventv = await ask(() => seventvProfile(fetchJson, id, 'kick'));
+        if (current()) schedule();
+      })();
+    return f;
+  }
+
   /** Starts the lookups the settings ask for. */
   function begin(c: FeatureContext, login: string, card: Element): Facts {
+    if (c.site.platform === 'kick') return beginKick(c, login, card);
     const cs = c.settings.card;
     const channel = c.channel()?.login ?? null;
     const self = c.site.self(c.doc) === login;
@@ -575,10 +657,13 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     el = c.doc.createElement('div');
     el.setAttribute(ATTR, found.login);
     el.setAttribute('data-cyextv', '');
-    // Ahead of our other parts of the card (mod bar, notes, messages).
-    const first = found.card.querySelector('[data-cyextv-modbar], [data-cyextv-usercard-notes], [data-cyextv-usercard]');
-    if (first) first.before(el);
-    else found.card.append(el);
+    // Ahead of our other parts of the card (mod bar, notes, messages); on Kick, under its own facts.
+    const body = cardBody(found.card);
+    const first = body.querySelector('[data-cyextv-modbar], [data-cyextv-usercard-notes], [data-cyextv-usercard]');
+    const grid = c.site.platform === 'kick' ? kickParts(found.card).grid : null;
+    if (grid?.parentElement && (!first || grid.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) grid.after(el);
+    else if (first) first.before(el);
+    else body.append(el);
     const reuse = shown?.key === key ? shown.facts : null;
     shown = { el, key, facts: reuse ?? ({} as Facts), sig: '' };
     if (!reuse) shown.facts = begin(c, found.login, found.card);
@@ -595,7 +680,6 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     },
     enabled: (s) => s.card.ivr || s.card.roles || s.card.buttons.length > 0 || Object.values(s.card.show).some(Boolean),
     start(c) {
-      if (c.site.platform !== 'twitch') return;
       ctx = c;
       stopBadges = badgeHover(c.doc);
       style = c.doc.createElement('style');
@@ -631,6 +715,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
       ctx?.doc.querySelectorAll('.cyextv-action-row,.cyextv-card-action,.cyextv-action-wrap').forEach(n => n.classList.remove('cyextv-action-row','cyextv-card-action','cyextv-action-wrap','cyextv-gift'));
       ctx?.doc.querySelectorAll('.cyextv-badge-more').forEach(n => n.classList.remove('cyextv-badge-more'));
       ctx?.doc.querySelectorAll('.cyextv-native-badges').forEach(n => n.classList.remove('cyextv-native-badges'));
+      if (ctx) unmarkKick(ctx.doc);
       unwatch = null;
       if (frame) ctx?.doc.defaultView?.cancelAnimationFrame(frame);
       frame = 0;

@@ -414,10 +414,11 @@ describe('the user card', () => {
     expect(buttonText({ label: 'x', command: '{user}' }, { user: '', channel: 'c', self: 'me' }, lists(), 'twitch')).toBeNull();
   });
 
-  it('stays off Kick', () => {
+  it('runs on Kick and draws nothing without a card (Kick cards: tests/kick-card.test.ts)', () => {
     running = cardFacts();
     running.start!(ctx(DEFAULTS, {}, kick));
-    expect(document.getElementById('cyextv-cardfacts')).toBeNull();
+    expect(document.getElementById('cyextv-cardfacts')).not.toBeNull();
+    expect(document.querySelector('[data-cyextv-cardfacts]')).toBeNull();
   });
 });
 
