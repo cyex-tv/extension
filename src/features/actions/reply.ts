@@ -1,41 +1,84 @@
+import { insertAtCaret, restoreCaret } from '../composer/editor';
 import type { Feature, FeatureContext } from '../types';
 
 // Twitch can mount the native control after hover. Keep the slot stable, including
 // across wrapped lines, and let Twitch decide which messages can receive replies.
 const NATIVE = ':is(button[data-a-target="chat-reply-button"],button[data-test-selector="chat-reply-button"],button[aria-label^="Click to reply" i])';
 const BUTTON = 'button[data-cyextv-reply-action]';
-const LINE = '[data-a-target="chat-line-message"]';
-const CSS = `
-${LINE} ${BUTTON}{all:unset;box-sizing:border-box;display:inline-grid;place-items:center;vertical-align:middle;width:16px;height:16px;visibility:hidden;color:inherit;cursor:pointer;border-radius:50%}
-${LINE} ${BUTTON} svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-${LINE}:has(${BUTTON}) ${NATIVE}{display:none!important}
-${LINE}:has(${NATIVE}:enabled:not([aria-disabled="true"])) ${BUTTON}{visibility:visible;opacity:0;pointer-events:none}
-${LINE}:is(:hover,:focus-within):has(${NATIVE}:enabled:not([aria-disabled="true"])) ${BUTTON}{opacity:.8;pointer-events:auto}
-${LINE} ${BUTTON}:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
-${LINE} ${BUTTON}:focus-visible{outline:2px solid currentColor}
-@media(hover:none){${LINE}:has(${NATIVE}:enabled:not([aria-disabled="true"])) ${BUTTON}{opacity:1;pointer-events:auto;width:24px;height:24px}}
+
+function css(line: string, twitch: boolean): string {
+  const look = `
+${line} ${BUTTON}{all:unset;box-sizing:border-box;display:inline-grid;place-items:center;vertical-align:middle;width:16px;height:16px;visibility:hidden;color:inherit;cursor:pointer;border-radius:50%}
+${line} ${BUTTON} svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+${line} ${BUTTON}:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
+${line} ${BUTTON}:focus-visible{outline:2px solid currentColor}
 `;
+  if (twitch)
+    return `${look}${line}:has(${BUTTON}) ${NATIVE}{display:none!important}
+${line}:has(${NATIVE}:enabled:not([aria-disabled="true"])) ${BUTTON}{visibility:visible;opacity:0;pointer-events:none}
+${line}:is(:hover,:focus-within):has(${NATIVE}:enabled:not([aria-disabled="true"])) ${BUTTON}{opacity:.8;pointer-events:auto}
+@media(hover:none){${line}:has(${NATIVE}:enabled:not([aria-disabled="true"])) ${BUTTON}{opacity:1;pointer-events:auto;width:24px;height:24px}}
+`;
+  // Elsewhere every message can be answered (by name at least), and the site's own button may
+  // only exist while the line is hovered.
+  return `${look}${line} ${BUTTON}{visibility:visible;opacity:0;pointer-events:none;margin-left:4px}
+${line}:is(:hover,:focus-within) ${BUTTON}{opacity:.8;pointer-events:auto}
+${line}:has(${BUTTON}) button:is([aria-label="Reply" i],[title="Reply" i]):not([data-cyextv],[data-prevent-expand]){display:none!important}
+@media(hover:none){${line} ${BUTTON}{opacity:1;pointer-events:auto;width:24px;height:24px}}
+`;
+}
 
 export function inlineReply(): Feature {
   let ctx: FeatureContext | null = null;
   let template: HTMLButtonElement | null = null;
   let style: HTMLStyleElement | null = null;
+
+  /** The site's own reply control on the line, never ours. */
+  function native(line: Element, ours: Element): HTMLElement | null {
+    const own = ctx!.site.platform === 'twitch' ? line.querySelector<HTMLElement>(NATIVE) : null;
+    if (own || !ctx!.site.lineButton) return own;
+    // The site finds it by its label, which ours carries too.
+    const label = ours.getAttribute('aria-label')!;
+    ours.removeAttribute('aria-label');
+    try {
+      const found = ctx!.site.lineButton(line, 'reply');
+      return found && !found.closest('[data-cyextv]') ? found : null;
+    } finally {
+      ours.setAttribute('aria-label', label);
+    }
+  }
+
+  /** No reply control of the site's: the sender's name goes into the message box. */
+  function mention(line: Element) {
+    const c = ctx!;
+    const name = c.site.nameElement(line)?.getAttribute('title') || c.site.login(line);
+    const input = c.site.chatInput(c.doc);
+    if (!name || !input) return;
+    restoreCaret(c.doc, input, null);
+    insertAtCaret(c.doc, input, `@${name} `);
+  }
+
   const click = (event: Event) => {
     const button = event.target instanceof Element && event.target.closest(BUTTON);
     if (!button || !ctx) return;
-    const native = button.closest(LINE)?.querySelector<HTMLButtonElement>(NATIVE);
+    const line = button.closest(ctx.site.messageSelector);
     event.preventDefault();
     event.stopPropagation();
-    if (native && !native.disabled && native.getAttribute('aria-disabled') !== 'true') native.click();
+    if (!line) return;
+    const control = native(line, button);
+    if (!control) {
+      if (ctx.site.platform !== 'twitch') mention(line);
+    } else if (!(control as HTMLButtonElement).disabled && control.getAttribute('aria-disabled') !== 'true') {
+      control.click();
+    }
   };
   return {
     id: 'inlineReply',
     enabled: (s) => !s.chat.hide.replyButton,
     start(c) {
-      if (c.site.platform !== 'twitch') return;
       ctx = c;
       style = c.doc.createElement('style');
-      style.textContent = CSS;
+      style.textContent = css(c.site.messageSelector, c.site.platform === 'twitch');
       c.doc.head.append(style);
       template = c.doc.createElement('button');
       template.type = 'button';
@@ -52,7 +95,9 @@ export function inlineReply(): Feature {
       c.doc.addEventListener('click', click, true);
     },
     message(line) {
-      if (!template || !ctx || !line.matches(LINE) || line.querySelector(BUTTON)) return;
+      if (!template || !ctx || !line.matches(ctx.site.messageSelector) || line.querySelector(BUTTON)) return;
+      // Rows without a sender (dividers, notices) have nobody to answer.
+      if (ctx.site.platform !== 'twitch' && !ctx.site.login(line)) return;
       ctx.site.body(line)?.after(template.cloneNode(true));
     },
     stop() {

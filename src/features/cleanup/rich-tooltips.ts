@@ -4,7 +4,7 @@
 import { EMOTE_CLASS } from '../../chat/render';
 import type { Feature } from '../types';
 
-const PROVIDER_NAME: Record<string, string> = { twitch: 'Twitch', cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
+const PROVIDER_NAME: Record<string, string> = { twitch: 'Twitch', kick: 'Kick', cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 const GAP = 8;
 
 export const CSS = `
