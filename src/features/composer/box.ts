@@ -101,15 +101,23 @@ export function chatBox(deps: BoxDeps = {}): Feature {
   let chip: HTMLElement | null = null;
   let ask: HTMLElement | null = null;
   let observer: MutationObserver | null = null;
-  /** The highest Kick row index seen (`data-index`), so a re-drawn old notice isn't read again. */
-  let newest = -1;
+  /** Notice rows already read (Kick), so a row whose parts arrive one by one counts once. */
+  let read = new WeakSet<Element>();
+  /**
+   * Whether a Kick row is new rather than an old one drawn again on scrolling back up: a new row
+   * comes at the bottom, its `data-index` at least every other row's. Kick may cap its list and
+   * number rows from the top, so the index alone isn't compared with earlier ones.
+   */
   const fresh = (el: Element): boolean => {
-    const at = Number(el.closest('[data-index]')?.getAttribute('data-index') ?? NaN);
+    const row = el.closest('[data-index]');
+    if (!row) return true;
+    if (read.has(row)) return false;
+    read.add(row);
+    const at = Number(row.getAttribute('data-index'));
     if (!Number.isFinite(at)) return true;
-    // Before anything was seen, the bottom row is the newest: a row above it is old.
-    if (newest < 0) newest = Math.max(-1, ...[...(watched?.querySelectorAll('[data-index]') ?? [])].map((r) => Number(r.getAttribute('data-index'))).filter(Number.isFinite).filter((i) => i !== at));
-    if (at <= newest) return false;
-    newest = at;
+    for (const other of row.parentElement?.children ?? []) {
+      if (other !== row && Number(other.getAttribute('data-index')) > at) return false;
+    }
     return true;
   };
   /** The chat list the countdown watches for notices. */
@@ -326,7 +334,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     if (list === watched) return;
     observer.disconnect();
     watched = list;
-    newest = -1;
+    read = new WeakSet();
     if (list) observer.observe(list, { childList: true, subtree: true });
   }
 
@@ -374,9 +382,9 @@ export function chatBox(deps: BoxDeps = {}): Feature {
             for (const n of r.addedNodes) {
               if (!(n instanceof Element)) continue;
               const row = n.closest(c.site.messageSelector) ?? n.querySelector(c.site.messageSelector);
-              // Kick draws old rows again when scrolling back: only rows newer than any seen count.
-              if (!fresh(row ?? n)) continue;
               if (row && (c.site.platform === 'twitch' || c.site.login(row) !== null)) continue;
+              // Kick draws old rows again when scrolling back up: only a row at the bottom counts.
+              if (!fresh(row ?? n)) continue;
               const said = readNotice(n.textContent ?? '');
               if (!said) continue;
               if ('slow' in said) {

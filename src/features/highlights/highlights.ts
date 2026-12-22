@@ -99,8 +99,8 @@ export function highlights(): Feature {
         inboxed.add(message);
         inbox.add({ platform: channel.platform, channel: channel.login, login: info.login, text: info.text, at: info.at });
       }
-      // Lines judged again right after a start (Kick learning who you are) were already on screen: no second alert.
-      if (!silent && notifier && info.login && channel && ctx.now() - startedAt >= CHIME_WARMUP_MS) {
+      // Lines that arrived before this start and are judged again (Kick learning who you are) had their chance: no second alert.
+      if (!silent && notifier && info.login && channel && info.at >= startedAt) {
         if (v.kind === 'mention') notifier.mention(channel, info, info.login === ctx.site.self(ctx.doc));
         else if (v.notify) notifier.highlight(channel, info, mine.has(info.login));
       }

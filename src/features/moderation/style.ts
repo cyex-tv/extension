@@ -18,8 +18,11 @@ const HAIR = 'color-mix(in srgb,currentColor 18%,transparent)';
  * given a position of ours; the pin goes in its top right corner, over Kick's own padding.
  */
 const KICK_LINE = '#chatroom-messages [data-index]';
-/** Kick's own pin button in a row's hover actions (not captured yet: by its label or title). */
-export const KICK_PIN = 'button[aria-label*="pin" i]:not([aria-label*="unpin" i]),button[title*="pin" i]:not([title*="unpin" i])';
+/**
+ * Kick's own pin button in a row's hover actions (not captured yet: by its whole label or title).
+ * Exact labels only, and never the name button (`data-prevent-expand`, its title is the login).
+ */
+export const KICK_PIN = ':is(button[aria-label="Pin message" i],button[aria-label="Pin" i],button[title="Pin message" i],button[title="Pin" i]):not([data-prevent-expand])';
 
 export function modCss(m: ModSettings): string {
   const flags = MOD_FLAGS.map((f) => {

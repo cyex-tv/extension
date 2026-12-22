@@ -15,7 +15,7 @@ import { chatPause, firstBelow, topIn } from '../src/features/scroll/pause';
 import { chatLayout } from '../src/features/scroll/chat-layout';
 import { highlights } from '../src/features/highlights/highlights';
 import { mentionStyle } from '../src/features/lines/messages';
-import { modCss } from '../src/features/moderation/style';
+import { KICK_PIN, modCss } from '../src/features/moderation/style';
 import { pinFromMenu } from '../src/features/moderation/pin';
 import { SevenPresence } from '../src/live/presence';
 import { BUTTON_ID, RECHECK_MS, startMenuButton } from '../src/menu/button';
@@ -404,8 +404,21 @@ describe('pin on Kick', () => {
     const pin = line.querySelector<HTMLButtonElement>('[aria-label="Pin message"]')!;
     const pressed = vi.fn();
     pin.addEventListener('click', pressed);
-    expect(await pinFromMenu(document, line, (fn) => fn())).toBe(true);
+    expect(await pinFromMenu(document, line, (fn) => fn(), true)).toBe(true);
     expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
+  it('never takes a chatter called “pin” for Kick’s Pin, and keeps their name shown', async () => {
+    document.body.innerHTML = kickLiveList([KICK_LIVE.plain.replaceAll('viewer2', 'Pin')]);
+    const line = kick.messages(document)[0]!;
+    const name = line.querySelector<HTMLButtonElement>('button[title]')!;
+    const opened = vi.fn();
+    name.addEventListener('click', opened);
+    expect(await pinFromMenu(document, line, (fn) => fn(), true)).toBe(false);
+    expect(opened).not.toHaveBeenCalled();
+    // The rule that hides Kick's own Pin while ours shows doesn't reach the name.
+    expect(name.matches(KICK_PIN)).toBe(false);
+    expect(modCss(DEFAULTS.mod)).toContain(KICK_PIN);
   });
 });
 

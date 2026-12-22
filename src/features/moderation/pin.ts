@@ -23,21 +23,25 @@ type Later = (fn: () => void, ms: number) => void;
 
 function find(scope: ParentNode, selectors: readonly string[]): HTMLElement | null {
   for (const s of selectors) {
-    for (const e of scope.querySelectorAll<HTMLElement>(s)) if (!e.closest('[data-cyextv]')) return e;
+    // Never ours, and never a chatter's name button (Kick's title is the login, which can be "pin").
+    for (const e of scope.querySelectorAll<HTMLElement>(s)) if (!e.closest('[data-cyextv]') && !e.hasAttribute('data-prevent-expand')) return e;
   }
   return null;
 }
 
-/** Resolves true once Twitch's Pin item was clicked; false when a step wasn't found. */
-export function pinFromMenu(doc: Document, msg: Element, later: Later = (fn, ms) => void setTimeout(fn, ms)): Promise<boolean> {
+/**
+ * Resolves true once the site's Pin was clicked; false when a step wasn't found. `direct`: the
+ * site draws Pin straight in the line's hover row (Kick); Twitch goes through the line's menu.
+ */
+export function pinFromMenu(doc: Document, msg: Element, later: Later = (fn, ms) => void setTimeout(fn, ms), direct = false): Promise<boolean> {
   const Ev = doc.defaultView?.MouseEvent ?? MouseEvent;
   for (const type of ['mouseover', 'mouseenter', 'mousemove']) msg.dispatchEvent(new Ev(type, { bubbles: type !== 'mouseenter' }));
   return new Promise((resolve) => {
     later(() => {
       // Sites that draw Pin straight in the line's hover actions (Kick): that button, no menu.
-      const direct = find(msg, DIRECT_PIN);
-      if (direct) {
-        direct.click();
+      const button = direct ? find(msg, DIRECT_PIN) : null;
+      if (button) {
+        button.click();
         return resolve(true);
       }
       const more = find(msg, MORE_BUTTONS);

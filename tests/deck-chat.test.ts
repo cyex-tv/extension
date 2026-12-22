@@ -470,6 +470,20 @@ describe('built-in highlights and rule extras', () => {
     expect(sent).toHaveLength(1);
     expect((sent[0] as { request: { kind: string } }).request.kind).toBe('highlight');
   });
+  it('notifies a line that arrives right at the start, but not one judged again that came before it', () => {
+    const sent: unknown[] = [];
+    const s = merge({ chat: { highlights: [{ pattern: 'gg', notify: true }] }, notify: { mentions: true, onlyUnfocused: false } });
+    const f = highlights();
+    document.body.innerHTML = LIST;
+    f.start!(fctx(s, twitch, { send: async (m) => void sent.push(m) }));
+    say(f, 'gg live');
+    expect(sent).toHaveLength(1);
+    clock += 20_000;
+    say(f, 'gg again, an older line drawn again after a restart', 'ivy', { at: clock - 30_000 });
+    expect(sent).toHaveLength(1);
+    f.stop!();
+  });
+
   it('silent chats never notify', () => {
     const sent: unknown[] = [];
     const s = merge({ chat: { highlights: [{ pattern: 'gg', notify: true }] }, notify: { mentions: true, onlyUnfocused: false }, highlight: { muted: ['chan'] } });
