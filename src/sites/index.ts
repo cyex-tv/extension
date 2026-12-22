@@ -101,6 +101,10 @@ export interface Site {
   siteTime?(message: Element): Element | null;
   /** The line's own buttons that act on it (reply, pin), found in its hover row or menu. */
   lineButton?(message: Element, action: 'reply' | 'pin'): HTMLElement | null;
+  /** CSS selector for the site's own usercard root, for observers that watch for it. */
+  userCardSelector?: string;
+  /** The site's own emote under `el` (its id, name and image), for emote cards. */
+  nativeEmote?(el: Element): { id: string; name: string; url: string } | null;
 }
 
 /** Site notice rows the built-in highlights know. */
