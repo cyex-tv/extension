@@ -62,16 +62,21 @@ describe.each(SITES)('%s check', (_name, site, fixtures, keys, chat) => {
     expect(hooks.userCard?.found).toBe(false);
   });
 
+  it('finds a badge slot on every line', () => {
+    document.body.innerHTML = chat;
+    expect(checkHooks(site, document).find((h) => h.key === 'badgeSlot')).toMatchObject({ found: true, count: 2, of: 2 });
+  });
+
   it('finds no chat hooks on an empty page without throwing', () => {
     const hooks = checkHooks(site, document);
     expect(hooks.filter((h) => !h.unused).every((h) => !h.found)).toBe(true);
   });
 });
 
-describe('Kick has no badge slot and no claim button', () => {
+describe('Kick has no claim button', () => {
   it('marks them as not used rather than missing', () => {
     const hooks = Object.fromEntries(checkHooks(kick, document).map((h) => [h.key, h]));
-    expect(hooks.badgeSlot?.unused).toBe(true);
+    expect(hooks.badgeSlot?.unused).toBeUndefined();
     expect(hooks.claimButton?.unused).toBe(true);
     expect(runHealth(kick, document, '1', '/x').summary.hooksTotal).toBe(checkHooks(kick, document).filter((h) => !h.unused).length);
     // The page features' parts are Twitch's only.
