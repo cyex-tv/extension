@@ -1,4 +1,5 @@
-import { arrangeCard, cardTabClick, nativeTabs } from './card-layout';
+import { arrangeCard, cardBody, cardTabClick, nativeTabs } from './card-layout';
+import { kickLineBadges } from './kick-card';
 // Usercard messages: the latest messages of whoever's card is open, added to the site's own card.
 // The messages seen in this tab (kept in memory for this session only, per channel) show at
 // once. On Twitch the selected source can supply older pages and optional earlier names.
@@ -497,7 +498,7 @@ export function usercardMessages(): Feature {
     // Another login in the same card element, or a new card: draw it again.
     existing?.remove();
     const el = buildSection(c.doc, found.login, log, view, hooks(c, l));
-    found.card.append(el);
+    cardBody(found.card).append(el);
     const list = el.querySelector('.cyextv-uc-list');
     if (list) list.scrollTop = list.scrollHeight;
     shown = { el, login: found.login, sig };
@@ -554,8 +555,8 @@ export function usercardMessages(): Feature {
         shown = null;
       }
       // Capture the badges on this line, never today's profile badges for old messages.
-      const badges: NonNullable<LineIdentity['badges']> = [];
-      for (const img of _m.querySelectorAll<HTMLImageElement>('img.chat-badge,[data-a-target="chat-badge"] img,.cyextv-badges img')) {
+      const badges: NonNullable<LineIdentity['badges']> = ctx.site.platform === 'kick' ? kickLineBadges(_m) : [];
+      if (ctx.site.platform !== 'kick') for (const img of _m.querySelectorAll<HTMLImageElement>('img.chat-badge,[data-a-target="chat-badge"] img,.cyextv-badges img')) {
         const src = img.currentSrc || img.src;
         if (src.length <= 2048 && /^https:\/\//.test(src)) badges.push({ src, label: (img.alt || img.title).slice(0, 100) });
         if (badges.length >= 12) break;

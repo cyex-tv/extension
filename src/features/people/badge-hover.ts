@@ -24,7 +24,8 @@ export function badgeHover(doc: Document) {
     tip?.remove();
     tip = active = null;
   };
-  const match = (e: Event) => e.target instanceof Element && e.target.closest('.viewer-card,.cyextv-native-badges') && e.target.closest(BADGE);
+  // Kick's own badges keep Kick's tooltips; ours on its card (`[data-cyextv-kc]`) get this one.
+  const match = (e: Event) => e.target instanceof Element && e.target.closest('.viewer-card,.cyextv-native-badges,[data-cyextv-kc="card"]') && e.target.closest(BADGE);
   const show = (e: Event) => {
     const button = match(e);
     if (!button || active === button) return;

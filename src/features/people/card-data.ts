@@ -147,12 +147,81 @@ export async function rolePage(fetch: FetchJson, id: string, role: OtherRole, pe
 
 const SEVENTV_ID = /^[0-9A-Za-z]{10,40}$/;
 
-/** Their 7TV profile's address, when they have a 7TV account. */
-export async function seventvProfile(fetch: FetchJson, twitchId: string): Promise<string | null> {
-  if (!DIGITS.test(twitchId)) return null;
-  const raw = await fetch(`https://7tv.io/v3/users/twitch/${twitchId}`);
+/** Their 7TV profile's address, when they have a 7TV account (by their Twitch or Kick id). */
+export async function seventvProfile(fetch: FetchJson, userId: string, platform: 'twitch' | 'kick' = 'twitch'): Promise<string | null> {
+  if (!DIGITS.test(userId)) return null;
+  const raw = await fetch(`https://7tv.io/v3/users/${platform}/${userId}`);
   const id = isObject(raw) && isObject(raw.user) ? str(raw.user.id) : undefined;
   return id && SEVENTV_ID.test(id) ? `https://7tv.app/users/${id}` : null;
+}
+
+// --- Kick -------------------------------------------------------------------------------------------
+
+/** What Kick's own card asks for: `GET /api/v2/channels/{channel}/users/{slug}` (same origin). */
+export type KickUser = {
+  id: string | null;
+  slug: string | null;
+  createdAt: number | null;
+  followingSince: number | null;
+  /** Months subscribed to this channel (0: not, or never). */
+  subMonths: number;
+  moderator: boolean;
+  owner: boolean;
+  staff: boolean;
+  banned: boolean;
+  /** Kick's role and sub badges: `moderator`, `vip`, `og`, `sub_gifter`, `subscriber`, … */
+  badges: { type: string; text: string; count: number | null }[];
+  /** Badge art Kick names (`badges_v2`), https only. */
+  art: { name: string; src: string }[];
+};
+
+const KICK_SLUG = /^[a-z0-9_-]{1,40}$/i;
+const KICK_TYPE = /^[a-z0-9_-]{1,40}$/;
+
+export function readKickUser(raw: unknown): KickUser | null {
+  if (!isObject(raw)) return null;
+  const id = typeof raw.id === 'number' && Number.isSafeInteger(raw.id) ? String(raw.id) : str(raw.id);
+  const slug = str(raw.slug);
+  const months = num(raw.subscribed_for);
+  const badges = arr(raw.badges).flatMap((b) => {
+    if (!isObject(b) || b.active === false) return [];
+    const type = str(b.type)?.toLowerCase();
+    if (!type || !KICK_TYPE.test(type)) return [];
+    const n = num(b.count);
+    return [{ type, text: text(b.text, 60) ?? type, count: n !== undefined && n >= 0 ? Math.round(n) : null }];
+  }).slice(0, 20);
+  const art = arr(raw.badges_v2).flatMap((b) => {
+    if (!isObject(b)) return [];
+    const src = str(b.image_url) ?? '';
+    const name = text(b.name, 60);
+    return name && /^https:\/\/[^\s"'<>\\`]{1,2000}$/.test(src) ? [{ name, src }] : [];
+  }).slice(0, 20);
+  return {
+    id: id && DIGITS.test(id) ? id : null,
+    slug: slug && KICK_SLUG.test(slug) ? slug.toLowerCase() : null,
+    createdAt: time(raw.created_at),
+    followingSince: time(raw.following_since),
+    subMonths: months !== undefined && months > 0 ? Math.round(months) : 0,
+    moderator: raw.is_moderator === true,
+    owner: raw.is_channel_owner === true,
+    staff: raw.is_staff === true,
+    banned: isObject(raw.banned),
+    badges,
+    art,
+  };
+}
+
+export type KickFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/** Asks Kick for the card's person in this channel, with the viewer's own cookies (same origin). */
+export async function kickUser(fetch: KickFetch, channel: string, slug: string): Promise<KickUser | null> {
+  if (!KICK_SLUG.test(channel) || !KICK_SLUG.test(slug)) return null;
+  const init: RequestInit = { credentials: 'include', headers: { accept: 'application/json' } };
+  if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(5000);
+  const res = await fetch(`/api/v2/channels/${encodeURIComponent(channel.toLowerCase())}/users/${encodeURIComponent(slug.toLowerCase())}`, init);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('kick ' + res.status);
+  return readKickUser(await res.json());
 }
 
 // --- Formats ------------------------------------------------------------------------------------

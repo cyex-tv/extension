@@ -22,8 +22,8 @@ export function cyexPicture(raw: unknown, id: string, animated: boolean) {
   return (animated && c.animated === true && c.animated_preferred !== false && own(best.animated_url)) || own(best.static_url);
 }
 
-export function sevenCard(raw: unknown, id: string, animated: boolean) {
-  const looks = new SeventvCosmetics('twitch');
+export function sevenCard(raw: unknown, id: string, animated: boolean, platform: CardPlatform = 'twitch') {
+  const looks = new SeventvCosmetics(platform);
   let picture: string | null = null;
   for (const event of arr(raw)) {
     looks.handle(event);
@@ -31,7 +31,7 @@ export function sevenCard(raw: unknown, id: string, animated: boolean) {
     const o = event.body.object;
     if (o.kind !== 'AVATAR' || !isObject(o.data)) continue;
     const { user, host } = o.data;
-    if (!isObject(user) || !isObject(host) || !arr(user.connections).filter(isObject).some(c => c.platform === 'TWITCH' && c.id === id)) continue;
+    if (!isObject(user) || !isObject(host) || !arr(user.connections).filter(isObject).some(c => c.platform === platform.toUpperCase() && c.id === id)) continue;
     const base = str(host.url)?.replace(/^\/\//, 'https://');
     if (!base || !/^https:\/\/cdn\.7tv\.app\/user\/[\w-]+\/profile-picture\/[\w-]+$/.test(base)) continue;
     const files = arr(host.files).filter(isObject);
@@ -42,13 +42,22 @@ export function sevenCard(raw: unknown, id: string, animated: boolean) {
   return { picture, paint: looks.paintOf(id), badge: looks.badgeOf(id) };
 }
 
+/** A 7TV account's picture, from its user record (`avatar_url`), on 7TV's CDN only. */
+export function sevenAvatar(user: unknown): string | null {
+  const url = isObject(user) ? str(user.avatar_url)?.replace(/^\/\//, 'https://') : undefined;
+  return url && /^https:\/\/cdn\.7tv\.app\/[\w./-]{1,300}$/.test(url) && !url.includes('..') ? sevenImage(url) : null;
+}
+
 // The presence bridge can return just the avatar after a reload.
-export async function equipped(fetch: NonNullable<FeatureContext['fetch']>, id: string) {
-  const raw = await fetch('https://7tv.io/v3/users/twitch/' + id);
-  if (!isObject(raw) || (raw.id != null && String(raw.id) !== id) || !isObject(raw.user) || !isObject(raw.user.style)) return;
+export async function equipped(fetch: NonNullable<FeatureContext['fetch']>, id: string, platform: CardPlatform = 'twitch') {
+  const raw = await fetch(`https://7tv.io/v3/users/${platform}/` + id);
+  if (!isObject(raw) || (raw.id != null && String(raw.id) !== id) || !isObject(raw.user)) return;
+  // Kick has no presence bridge by login: the picture comes from the user record instead.
+  const picture = platform === 'kick' ? sevenAvatar(raw.user) : null;
+  if (!isObject(raw.user.style)) return picture ? { paint: null, badge: null, picture } : undefined;
   const {paint_id, badge_id} = raw.user.style;
   const ids = [paint_id, badge_id].filter((v): v is string => typeof v === 'string' && /^[a-z0-9]{10,40}$/i.test(v));
-  if (!ids.length) return;
+  if (!ids.length) return picture ? { paint: null, badge: null, picture } : undefined;
   const query = 'query CardCosmetics($ids: [ObjectID!]!) { cosmetics(list: $ids) { paints { id name color function repeat angle shape image_url stops { at color } gradients { function repeat angle shape image_url stops { at color } } shadows { x_offset y_offset radius color } } badges { id name tooltip host { url files { name } } } } }';
   const res = await fetch('https://7tv.io/v3/gql', {method:'POST', body:{query, variables:{ids}}});
   if (!isObject(res) || !isObject(res.data) || !isObject(res.data.cosmetics)) return;
@@ -58,6 +67,7 @@ export async function equipped(fetch: NonNullable<FeatureContext['fetch']>, id: 
   return {
     paint: p && typeof paint_id === 'string' ? paint(paint_id,p) : null,
     badge: b && typeof badge_id === 'string' && isObject(b.host) && /^(https:)?\/\/cdn\.7tv\.app\/badge\/[\w-]+$/.test(str(b.host.url) ?? '') ? badge(badge_id,b) : null,
+    picture,
   };
 }
 
@@ -212,6 +222,7 @@ ${ACTION}:is([class*="ScButtonIcon"],[aria-label*="more" i]) svg{width:20px!impo
 `;
 
 const icons = {
+  kick: 'M3 3h6v5h2V6h2V3h6v6h-2v2h-2v2h2v2h2v6h-6v-3h-2v-2H9v5H3z',
   copy: 'M8 8h12v13H8z M4 16H3V3h12v1',
   edit: 'M4 16 16 4l4 4L8 20l-5 1z M14 6l4 4',
   logs: 'M5 3h14v18H5z M9 8h6M9 12h6M9 16h4',
@@ -219,7 +230,52 @@ const icons = {
   roles: 'M12 2 3 6v6q1 6 9 10 8-4 9-10V6z M8 12l3 3 5-6',
 };
 
-/** Preserve Twitch's name link, native avatar and action handlers. */
+export type CardPlatform = 'twitch' | 'kick';
+
+/** Where our header layer goes on a site's card. The site keeps every native part. */
+export type CardShape = {
+  platform: CardPlatform;
+  /** Our toolbar's host and the drag handle (Twitch's banner, Kick's banner picture). */
+  banner: HTMLElement;
+  /** What a drag moves; null: Twitch's draggable layer, found from the banner. */
+  layer: HTMLElement | null;
+  /** Where the paint variables go (the card). */
+  card(): HTMLElement | null;
+  /** The native profile picture's box (our pictures go on top of it). */
+  avatar(): HTMLElement | null;
+  /** The native name link (painted, never replaced). */
+  name(): HTMLElement | null;
+  /** Puts the copy button and our identity row (roles, paint swatch) by the name. */
+  place(copy: HTMLElement, identity: HTMLElement): void;
+  /** Where the picture switch goes. */
+  switchHost(): HTMLElement | null;
+};
+
+/** Twitch's card: the banner holds the avatar, the name heading and our toolbar. */
+export function twitchShape(banner: HTMLElement): CardShape {
+  return {
+    platform: 'twitch',
+    banner,
+    layer: null,
+    card: () => banner.closest<HTMLElement>('.viewer-card') ?? banner.querySelector<HTMLElement>('.viewer-card-header__display-name a'),
+    avatar: () => banner.querySelector<HTMLElement>('.tw-avatar'),
+    name: () => banner.querySelector<HTMLElement>('.viewer-card-header__display-name a'),
+    place(copy, identity) {
+      const heading = banner.querySelector('.viewer-card-header__display-name h4');
+      if (heading && !heading.contains(copy)) heading.append(copy);
+      if (heading && heading.nextElementSibling !== identity) heading.after(identity);
+      else if (!heading && !identity.isConnected) banner.append(identity);
+    },
+    switchHost: () => banner,
+  };
+}
+
+const PROFILE = {
+  twitch: { label: 'Twitch profile', glyph: 'twitch', url: (login: string) => `https://www.twitch.tv/${encodeURIComponent(login)}`, short: 'T' },
+  kick: { label: 'Kick profile', glyph: 'kick', url: (login: string) => `https://kick.com/${encodeURIComponent(login)}`, short: 'K' },
+} as const;
+
+/** Preserve the site's name link, native avatar and action handlers. */
 export class CardHeader {
   private bar: HTMLElement;
   private copy: HTMLElement;
@@ -248,15 +304,18 @@ export class CardHeader {
   private unwatch: (() => void) | undefined;
   private hadLivePaint = false;
   private stopDrag: () => void;
-  constructor(private ctx: FeatureContext, readonly banner: HTMLElement, private f: Facts,
+  readonly banner: HTMLElement;
+  constructor(private ctx: FeatureContext, private shape: CardShape, private f: Facts,
     hooks: FactsHooks, private redraw: () => void) {
-    this.stopDrag = cardDrag(banner);
+    const banner = this.banner = shape.banner;
+    this.stopDrag = cardDrag(banner, shape.layer);
     this.unwatch = ctx.watchCardPaint?.(ids => { if (f.id && ids.includes(f.id)) redraw(); });
     const doc = ctx.doc;
     this.bar = doc.createElement('div');
     this.bar.className = 'cyextv-tools viewer-card-drag-cancel';
     this.bar.setAttribute('role', 'toolbar');
     this.bar.setAttribute('aria-label', 'User actions');
+    this.bar.setAttribute('data-cyextv', '');
     const tool = (label: string, glyph: keyof typeof icons, action: string | (() => void)) => {
       const item = typeof action === 'string' ? doc.createElement('a') : doc.createElement('button');
       if (typeof action === 'string' && item instanceof HTMLAnchorElement) {
@@ -267,14 +326,15 @@ export class CardHeader {
         item.setAttribute('type','button');
         item.addEventListener('click', action);
       }
-      item.title = label;
+      // Kick finds the card's person by a titled link (`a[title]`): our links there go by label only.
+      if (shape.platform !== 'kick' || item instanceof HTMLButtonElement) item.title = label;
       item.setAttribute('aria-label', label);
       const svg = doc.createElementNS('http://www.w3.org/2000/svg','svg');
       svg.setAttribute('viewBox','0 0 24 24');
       const path = doc.createElementNS(svg.namespaceURI,'path');
       path.setAttribute('d',icons[glyph]);
-      if (glyph === 'twitch') {
-        path.setAttribute('fill','#9147ff');
+      if (glyph === 'twitch' || glyph === 'kick') {
+        path.setAttribute('fill',glyph === 'kick' ? '#53fc18' : '#9147ff');
         path.setAttribute('stroke','none');
       }
       svg.append(path);
@@ -282,13 +342,15 @@ export class CardHeader {
       this.bar.append(item);
       return item;
     };
-    const card = banner.closest('.viewer-card,[data-a-target="viewer-card"],[data-test-selector="viewer-card"]');
+    const card = shape.platform === 'kick' ? shape.card() : banner.closest('.viewer-card,[data-a-target="viewer-card"],[data-test-selector="viewer-card"]');
     this.identity = doc.createElement('div');
     this.identity.className = 'cyextv-identity';
+    this.identity.setAttribute('data-cyextv', '');
     this.hint = doc.createElement('span');
     this.hint.className = 'cyextv-paint-hint';
     this.copy = tool('Copy name','copy',() => hooks.copy(f.login));
     this.copy.className = 'cyextv-name-copy';
+    this.copy.setAttribute('data-cyextv', '');
     if (ctx.settings.chat.usercardNotes) tool('Nickname and notes','edit',() => {
       const notes = card?.querySelector<HTMLDetailsElement>('[data-cyextv-usercard-notes]');
       if (!notes) return;
@@ -297,7 +359,8 @@ export class CardHeader {
     });
     if (ctx.settings.chat.usercardMessages) tool('Recent messages','logs',() => card?.querySelector('[data-cyextv-usercard]')?.scrollIntoView({block:'nearest'}));
     if (hooks.openSettings) tool('Account details and roles settings','roles',() => hooks.openSettings?.('card.ivr'));
-    tool('Twitch profile','twitch',`https://www.twitch.tv/${encodeURIComponent(f.login)}`);
+    const profile = PROFILE[shape.platform];
+    tool(profile.label,profile.glyph,profile.url(f.slug ?? f.login)).setAttribute('data-cyextv-profile','');
     this.selector = doc.createElement('button');
     this.selector.type = 'button';
     this.selector.className = 'cyextv-pic-switch viewer-card-drag-cancel';
@@ -309,10 +372,11 @@ export class CardHeader {
     banner.append(this.bar);
   }
 
-  private choices() { return ['cyex.tv','7TV'].filter(s => this.pictures.has(s)).concat('Twitch'); }
+  private native() { return this.shape.platform === 'kick' ? 'Kick' : 'Twitch'; }
+  private choices() { return ['cyex.tv','7TV'].filter(s => this.pictures.has(s)).concat(this.native()); }
   private selected() { return this.chosen || this.choices()[0]!; }
   private drawPicture() {
-    const host = this.banner.querySelector('.tw-avatar');
+    const host = this.shape.avatar();
     if (!host || !this.pictures.size) return;
     const source = this.selected();
     const picture = this.pictures.get(source);
@@ -321,15 +385,17 @@ export class CardHeader {
       old?.remove();
       if (picture) host.append(picture);
     }
-    this.selector.textContent = source === 'Twitch' ? 'T' : source === '7TV' ? '7' : 'cx';
-    if (source === 'Twitch') {
-      const logo = this.bar.querySelector('[title="Twitch profile"] svg');
+    const native = source === this.native();
+    this.selector.textContent = native ? PROFILE[this.shape.platform].short : source === '7TV' ? '7' : 'cx';
+    if (native) {
+      const logo = this.bar.querySelector('[data-cyextv-profile] svg');
       if (logo) this.selector.replaceChildren(logo.cloneNode(true));
     }
     if (source === '7TV') this.selector.replaceChildren(sevenLogo(this.ctx.doc));
     this.selector.title = `${source} picture · Switch profile picture`;
     this.selector.setAttribute('aria-label', this.selector.title);
-    if (!this.selector.isConnected) this.banner.append(this.selector);
+    const switchHost = this.shape.switchHost();
+    if (switchHost && this.selector.parentElement !== switchHost) switchHost.append(this.selector);
   }
 
   private probe(source: string, url: string | null) {
@@ -364,34 +430,33 @@ export class CardHeader {
       this.profile = f.seventv.value;
       const a = this.ctx.doc.createElement('a');
       a.href = this.profile;
-      a.title = '7TV profile';
-      a.setAttribute('aria-label', a.title);
+      a.setAttribute('aria-label', '7TV profile');
+      if (this.shape.platform !== 'kick') a.title = '7TV profile';
       a.append(sevenLogo(this.ctx.doc));
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
       this.bar.insertBefore(a, this.bar.lastChild);
     }
-    const heading = this.banner.querySelector('.viewer-card-header__display-name h4');
-    if (heading && !heading.contains(this.copy)) heading.append(this.copy);
-    if (heading && heading.nextElementSibling !== this.identity) heading.after(this.identity);
-    else if (!heading && !this.identity.isConnected) this.banner.append(this.identity);
+    this.shape.place(this.copy, this.identity);
     const id = f.id;
     if (!id) return;
     const pics = s.card.show.avatars;
+    const platform = this.shape.platform;
     if (fetch && id !== this.loadedId && /^\d{1,20}$/.test(id)) {
       this.loadedId = id;
       const animated = s.animations === 'on';
-      if (pics && s.cosmetics.cyextv) void fetch(`${API_ORIGIN}/v1/avatars/users?platform=twitch&ids=${id}`)
+      if (pics && s.cosmetics.cyextv) void fetch(`${API_ORIGIN}/v1/avatars/users?platform=${platform}&ids=${id}`)
         .then(raw => this.probe('cyex.tv',cyexPicture(raw,id,animated))).catch(() => {});
-      if (s.cosmetics['7tv'] && (s.card.show.paint || s.card.show.badges)) {
-        void equipped(fetch,id).then(looks => {
+      if (s.cosmetics['7tv'] && (s.card.show.paint || s.card.show.badges || (platform === 'kick' && pics))) {
+        void equipped(fetch,id,platform).then(looks => {
           if (this.closed || !looks || this.f.id !== id) return;
           this.fallback = looks;
-          this.ctx.seedSeven?.(id, looks.paint, looks.badge);
+          if (looks.paint || looks.badge) this.ctx.seedSeven?.(id, looks.paint, looks.badge);
+          if (pics && looks.picture) this.probe('7TV',looks.picture);
           this.redraw();
         }).catch(() => {});
       }
-      if (s.cosmetics['7tv'] && (pics || s.card.show.paint || s.card.show.badges) && /^[a-z0-9_]{1,25}$/i.test(f.login)) {
+      if (platform === 'twitch' && s.cosmetics['7tv'] && (pics || s.card.show.paint || s.card.show.badges) && /^[a-z0-9_]{1,25}$/i.test(f.login)) {
         void fetch('https://7tv.io/v3/bridge/event-api',{method:'POST',body:{identifiers:[`username:${f.login}`]}}).then(raw => {
           if (this.closed) return;
           this.seven = sevenCard(raw,id,animated);
@@ -404,7 +469,7 @@ export class CardHeader {
     const p = this.seven?.paint ?? this.fallback?.paint;
     if (live) this.hadLivePaint = true;
     const css = live?.css ?? (this.hadLivePaint ? null : p);
-    const name = this.banner.querySelector<HTMLElement>('.viewer-card-header__display-name a');
+    const name = this.shape.name();
     if (s.card.show.paint && css && name) {
       f.paint = live ? `${live.name} (${live.source})` : `${p!.name} (7TV)`;
       const label = live?.name ?? p!.name;
@@ -413,7 +478,7 @@ export class CardHeader {
       this.hint.style.backgroundImage = css.backgroundImage || 'none';
       this.hint.style.backgroundColor = css.color || '#35353a';
       if (!this.hint.isConnected) this.identity.append(this.hint);
-      this.painted = this.banner.closest<HTMLElement>('.viewer-card') ?? name;
+      this.painted = this.shape.card() ?? name;
       this.painted.classList.add('cyextv-log-paint');
       this.painted.style.setProperty('--cx-art',css.backgroundImage || 'none');
       this.painted.style.setProperty('--cx-ink',css.backgroundImage ? 'transparent' : css.color || 'currentColor');
@@ -446,6 +511,7 @@ export class CardHeader {
 
   private clearPaint() {
     this.hint.remove();
+    this.shape.name()?.classList.remove('cyextv-card-painted');
     this.banner.querySelector('.cyextv-card-painted')?.classList.remove('cyextv-card-painted');
     this.painted?.classList.remove('cyextv-log-paint');
     for (const k of ['art','ink','shadow','size','repeat']) this.painted?.style.removeProperty('--cx-' + k);

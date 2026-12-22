@@ -253,7 +253,8 @@ export function lineRow(doc: Document, l: CardLine, find: Find, opts: RenderOpti
   const body = doc.createElement('span');
   body.className = 'cyextv-uc-body';
   for (const badge of l.badges ?? []) {
-    if (badge.src && /^https:\/\//.test(badge.src)) {
+    // Kick draws some badges as inline SVGs; those were kept as data URLs (pictures only, no script).
+    if (badge.src && (/^https:\/\//.test(badge.src) || badge.src.startsWith('data:image/svg+xml;'))) {
       const img = doc.createElement('img');
       img.className = 'cyextv-uc-badge';
       img.src = badge.src;
