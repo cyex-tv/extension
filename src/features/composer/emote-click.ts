@@ -103,7 +103,8 @@ export function emoteClick(): Feature {
     };
     if (own) {
       const set = visibleSets.get(doc)?.find(s => s.emotes.some(e => e.id === own.id));
-      if (set) fact('Set', set.owner?.name || set.title || 'Global');
+      // Kick names its sets ("<channel> subscribers", "Global", "Emojis"); Twitch's read as before.
+      if (set) fact('Set', set.owner?.name || (own.provider === 'kick' ? set.title : '') || 'Global');
     } else {
       const entry = c.index?.find(name,target.closest<HTMLElement>('[data-cyextv-uid]')?.dataset.cyextvUid);
       if (entry && entry.id === id && entry.provider === provider) {
@@ -203,16 +204,18 @@ export function emoteClick(): Feature {
       style = c.doc.createElement('style');
       style.id = 'cyextv-emoteClick';
       style.textContent = `${tipCss}${CSS}
-.cyextv-tip.cyextv-emote-card{--cx-card:var(--color-background-alt,#1f1f23);--cx-well:var(--color-background-body,#18181b);--cx-text:var(--color-text-base,#efeff1);--cx-dim:var(--color-text-alt-2,#adadb8);--cx-line:color-mix(in srgb,var(--cx-text) 13%,transparent);--cx-hover:color-mix(in srgb,var(--cx-text) 12%,transparent);pointer-events:auto;overflow:auto;overscroll-behavior:contain;width:300px;padding:13px;background:var(--cx-card);color:var(--cx-text);border-color:var(--cx-line);border-radius:8px;overflow-wrap:anywhere;z-index:2147482999}
-.cyextv-tip.cyextv-emote-card[data-site="kick"]{--cx-card:rgb(24,27,31);--cx-well:rgb(9,11,15);--cx-text:#fff;--cx-dim:rgb(169,173,181);font-family:Inter,system-ui,sans-serif}
-html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card{border-radius:3px}
+.cyextv-tip.cyextv-emote-card{--cx-card:#2b2b2d;--cx-well:#18181b;--cx-dim:#bcbec6;--cx-line:#ffffff20;--cx-hover:#ffffff25;pointer-events:auto;overflow:auto;overscroll-behavior:contain;width:300px;padding:13px;background:var(--cx-card);overflow-wrap:anywhere;z-index:2147482999}
+.cyextv-tip.cyextv-emote-card[data-site="kick"]{--cx-card:rgb(24,27,31);--cx-well:rgb(9,11,15);--cx-text:#fff;--cx-dim:rgb(169,173,181);--cx-line:color-mix(in srgb,var(--cx-text) 13%,transparent);--cx-hover:color-mix(in srgb,var(--cx-text) 12%,transparent);color:var(--cx-text);border-color:var(--cx-line);border-radius:8px;font-family:Inter,system-ui,sans-serif}
+.cyextv-emote-card[data-site="kick"] img{border-radius:4px}
+html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card[data-site="kick"]{border-radius:3px}
 .cyextv-emote-card .cyextv-tip-part{display:grid;grid-template-columns:82px minmax(0,1fr);gap:4px 12px;align-items:start}
-.cyextv-emote-card img{grid-row:1/4;width:82px;height:82px;object-fit:contain;background:var(--cx-well);border-radius:4px;padding:5px;margin:0;box-sizing:border-box}
+.cyextv-emote-card img{grid-row:1/4;width:82px;height:82px;object-fit:contain;background:var(--cx-well);padding:5px;margin:0;box-sizing:border-box}
 .cyextv-emote-card .cyextv-tip-name{font-size:16px;line-height:1.25;padding-right:20px;grid-column:2}
 .cyextv-emote-card .cyextv-tip-by{color:var(--cx-dim);grid-column:2}
 .cyextv-emote-card button,.cyextv-emote-card a{display:inline-block;padding:4px;color:inherit;background:none;border:0;border-radius:3px;font:inherit;cursor:pointer}
 .cyextv-emote-card .cx-dismiss{position:absolute;right:7px;top:5px;font-size:18px}
-.cyextv-emote-card .cx-copy{justify-self:start;grid-column:2;color:var(--cx-dim);padding:0 3px}
+.cyextv-emote-card .cx-copy{justify-self:start;grid-column:2;color:#ccc;padding:0 3px}
+.cyextv-emote-card[data-site="kick"] .cx-copy{color:var(--cx-dim)}
 .cyextv-emote-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0 0}
 .cyextv-emote-card dt{color:var(--cx-dim)}
 .cyextv-emote-card dd{margin:0}

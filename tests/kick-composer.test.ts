@@ -109,13 +109,13 @@ describe('the card of Kick’s own emotes', () => {
     expect(input().textContent).toBe('[emote:5747996:goldKEKW] ');
   });
 
-  it('takes its colours from variables, Kick’s on Kick, with sharp corners kept', () => {
+  it('keeps Twitch’s look, takes Kick’s colours on Kick, and keeps sharp corners there', () => {
     start(emoteClick(), context(site));
     const css = q('#cyextv-emoteClick').textContent!;
-    expect(css).not.toContain('#2b2b2d');
+    expect(css).toContain('--cx-card:#2b2b2d');
     expect(css).toContain('[data-site="kick"]{--cx-card:rgb(24,27,31)');
     expect(css).toContain('background:var(--cx-card)');
-    expect(css).toContain('html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card{border-radius:3px}');
+    expect(css).toContain('html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card[data-site="kick"]{border-radius:3px}');
     expect(css).toContain('[data-radix-popper-content-wrapper]:has([role="tooltip"]){display:none!important}');
   });
 });

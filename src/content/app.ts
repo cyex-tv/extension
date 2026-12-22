@@ -663,9 +663,11 @@ export class App {
 
   private placeBadges(message: Element, sender: string) {
     if (message.querySelector('.cyextv-badges')) return;
+    // The list first: Kick's adapter makes a slot where a line has none, which only a badge needs.
+    const list = this.badgesOf(sender);
+    if (list.length === 0) return;
     const slot = this.deps.site.badgeSlot(message);
-    const list = slot ? this.badgesOf(sender) : [];
-    if (!slot || list.length === 0) return;
+    if (!slot) return;
     const wrap = this.doc.createElement('span');
     wrap.className = 'cyextv-badges';
     for (const b of list) {
@@ -1288,6 +1290,8 @@ export class App {
     }
     // Our badges and paints go too, so a new App places them again under its settings.
     this.doc.querySelectorAll('.cyextv-badges').forEach((n) => n.remove());
+    // The badge rows Kick's adapter made for lines without Kick badges.
+    this.doc.querySelectorAll('[data-cyextv="badge-slot"]').forEach((n) => n.remove());
     this.doc.querySelectorAll<HTMLElement>('[data-cyextv-paint]').forEach((n) => this.clearPaint(n));
     this.presence?.stop();
     this.presence = null;

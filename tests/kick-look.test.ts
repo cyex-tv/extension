@@ -206,7 +206,12 @@ describe('corners and accent on Kick', () => {
   it('paints Kick’s brand buttons, send button, composer ring and Follow in the accent, readable', () => {
     const css = kickChatCss(merge({ twitchAccent: true, twitchColor: '#abcdef' }));
     expect(css).toContain('forced-colors: none');
-    expect(css).toContain('[class*="bg-brand"]');
+    // Kick's brand button takes it; a button green only on hover or with a faint tint doesn't.
+    document.body.innerHTML = '<div id="channel-chatroom"><button id="b1" class="next:bg-brand-bg-default">Go</button><button id="b2" class="hover:bg-brand-bg-default">x</button><button id="b3" class="bg-brand/10">y</button></div>';
+    const rule = /html body :is\((.*?)\) \{ background-color/.exec(css)![1]!;
+    expect(document.querySelector('#b1')!.matches(rule)).toBe(true);
+    expect(document.querySelector('#b2')!.matches(rule)).toBe(false);
+    expect(document.querySelector('#b3')!.matches(rule)).toBe(false);
     expect(css).toContain('#send-message-button');
     expect(css).toContain(':focus-within');
     expect(css).toContain('#user-identity button[aria-label="Follow"]');
@@ -300,6 +305,18 @@ describe('the app on Kick’s chat', () => {
   const flush = async () => {
     for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
   };
+
+  it('makes no badge row on a Kick line unless there is a badge of ours for it, and removes made rows on stop', async () => {
+    document.body.innerHTML = kickLiveList([KICK_LIVE.plain]);
+    const app = new App({ site: kick, settings: DEFAULTS, features: [], fetch: async () => null, sockets: null });
+    app.start();
+    await flush();
+    expect(document.querySelector('[data-cyextv="badge-slot"]')).toBeNull();
+    kick.badgeSlot(document.querySelector('[data-index]')!);
+    expect(document.querySelector('[data-cyextv="badge-slot"]')).not.toBeNull();
+    app.stop();
+    expect(document.querySelector('[data-cyextv="badge-slot"]')).toBeNull();
+  });
 
   it('only asks the adapter about added rows, not nodes added inside a row', async () => {
     document.body.innerHTML = kickLiveList([KICK_LIVE.plain]);

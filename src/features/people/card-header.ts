@@ -451,7 +451,8 @@ export class CardHeader {
         void equipped(fetch,id,platform).then(looks => {
           if (this.closed || !looks || this.f.id !== id) return;
           this.fallback = looks;
-          if (looks.paint || looks.badge) this.ctx.seedSeven?.(id, looks.paint, looks.badge);
+          // Twitch: an empty answer clears a stale 7TV paint or badge in chat too (as before).
+          if (platform === 'twitch' || looks.paint || looks.badge) this.ctx.seedSeven?.(id, looks.paint, looks.badge);
           if (pics && looks.picture) this.probe('7TV',looks.picture);
           this.redraw();
         }).catch(() => {});

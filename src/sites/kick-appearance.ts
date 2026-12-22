@@ -50,15 +50,16 @@ export function kickChatCss(s: Appearance): string {
   if (s.twitchAccent && HEX.test(c)) {
     const ink = foreground(c);
     const hover = `color-mix(in srgb, ${c}, ${ink} 8%)`;
-    const brandButton = `:is(${CHAT}, ${CARD}) :is(button,[data-slot="button"])[class*="bg-brand"]:not([data-cyextv]):not(:disabled):not([aria-disabled="true"])`;
+    // Whole class names only: Kick also has hover-only and faint-tint brand classes (`hover:bg-brand-...`, `bg-brand/10`).
+    const brandButton = `:is(${CHAT}, ${CARD}) :is(button,[data-slot="button"]):is([class~="bg-brand-bg-default"],[class~="next:bg-brand-bg-default"]):not([data-cyextv]):not(:disabled):not([aria-disabled="true"])`;
     const send = `${CHAT} ${SEND}:not(:disabled):not([aria-disabled="true"])`;
     const follow = `${CARD} button[aria-label="Follow"]:not(:disabled)`;
     rules.push(`@media (forced-colors: none) {
   html body :is(${brandButton}, ${send}, ${follow}) { background-color: ${c} !important; color: ${ink} !important; }
   html body :is(${brandButton}, ${send}, ${follow}):hover { background-color: ${hover} !important; }
   html body :is(${brandButton}, ${send}, ${follow}):focus-visible { outline: 2px solid ${c} !important; outline-offset: 2px; }
-  html body :is(${CHAT}, ${CARD}) [class*="text-surface-fg-brand"] { color: ${ink === '#fff' ? `color-mix(in srgb, ${c}, white 35%)` : c} !important; }
-  html body :is(${CHAT}, ${CARD}) [class*="bg-surface-fg-brand"] { background-color: ${c} !important; }
+  html body :is(${CHAT}, ${CARD}) [class~="text-surface-fg-brand"] { color: ${ink === '#fff' ? `color-mix(in srgb, ${c}, white 35%)` : c} !important; }
+  html body :is(${CHAT}, ${CARD}) [class~="bg-surface-fg-brand"] { background-color: ${c} !important; }
   html body ${COMPOSER}:focus-within { border-color: ${c} !important; box-shadow: 0 0 0 1px ${c} !important; }
   html body ${CHAT} ${INPUT} { caret-color: ${c}; }
 }`);
