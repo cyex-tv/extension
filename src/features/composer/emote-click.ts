@@ -206,7 +206,8 @@ export function emoteClick(): Feature {
       style.textContent = `${tipCss}${CSS}
 .cyextv-tip.cyextv-emote-card{--cx-card:#2b2b2d;--cx-well:#18181b;--cx-dim:#bcbec6;--cx-line:#ffffff20;--cx-hover:#ffffff25;pointer-events:auto;overflow:auto;overscroll-behavior:contain;width:300px;padding:13px;background:var(--cx-card);overflow-wrap:anywhere;z-index:2147482999}
 .cyextv-tip.cyextv-emote-card[data-site="kick"]{--cx-card:rgb(24,27,31);--cx-well:rgb(9,11,15);--cx-text:#fff;--cx-dim:rgb(169,173,181);--cx-line:color-mix(in srgb,var(--cx-text) 13%,transparent);--cx-hover:color-mix(in srgb,var(--cx-text) 12%,transparent);color:var(--cx-text);border-color:var(--cx-line);border-radius:8px;font-family:Inter,system-ui,sans-serif}
-.cyextv-emote-card[data-site="kick"] img{border-radius:4px}
+.cyextv-emote-card[data-site="kick"] :is(img,button,a){border-radius:4px}
+html[data-cyextv-corners="sharp"] .cyextv-emote-card[data-site="kick"] :is(img,button,a){border-radius:3px}
 html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card[data-site="kick"]{border-radius:3px}
 .cyextv-emote-card .cyextv-tip-part{display:grid;grid-template-columns:82px minmax(0,1fr);gap:4px 12px;align-items:start}
 .cyextv-emote-card img{grid-row:1/4;width:82px;height:82px;object-fit:contain;background:var(--cx-well);padding:5px;margin:0;box-sizing:border-box}

@@ -388,7 +388,7 @@ ${K} [data-cyextv-usercard] .cyextv-uc-time{color:${SUBTLE};opacity:1}
 ${K} [data-cyextv-usercard] .cyextv-uc-list{scrollbar-color:#fff3 transparent}
 /* Kick's own radii: 8px on groups, 4px on the controls in them. */
 ${ROUND} ${K} .cyextv-tools{border-radius:8px}
-${ROUND} ${K} :is(.cyextv-tools :is(button,a),.cyextv-name-copy,.cyextv-cf-btn,.cyextv-uc-btn,.cyextv-uc-count){border-radius:4px}
+${ROUND} ${K} :is(.cyextv-tools :is(button,a),.cyextv-name-copy,.cyextv-cf-btn,.cyextv-uc-btn,.cyextv-uc-count,[data-cyextv-usercard-notes] :is(input,textarea,.cyextv-nc-clear)){border-radius:4px}
 ${ROUND} ${K} :is(.cyextv-cf-chip,.cyextv-paint-hint){border-radius:9999px}
 ${SHARP} ${K} :is(.cyextv-tools,.cyextv-tools :is(button,a),.cyextv-name-copy,.cyextv-cf-btn,.cyextv-uc-btn,.cyextv-uc-count,.cyextv-cf-chip,.cyextv-paint-hint){border-radius:3px}
 ${SHARP} ${K} [${MARK}="avatar"] .cyextv-pic-switch{border-radius:3px}

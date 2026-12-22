@@ -11,7 +11,7 @@ import type { Feature, FeatureContext, MessageInfo } from '../src/features/types
 import type { Site } from '../src/sites/index';
 import { kick } from '../src/sites/kick';
 import { kickChatCss } from '../src/sites/kick-appearance';
-import { chatPause, firstBelow, topIn } from '../src/features/scroll/pause';
+import { PILL_ARM_MS, chatPause, firstBelow, topIn } from '../src/features/scroll/pause';
 import { chatLayout } from '../src/features/scroll/chat-layout';
 import { highlights } from '../src/features/highlights/highlights';
 import { mentionStyle } from '../src/features/lines/messages';
@@ -117,7 +117,7 @@ describe('pause on hover on Kick', () => {
     f.stop!();
   });
 
-  it('puts one pill in the entries block, hides Kick’s jump button meanwhile, and presses it on resume', () => {
+  it('puts one pill in the entries block, hides Kick’s jump button meanwhile, and presses it on resume', async () => {
     const f = chatPause();
     f.start!(fctx(DEFAULTS, site));
     const native = document.querySelector<HTMLButtonElement>('button[data-part="root"]')!;
@@ -127,9 +127,13 @@ describe('pause on hover on Kick', () => {
     const pill = document.querySelector('[data-chat-entries] > .cyextv-paused')!;
     expect(pill).not.toBeNull();
     expect(native.hasAttribute('data-cx-scroll-notice')).toBe(true);
+    // Just shown: a click on its way to the last line goes through to it.
+    expect((pill as HTMLElement).style.pointerEvents).toBe('none');
     const css = document.getElementById('cyextv-pause')!.textContent!;
     expect(css).toContain('html[data-cyextv-paused] [data-cx-scroll-notice]{display:none!important}');
     expect(css).toContain('[data-chat-entries] > .cyextv-paused');
+    await new Promise((r) => setTimeout(r, PILL_ARM_MS + 20));
+    expect((pill as HTMLElement).style.pointerEvents).toBe('');
     // Hovering our pill (outside the scroller) keeps chat paused.
     over(pill.querySelector('button')!);
     expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(true);

@@ -21,6 +21,8 @@ const STYLE_ID = 'cyextv-pause';
 export const USER_SCROLL_MS = 300;
 /** Closer to the bottom than this counts as at the bottom (following live chat). */
 export const AT_BOTTOM_PX = 30;
+/** How long a newly shown pill lets clicks through to the line under it. */
+export const PILL_ARM_MS = 400;
 
 const CSS = `
 .${PILL}{position:sticky;bottom:0;height:0;display:flex;align-items:flex-start;justify-content:center;z-index:3;pointer-events:none}
@@ -176,6 +178,11 @@ export function chatPause(): Feature {
     else if (entries) entries.append(pill);
     else list.after(pill);
     pill.firstElementChild!.textContent = pausedText(count);
+    // The pill shows the moment the pointer comes into chat, over the last line: a click already
+    // on its way there (an emote, a name) goes through to it instead of resuming chat.
+    const shown = pill;
+    shown.style.pointerEvents = 'none';
+    ctx.doc.defaultView?.setTimeout(() => shown.style.removeProperty('pointer-events'), PILL_ARM_MS);
     flagJump();
   };
 

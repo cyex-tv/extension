@@ -19,7 +19,7 @@ export function fullTime(date: Date): string {
 
 /** On the site's own time where ours is drawn: hidden, so a line never shows two. */
 const SITE_TIME = 'data-cyextv-site-time';
-const CSS = `.cyextv-time{color:color-mix(in srgb,currentColor 60%,transparent);font-variant-numeric:tabular-nums;margin-right:4px}[${SITE_TIME}]{display:none!important}`;
+const CSS = `.cyextv-time{color:color-mix(in srgb,currentColor 60%,transparent);font-variant-numeric:tabular-nums;margin-right:4px;white-space:nowrap;flex-shrink:0}[${SITE_TIME}]{display:none!important}`;
 
 /**
  * The time a site printed on a line ("11:44 PM", "23:44", "9:05:07 am"), as today's date at that
