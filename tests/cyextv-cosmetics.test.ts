@@ -355,6 +355,20 @@ describe('the app', () => {
     app.stop();
     expect(document.querySelector('.cyextv-badges')).toBeNull();
     expect(names[0]!.style.backgroundImage).toBe('');
+    expect(names[0]!.hasAttribute('title')).toBe(false);
+  });
+
+  it('leaves a name’s own title alone (Kick’s is the login the adapter reads)', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = row('1', 'lumen').replace('class="chat-author__display-name"', 'class="chat-author__display-name" title="lumen"');
+    const app = new App({ site, fetch: answers(), settings: quiet, sockets: null });
+    app.start();
+    await settleAll();
+    const name = document.querySelector<HTMLElement>('.chat-author__display-name')!;
+    expect(name.dataset.cyextvPaint).toBe('cyextv:P1');
+    expect(name.title).toBe('lumen');
+    app.stop();
+    expect(name.title).toBe('lumen');
   });
 
   it('asks about a chatter once within the TTL', async () => {

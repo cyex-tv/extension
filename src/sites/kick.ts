@@ -248,7 +248,8 @@ export const kick: Site = {
     const identity = doc.querySelector('#user-identity');
     if (identity) {
       // Kick's name link, never one of ours (our toolbar sits in the banner, before the name).
-      const link = [...identity.querySelectorAll('a[title]')].find((a) => !ours(a));
+      // (Our paint class on Kick's link doesn't make it ours: only an element inside `[data-cyextv]` is.)
+      const link = [...identity.querySelectorAll('a[title]')].find((a) => !a.closest('[data-cyextv]'));
       const login = loginOf(link?.getAttribute('title'));
       return login ? { card: identity, login } : null;
     }

@@ -522,6 +522,11 @@ export class App {
     for (const p of PAINT_PROPS) name.style.removeProperty(p);
     delete name.dataset.cyextvPaint;
     delete name.dataset.cyextvPaintName;
+    // The tooltip we gave the name, and only ours.
+    if (name.hasAttribute('data-cyextv-paint-title')) {
+      name.removeAttribute('data-cyextv-paint-title');
+      name.removeAttribute('title');
+    }
   }
 
   /** A paint (cyex.tv's or 7TV's) on the chatter's name, or none (taking back one that was there). */
@@ -553,7 +558,11 @@ export class App {
       } else name.style.color = 'transparent';
     } else if (css.color) name.style.color = css.color;
     if (css.filter) name.style.filter = css.filter;
-    if (this.settings.tooltips) name.title = `${paint.name}\n${paint.source} paint`;
+    // A name that has a title of its own keeps it: Kick's is the login, which the adapter reads.
+    if (this.settings.tooltips && !name.hasAttribute('title')) {
+      name.title = `${paint.name}\n${paint.source} paint`;
+      name.setAttribute('data-cyextv-paint-title', '');
+    }
   }
 
   // A cold page can deliver hundreds of lines and several catalogs together.

@@ -96,6 +96,9 @@ describe('the usercard', () => {
     card.insertAdjacentHTML('afterbegin', '<div data-cyextv><a title="kick profile" href="https://kick.com/x">K</a></div>');
     expect(kick.userCard(document)?.login).toBe('viewer1');
     card.querySelector('[data-cyextv]')!.remove();
+    // A paint on Kick's own name link (our class on it) leaves it Kick's name.
+    card.querySelector('a[title]')!.classList.add('cyextv-card-painted');
+    expect(kick.userCard(document)?.login).toBe('viewer1');
     card.querySelector('a[title]')!.remove();
     expect(kick.userCard(document)).toBeNull();
   });
