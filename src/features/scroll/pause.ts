@@ -187,7 +187,8 @@ export function chatPause(): Feature {
     pill.firstElementChild!.textContent = pausedText(count);
     // The pill shows the moment the pointer comes into chat, over the last line: a click already
     // on its way there (an emote, a name) goes through to it instead of resuming chat.
-    const shown = pill;
+    // (On the button: it takes clicks on its own, `pointer-events:auto`, inside a pill that doesn't.)
+    const shown = pill.firstElementChild as HTMLElement;
     shown.style.pointerEvents = 'none';
     ctx.doc.defaultView?.setTimeout(() => shown.style.removeProperty('pointer-events'), PILL_ARM_MS);
     flagJump();

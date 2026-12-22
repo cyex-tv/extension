@@ -713,8 +713,9 @@ export class App {
     // Features see each message once (a message is processed again when its sender's personal
     // emotes or looks arrive).
     const fresh = !this.seen.has(message);
-    // Earlier lines we drew from the chat history count like the backlog at load: never news.
-    if (!arrived.has(message)) arrived.set(message, message.hasAttribute('data-cyextv-history') ? 0 : this.now());
+    // Earlier lines we drew from the chat history count like the backlog at load: never news; so
+    // do old lines the site draws again (Kick, scrolling back up).
+    if (!arrived.has(message)) arrived.set(message, message.hasAttribute('data-cyextv-history') || this.deps.site.redrawn?.(message) ? 0 : this.now());
     const info = { sender: sender ?? null, login: fresh || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? featureText(body) : '', at: arrived.get(message)! };
     // The page bridge can attach the sender ID a frame after the text.
     // Presence consumes a pending local send only once, even on redraw.
@@ -1111,8 +1112,12 @@ export class App {
       if (this.attach((m) => add(m), handle)) schedule();
     }, ROOT_CHECK_MS);
     this.deps.site.messages(this.doc).forEach((m) => {
-      // Already on the page: no real arrival time (a restart keeps the one it has).
-      if (!arrived.has(m)) arrived.set(m, 0);
+      // Already on the page: no real arrival time (a restart keeps the one it has). Asking the site
+      // whether it was drawn again lets it note the newest line on screen (Kick's row index).
+      if (!arrived.has(m)) {
+        this.deps.site.redrawn?.(m);
+        arrived.set(m, 0);
+      }
       add(m);
     });
     scheduled = true;

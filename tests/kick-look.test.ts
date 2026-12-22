@@ -128,12 +128,12 @@ describe('pause on hover on Kick', () => {
     expect(pill).not.toBeNull();
     expect(native.hasAttribute('data-cx-scroll-notice')).toBe(true);
     // Just shown: a click on its way to the last line goes through to it.
-    expect((pill as HTMLElement).style.pointerEvents).toBe('none');
+    expect(pill.querySelector('button')!.style.pointerEvents).toBe('none');
     const css = document.getElementById('cyextv-pause')!.textContent!;
     expect(css).toContain('html[data-cyextv-paused] [data-cx-scroll-notice]{display:none!important}');
     expect(css).toContain('[data-chat-entries] > .cyextv-paused');
     await new Promise((r) => setTimeout(r, PILL_ARM_MS + 20));
-    expect((pill as HTMLElement).style.pointerEvents).toBe('');
+    expect(pill.querySelector('button')!.style.pointerEvents).toBe('');
     // Hovering our pill (outside the scroller) keeps chat paused.
     over(pill.querySelector('button')!);
     expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(true);
@@ -323,6 +323,25 @@ describe('the app on Kick’s chat', () => {
     expect(document.querySelector('[data-cyextv="badge-slot"]')).not.toBeNull();
     app.stop();
     expect(document.querySelector('[data-cyextv="badge-slot"]')).toBeNull();
+  });
+
+  it('gives features an old Kick row drawn again on scrolling back as backlog, and a new one its time', async () => {
+    const row = (i: number) => KICK_LIVE.plain.replace(/data-index="\d+"/, `data-index="${i}"`);
+    document.body.innerHTML = kickLiveList([row(5), row(6)]);
+    const times: number[] = [];
+    const spy: Feature = { id: 'at-spy', enabled: () => true, message: (_m, i) => void times.push(i.at) };
+    const app = new App({ site: kick, settings: DEFAULTS, features: [spy], fetch: async () => null, sockets: null });
+    app.start();
+    await flush();
+    expect(times).toEqual([0, 0]);
+    const list = document.querySelector('#chatroom-messages > div')!;
+    list.insertAdjacentHTML('afterbegin', row(2));
+    await flush();
+    expect(times.at(-1)).toBe(0);
+    list.insertAdjacentHTML('beforeend', row(7));
+    await flush();
+    expect(times.at(-1)).toBeGreaterThan(0);
+    app.stop();
   });
 
   it('only asks the adapter about added rows, not nodes added inside a row', async () => {

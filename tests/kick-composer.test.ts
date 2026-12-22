@@ -182,6 +182,8 @@ describe('inline reply on Kick', () => {
     expect(css).toContain('#chatroom-messages [data-index]:is(:hover,:focus-within) button[data-cyextv-reply-action]');
     // Over the line's corner, out of the text: a nearly full line never wraps it onto a blank line of its own.
     expect(css).toMatch(/\[data-index\] button\[data-cyextv-reply-action\]\{[^}]*position:absolute/);
+    // Beside a moderator's Pin button (top right), not on it.
+    expect(css).toContain(':has(> [data-cyextv-pin]) button[data-cyextv-reply-action]{inset-inline-end:40px}');
     f.stop!();
     running.pop();
     expect(ours()).toBeNull();
@@ -264,6 +266,16 @@ describe('slow mode and timeouts on Kick', () => {
     list().insertAdjacentHTML('beforeend', notice('You are timed out for 2 minutes.'));
     await Promise.resolve();
     expect(chip()).toBe('Timed out: 120s');
+  });
+
+  it('reads a notice whose words Kick draws after its row', async () => {
+    page(message(8, 'viewer1'));
+    start(chatBox({ storage: null }));
+    list().insertAdjacentHTML('beforeend', notice('', 9));
+    await Promise.resolve();
+    list().lastElementChild!.querySelector('span')!.insertAdjacentHTML('beforeend', '<span>You are timed out for 1 minute.</span>');
+    await Promise.resolve();
+    expect(chip()).toBe('Timed out: 60s');
   });
 
   it('ignores an old notice Kick draws again when you scroll back up', async () => {

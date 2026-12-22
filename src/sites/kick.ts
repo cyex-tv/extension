@@ -112,6 +112,9 @@ async function lookup(login: string): Promise<Channel | null> {
   }
 }
 
+/** The highest row index seen in each of Kick's chat lists (see `redrawn`). */
+const highestIndex = new WeakMap<Element, number>();
+
 export const kick: Site = {
   platform: 'kick',
   messageSelector: MESSAGE,
@@ -173,6 +176,18 @@ export const kick: Site = {
     made.dataset.cyextv = 'badge-slot';
     name.before(made);
     return made;
+  },
+  // New rows come in index order, each at least the highest so far (Kick may cap its index, so
+  // the newest can share the top one); a row drawn again on scrolling back up is below it. Asked
+  // once per row, as it is first seen.
+  redrawn(message) {
+    const at = Number(message.getAttribute('data-index'));
+    const list = message.parentElement;
+    if (!list || !message.hasAttribute('data-index') || !Number.isFinite(at)) return false;
+    const top = highestIndex.get(list) ?? -Infinity;
+    if (at < top) return true;
+    highestIndex.set(list, at);
+    return false;
   },
   nameElement(message) {
     return message.querySelector<HTMLElement>('button[title]');

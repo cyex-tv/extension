@@ -47,6 +47,24 @@ describe('badge slot', () => {
   });
 });
 
+describe('rows drawn again', () => {
+  it('takes rows in index order as new, even several at once, and a lower one drawn later as old', () => {
+    const row = (i: number) => KICK_LIVE.plain.replace(/data-index="\d+"/, `data-index="${i}"`);
+    // Two new rows in one frame: both new.
+    const rows = load(kickLiveList([row(5), row(6)]));
+    expect(rows.map((r) => kick.redrawn!(r))).toEqual([false, false]);
+    const list = rows[0]!.parentElement!;
+    // Scrolled back up: Kick draws row 3 again.
+    list.insertAdjacentHTML('afterbegin', row(3));
+    expect(kick.redrawn!(list.firstElementChild!)).toBe(true);
+    list.insertAdjacentHTML('beforeend', row(7));
+    expect(kick.redrawn!(list.lastElementChild!)).toBe(false);
+    // A list that caps its index: the newest row shares the top index, and is still new.
+    list.insertAdjacentHTML('beforeend', row(7));
+    expect(kick.redrawn!(list.lastElementChild!)).toBe(false);
+  });
+});
+
 describe('a line', () => {
   it('names who a reply answers', () => {
     const rows = load();

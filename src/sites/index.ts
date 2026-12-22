@@ -29,6 +29,11 @@ export interface Site {
    * answers with the place it would go.
    */
   badgeSlot(message: Element, make?: boolean): Element | null;
+  /**
+   * A line the site drew again for an old message (Kick draws rows afresh when you scroll back up):
+   * features take it as backlog, not news. Absent: lines are drawn once.
+   */
+  redrawn?(message: Element): boolean;
   /** The chatter's name, for name paints. */
   nameElement(message: Element): HTMLElement | null;
   /** The signed-in viewer's login, lower case, or null when signed out or unknown. */

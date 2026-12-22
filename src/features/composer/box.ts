@@ -384,9 +384,15 @@ export function chatBox(deps: BoxDeps = {}): Feature {
               const row = n.closest(c.site.messageSelector) ?? n.querySelector(c.site.messageSelector);
               if (row && (c.site.platform === 'twitch' || c.site.login(row) !== null)) continue;
               // Kick draws old rows again when scrolling back up: only a row at the bottom counts.
-              if (!fresh(row ?? n)) continue;
-              const said = readNotice(n.textContent ?? '');
-              if (!said) continue;
+              const at = row ?? n;
+              if (!fresh(at)) continue;
+              // The whole row: Kick can draw a notice's parts one by one. Not read until it says something.
+              const said = readNotice(at.textContent ?? '');
+              if (!said) {
+                const kept = at.closest('[data-index]');
+                if (kept) read.delete(kept);
+                continue;
+              }
               if ('slow' in said) {
                 slow = said.slow;
                 if (!slow && waitWhy === 'slow') waitUntil = 0;
