@@ -185,10 +185,9 @@ describe('inline reply on Kick', () => {
     expect(ours()).toBeNull();
   });
 
-  it('uses Kick’s own reply button, even when the lookup would find ours first', () => {
+  it('uses Kick’s own reply button, never ours with the same label', () => {
     page('');
-    const site: Site = { ...kick, lineButton: (m) => m.querySelector<HTMLElement>('button[aria-label="Reply" i]') };
-    const f = start(inlineReply(), context(site));
+    const f = start(inlineReply());
     const m = say(f, message(0, 'viewer1'));
     const native = document.createElement('button');
     native.setAttribute('aria-label', 'Reply');
@@ -251,7 +250,7 @@ describe('slow mode and timeouts on Kick', () => {
   });
 
   const chip = () => document.querySelector('.cyextv-boxinfo')?.textContent ?? null;
-  const notice = (text: string) => row(9, `<div><span>${text}</span></div>`);
+  const notice = (text: string, index = 9) => row(index, `<div><span>${text}</span></div>`);
 
   it('counts down from a notice row in the list, not from what someone typed or text elsewhere', async () => {
     page('');
@@ -261,6 +260,17 @@ describe('slow mode and timeouts on Kick', () => {
     await Promise.resolve();
     expect(chip()).toBeNull();
     list().insertAdjacentHTML('beforeend', notice('You are timed out for 2 minutes.'));
+    await Promise.resolve();
+    expect(chip()).toBe('Timed out: 120s');
+  });
+
+  it('ignores an old notice Kick draws again when you scroll back up', async () => {
+    page(message(40, 'viewer1') + message(41, 'viewer2'));
+    start(chatBox({ storage: null }));
+    list().insertAdjacentHTML('afterbegin', notice('You are timed out for 9 minutes.', 12));
+    await Promise.resolve();
+    expect(chip()).toBeNull();
+    list().insertAdjacentHTML('beforeend', notice('You are timed out for 2 minutes.', 42));
     await Promise.resolve();
     expect(chip()).toBe('Timed out: 120s');
   });

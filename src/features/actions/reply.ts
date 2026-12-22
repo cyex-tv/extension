@@ -33,19 +33,11 @@ export function inlineReply(): Feature {
   let template: HTMLButtonElement | null = null;
   let style: HTMLStyleElement | null = null;
 
-  /** The site's own reply control on the line, never ours. */
-  function native(line: Element, ours: Element): HTMLElement | null {
-    const own = ctx!.site.platform === 'twitch' ? line.querySelector<HTMLElement>(NATIVE) : null;
-    if (own || !ctx!.site.lineButton) return own;
-    // The site finds it by its label, which ours carries too.
-    const label = ours.getAttribute('aria-label')!;
-    ours.removeAttribute('aria-label');
-    try {
-      const found = ctx!.site.lineButton(line, 'reply');
-      return found && !found.closest('[data-cyextv]') ? found : null;
-    } finally {
-      ours.setAttribute('aria-label', label);
-    }
+  /** The site's own reply control on the line, never ours (ours carries `data-cyextv`, which sites skip). */
+  function native(line: Element): HTMLElement | null {
+    if (ctx!.site.platform === 'twitch') return line.querySelector<HTMLElement>(NATIVE);
+    const found = ctx!.site.lineButton?.(line, 'reply') ?? null;
+    return found && !found.closest('[data-cyextv]') ? found : null;
   }
 
   /** No reply control of the site's: the sender's name goes into the message box. */
@@ -65,7 +57,7 @@ export function inlineReply(): Feature {
     event.preventDefault();
     event.stopPropagation();
     if (!line) return;
-    const control = native(line, button);
+    const control = native(line);
     if (!control) {
       if (ctx.site.platform !== 'twitch') mention(line);
     } else if (!(control as HTMLButtonElement).disabled && control.getAttribute('aria-disabled') !== 'true') {
