@@ -1,0 +1,207 @@
+// @vitest-environment jsdom
+// The Kick adapter and page script against the markup captured on kick.com.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { kickSelf, tagKickLine, watchKickChat } from '../src/main/react';
+import { kick } from '../src/sites/kick';
+import { KICK_LIVE, KICK_USERCARD, kickLiveList } from './site-fixtures';
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+  delete document.documentElement.dataset.cyextvSelf;
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const load = (html = kickLiveList()) => {
+  document.body.innerHTML = html;
+  return [...document.querySelectorAll('#chatroom-messages [data-index]')];
+};
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const fiber = (el: Element, sender: object) => Object.assign(el, { __reactFiber$x: { memoizedProps: { message: { sender } }, return: null } });
+
+describe('badge slot', () => {
+  it('is Kick’s badge row before the name', () => {
+    const [badged] = load();
+    const slot = kick.badgeSlot(badged!)!;
+    expect(slot.querySelector('img[alt="BadgeName"]')).not.toBeNull();
+    expect(slot.nextElementSibling).toBe(kick.nameElement(badged!));
+  });
+
+  it('is made once when the chatter has no Kick badges, taking no room', () => {
+    const plain = load()[1]!;
+    const slot = kick.badgeSlot(plain) as HTMLElement;
+    expect(slot.className).toBe('flex items-center gap-1 self-center pr-1');
+    expect(slot.style.display).toBe('contents');
+    expect(slot.nextElementSibling).toBe(kick.nameElement(plain));
+    slot.before(document.createElement('span'));
+    expect(kick.badgeSlot(plain)).toBe(slot);
+    expect(plain.querySelectorAll('[data-cyextv="badge-slot"]')).toHaveLength(1);
+  });
+
+  it('is on replies too, and not on the divider', () => {
+    const rows = load();
+    expect(kick.badgeSlot(rows[2]!)!.nextElementSibling?.getAttribute('title')).toBe('viewer3');
+    expect(kick.badgeSlot(rows[4]!)).toBeNull();
+  });
+});
+
+describe('a line', () => {
+  it('names who a reply answers', () => {
+    const rows = load();
+    expect(kick.replyTo!(rows[2]!)).toBe('viewer2');
+    expect(kick.replyTo!(rows[0]!)).toBeNull();
+    expect(kick.login(rows[2]!)).toBe('viewer3');
+    expect(kick.body(rows[2]!)?.textContent).toBe('agreed');
+  });
+
+  it('finds Kick’s time on a reply, past the quote, and not ours', () => {
+    const reply = load()[2]!;
+    const ours = document.createElement('span');
+    ours.className = 'cyextv-time';
+    ours.textContent = '23:11';
+    kick.timeSlot(reply)!.before(ours);
+    expect(kick.siteTime!(reply)?.textContent).toBe('11:11 PM');
+  });
+
+  it('finds its reply and pin buttons by label, never the name', () => {
+    const row = load(kickLiveList([KICK_LIVE.plain.replaceAll('viewer2', 'pin')]))[0]!;
+    expect(kick.lineButton!(row, 'pin')).toBeNull();
+    expect(kick.lineButton!(row, 'reply')).toBeNull();
+    row.firstElementChild!.insertAdjacentHTML('beforeend', '<div><button aria-label="Reply"></button><button title="Pin message"></button></div>');
+    expect(kick.lineButton!(row, 'reply')?.getAttribute('aria-label')).toBe('Reply');
+    expect(kick.lineButton!(row, 'pin')?.getAttribute('title')).toBe('Pin message');
+    // The quote of a reply is not a reply button.
+    expect(kick.lineButton!(load()[2]!, 'reply')).toBeNull();
+  });
+
+  it('reads Kick’s own emotes', () => {
+    const wide = load()[3]!;
+    expect(kick.nativeEmote!(wide.querySelector('img')!)).toEqual({ id: '37226', name: 'wideEmote', url: 'https://files.kick.com/emotes/37226/fullsize' });
+    expect(kick.nativeEmote!(wide)).toBeNull();
+    wide.querySelector('[data-emote-id]')!.setAttribute('data-emote-id', '../x');
+    expect(kick.nativeEmote!(wide.querySelector('img')!)).toBeNull();
+  });
+});
+
+describe('the usercard', () => {
+  it('is #user-identity, though Kick marks it aria-hidden', () => {
+    load();
+    expect(kick.userCard(document)).toBeNull();
+    document.body.insertAdjacentHTML('beforeend', KICK_USERCARD);
+    const card = document.querySelector(kick.userCardSelector!)!;
+    expect(kick.userCard(document)).toEqual({ card, login: 'viewer1' });
+    card.querySelector('a[title]')!.remove();
+    expect(kick.userCard(document)).toBeNull();
+  });
+});
+
+describe('who is signed in', () => {
+  const answer = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
+
+  it('is what the page script wrote, else unknown', () => {
+    expect(kick.self(document)).toBeNull();
+    document.documentElement.dataset.cyextvSelf = 'Viewer_1';
+    expect(kick.self(document)).toBe('viewer_1');
+    document.documentElement.dataset.cyextvSelf = 'not a login';
+    expect(kick.self(document)).toBeNull();
+  });
+
+  it('is asked of Kick once, with the cookies', async () => {
+    const get = answer(200, { username: 'Viewer1' });
+    await kickSelf(document.documentElement, get);
+    expect(get).toHaveBeenCalledExactlyOnceWith('/api/v1/user', expect.objectContaining({ credentials: 'include' }));
+    expect(kick.self(document)).toBe('viewer1');
+  });
+
+  it('stays unknown when signed out or the answer is odd', async () => {
+    await kickSelf(document.documentElement, answer(401, {}));
+    await kickSelf(document.documentElement, answer(200, { username: 5 }));
+    await kickSelf(document.documentElement, vi.fn(async () => Promise.reject(new Error('offline'))));
+    expect(kick.self(document)).toBeNull();
+  });
+});
+
+describe('the page script on Kick', () => {
+  it('tags a row, and again when the row shows someone else', () => {
+    const row = load()[1]!;
+    const name = () => row.querySelector('button[title]')!;
+    fiber(name(), { id: 7, identity: { badges: [{ type: 'vip' }] } });
+    expect(tagKickLine(row)).toBe(true);
+    expect(row.getAttribute('data-cyextv-uid')).toBe('7');
+    expect(row.getAttribute('data-cyextv-badges')).toBe('vip');
+    name().setAttribute('title', 'viewer9');
+    fiber(name(), { id: 9 });
+    expect(tagKickLine(row)).toBe(true);
+    expect(row.getAttribute('data-cyextv-uid')).toBe('9');
+    expect(row.hasAttribute('data-cyextv-badges')).toBe(false);
+  });
+
+  it('asks to look again while the sender is unknown', () => {
+    expect(tagKickLine(load()[1]!)).toBe(false);
+  });
+
+  it('watches only the chat list, and follows when Kick swaps it', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    load();
+    const observe = vi.spyOn(MutationObserver.prototype, 'observe');
+    const seen: Element[] = [];
+    const stop = watchKickChat(document, (n) => seen.push(...n));
+    const list = () => document.querySelector('#chatroom-messages')!;
+    expect(observe.mock.calls.map((c) => c[0])).toEqual([list()]);
+    seen.length = 0;
+    document.body.insertAdjacentHTML('beforeend', '<p>elsewhere</p>');
+    list().firstElementChild!.insertAdjacentHTML('beforeend', KICK_LIVE.plain);
+    await tick();
+    expect(seen).toEqual([list().firstElementChild!.lastElementChild]);
+
+    document.body.innerHTML = kickLiveList([KICK_LIVE.badged]);
+    seen.length = 0;
+    vi.advanceTimersByTime(500);
+    expect(seen).toEqual([list()]);
+    seen.length = 0;
+    // A change inside a row hands over the row.
+    const row = list().querySelector('[data-index]')!;
+    row.querySelector('button[title]')!.setAttribute('title', 'other');
+    await tick();
+    expect(seen).toEqual([row]);
+    stop();
+    seen.length = 0;
+    row.append(document.createElement('i'));
+    await tick();
+    expect(seen).toEqual([]);
+  });
+});
+
+describe('reading the layout', () => {
+  const chat = () => kickLiveList() + '<div><div data-testid="chat-input"></div></div><button id="send-message-button"></button>';
+  const ask = () => [kick.chatList(document), kick.chatInput(document), kick.sendButton(document), kick.chatScroller!(document)];
+
+  it('is not done again for each message or keystroke', () => {
+    load(chat());
+    const rows = [...document.querySelectorAll('[data-index]')];
+    const first = ask();
+    const styles = vi.spyOn(window, 'getComputedStyle');
+    for (const row of rows) kick.messages(row);
+    expect(ask()).toEqual(first);
+    expect(styles).not.toHaveBeenCalled();
+  });
+
+  it('is done again after a resize, a swapped element, or a while', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    load(chat());
+    const [, input] = ask();
+    const styles = vi.spyOn(window, 'getComputedStyle');
+    window.dispatchEvent(new Event('resize'));
+    ask();
+    expect(styles).toHaveBeenCalled();
+    styles.mockClear();
+    vi.advanceTimersByTime(2000);
+    ask();
+    expect(styles).toHaveBeenCalled();
+    input!.replaceWith(input!.cloneNode());
+    expect(kick.chatInput(document)).not.toBe(input);
+    expect(kick.chatInput(document)!.isConnected).toBe(true);
+  });
+});
