@@ -180,6 +180,8 @@ describe('inline reply on Kick', () => {
     expect(divider.querySelector('[data-cyextv-reply-action]')).toBeNull();
     const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
     expect(css).toContain('#chatroom-messages [data-index]:is(:hover,:focus-within) button[data-cyextv-reply-action]');
+    // Over the line's corner, out of the text: a nearly full line never wraps it onto a blank line of its own.
+    expect(css).toMatch(/\[data-index\] button\[data-cyextv-reply-action\]\{[^}]*position:absolute/);
     f.stop!();
     running.pop();
     expect(ours()).toBeNull();

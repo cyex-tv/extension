@@ -21,6 +21,24 @@ export function fullTime(date: Date): string {
 const SITE_TIME = 'data-cyextv-site-time';
 const CSS = `.cyextv-time{color:color-mix(in srgb,currentColor 60%,transparent);font-variant-numeric:tabular-nums;margin-right:4px}[${SITE_TIME}]{display:none!important}`;
 
+/**
+ * The time a site printed on a line ("11:44 PM", "23:44", "9:05:07 am"), as today's date at that
+ * time, and whether it had seconds; null when it isn't a time.
+ */
+export function readSiteTime(text: string, today: Date): { at: Date; seconds: boolean } | null {
+  const m = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?\.?\s*m?\.?\s*$/i.exec(text);
+  if (!m) return null;
+  let hours = Number(m[1]);
+  const minutes = Number(m[2]), secs = Number(m[3] ?? 0);
+  const half = m[4]?.toLowerCase();
+  if (half ? hours < 1 || hours > 12 : hours > 23) return null;
+  if (minutes > 59 || secs > 59) return null;
+  if (half) hours = (hours % 12) + (half === 'p' ? 12 : 0);
+  const at = new Date(today);
+  at.setHours(hours, minutes, secs, 0);
+  return { at, seconds: m[3] !== undefined };
+}
+
 export function timestamps(): Feature {
   let style: HTMLStyleElement | null = null;
   let ctx: FeatureContext | null = null;
@@ -35,15 +53,18 @@ export function timestamps(): Feature {
       c.doc.head.append(style);
     },
     message(message, info) {
-      // 0: a line from before we started, with no real time.
-      if (!ctx || info.at === 0 || message.querySelector('.cyextv-time')) return;
+      if (!ctx || message.querySelector('.cyextv-time')) return;
       const slot = ctx.site.timeSlot(message);
       if (!slot) return;
-      const at = new Date(info.at);
+      // 0: a line from before we started. On Kick its time is the one Kick printed on it, redrawn
+      // in our format so old and new lines read alike. (Twitch prints "9:05" with no am or pm.)
+      const printed = info.at === 0 && ctx.site.platform === 'kick' ? readSiteTime(ctx.site.siteTime?.(message)?.textContent ?? '', new Date(ctx.now())) : null;
+      if (info.at === 0 && !printed) return;
+      const at = printed?.at ?? new Date(info.at);
       const span = ctx.doc.createElement('span');
       span.className = 'cyextv-time';
-      span.textContent = formatTime(at, ctx.settings.chat.clock, ctx.settings.chat.seconds);
-      span.title = fullTime(at);
+      span.textContent = formatTime(at, ctx.settings.chat.clock, ctx.settings.chat.seconds && (printed?.seconds ?? true));
+      if (!printed) span.title = fullTime(at);
       slot.before(span);
       // The site's own time (its "Show timestamps" setting) goes while ours is there.
       ctx.site.siteTime?.(message)?.setAttribute(SITE_TIME, '');

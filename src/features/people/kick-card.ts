@@ -351,7 +351,8 @@ ${K} [${MARK}="banner"]:not(.absolute,.fixed){position:relative}
 ${K} [${MARK}="banner"]{cursor:grab;touch-action:none}
 ${K} [${MARK}="banner"]:active{cursor:grabbing}
 ${K} [${MARK}="banner"] > .cyextv-tools{top:8px;bottom:auto;right:8px;gap:2px;padding:2px;background:rgb(9 11 15 / .72);backdrop-filter:blur(6px);box-shadow:0 0 0 1px ${LINE}}
-${K} [${MARK}="banner"]:has(button[aria-label="Close" i]) > .cyextv-tools{right:48px}
+/* Kick's Close sits at the card's top right, in the banner or above it: the tools keep clear of it. */
+${K}:has(button[aria-label="Close" i]:not(.cyextv-tools *)) [${MARK}="banner"] > .cyextv-tools{right:48px}
 ${K} .cyextv-tools :is(button,a){width:24px;height:24px;color:#fff}
 ${K} .cyextv-tools :is(button,a):hover{background:rgb(255 255 255 / .1)}
 ${K} :is(.cyextv-tools :is(button,a),.cyextv-name-copy,.cyextv-pic-switch,.cyextv-cf-btn,.cyextv-uc-btn):focus-visible{outline:2px solid ${FOCUS};outline-offset:1px}
@@ -385,8 +386,9 @@ ${K} :is(.cyextv-cf-btn,.cyextv-uc-btn):hover{background:rgb(255 255 255 / .1)}
 ${K} [data-cyextv-usercard]{border-top:1px solid ${LINE};padding:8px 4px;color:#fff}
 ${K} [data-cyextv-usercard] .cyextv-uc-time{color:${SUBTLE};opacity:1}
 ${K} [data-cyextv-usercard] .cyextv-uc-list{scrollbar-color:#fff3 transparent}
-${ROUND} ${K} :is(.cyextv-tools,.cyextv-cf-btn,.cyextv-uc-btn,.cyextv-uc-count){border-radius:8px}
-${ROUND} ${K} :is(.cyextv-tools :is(button,a),.cyextv-name-copy){border-radius:6px}
+/* Kick's own radii: 8px on groups, 4px on the controls in them. */
+${ROUND} ${K} .cyextv-tools{border-radius:8px}
+${ROUND} ${K} :is(.cyextv-tools :is(button,a),.cyextv-name-copy,.cyextv-cf-btn,.cyextv-uc-btn,.cyextv-uc-count){border-radius:4px}
 ${ROUND} ${K} :is(.cyextv-cf-chip,.cyextv-paint-hint){border-radius:9999px}
 ${SHARP} ${K} :is(.cyextv-tools,.cyextv-tools :is(button,a),.cyextv-name-copy,.cyextv-cf-btn,.cyextv-uc-btn,.cyextv-uc-count,.cyextv-cf-chip,.cyextv-paint-hint){border-radius:3px}
 ${SHARP} ${K} [${MARK}="avatar"] .cyextv-pic-switch{border-radius:3px}

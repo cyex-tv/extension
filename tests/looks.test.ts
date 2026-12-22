@@ -5,7 +5,7 @@ import { deleted } from '../src/features/looks/deleted';
 import { lastRead } from '../src/features/looks/lastread';
 import { lineCss, lineStyles } from '../src/features/looks/lines';
 import { contrast, parseColor, readable, readableColors } from '../src/features/looks/readable';
-import { formatTime, timestamps } from '../src/features/looks/timestamps';
+import { formatTime, readSiteTime, timestamps } from '../src/features/looks/timestamps';
 import type { Feature, FeatureContext, MessageInfo } from '../src/features/types';
 import { CHAT_DEFAULTS, DEFAULTS, type ChatSettings } from '../src/settings';
 import type { Site } from '../src/sites/index';
@@ -84,6 +84,27 @@ describe('timestamps', () => {
       expect(document.getElementById('cyextv-timestamps')).toBeNull();
     });
   }
+  it('redraws the time Kick printed on a line from before the start, so old and new lines match', () => {
+    document.body.innerHTML = kickList('hi');
+    const f = timestamps();
+    f.start!(ctxFor(kick, { timestamps: true, seconds: true, clock: '24h' }));
+    const m = kick.messages(document)[0]!;
+    f.message!(m, { ...info, at: 0 });
+    // Kick printed no seconds, so none are made up.
+    expect(m.querySelector('.cyextv-time')!.textContent).toBe('02:06');
+    expect(kick.siteTime!(m)!.hasAttribute('data-cyextv-site-time')).toBe(true);
+    f.stop!();
+  });
+  it('reads the times sites print, and nothing else', () => {
+    const day = new Date(2026, 10, 17);
+    const at = (t: string) => readSiteTime(t, day)?.at.getHours();
+    expect(at('11:44 PM')).toBe(23);
+    expect(at('12:05 AM')).toBe(0);
+    expect(at('12:05 pm')).toBe(12);
+    expect(at('23:44')).toBe(23);
+    expect(readSiteTime('9:05:07 a.m.', day)).toMatchObject({ seconds: true });
+    for (const bad of ['', 'hi', '25:00', '13:00 PM', '9:61', 'Today at 9:05']) expect(readSiteTime(bad, day)).toBeNull();
+  });
   it('does nothing without a slot', () => {
     document.body.innerHTML = '<div data-a-target="chat-line-message">x</div>';
     const f = timestamps();

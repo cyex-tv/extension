@@ -120,6 +120,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('Kick card look', () => {
+  it('moves the tools clear of Kick’s Close wherever it sits, and only then', () => {
+    const rule = /([^\n]*)\{right:48px\}/.exec(KICK_CSS)![1]!;
+    const card = (inBanner: boolean) =>
+      `<div data-cyextv-kc="card">${inBanner ? '' : '<button aria-label="Close"></button>'}<div data-cyextv-kc="banner">${inBanner ? '<button aria-label="Close"></button>' : ''}<div class="cyextv-tools"><button aria-label="Close"></button></div></div></div>`;
+    for (const inBanner of [true, false]) {
+      document.body.innerHTML = card(inBanner);
+      expect(document.querySelector('.cyextv-tools')!.matches(rule)).toBe(true);
+    }
+    // Our own tools' close doesn't count.
+    document.body.innerHTML = card(true).replace('<button aria-label="Close"></button><div class', '<div class');
+    expect(document.querySelector('.cyextv-tools')!.matches(rule)).toBe(false);
+  });
+});
+
 describe("Kick's endpoint", () => {
   it('reads the card answer and drops odd fields', () => {
     const u = readKickUser(ANSWER)!;

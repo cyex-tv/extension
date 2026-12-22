@@ -213,7 +213,7 @@ html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card[data-site="kick"
 .cyextv-emote-card .cyextv-tip-name{font-size:16px;line-height:1.25;padding-right:20px;grid-column:2}
 .cyextv-emote-card .cyextv-tip-by{color:var(--cx-dim);grid-column:2}
 .cyextv-emote-card button,.cyextv-emote-card a{display:inline-block;padding:4px;color:inherit;background:none;border:0;border-radius:3px;font:inherit;cursor:pointer}
-.cyextv-emote-card .cx-dismiss{position:absolute;right:7px;top:5px;font-size:18px}
+.cyextv-emote-card .cx-dismiss{position:absolute;right:7px;top:5px;font-size:18px;line-height:1;width:24px;height:24px;padding:0;display:grid;place-items:center}
 .cyextv-emote-card .cx-copy{justify-self:start;grid-column:2;color:#ccc;padding:0 3px}
 .cyextv-emote-card[data-site="kick"] .cx-copy{color:var(--cx-dim)}
 .cyextv-emote-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0 0}
@@ -221,6 +221,8 @@ html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card[data-site="kick"
 .cyextv-emote-card dd{margin:0}
 .cyextv-emote-card .cx-emote-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;border-top:1px solid var(--cx-line);padding-top:8px;margin-top:12px}
 .cyextv-emote-card :is(button,a):hover{background:var(--cx-hover)}
+/* Kick: a wrapped action fills its row instead of sitting alone at one end. */
+.cyextv-emote-card[data-site="kick"] .cx-emote-actions > *{flex:1 0 auto;text-align:center;white-space:nowrap}
 html[data-cyextv-emote-card] [data-radix-popper-content-wrapper]:has([role="tooltip"]){display:none!important}
 ${c.site.nativeEmote && c.settings.chat.emoteClick === 'card' ? `${c.site.messageSelector} [data-emote-id]{cursor:pointer}` : ''}
 :is(${c.site.messageSelector},.cyextv-uc-row) .${EMOTE_CLASS}{cursor:pointer}`;

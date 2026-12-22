@@ -20,11 +20,16 @@ ${line}:is(:hover,:focus-within):has(${NATIVE}:enabled:not([aria-disabled="true"
 @media(hover:none){${line}:has(${NATIVE}:enabled:not([aria-disabled="true"])) ${BUTTON}{opacity:1;pointer-events:auto;width:24px;height:24px}}
 `;
   // Elsewhere every message can be answered (by name at least), and the site's own button may
-  // only exist while the line is hovered.
-  return `${look}${line} ${BUTTON}{visibility:visible;opacity:0;pointer-events:none;margin-left:4px}
+  // only exist while the line is hovered. It sits over the line's bottom right corner rather than
+  // after the text, so a line that nearly fills the width doesn't wrap the button onto a line of
+  // its own; on the row's hover colour, so text under it doesn't show through. Touch keeps it
+  // after the text, where it always shows.
+  return `${look}${line} ${BUTTON}{visibility:visible;opacity:0;pointer-events:none;position:absolute;inset-inline-end:12px;bottom:2px;width:20px;height:20px;border-radius:4px;background:rgb(35,39,43)}
+html[data-cyextv-corners="sharp"] ${line} ${BUTTON}{border-radius:3px}
 ${line}:is(:hover,:focus-within) ${BUTTON}{opacity:.8;pointer-events:auto}
+${line} ${BUTTON}:hover{opacity:1;background:color-mix(in srgb,currentColor 14%,rgb(35,39,43))}
 ${line}:has(${BUTTON}) button:is([aria-label="Reply" i],[title="Reply" i]):not([data-cyextv],[data-prevent-expand]){display:none!important}
-@media(hover:none){${line} ${BUTTON}{opacity:1;pointer-events:auto;width:24px;height:24px}}
+@media(hover:none){${line} ${BUTTON}{position:static;margin-left:4px;background:none;opacity:1;pointer-events:auto;width:24px;height:24px}}
 `;
 }
 

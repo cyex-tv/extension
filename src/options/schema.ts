@@ -768,7 +768,7 @@ export const CATEGORIES: Category[] = [
               },
               {
                 kind: 'choice', key: 'corners', label: 'Corner style',
-                hint: 'Sharp gives the extension and Twitch smaller corners, including the Creator Dashboard, avatars, cards and chat. Rounded restores Twitch’s own corners.',
+                hint: 'Sharp gives the extension, Twitch and Kick smaller corners: chat, cards, avatars and Twitch’s Creator Dashboard. Rounded keeps each site’s own.',
                 options: [['rounded', 'Rounded'], ['sharp', 'Sharp']],
               },
             ],
