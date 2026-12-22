@@ -7,6 +7,11 @@
 // live chat again. Your own scrolling while paused is left alone, and then nothing jumps back.
 //
 // Other features pause too through `holdChat` (a selected line, say).
+//
+// Kick draws its rows `position: absolute` and moves them with `translateY`, so `offsetTop` is 0
+// for every row there: positions are read with `getBoundingClientRect`, relative to the scroller,
+// which works on both sites. Kick has its own "N new messages" jump button; while our pill shows it
+// is hidden, and our pill's click presses it, so Kick follows live chat again too.
 import type { Feature, FeatureContext } from '../types';
 
 const PILL = 'cyextv-paused';
@@ -23,7 +28,37 @@ const CSS = `
 .${PILL}>button{pointer-events:auto;transform:translateY(calc(-100% - 8px));padding:4px 10px;border:0;border-radius:3px;font:600 12px/1.4 system-ui;white-space:nowrap;color:#fff;background:rgba(20,20,22,.88);box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
 .${PILL}>button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 html[${ATTR}] :is(.chat-paused-footer,[data-a-target="chat-paused-footer"],[class*="chat-paused-footer"]){display:none!important}
+html[${ATTR}] [data-cx-scroll-notice]{display:none!important}
+@layer base{:where([data-chat-entries]:has(> .${PILL})){position:relative}}
+[data-chat-entries] > .${PILL}{position:absolute;inset:auto 0 0}
+[data-chat-entries] > .${PILL}>button{display:inline-flex;align-items:center;height:28px;padding:0 12px;border:1px solid rgba(255,255,255,.12);border-radius:14px;font:600 12px/16px Inter,system-ui,sans-serif;color:#fff;background:rgba(24,27,31,.96);box-shadow:0 2px 8px rgba(0,0,0,.45)}
+[data-chat-entries] > .${PILL}>button:hover{background:rgb(35,39,43)}
+html[data-cyextv-corners="sharp"] [data-chat-entries] > .${PILL}>button{border-radius:3px}
 `;
+
+/** Kick's own jump button: `button[data-part="root"]` whose label says "N new messages". */
+const KICK_JUMP = /^\s*(?:\d+\+?\s+)?new messages?\b/i;
+
+/** Where `el` sits in `box`'s scrolled content (rows moved by `translateY` included). */
+export function topIn(el: Element, box: Element): number {
+  return el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+}
+
+/**
+ * The first of `lines` (in page order, top to bottom) that reaches below `top` in `box`'s content:
+ * a binary search, so a pause reads a handful of rows, not every row on every scroll.
+ */
+export function firstBelow(lines: readonly Element[], box: Element, top: number): Element | null {
+  const boxTop = box.getBoundingClientRect().top - box.scrollTop;
+  let lo = 0;
+  let hi = lines.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid]!.getBoundingClientRect().bottom - boxTop > top) hi = mid;
+    else lo = mid + 1;
+  }
+  return lines[lo] ?? null;
+}
 
 const KEY_NAMES = { ctrl: 'Control', alt: 'Alt', shift: 'Shift' } as const;
 
@@ -55,6 +90,8 @@ export function chatPause(): Feature {
   let pendingPin = false;
   let nextLookup = 0;
   let retryHover = 0;
+  let rememberFrame = 0;
+  let nextJumpLook = 0;
   let pill: HTMLElement | null = null;
   let stillTimer: ReturnType<typeof setTimeout> | null = null;
   /** The pill was clicked: hover doesn't pause again until the pointer leaves chat. */
@@ -70,17 +107,13 @@ export function chatPause(): Feature {
     const history = list.previousElementSibling;
     if (history?.classList.contains('cyextv-history') && history.getBoundingClientRect().bottom > b.getBoundingClientRect().top)
       return list as HTMLElement;
-    for (const m of ctx!.site.messages(list)) {
-      const el = m as HTMLElement;
-      if (el.offsetTop + el.offsetHeight > b.scrollTop) return el;
-    }
-    return null;
+    return firstBelow(ctx!.site.messages(list), b, b.scrollTop) as HTMLElement | null;
   };
 
   const pin = () => {
     if (!box || !pinned) return;
     // The top line moved (lines trimmed above it): follow it, so the view shows the same lines.
-    const shift = anchor?.isConnected ? anchor.offsetTop - anchorTop : 0;
+    const shift = anchor?.isConnected ? topIn(anchor, box) - anchorTop : 0;
     const target = savedTop + shift;
     if (box.scrollTop !== target) box.scrollTop = target;
   };
@@ -89,15 +122,25 @@ export function chatPause(): Feature {
     if (!box) return;
     savedTop = box.scrollTop;
     anchor = anchorIn(box);
-    anchorTop = anchor?.offsetTop ?? 0;
+    anchorTop = anchor ? topIn(anchor, box) : 0;
+  };
+
+  const cancelRemember = () => {
+    if (rememberFrame) ctx?.doc.defaultView?.cancelAnimationFrame(rememberFrame);
+    rememberFrame = 0;
   };
 
   const onScroll = () => {
     if (!pinned || !box) return;
     if (now() < userUntil) {
-      // The user scrolls: that's where they want to be now.
+      // The user scrolls: that's where they want to be now. Looked up once a frame, not per event.
       userMoved = true;
-      remember();
+      const view = ctx?.doc.defaultView;
+      if (!rememberFrame && view) rememberFrame = view.requestAnimationFrame(() => {
+        rememberFrame = 0;
+        if (pinned) remember();
+      });
+      else if (!view) remember();
       return;
     }
     pin();
@@ -127,9 +170,32 @@ export function chatPause(): Feature {
       pill.append(b);
     }
     const viewport = box?.closest('.chat-list--default');
+    // Kick: the list scrolls itself; the pill goes in the entries block that holds it.
+    const entries = list.closest('[data-chat-entries]');
     if (viewport && viewport !== box) viewport.append(pill);
+    else if (entries) entries.append(pill);
     else list.after(pill);
     pill.firstElementChild!.textContent = pausedText(count);
+    flagJump();
+  };
+
+  /** The chat panel around the scroller: Twitch's viewport, or Kick's chatroom. */
+  const panelOf = (el: Element | null | undefined): Element | null =>
+    el?.closest('.chat-list--default') ?? el?.closest('#channel-chatroom') ?? el?.closest('[data-chat-entries]')?.parentElement ?? null;
+
+  /** Marks Kick's own jump button, so CSS hides it while paused and resume can press it. */
+  const flagJump = () => {
+    if (!ctx || ctx.site.platform !== 'kick') return;
+    const time = now();
+    if (time < nextJumpLook) return;
+    nextJumpLook = time + 250;
+    const panel = panelOf(box);
+    if (!panel) return;
+    for (const b of panel.querySelectorAll('button[data-part="root"]')) {
+      if (b.closest('#chatroom-messages,[data-cyextv]')) continue;
+      const label = b.querySelector('[data-part="label"]')?.textContent ?? b.textContent ?? '';
+      if (KICK_JUMP.test(label)) b.setAttribute('data-cx-scroll-notice', '');
+    }
   };
 
   const begin = () => {
@@ -151,6 +217,7 @@ export function chatPause(): Feature {
   const end = () => {
     if (!pinned) return;
     pinned = false;
+    cancelRemember();
     if (box) {
       box.removeEventListener('scroll', onScroll);
       for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.removeEventListener(e, onUser);
@@ -180,7 +247,7 @@ export function chatPause(): Feature {
       nextLookup = time + 500;
       box = ctx.site.chatScroller?.(ctx.doc) ?? null;
     }
-    return !!box && (box.contains(t) || !!box.closest('.chat-list--default')?.contains(t));
+    return !!box && (box.contains(t) || !!box.closest('.chat-list--default,[data-chat-entries]')?.contains(t));
   };
   // Explicit resume overrides a manual scroll. Release our pin before asking
   // Twitch to clear its own backlog, then follow the reconciled list once.
@@ -198,7 +265,7 @@ export function chatPause(): Feature {
     userUntil = 0;
     end();
     if (!target) return;
-    if (notify) target.closest('.chat-list--default')?.querySelector<HTMLElement>(
+    if (notify) panelOf(target)?.querySelector<HTMLElement>(
       'button[data-cx-scroll-notice],[role="button"][data-cx-scroll-notice],button[data-a-target="chat-paused-footer"]'
     )?.click();
     target.scrollTop = target.scrollHeight;
@@ -269,6 +336,7 @@ export function chatPause(): Feature {
     message(_m, info) {
       if (!pinned || info.at === 0) return;
       count++;
+      flagJump();
       // Read geometry once after the batch of message writes.
       if (!pendingPin) {
         pendingPin = true;
@@ -298,6 +366,7 @@ export function chatPause(): Feature {
       }
       style?.remove();
       style = null;
+      if (c?.site.platform === 'kick') panelOf(box)?.querySelectorAll('[data-cx-scroll-notice]').forEach((n) => n.removeAttribute('data-cx-scroll-notice'));
       pill = null;
       box = null;
       if (current?.set === set) current = null;

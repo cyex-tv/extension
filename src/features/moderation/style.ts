@@ -13,6 +13,14 @@ const MUTED = '#9fa1a9';
 const FONT = `"IBM Plex Sans","Segoe UI",system-ui,sans-serif`;
 const HAIR = 'color-mix(in srgb,currentColor 18%,transparent)';
 
+/**
+ * A Kick chat row. Kick places it itself (`position: absolute` with `translateY`), so it is never
+ * given a position of ours; the pin goes in its top right corner, over Kick's own padding.
+ */
+const KICK_LINE = '#chatroom-messages [data-index]';
+/** Kick's own pin button in a row's hover actions (not captured yet: by its label or title). */
+export const KICK_PIN = 'button[aria-label*="pin" i]:not([aria-label*="unpin" i]),button[title*="pin" i]:not([title*="unpin" i])';
+
 export function modCss(m: ModSettings): string {
   const flags = MOD_FLAGS.map((f) => {
     const c = m.flagColors[f];
@@ -30,6 +38,12 @@ export function modCss(m: ModSettings): string {
   [data-a-target="chat-line-message"]:not(:hover,:focus-within) > button[data-cyextv-pin]{opacity:0;pointer-events:none}
 }
 [data-a-target="chat-line-message"]:has(> [data-cyextv-pin]) :is(button[data-a-target="chat-pin-button"],button[data-test-selector="chat-pin-button"],button[aria-label="Pin message" i]):not([data-cyextv]){display:none!important}
+${KICK_LINE}:has(> [data-cyextv-pin]) > div:not(.cyextv-context){padding-inline-end:26px}
+${KICK_LINE} > button[data-cyextv-pin]{position:absolute;inset-block-start:2px;inset-inline-end:8px;width:24px;height:24px;color:#fff}
+@media (hover:hover){
+  ${KICK_LINE}:not(:hover,:focus-within) > button[data-cyextv-pin]{opacity:0;pointer-events:none}
+}
+${KICK_LINE}:has(> [data-cyextv-pin]) :is(${KICK_PIN}):not([data-cyextv]){display:none!important}
 .cyextv-mod-btn:active{opacity:.6;transition:none}
 .cyextv-mod-face{display:inline-flex;align-items:center;justify-content:center;width:100%;height:100%}
 .cyextv-mod-btn:focus-visible,.cyextv-mod-grip:focus-visible{outline:2px solid currentColor;outline-offset:-2px;opacity:1}

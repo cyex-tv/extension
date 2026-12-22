@@ -1,4 +1,5 @@
 import type { Feature } from '../types';
+import type { Site } from '../../sites/index';
 
 const KEY = 'twitchChatWidth';
 const COLUMN = '.channel-root__right-column';
@@ -48,6 +49,49 @@ html[data-cx-width]:has(.right-column--beside .channel-root__right-column--expan
 }
 `;
 
+// Kick: its chat panel already keeps the composer below the list and has its own width handle
+// (`#channel-chatroom[data-is-resizing]`, `--chat-width` on <html>), so neither the Twitch layout
+// fixes nor our grip are drawn there. What carries over is keeping the live edge: when the list's
+// height changes (the composer grows a line, a reply bar opens), a reader at the bottom stays there.
+const KICK_CSS = `#chatroom-messages{overscroll-behavior-y:contain}`;
+/** How often the Kick list is looked up again (Kick swaps it on a channel change). */
+export const KICK_ATTACH_MS = 1500;
+
+function startKick(doc: Document, site: Site): () => void {
+  const win = doc.defaultView!;
+  const style = doc.createElement('style');
+  style.textContent = KICK_CSS;
+  doc.head.append(style);
+  let viewport: HTMLElement | null = null;
+  let height = 0;
+  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+    const box = viewport;
+    if (!box?.isConnected) return;
+    const previous = height;
+    height = box.clientHeight;
+    if (!previous || height === previous || !height || doc.documentElement.hasAttribute('data-cyextv-paused')) return;
+    // Kick's own width drag rewraps every line; its list settles that itself.
+    if (box.closest('#channel-chatroom')?.getAttribute('data-is-resizing') === 'true') return;
+    if (box.scrollHeight - box.scrollTop - previous <= 3) box.scrollTop = box.scrollHeight;
+  });
+  const attach = () => {
+    if (viewport?.isConnected || !resized) return;
+    resized.disconnect();
+    viewport = site.chatScroller?.(doc) ?? null;
+    if (viewport) {
+      height = viewport.clientHeight;
+      resized.observe(viewport);
+    }
+  };
+  attach();
+  const timer = win.setInterval(attach, KICK_ATTACH_MS);
+  return () => {
+    resized?.disconnect();
+    win.clearInterval(timer);
+    style.remove();
+  };
+}
+
 export function chatLayout(): Feature {
   let cleanup: (() => void) | undefined;
   return {
@@ -55,7 +99,12 @@ export function chatLayout(): Feature {
     enabled: () => true,
     start({doc,site,local,settings}) {
       const win = doc.defaultView;
-      if (site.platform !== 'twitch' || !win) return;
+      if (!win) return;
+      if (site.platform === 'kick') {
+        cleanup = startKick(doc, site);
+        return;
+      }
+      if (site.platform !== 'twitch') return;
       const root = doc.documentElement;
       const style = doc.createElement('style');
       style.textContent = CSS.replaceAll('var(--cx-notice-radius)',settings.corners === 'sharp' ? '3px' : '14px');

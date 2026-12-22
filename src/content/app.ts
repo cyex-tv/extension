@@ -25,6 +25,7 @@ import { EMOTE_CHANGES_EVENT, emoteChange } from '../features/emotes/changes';
 import { type Feature, type FeatureContext, type Other, shouldRun } from '../features/types';
 import type { Settings } from '../settings';
 import { twitchChatCss, twitchLayoutCss } from '../sites/twitch-appearance';
+import { kickChatCss } from '../sites/kick-appearance';
 import type { Channel, Site } from '../sites/index';
 
 const PERSONAL_BATCH_MS = 400;
@@ -34,6 +35,8 @@ export const PENDING_MAX = 500;
 export const SEEN_MAX = 5000;
 /** cyex deck's badge spec asks for every 30 minutes; BTTV's and FFZ's lists change as rarely. */
 export const BADGE_REFRESH_MS = 30 * 60_000;
+/** Badge lists that arrive together redraw the chatters on screen once. */
+export const SCREEN_RELOOK_MS = 100;
 /** Badge lists fetched on a timer; 7TV's arrive over its socket instead. */
 const BADGE_SOURCES: Partial<Record<BadgeProvider, (f: FetchJson) => Promise<BadgeMap>>> = {
   cyexdeck: cyexDeck,
@@ -249,9 +252,14 @@ export class App {
   }
 
   private styleAppearance() {
-    const css = this.deps.site.platform === 'twitch' && !this.disabledHere()
-      ? [twitchLayoutCss(this.settings), this.channel ? twitchChatCss(this.settings) : ''].filter(Boolean).join('\n')
-      : '';
+    const platform = this.deps.site.platform;
+    const css = this.disabledHere()
+      ? ''
+      : platform === 'twitch'
+        ? [twitchLayoutCss(this.settings), this.channel ? twitchChatCss(this.settings) : ''].filter(Boolean).join('\n')
+        : platform === 'kick' && this.channel
+          ? kickChatCss(this.settings)
+          : '';
     if (!css) {
       this.appearanceStyle?.remove();
       this.appearanceStyle = null;
@@ -397,10 +405,10 @@ export class App {
     if (this.seventvLooks === null || !this.seventvCosmeticsOn()) this.seventvLooks = this.seventvCosmeticsOn() ? new SeventvCosmetics(ch.platform) : null;
     const setOf = (p: ProviderId) => this.channelSets.get(p)?.setId;
     const cyex = setOf('cyextv');
-    if (!this.presence && ch.platform === 'twitch' && this.settings.sevenPresence && this.seventvLooks &&
+    if (!this.presence && (ch.platform === 'twitch' || ch.platform === 'kick') && this.settings.sevenPresence && this.seventvLooks &&
         !this.disabledHere() && !this.doc.documentElement.dataset.cyextvOthers?.split(',').includes('7tv') &&
         !/^\/(videos|clip)\//.test(this.doc.location?.pathname ?? '')) {
-      this.presence = new SevenPresence(this.doc, ch.id, this.deps.fetch, () => this.deps.site.self(this.doc), this.now);
+      this.presence = new SevenPresence(this.doc, ch.id, this.deps.fetch, () => this.deps.site.self(this.doc), this.now, ch.platform);
     }
     const seven = setOf('7tv');
     this.live.watch(
@@ -433,8 +441,8 @@ export class App {
   /** Badge providers switched on that apply on this site, in the order they show. */
   badgeProviders(): BadgeProvider[] {
     const all = (['cyextv', 'cyexdeck', '7tv', 'bttv', 'ffz'] as const).filter((p) => (p === '7tv' ? this.seventvCosmeticsOn() : this.settings.cosmetics[p]));
-    // cyex.tv cosmetics are keyed by platform and user ID, so they work on Kick too.
-    if (this.deps.site.platform !== 'twitch') return all.filter((p) => p === 'cyextv');
+    // cyex.tv and 7TV cosmetics are keyed by platform and user ID, so they work on Kick too.
+    if (this.deps.site.platform !== 'twitch') return all.filter((p) => p === 'cyextv' || p === '7tv');
     // Then the extra badge sets switched on (Twitch IDs only).
     return [...all, ...BADGE_SETS.filter((b) => this.settings.badgeSets?.[b])];
   }
@@ -447,10 +455,28 @@ export class App {
         const list = await BADGE_SOURCES[p]!(this.deps.fetch);
         if (this.stopped) return;
         this.badges.set(p, list);
-        // Chat was drawn before this list came: put the badges on the chatters on screen.
-        if (this.observer) this.relook([...new Set([...this.doc.querySelectorAll<HTMLElement>('[data-cyextv-uid]')].map((m) => m.dataset.cyextvUid ?? ''))]);
+        // Chat was drawn before this list came: put the badges on the chatters on screen, once for
+        // the lists that arrive together.
+        if (this.observer) this.relookScreenSoon();
       }),
     );
+  }
+
+  private screenRelook: ReturnType<typeof setTimeout> | null = null;
+  /** Redraws the looks of every chatter on screen, at most once per `SCREEN_RELOOK_MS`. */
+  private relookScreenSoon() {
+    if (this.screenRelook) return;
+    this.screenRelook = setTimeout(() => {
+      this.screenRelook = null;
+      if (this.stopped || !this.observer) return;
+      this.relook([...new Set(this.onScreen().map((m) => m.dataset.cyextvUid ?? ''))]);
+    }, SCREEN_RELOOK_MS);
+  }
+
+  /** Tagged lines in the chat parts watched (the whole page only while none is known). */
+  private onScreen(): HTMLElement[] {
+    const scopes: ParentNode[] = this.broad || !this.roots.length ? [this.doc] : this.roots;
+    return scopes.flatMap((r) => [...r.querySelectorAll<HTMLElement>('[data-cyextv-uid]')]);
   }
 
   /** The badges a chatter shows, provider by provider. */
@@ -1023,6 +1049,7 @@ export class App {
     this.doc.addEventListener('visibilitychange', visibility);
     this.pendingSize = () => pending.size;
     this.unwatchVisibility = () => this.doc.removeEventListener('visibilitychange', visibility);
+    const lineSelector = this.deps.site.messageSelector;
     const handle = (records: MutationRecord[]) => {
       for (const r of records) {
         if (r.type === 'attributes') {
@@ -1031,6 +1058,10 @@ export class App {
           if (r.attributeName === 'data-cyextv-channel' || r.attributeName === 'data-cyextv-others') this.restart();
           continue;
         }
+        // Only new rows count: a node added inside a row already seen (Kick re-rendering a tooltip,
+        // our own badges and emotes) is skipped before the site adapter queries anything.
+        const inLine = r.target instanceof Element && !!r.target.closest(lineSelector);
+        if (inLine) continue;
         r.addedNodes.forEach((n) => {
           if (n instanceof Element && !n.hasAttribute('data-cyextv') && !n.classList.contains(EMOTE_CLASS) && !n.classList.contains('cyextv-badges')) this.deps.site.messages(n).forEach(add);
         });
@@ -1225,6 +1256,8 @@ export class App {
     this.unwatchVisibility?.();
     this.unwatchVisibility = null;
     if (this.badgeTimer) clearInterval(this.badgeTimer);
+    if (this.screenRelook) clearTimeout(this.screenRelook);
+    this.screenRelook = null;
     // Nothing is left frozen by a stopped App.
     this.focusListeners?.();
     this.focusListeners = null;
