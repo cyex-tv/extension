@@ -726,7 +726,7 @@ export class App {
       this.applyPaint(message, sender);
     }
     if (body) renderEmotes(body, (w) => this.index.find(w, sender), this.deps.site.skip, this.renderOptions());
-    if (fresh && !replay && info.at && body && this.usage?.enabled) this.usage.observe(body, this.channelSets.get('cyextv'), this.deps.site.messageId(message));
+    if (fresh && !replay && !this.rejudged.has(message) && info.at && body && this.usage?.enabled) this.usage.observe(body, this.channelSets.get('cyextv'), this.deps.site.messageId(message));
     if (fresh && !replay) for (const f of this.running) if (f.message) guard(f, () => f.message!(message, info));
     if (sender && this.allowPersonal) this.wantPersonal(sender);
     if (sender && this.cyexLooks) this.wantLooks(sender);
@@ -1167,13 +1167,23 @@ export class App {
     this.selfQueued = true;
     queueMicrotask(() => {
       this.selfQueued = false;
-      if (this.stopped || this.restarting) return;
+      if (this.stopped) return;
+      // A restart under way already started the features before this name came: run again after it.
+      if (this.restarting) {
+        this.selfAfterRestart = true;
+        return;
+      }
       this.startFeatures();
       const lines = this.deps.site.messages(this.doc);
       for (const m of lines) this.seen.delete(m);
+      // These lines were counted for emote use when they came; judging them again isn't a new use.
+      for (const m of lines) this.rejudged.add(m);
       this.draw(lines);
     });
   }
+  private selfAfterRestart = false;
+  /** Lines judged again after the signed-in name came: not counted for emote use a second time. */
+  private rejudged = new WeakSet<Element>();
 
   private restarting = false;
   /** The channel or the other extensions changed: reload what depends on them. */
@@ -1200,6 +1210,10 @@ export class App {
       void this.loadGlobals();
       if (!this.stopped) await this.syncChannel();
       this.restarting = false;
+      if (this.selfAfterRestart) {
+        this.selfAfterRestart = false;
+        this.selfChanged();
+      }
     });
   }
 
