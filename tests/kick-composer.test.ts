@@ -1,0 +1,278 @@
+// @vitest-environment jsdom
+// Emote card, picker button, inline reply, recall and the countdown on Kick, on markup shaped as
+// kick.com drew it (names made up). The composer's own markup wasn't captured: it is a guess.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EmoteIndex } from '../src/chat/index';
+import { inlineReply } from '../src/features/actions/reply';
+import { emoteMenu } from '../src/features/composer';
+import { chatBox, readNotice } from '../src/features/composer/box';
+import { emoteClick } from '../src/features/composer/emote-click';
+import { INSERT_EVENT } from '../src/features/composer/insert-event';
+import type { Feature, FeatureContext, MessageInfo } from '../src/features/types';
+import { DEFAULT_ORDER } from '../src/providers';
+import { DEFAULTS, type Settings } from '../src/settings';
+import { visibleSets } from '../src/site-emotes';
+import type { Site } from '../src/sites/index';
+import { kick } from '../src/sites/kick';
+
+const KEKW = 'https://files.kick.com/emotes/5747996/fullsize';
+const EMOTE = `<span class="relative mx-px inline-block" data-emote-id="5747996" data-emote-name="goldKEKW"><div data-state="closed"><img alt="goldKEKW" draggable="false" src="${KEKW}"></div></span>`;
+
+const head = (name: string) =>
+  `<div class="inline-flex max-w-full flex-nowrap items-baseline"><span>11:11 PM</span><div class="inline-flex min-w-0"><button class="inline font-bold truncate" title="${name}" data-prevent-expand="true">${name}</button></div><span class="inline-flex font-bold" aria-hidden="true">:&nbsp;</span></div>`;
+const row = (index: number, inner: string) => `<div data-index="${index}" class="absolute inset-x-0 top-0"><div class="group/message relative px-2">${inner}</div></div>`;
+const message = (index: number, name: string, text = `hello ${EMOTE}`) => row(index, `<div class="rounded-lg px-2">${head(name)}<span class="leading-[1.55] font-normal">${text}</span></div>`);
+const PICKER = '<div class="actions"><div><button id="chat-emotes-btn">smile</button></div><button id="send-message-button">Chat</button></div>';
+const COMPOSER = `<div id="footer"><div><div data-testid="chat-input" data-lexical-editor="true" contenteditable="true"></div></div>${PICKER}</div>`;
+
+/** What the Kick adapter's nativeEmote hook answers. */
+const nativeEmote = (el: Element) => {
+  const e = el.closest<HTMLElement>('[data-emote-id]');
+  return e ? { id: e.dataset.emoteId!, name: e.dataset.emoteName!, url: `https://files.kick.com/emotes/${e.dataset.emoteId}/fullsize` } : null;
+};
+
+function page(rows: string, composer = COMPOSER) {
+  document.body.innerHTML = `<div id="channel-chatroom"><div data-chat-entries="true"><div id="chatroom-messages"><div>${rows}</div></div></div>${composer}</div>`;
+}
+const q = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const input = () => q('[data-testid="chat-input"]');
+const list = () => q('#chatroom-messages > div');
+
+let clock = 1000;
+function context(site: Site = kick, settings: Settings = DEFAULTS): FeatureContext {
+  return {
+    doc: document,
+    site,
+    settings,
+    index: new EmoteIndex(DEFAULT_ORDER),
+    now: () => clock,
+    channel: () => ({ platform: 'kick', id: '42', login: 'somechannel' }),
+    others: () => [],
+    local: null,
+  };
+}
+
+const running: Feature[] = [];
+function start(f: Feature, ctx = context()): Feature {
+  running.push(f);
+  f.start!(ctx);
+  return f;
+}
+
+afterEach(() => {
+  running.splice(0).forEach((f) => f.stop!());
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe('the card of Kick’s own emotes', () => {
+  const site: Site = { ...kick, nativeEmote };
+  const click = () => q('#chatroom-messages img').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  const card = () => document.querySelector<HTMLElement>('.cyextv-emote-card');
+  const button = (label: string) => [...card()!.querySelectorAll('button')].find((b) => b.textContent === label)!;
+
+  it('shows name, picture, source and set, and keeps Kick’s tooltip away while open', () => {
+    page(message(0, 'viewer1'));
+    visibleSets.set(document, [{ owner: null, title: 'Some Channel subscribers', emotes: [{ id: '5747996', name: 'goldKEKW' }] }]);
+    start(emoteClick(), context(site));
+    const onRow = vi.fn();
+    list().addEventListener('click', onRow);
+    click();
+    expect(card()!.dataset.site).toBe('kick');
+    expect(card()!.querySelector('.cyextv-tip-name')!.textContent).toBe('goldKEKW');
+    expect(card()!.querySelector('.cyextv-tip-by')!.textContent).toBe('Kick');
+    expect(card()!.querySelector('img')!.src).toBe(KEKW);
+    expect(card()!.querySelector('dl')!.textContent).toBe('SetSome Channel subscribers');
+    expect(card()!.textContent).toContain('Copy name');
+    expect(card()!.textContent).not.toContain('Hide');
+    expect(onRow).not.toHaveBeenCalled();
+    expect('cyextvEmoteCard' in document.documentElement.dataset).toBe(true);
+    click();
+    expect(card()).toBeNull();
+    expect('cyextvEmoteCard' in document.documentElement.dataset).toBe(false);
+    visibleSets.delete(document);
+  });
+
+  it('inserts it as an emote, or as its code when the editor won’t take it', () => {
+    page(message(0, 'viewer1'));
+    start(emoteClick(), context(site));
+    const got: unknown[] = [];
+    const take = (e: Event) => (got.push(JSON.parse((e as CustomEvent<string>).detail)), e.preventDefault());
+    document.addEventListener(INSERT_EVENT, take);
+    click();
+    button('Insert').click();
+    document.removeEventListener(INSERT_EVENT, take);
+    expect(got).toEqual([{ emote: { id: '5747996', name: 'goldKEKW' } }]);
+    click();
+    button('Insert').click();
+    expect(input().textContent).toBe('[emote:5747996:goldKEKW] ');
+  });
+
+  it('takes its colours from variables, Kick’s on Kick, with sharp corners kept', () => {
+    start(emoteClick(), context(site));
+    const css = q('#cyextv-emoteClick').textContent!;
+    expect(css).not.toContain('#2b2b2d');
+    expect(css).toContain('[data-site="kick"]{--cx-card:rgb(24,27,31)');
+    expect(css).toContain('background:var(--cx-card)');
+    expect(css).toContain('html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card{border-radius:3px}');
+    expect(css).toContain('[data-radix-popper-content-wrapper]:has([role="tooltip"]){display:none!important}');
+  });
+});
+
+describe('the picker on Kick', () => {
+  const raw = [{ id: 'Global', name: 'Global', emotes: [{ id: 5747996, name: 'goldKEKW' }] }];
+  const answer = () => vi.spyOn(window, 'fetch').mockResolvedValue({ ok: true, json: async () => raw } as Response);
+
+  it('sits before Kick’s own emote button, hides that one only and leaves Send alone', async () => {
+    page('');
+    const fetched = answer();
+    start(emoteMenu());
+    const ours = q('.cyextv-em-btn');
+    // Beside Kick's button, not inside its wrapper.
+    expect(ours.parentElement).toBe(q('.actions'));
+    expect(ours.nextElementSibling).toBe(q('#chat-emotes-btn').parentElement);
+    expect(q('#chat-emotes-btn').hasAttribute('data-cyextv-site-picker')).toBe(true);
+    expect(q('#send-message-button').hasAttribute('data-cyextv-site-picker')).toBe(false);
+    await vi.waitFor(() => expect(visibleSets.get(document)?.[0]?.emotes[0]?.name).toBe('goldKEKW'));
+    fetched.mockRestore();
+  });
+
+  it('never takes the send button for Kick’s emote button', () => {
+    page('', '<div><div><div data-testid="chat-input" contenteditable="true"></div></div><button id="send-message-button">Chat</button></div>');
+    const fetched = answer();
+    start(emoteMenu());
+    expect(q('.cyextv-em-btn').nextElementSibling).toBe(q('#send-message-button'));
+    expect(q('#send-message-button').hasAttribute('data-cyextv-site-picker')).toBe(false);
+    fetched.mockRestore();
+  });
+
+  it('is lined up with a one-line message box on Kick too', () => {
+    page('');
+    const fetched = answer();
+    let resized: () => void = () => {};
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });
+    start(emoteMenu());
+    const ours = q('.cyextv-em-btn');
+    input().getBoundingClientRect = () => ({ top: 106, height: 20 }) as DOMRect;
+    ours.getBoundingClientRect = () => ({ top: 96, height: 30 }) as DOMRect;
+    resized();
+    expect(ours.style.translate).toBe('0 5px');
+    fetched.mockRestore();
+  });
+});
+
+describe('inline reply on Kick', () => {
+  const ours = () => document.querySelector<HTMLButtonElement>('[data-cyextv-reply-action]')!;
+  function say(f: Feature, html: string): Element {
+    list().insertAdjacentHTML('beforeend', html);
+    const m = list().lastElementChild!;
+    f.message!(m, {} as MessageInfo);
+    return m;
+  }
+
+  it('puts the button after the text and skips rows nobody sent', () => {
+    page('');
+    const f = start(inlineReply());
+    const m = say(f, message(0, 'Viewer1'));
+    expect(kick.body(m)!.nextElementSibling).toBe(ours());
+    const divider = say(f, row(1, '<div class="flex"><div class="h-px"></div><div>New messages</div></div>'));
+    expect(divider.querySelector('[data-cyextv-reply-action]')).toBeNull();
+    const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
+    expect(css).toContain('#chatroom-messages [data-index]:is(:hover,:focus-within) button[data-cyextv-reply-action]');
+    f.stop!();
+    running.pop();
+    expect(ours()).toBeNull();
+  });
+
+  it('uses Kick’s own reply button, even when the lookup would find ours first', () => {
+    page('');
+    const site: Site = { ...kick, lineButton: (m) => m.querySelector<HTMLElement>('button[aria-label="Reply" i]') };
+    const f = start(inlineReply(), context(site));
+    const m = say(f, message(0, 'viewer1'));
+    const native = document.createElement('button');
+    native.setAttribute('aria-label', 'Reply');
+    const act = vi.fn();
+    native.onclick = act;
+    m.append(native);
+    ours().click();
+    expect(act).toHaveBeenCalledOnce();
+    expect(ours().getAttribute('aria-label')).toBe('Reply');
+    expect(input().textContent).toBe('');
+  });
+
+  it('types @name where Kick offers no reply button', () => {
+    page('');
+    const f = start(inlineReply());
+    say(f, message(0, 'Viewer1'));
+    input().textContent = 'yes';
+    ours().click();
+    expect(input().textContent).toBe('yes @Viewer1 ');
+  });
+});
+
+describe('recalling sent messages on Kick', () => {
+  const sent = (f: Feature, login: string, text: string) => f.message!(document.createElement('div'), { sender: null, login, text, at: 1 });
+  const up = () => {
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+    return input().textContent;
+  };
+  const named = { ...DEFAULTS, chat: { ...DEFAULTS.chat, myNames: ['@Viewer1'] } };
+
+  it('knows your lines by “Your other names” while the site can’t tell who you are', () => {
+    page('');
+    const f = start(chatBox({ storage: null }), context({ ...kick, self: () => null }, named));
+    sent(f, 'viewer2', 'not mine');
+    expect(up()).toBe('');
+    sent(f, 'viewer1', 'mine');
+    expect(up()).toBe('mine');
+  });
+
+  it('knows them by the signed-in login once the site tells it', () => {
+    page('');
+    const f = start(chatBox({ storage: null }), context({ ...kick, self: () => 'viewer2' }, named));
+    sent(f, 'viewer1', 'another account');
+    expect(up()).toBe('');
+    sent(f, 'viewer2', 'mine');
+    expect(up()).toBe('mine');
+  });
+});
+
+describe('slow mode and timeouts on Kick', () => {
+  it('reads Kick-like wording', () => {
+    expect(readNotice('Slow mode enabled. Send a message every 2 minutes.')).toEqual({ slow: 120 });
+    expect(readNotice('Slow mode is on (10s)')).toEqual({ slow: 10 });
+    expect(readNotice('Slow mode has been disabled')).toEqual({ slow: 0 });
+    expect(readNotice('You are timed out for 5 minutes.')).toEqual({ timeout: 300 });
+    expect(readNotice('You’ve been timed out from this chat for 30s')).toEqual({ timeout: 30 });
+    expect(readNotice('Please wait 7 seconds before sending another message.')).toEqual({ wait: 7 });
+    expect(readNotice('wait 7 seconds and he will do it')).toBeNull();
+    expect(readNotice('This room is in slow mode and you are sending messages too quickly. You will be able to talk again in 25 seconds.')).toBeNull();
+  });
+
+  const chip = () => document.querySelector('.cyextv-boxinfo')?.textContent ?? null;
+  const notice = (text: string) => row(9, `<div><span>${text}</span></div>`);
+
+  it('counts down from a notice row in the list, not from what someone typed or text elsewhere', async () => {
+    page('');
+    start(chatBox({ storage: null }));
+    document.body.insertAdjacentHTML('beforeend', '<div>You are timed out for 9 minutes.</div>');
+    list().insertAdjacentHTML('beforeend', message(1, 'viewer1', 'You are timed out for 9 minutes.'));
+    await Promise.resolve();
+    expect(chip()).toBeNull();
+    list().insertAdjacentHTML('beforeend', notice('You are timed out for 2 minutes.'));
+    await Promise.resolve();
+    expect(chip()).toBe('Timed out: 120s');
+  });
+
+  it('follows a chat list that mounts after it started', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = COMPOSER;
+    start(chatBox({ storage: null }));
+    document.body.insertAdjacentHTML('afterbegin', '<div id="chatroom-messages"><div></div></div>');
+    vi.advanceTimersByTime(1000);
+    list().insertAdjacentHTML('beforeend', notice('Please wait 8 seconds before sending another message.'));
+    await Promise.resolve();
+    expect(chip()).toBe('Slow mode: 8s');
+  });
+});

@@ -6,10 +6,16 @@ import { beside, preview, CSS as tipCss } from '../cleanup/rich-tooltips';
 import type { Feature, FeatureContext } from '../types';
 import { EMOTE_CLASS } from '../../chat/render';
 import { insertAtCaret } from './editor';
+import { askEmote } from './insert-event';
 
 const TOAST_ID = 'cyextv-toast';
+/** On the page while our card is open, so the site's own emote tooltip stays out of the way. */
+const OPEN = 'cyextvEmoteCard';
 const TOAST_MS = 1400;
 const CSS = `#${TOAST_ID}{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:2147483646;padding:6px 10px;border:1px solid #43454d;border-radius:3px;background:#26272c;color:#e8e8ea;font:600 12px/1.4 'IBM Plex Sans','Segoe UI',system-ui,sans-serif;pointer-events:none}`;
+
+/** One of the site's own emotes (not drawn by us), as the card shows it. */
+type Own = { id: string; provider: 'twitch' | 'kick'; big: string };
 
 /** The emote name a click landed on, or null when it wasn't one of ours inside a chat message. */
 export function clickedEmote(target: EventTarget | null, messageSelector: string): string | null {
@@ -42,25 +48,29 @@ export function emoteClick(): Feature {
   function close() {
     card?.remove();
     card = anchor = null;
+    if (ctx) delete ctx.doc.documentElement.dataset[OPEN];
   }
-  function insert(name: string) {
+  function insert(name: string, kickId?: string) {
     if (!ctx) return;
     const input = ctx.site.chatInput(ctx.doc);
     if (!input) return;
     close();
     input.focus();
-    insertAtCaret(ctx.doc, input, name + ' ');
+    // One of Kick's own goes in as an emote, or as its code when the editor won't take it.
+    if (!kickId) insertAtCaret(ctx.doc, input, name + ' ');
+    else if (!askEmote(ctx.doc, input, kickId, name)) insertAtCaret(ctx.doc, input, `[emote:${kickId}:${name}] `);
   }
   function copy(name: string, label = name) {
     const clip = ctx?.doc.defaultView?.navigator.clipboard;
     if (!clip) return toast('Clipboard unavailable');
     void clip.writeText(name).then(() => toast('Copied ' + label), () => toast('Copy failed'));
   }
-  function show(c: FeatureContext, target: HTMLElement, name: string, nativeId?: string) {
+  function show(c: FeatureContext, target: HTMLElement, name: string, own?: Own) {
     const { doc, site } = c;
     doc.querySelector('.cyextv-tip[role="tooltip"]')?.remove();
     const panel = doc.createElement('div');
     panel.className = 'cyextv-tip cyextv-emote-card';
+    panel.dataset.site = site.platform;
     panel.dataset.shown = '';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', name);
@@ -75,10 +85,10 @@ export function emoteClick(): Feature {
     const dismiss = action('×', close);
     dismiss.setAttribute('aria-label','Close');
     dismiss.className = 'cx-dismiss';
-    const id = nativeId ?? target.dataset.id;
-    const provider = nativeId ? 'twitch' : target.dataset.provider;
-    const data = nativeId ? doc.createElement('span') : target;
-    if (nativeId) Object.assign(data.dataset,{provider,name,big:siteEmoteUrl(nativeId,2,c.settings.animations !== 'on')});
+    const id = own?.id ?? target.dataset.id;
+    const provider = own?.provider ?? target.dataset.provider;
+    const data = own ? doc.createElement('span') : target;
+    if (own) Object.assign(data.dataset,{provider,name,big:own.big});
     preview(doc, data, panel);
     const heading = panel.querySelector('.cyextv-tip-name');
     const copyName = action('Copy name', () => copy(name));
@@ -91,9 +101,9 @@ export function emoteClick(): Feature {
       val.textContent = value;
       facts.append(key,val);
     };
-    if (nativeId) {
-      const set = visibleSets.get(doc)?.find(s => s.emotes.some(e => e.id === nativeId));
-      if (set) fact('Set', set.owner?.name || 'Global');
+    if (own) {
+      const set = visibleSets.get(doc)?.find(s => s.emotes.some(e => e.id === own.id));
+      if (set) fact('Set', set.owner?.name || set.title || 'Global');
     } else {
       const entry = c.index?.find(name,target.closest<HTMLElement>('[data-cyextv-uid]')?.dataset.cyextvUid);
       if (entry && entry.id === id && entry.provider === provider) {
@@ -120,8 +130,8 @@ export function emoteClick(): Feature {
       const link = action('Copy link', () => copy(a.href, 'link'));
       footer.append(link);
     }
-    if (site.chatInput(doc)) footer.append(action('Insert', () => insert(name)));
-    const emote = !nativeId && c.settings.chat.emoteHide && emoteOf(target);
+    if (site.chatInput(doc)) footer.append(action('Insert', () => insert(name, own?.provider === 'kick' ? own.id : undefined)));
+    const emote = !own && c.settings.chat.emoteHide && emoteOf(target);
     if (emote) {
       const hidden = hiddenEmotes.has(emote);
       footer.append(action(hidden ? 'Show' : 'Hide', () => {
@@ -133,6 +143,7 @@ export function emoteClick(): Feature {
     card = panel;
     const position = () => { if (panel === card && target.isConnected) beside(panel, target, site.messageSelector); };
     panel.addEventListener('load', position, true);
+    if (site.platform === 'kick') doc.documentElement.dataset[OPEN] = '';
     doc.body.append(panel);
     position();
     dismiss.focus({preventScroll:true});
@@ -147,15 +158,32 @@ export function emoteClick(): Feature {
     if (!(e.target instanceof Element)) return close();
     const selector = ctx.site.messageSelector + ', .cyextv-uc-row';
     let target = e.target.closest<HTMLElement>('.' + EMOTE_CLASS);
-    let nativeId: string | undefined;
+    let own: Own | undefined;
+    let ownName = '';
+    const row = !target && ctx.site.nativeEmote && ctx.settings.chat.emoteClick === 'card' ? e.target.closest(selector) : null;
+    for (let n: Element | null = row && e.target; n && n !== row; n = n.parentElement) {
+      const found = ctx.site.nativeEmote!(n);
+      if (!found) continue;
+      own = { id: found.id, provider: ctx.site.platform, big: found.url };
+      ownName = found.name;
+      target = n as HTMLElement;
+      // The site's own click handlers on the line stay out of it.
+      e.stopPropagation();
+      break;
+    }
     if (!target && ctx.site.platform === 'twitch' && ctx.settings.chat.emoteClick === 'card') {
       const img = e.target.closest('button,[data-a-target="emote-name"]')?.querySelector('img') ?? e.target;
       if (img instanceof HTMLImageElement && img.alt && img.closest(selector)) {
-        nativeId = /^https:\/\/static-cdn\.jtvnw\.net\/emoticons\/v[12]\/([\w-]+)\//.exec(img.src)?.[1];
-        if (nativeId) { target = img; e.stopPropagation(); }
+        const id = /^https:\/\/static-cdn\.jtvnw\.net\/emoticons\/v[12]\/([\w-]+)\//.exec(img.src)?.[1];
+        if (id) {
+          own = { id, provider: 'twitch', big: siteEmoteUrl(id, 2, ctx.settings.animations !== 'on') };
+          ownName = img.alt;
+          target = img;
+          e.stopPropagation();
+        }
       }
     }
-    const name = nativeId ? (target as HTMLImageElement).alt : clickedEmote(target,selector);
+    const name = own ? ownName : clickedEmote(target,selector);
     if (!name) return close();
     const same = anchor === target;
     close();
@@ -164,7 +192,7 @@ export function emoteClick(): Feature {
     const mode = ctx.settings.chat.emoteClick;
     if (mode === 'insert') insert(name);
     else if (mode === 'copy') copy(name);
-    else if (mode === 'card') show(ctx, target, name, nativeId);
+    else if (mode === 'card') show(ctx, target, name, own);
   };
 
   return {
@@ -175,19 +203,23 @@ export function emoteClick(): Feature {
       style = c.doc.createElement('style');
       style.id = 'cyextv-emoteClick';
       style.textContent = `${tipCss}${CSS}
-.cyextv-tip.cyextv-emote-card{pointer-events:auto;overflow:auto;overscroll-behavior:contain;width:300px;padding:13px;background:#2b2b2d;overflow-wrap:anywhere;z-index:2147482999}
+.cyextv-tip.cyextv-emote-card{--cx-card:var(--color-background-alt,#1f1f23);--cx-well:var(--color-background-body,#18181b);--cx-text:var(--color-text-base,#efeff1);--cx-dim:var(--color-text-alt-2,#adadb8);--cx-line:color-mix(in srgb,var(--cx-text) 13%,transparent);--cx-hover:color-mix(in srgb,var(--cx-text) 12%,transparent);pointer-events:auto;overflow:auto;overscroll-behavior:contain;width:300px;padding:13px;background:var(--cx-card);color:var(--cx-text);border-color:var(--cx-line);border-radius:8px;overflow-wrap:anywhere;z-index:2147482999}
+.cyextv-tip.cyextv-emote-card[data-site="kick"]{--cx-card:rgb(24,27,31);--cx-well:rgb(9,11,15);--cx-text:#fff;--cx-dim:rgb(169,173,181);font-family:Inter,system-ui,sans-serif}
+html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card{border-radius:3px}
 .cyextv-emote-card .cyextv-tip-part{display:grid;grid-template-columns:82px minmax(0,1fr);gap:4px 12px;align-items:start}
-.cyextv-emote-card img{grid-row:1/4;width:82px;height:82px;object-fit:contain;background:#18181b;padding:5px;margin:0;box-sizing:border-box}
+.cyextv-emote-card img{grid-row:1/4;width:82px;height:82px;object-fit:contain;background:var(--cx-well);border-radius:4px;padding:5px;margin:0;box-sizing:border-box}
 .cyextv-emote-card .cyextv-tip-name{font-size:16px;line-height:1.25;padding-right:20px;grid-column:2}
-.cyextv-emote-card .cyextv-tip-by{color:#bcbec6;grid-column:2}
+.cyextv-emote-card .cyextv-tip-by{color:var(--cx-dim);grid-column:2}
 .cyextv-emote-card button,.cyextv-emote-card a{display:inline-block;padding:4px;color:inherit;background:none;border:0;border-radius:3px;font:inherit;cursor:pointer}
 .cyextv-emote-card .cx-dismiss{position:absolute;right:7px;top:5px;font-size:18px}
-.cyextv-emote-card .cx-copy{justify-self:start;grid-column:2;color:#ccc;padding:0 3px}
+.cyextv-emote-card .cx-copy{justify-self:start;grid-column:2;color:var(--cx-dim);padding:0 3px}
 .cyextv-emote-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0 0}
-.cyextv-emote-card dt{color:#bcbec6}
+.cyextv-emote-card dt{color:var(--cx-dim)}
 .cyextv-emote-card dd{margin:0}
-.cyextv-emote-card .cx-emote-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;border-top:1px solid #ffffff20;padding-top:8px;margin-top:12px}
-.cyextv-emote-card :is(button,a):hover{background:#ffffff25}
+.cyextv-emote-card .cx-emote-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;border-top:1px solid var(--cx-line);padding-top:8px;margin-top:12px}
+.cyextv-emote-card :is(button,a):hover{background:var(--cx-hover)}
+html[data-cyextv-emote-card] [data-radix-popper-content-wrapper]:has([role="tooltip"]){display:none!important}
+${c.site.nativeEmote && c.settings.chat.emoteClick === 'card' ? `${c.site.messageSelector} [data-emote-id]{cursor:pointer}` : ''}
 :is(${c.site.messageSelector},.cyextv-uc-row) .${EMOTE_CLASS}{cursor:pointer}`;
       c.doc.head.append(style);
       c.doc.addEventListener('keydown', escape, true);
