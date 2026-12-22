@@ -35,6 +35,15 @@ export const PENDING_MAX = 500;
 export const SEEN_MAX = 5000;
 /** cyex deck's badge spec asks for every 30 minutes; BTTV's and FFZ's lists change as rarely. */
 export const BADGE_REFRESH_MS = 30 * 60_000;
+/**
+ * Our badges in Kick's badge row (a flex row, gap 4px, 4px before the name) look like Kick's own:
+ * centred, the row's gap between pictures. Where Kick drew no badges the row we made is
+ * `display: contents`, so the 4px before the name comes from our span.
+ */
+const KICK_BADGE_CSS = `
+#chatroom-messages .cyextv-badges{display:inline-flex;align-items:center;align-self:center;gap:4px}
+#chatroom-messages .cyextv-badges>img{margin:0;height:calc(1em*18/13);min-height:16px}
+#chatroom-messages [data-cyextv="badge-slot"]>.cyextv-badges{margin-inline-end:4px}`;
 /** Badge lists that arrive together redraw the chatters on screen once. */
 export const SCREEN_RELOOK_MS = 100;
 /** Badge lists fetched on a timer; 7TV's arrive over its socket instead. */
@@ -675,7 +684,9 @@ export class App {
       if (b.color) img.style.backgroundColor = b.color;
       wrap.append(img);
     }
-    slot.before(wrap);
+    // Kick's slot is its badge row itself: ours go at its end, right before the name, as Twitch's do.
+    if (this.deps.site.platform === 'kick') slot.append(wrap);
+    else slot.before(wrap);
   }
 
   /** Rewrites one message's emotes and adds its sender's badges; queues the sender for a personal-set lookup. */
@@ -1001,7 +1012,7 @@ export class App {
     this.startFeatures();
     const style = this.doc.createElement('style');
     style.id = 'cyextv-styles';
-    style.textContent = STYLES;
+    style.textContent = this.deps.site.platform === 'kick' ? STYLES + KICK_BADGE_CSS : STYLES;
     if (!this.doc.getElementById(style.id)) this.doc.head.append(style);
 
     this.watchFocus();
@@ -1056,6 +1067,7 @@ export class App {
           // The page script tagged a sender, or the channel changed.
           if (r.target instanceof Element && r.attributeName === 'data-cyextv-uid') add(r.target);
           if (r.attributeName === 'data-cyextv-channel' || r.attributeName === 'data-cyextv-others') this.restart();
+          if (r.attributeName === 'data-cyextv-self') this.selfChanged();
           continue;
         }
         // Only new rows count: a node added inside a row already seen (Kick re-rendering a tooltip,
@@ -1123,7 +1135,7 @@ export class App {
     obs.disconnect();
     this.roots = roots;
     this.broad = roots.length === 0;
-    const meta = ['data-cyextv-channel', 'data-cyextv-others'];
+    const meta = ['data-cyextv-channel', 'data-cyextv-others', 'data-cyextv-self'];
     if (this.broad) {
       obs.observe(this.doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-cyextv-uid', ...meta] });
       return true;
@@ -1142,6 +1154,25 @@ export class App {
   /** Messages waiting for the next flush. */
   queued(): number {
     return this.pendingSize() + this.drawing.size;
+  }
+
+  private selfQueued = false;
+  /**
+   * The signed-in login became known or changed (Kick's page script writes `data-cyextv-self`
+   * after a fetch): the features that compile rules around it (your name, your own lines, ignores)
+   * start again, and the lines on screen are judged again, as after a settings change.
+   */
+  private selfChanged() {
+    if (this.selfQueued || this.stopped) return;
+    this.selfQueued = true;
+    queueMicrotask(() => {
+      this.selfQueued = false;
+      if (this.stopped || this.restarting) return;
+      this.startFeatures();
+      const lines = this.deps.site.messages(this.doc);
+      for (const m of lines) this.seen.delete(m);
+      this.draw(lines);
+    });
   }
 
   private restarting = false;
