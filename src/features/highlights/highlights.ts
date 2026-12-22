@@ -14,6 +14,12 @@ const CSS = `
 [data-cyextv-line] { background: color-mix(in srgb, var(--cyextv-hl) 18%, transparent); box-shadow: inset 3px 0 var(--cyextv-hl); }
 .cyextv-context { color: color-mix(in srgb, currentColor 60%, transparent); font-size: .75em; font-weight: 600; }
 .cyextv-word { background: color-mix(in srgb, var(--cyextv-hl) 38%, transparent); color: inherit; border-radius: 2px; }
+/* Kick: the row spans the whole list and is padded; the tint goes on the line's own rounded block
+   (the one Kick tints on hover), so it lines up with Kick's hover and keeps its corners. */
+#chatroom-messages [data-index][data-cyextv-line] { background: none; box-shadow: none; }
+#chatroom-messages [data-index][data-cyextv-line] > div > div:first-child { background: color-mix(in srgb, var(--cyextv-hl) 18%, transparent); box-shadow: inset 3px 0 var(--cyextv-hl); }
+@media (hover: hover) { #chatroom-messages [data-index][data-cyextv-line]:hover > div > div:first-child { background: color-mix(in srgb, var(--cyextv-hl) 26%, transparent); } }
+#chatroom-messages [data-index] > .cyextv-context { padding: 2px 12px 0; }
 `;
 
 /**

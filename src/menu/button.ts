@@ -87,21 +87,27 @@ export const buttonOf = (host: Element | null): HTMLButtonElement | null => host
  * Puts the button in the site's top bar and keeps it there: the sites redraw the bar as you move
  * around (single-page apps) and fill it in piece by piece while they load, so a mutation anywhere
  * checks the slot again, at most every RECHECK_MS, and the button moves when its slot did (a bar
- * that had only the avatar at first gets its other items a moment later). Some sites keep a second
+ * that had only the avatar at first gets its other items a moment later). Once placed, only the bar
+ * and the elements above it are watched (see `arm`). Some sites keep a second
  * top bar for narrow windows and hide one by width (Kick): a resize checks again too.
  */
 export function startMenuButton(site: Site, doc: Document, onpress: (button: HTMLElement) => void): { place(): boolean; stop(): void } {
   let host: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  /** The element the narrow watch is on (the bar), or null while the whole page is watched. */
+  let watched: Element | null = null;
   const place = (): boolean => {
     timer = null;
     const slot = site.menuSlot(doc);
-    if (!slot) return !!host?.isConnected;
+    if (!slot) {
+      arm();
+      return !!host?.isConnected;
+    }
     host ??= menuButton(doc, site.platform, onpress);
     // The slot is worked out with the button in the page: "before the button" is where it is.
     const before = slot.before === host ? host.nextSibling : slot.before;
-    if (slot.parent === host.parentNode && before === host.nextSibling && shown(host)) return true;
-    slot.parent.insertBefore(host, before);
+    if (!(slot.parent === host.parentNode && before === host.nextSibling && shown(host))) slot.parent.insertBefore(host, before);
+    arm();
     return true;
   };
   const later = () => {
@@ -110,13 +116,30 @@ export function startMenuButton(site: Site, doc: Document, onpress: (button: HTM
   // Our own move is a mutation too; it must not ask for another check, or the checks never end.
   const observer = new MutationObserver((records) => {
     if (timer) return;
-    if (host?.isConnected && records.every(r => r.target instanceof Element &&
-        r.target.closest('[data-test-selector="chat-scrollable-area__message-container"],#chatroom-messages'))) return;
+    if (!watched && host?.isConnected && records.every(r => r.target instanceof Element &&
+        r.target.closest('[data-test-selector="chat-scrollable-area__message-container"],#channel-chatroom,#chatroom-messages'))) return;
     const ours = (n: Node) => n === host;
     if (host?.isConnected && records.every((r) => [...r.addedNodes].every(ours) && [...r.removedNodes].every(ours))) return;
     later();
   });
-  observer.observe(doc.documentElement, { childList: true, subtree: true });
+  /**
+   * With the button placed, only its bar is watched (all of it), plus each element above the bar
+   * for its direct children: a redrawn or replaced bar is still seen, but chat, players and
+   * tooltips elsewhere in the page (Kick changes its chat rows many times a second) are not.
+   * Until then, the whole page.
+   */
+  function arm() {
+    const bar = host?.isConnected ? (host.parentElement?.closest('nav, header') ?? host.parentElement) : null;
+    observer.takeRecords();
+    observer.disconnect();
+    watched = bar;
+    if (!bar) {
+      observer.observe(doc.documentElement, { childList: true, subtree: true });
+      return;
+    }
+    observer.observe(bar, { childList: true, subtree: true });
+    for (let n = bar.parentElement; n; n = n.parentElement) observer.observe(n, { childList: true });
+  }
   const view = doc.defaultView;
   view?.addEventListener('resize', later);
   place();
