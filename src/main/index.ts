@@ -15,13 +15,15 @@
 //   extensions found: 7tv, bttv, ffz), `data-cyextv-role` (Twitch: broadcaster, mod or none in this chat);
 // - chat replay lines (past broadcasts, clips): `data-cyextv-uid`, and on <html> the video owner's
 //   `data-cyextv-channel` and `data-cyextv-channel-login`;
+// - Kick: <html> `data-cyextv-self` (the signed-in name, from Kick's own user endpoint);
 // - only while the content script asks (`data-cyextv-want-stats` on <html>, the stats overlay):
 //   `data-cyextv-player-stats`, numbers read from Twitch's player once a second.
 import {
   badgeInfo,
   publicCard,
-  kickBadges,
-  kickSender,
+  kickSelf,
+  tagKickLine,
+  watchKickChat,
   statsText,
   twitchChannelId,
   twitchExtras,
@@ -54,34 +56,36 @@ const kick = location.hostname.endsWith('kick.com');
 const html = document.documentElement;
 
 function tag(el: Element) {
-  if (el.hasAttribute('data-cyextv-uid')) return;
-  const message = kick ? null : twitchMessage(el);
-  const user = message?.user as {userID?: unknown; color?: unknown} | undefined;
-  const id = kick ? kickSender(el) : typeof user?.userID === 'string' && /^\d+$/.test(user.userID)
-    ? user.userID : twitchSender(el);
-  if (!kick && (typeof message?.isFirstMsg === "boolean" ? message.isFirstMsg : twitchFirst(el))) el.setAttribute('data-cyextv-first', '');
   if (kick) {
-    const badges = kickBadges(el);
-    if (badges) el.setAttribute('data-cyextv-badges', badges);
-  } else {
-    const color = user?.color ?? message?.color;
-    if (typeof color === 'string' && /^#[a-f0-9]{6}$/i.test(color)) el.setAttribute('data-cyextv-chat-color', color);
-    const line = twitchLine(el, message);
-    if (line.id) el.setAttribute('data-cyextv-msgid', line.id);
-    if (line.badges) el.setAttribute('data-cyextv-badges', line.badges);
-    if (line.flags) el.setAttribute('data-cyextv-flags', line.flags);
-    // Chat features: /me lines (`data-cyextv-action`), shared chat lines from other channels (`data-cyextv-shared`).
-    const kinds = twitchKinds(el, html.dataset.cyextvChannel ?? null, message);
-    if (kinds.action) el.setAttribute('data-cyextv-action', '');
-    if (kinds.shared) el.setAttribute('data-cyextv-shared', '');
-    // Built-in highlights: who the line replies to, and channel-point highlights.
-    const extras = twitchExtras(el, message);
-    if (extras.reply) el.setAttribute('data-cyextv-reply', extras.reply);
-    if (extras.redeemed) el.setAttribute('data-cyextv-redeemed', '');
+    if (!tagKickLine(el)) again(el);
+    return;
   }
+  if (el.hasAttribute('data-cyextv-uid')) return;
+  const message = twitchMessage(el);
+  const user = message?.user as {userID?: unknown; color?: unknown} | undefined;
+  const id = typeof user?.userID === 'string' && /^\d+$/.test(user.userID) ? user.userID : twitchSender(el);
+  if (typeof message?.isFirstMsg === 'boolean' ? message.isFirstMsg : twitchFirst(el)) el.setAttribute('data-cyextv-first', '');
+  const color = user?.color ?? message?.color;
+  if (typeof color === 'string' && /^#[a-f0-9]{6}$/i.test(color)) el.setAttribute('data-cyextv-chat-color', color);
+  const line = twitchLine(el, message);
+  if (line.id) el.setAttribute('data-cyextv-msgid', line.id);
+  if (line.badges) el.setAttribute('data-cyextv-badges', line.badges);
+  if (line.flags) el.setAttribute('data-cyextv-flags', line.flags);
+  // Chat features: /me lines (`data-cyextv-action`), shared chat lines from other channels (`data-cyextv-shared`).
+  const kinds = twitchKinds(el, html.dataset.cyextvChannel ?? null, message);
+  if (kinds.action) el.setAttribute('data-cyextv-action', '');
+  if (kinds.shared) el.setAttribute('data-cyextv-shared', '');
+  // Built-in highlights: who the line replies to, and channel-point highlights.
+  const extras = twitchExtras(el, message);
+  if (extras.reply) el.setAttribute('data-cyextv-reply', extras.reply);
+  if (extras.redeemed) el.setAttribute('data-cyextv-redeemed', '');
   if (id) el.setAttribute('data-cyextv-uid', id);
-  // Props not there yet (a line drawn before React filled it in): try again on the next look.
-  else if (retry.size < RETRY_MAX && (tries.get(el) ?? 0) < RETRY_TRIES) {
+  else again(el);
+}
+
+/** Props not there yet (a line drawn before React filled it in): try again on the next look. */
+function again(el: Element) {
+  if (retry.size < RETRY_MAX && (tries.get(el) ?? 0) < RETRY_TRIES) {
     tries.set(el, (tries.get(el) ?? 0) + 1);
     retry.add(el);
   }
@@ -200,18 +204,7 @@ function soonMeta() {
 }
 // A quiet room may have no new lines after the socket connects.
 if (!kick) new MutationObserver(soonMeta).observe(html, { attributes: true, attributeFilter: ['data-cyextv-presence'] });
-new MutationObserver((records) => {
-  for (const r of records) {
-    if (!kick && r.addedNodes.length && r.target instanceof Element) {
-      // Only revisit previously seen empty shells when their contents arrive.
-      const notice = r.target.closest('[data-cyextv-notice=""]');
-      if (notice) tagNotice(notice);
-    }
-    for (const n of r.addedNodes) {
-      if (!(n instanceof Element) || n.hasAttribute('data-cyextv') || n.classList.contains('cyextv-emote') || n.classList.contains('cyextv-badges')) continue;
-      added.add(n);
-    }
-  }
+function flush() {
   if (queued || !added.size) return;
   queued = true;
   queueMicrotask(() => {
@@ -230,7 +223,31 @@ new MutationObserver((records) => {
     }
     soonMeta();
   });
-}).observe(html, { childList: true, subtree: true });
+}
+function watchTwitch() {
+  new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.addedNodes.length && r.target instanceof Element) {
+        // Only revisit previously seen empty shells when their contents arrive.
+        const notice = r.target.closest('[data-cyextv-notice=""]');
+        if (notice) tagNotice(notice);
+      }
+      for (const n of r.addedNodes) {
+        if (!(n instanceof Element) || n.hasAttribute('data-cyextv') || n.classList.contains('cyextv-emote') || n.classList.contains('cyextv-badges')) continue;
+        added.add(n);
+      }
+    }
+    flush();
+  }).observe(html, { childList: true, subtree: true });
+}
+if (kick) {
+  // Kick: only the chat is watched.
+  watchKickChat(document, (nodes) => {
+    for (const n of nodes) added.add(n);
+    flush();
+  });
+  void kickSelf(html);
+} else watchTwitch();
 tagIn(document);
 meta();
 

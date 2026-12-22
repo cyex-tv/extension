@@ -46,6 +46,85 @@ export function kickSender(el: Element): string | null {
   });
 }
 
+/** The name each tagged Kick row was tagged for. */
+const kickTagged = new WeakMap<Element, string>();
+
+/**
+ * Tags a Kick chat row with its sender and badges. A row tagged for another name (reused for
+ * another message) is tagged again. False while React's props don't name the sender yet.
+ */
+export function tagKickLine(el: Element): boolean {
+  const name = el.querySelector('button[title]')?.getAttribute('title') ?? '';
+  if (el.hasAttribute('data-cyextv-uid')) {
+    const was = kickTagged.get(el);
+    if (was === undefined || was === name) return true;
+    el.removeAttribute('data-cyextv-uid');
+    el.removeAttribute('data-cyextv-badges');
+  }
+  const badges = kickBadges(el);
+  if (badges) el.setAttribute('data-cyextv-badges', badges);
+  const id = kickSender(el);
+  if (!id) return false;
+  kickTagged.set(el, name);
+  el.setAttribute('data-cyextv-uid', id);
+  return true;
+}
+
+/**
+ * Asks Kick once who is signed in (same origin, 401 when signed out) and writes the name on
+ * `<html>` for the content script, which can't tell otherwise.
+ */
+export async function kickSelf(html: HTMLElement, get: typeof fetch = fetch): Promise<void> {
+  try {
+    const res = await get('/api/v1/user', { credentials: 'include', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return;
+    const { username } = (await res.json()) as { username?: unknown };
+    if (typeof username === 'string' && /^[a-z0-9_]{1,25}$/i.test(username)) html.dataset.cyextvSelf = username.toLowerCase();
+  } catch {
+    // Offline or a changed answer: the name stays unknown.
+  }
+}
+
+/**
+ * Watches Kick's chat lists only, not the whole page. Kick swaps the list when you change channel,
+ * so it is looked up by id every `every` ms. `seen` gets what was added, and the row around any
+ * change inside one. Returns the way to stop.
+ */
+export function watchKickChat(doc: Document, seen: (nodes: Element[]) => void, every = 500): () => void {
+  let lists: Element[] = [];
+  const observer = new MutationObserver((records) => {
+    const nodes = new Set<Element>();
+    for (const r of records) {
+      const row = (r.target as Element).closest?.('[data-index]');
+      if (r.type === 'attributes') {
+        if (row) nodes.add(row);
+        continue;
+      }
+      for (const n of r.addedNodes) {
+        if (!(n instanceof Element) || n.hasAttribute('data-cyextv') || n.classList.contains('cyextv-emote') || n.classList.contains('cyextv-badges')) continue;
+        nodes.add(n);
+        if (row) nodes.add(row);
+      }
+    }
+    if (nodes.size) seen([...nodes]);
+  });
+  const attach = () => {
+    const now = [...doc.querySelectorAll('#chatroom-messages')];
+    if (now.length === lists.length && now.every((l, i) => l === lists[i])) return;
+    observer.disconnect();
+    lists = now;
+    for (const list of lists) observer.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['title'] });
+    // What was drawn before we watched.
+    if (lists.length) seen(lists);
+  };
+  attach();
+  const timer = setInterval(attach, every);
+  return () => {
+    clearInterval(timer);
+    observer.disconnect();
+  };
+}
+
 /** Whether a Twitch chat line is the sender's first message in the channel: `props.message.isFirstMsg`. */
 export function twitchFirst(el: Element): boolean {
   return (
