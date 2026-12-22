@@ -160,12 +160,13 @@ export const kick: Site = {
   skip: '[data-emote-id], a, img, button',
   // Kick's own badge row before the name. A chatter without Kick badges has none, so we make the
   // same row; `display: contents` keeps it from shifting the name while nothing of ours is there.
-  badgeSlot(message) {
+  badgeSlot(message, make = true) {
     const name = message.querySelector('button[title]');
     const block = name?.parentElement;
     if (!name || !block) return null;
     const row = [...block.children].find((c) => c.matches('[data-cyextv="badge-slot"], div.items-center.self-center.pr-1'));
     if (row) return row;
+    if (!make) return block;
     const made = message.ownerDocument.createElement('div');
     made.className = 'flex items-center gap-1 self-center pr-1';
     made.style.display = 'contents';

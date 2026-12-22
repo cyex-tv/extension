@@ -23,8 +23,12 @@ export interface Site {
   channel(): Promise<Channel | null>;
   /** Parts of a message that must never be rewritten (native emotes, mentions, links). */
   skip: string;
-  /** Where other providers' badges go: before this element. Null where they don't apply. */
-  badgeSlot(message: Element): Element | null;
+  /**
+   * Where other providers' badges go: before this element. Null where they don't apply. A site
+   * that makes the slot on a line without one (Kick) makes nothing when `make` is false, and
+   * answers with the place it would go.
+   */
+  badgeSlot(message: Element, make?: boolean): Element | null;
   /** The chatter's name, for name paints. */
   nameElement(message: Element): HTMLElement | null;
   /** The signed-in viewer's login, lower case, or null when signed out or unknown. */

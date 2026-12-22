@@ -61,7 +61,8 @@ const HOOKS: HookDef[] = [
     key: 'badgeSlot',
     label: 'Badge slot',
     hint: 'Where other providers’ badges go; counted per message.',
-    run: (s, d, m) => perMessage((x) => s.badgeSlot(x))(s, d, m),
+    // Only looks: the check must not add slots to the lines it counts.
+    run: (s, d, m) => perMessage((x) => s.badgeSlot(x, false))(s, d, m),
   },
   {
     key: 'menuSlot',

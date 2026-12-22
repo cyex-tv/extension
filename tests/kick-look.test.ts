@@ -312,6 +312,9 @@ describe('the app on Kick’s chat', () => {
     app.start();
     await flush();
     expect(document.querySelector('[data-cyextv="badge-slot"]')).toBeNull();
+    // Asking without making (the health check) adds nothing.
+    expect(kick.badgeSlot(document.querySelector('[data-index]')!, false)).not.toBeNull();
+    expect(document.querySelector('[data-cyextv="badge-slot"]')).toBeNull();
     kick.badgeSlot(document.querySelector('[data-index]')!);
     expect(document.querySelector('[data-cyextv="badge-slot"]')).not.toBeNull();
     app.stop();
