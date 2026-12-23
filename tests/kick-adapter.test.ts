@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The Kick adapter and page script against the markup captured on kick.com.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { kickSelf, tagKickLine, watchKickChat } from '../src/main/react';
+import { hydrated, kickSelf, tagKickLine, watchKickChat } from '../src/main/react';
 import { kick } from '../src/sites/kick';
 import { KICK_LIVE, KICK_USERCARD, kickLiveList } from './site-fixtures';
 
@@ -229,4 +229,14 @@ describe('reading the layout', () => {
     expect(kick.chatInput(document)).not.toBe(input);
     expect(kick.chatInput(document)!.isConnected).toBe(true);
   });
+});
+
+it('sees when React has taken over a part of the page: no part above it still waits', () => {
+  const el = document.createElement('div');
+  expect(hydrated(el)).toBe(false);
+  const part = { flags: 4096, return: null };
+  (el as unknown as Record<string, unknown>)['__reactFiber$t'] = { flags: 0, return: { flags: 1, return: part } };
+  expect(hydrated(el)).toBe(false);
+  part.flags = 0;
+  expect(hydrated(el)).toBe(true);
 });

@@ -10,7 +10,7 @@ import { type Saver, createSaver } from '../ui/saver';
 import { ICON, el, icon, toggle } from '../ui/dom';
 import { useTheme } from '../ui/theme';
 import { toast } from '../ui/toast';
-import { COSMETIC_LABEL, DRAW_ANYWAY_HINT, PROVIDER_LABEL, channelKey, channelUrl, mentionTime, onSupportedSite, siteAccess, move, setAnimations, setChannel, setCosmetics, setEmotes } from './model';
+import { COSMETIC_LABEL, DRAW_ANYWAY_HINT, PROVIDER_LABEL, providerHint, channelKey, channelUrl, mentionTime, onSupportedSite, siteAccess, move, setAnimations, setChannel, setCosmetics, setEmotes } from './model';
 
 const $ = <T extends Element>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -52,7 +52,7 @@ function render() {
   const emotes = $('#emotes');
   emotes.replaceChildren(
     ...settings.order.map((id: ProviderId, i) => {
-      const row = toggle(PROVIDER_LABEL[id], settings.emotes[id], (on) => update(setEmotes(settings, id, on)));
+      const row = toggle(PROVIDER_LABEL[id], settings.emotes[id], (on) => update(setEmotes(settings, id, on)), providerHint(id));
       row.querySelector('input')?.setAttribute('aria-label', `${PROVIDER_LABEL[id]} emotes`);
       const up = el('button', { type: 'button', className: 'icon', title: 'Wins earlier', ariaLabel: `Move ${PROVIDER_LABEL[id]} up`, disabled: i === 0 }, icon(ICON.up));
       const down = el('button', { type: 'button', className: 'icon', title: 'Wins later', ariaLabel: `Move ${PROVIDER_LABEL[id]} down`, disabled: i === settings.order.length - 1 }, icon(ICON.down));

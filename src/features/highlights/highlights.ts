@@ -1,7 +1,7 @@
 // Highlights: one colour per message (your name, then people, words, first messages, your own),
 // an optional chime, and "words only" marks. A highlighted line is a tint over
 // the whole line, never a bar on an edge. Everything is classes, attributes and our own nodes; the site's are never replaced.
-import { textNodes } from '../../chat/render';
+import { textNodes, textOf } from '../../chat/render';
 import { swap, unswap } from '../../chat/text';
 import type { Feature, FeatureContext } from '../types';
 import { CHIME_WARMUP_MS, Chime } from './chime';
@@ -122,7 +122,7 @@ export function highlights(): Feature {
         });
       }
       // The exact text nodes the page gave us go back; nothing is merged or recreated.
-      for (const m of marks) if (m.isConnected) unswap(m, m.textContent ?? '');
+      for (const m of marks) if (m.isConnected) unswap(m, textOf(m));
       marks = [];
       chime?.close();
       chime = null;

@@ -308,7 +308,7 @@ export function emoteClick(): Feature {
 .cyextv-emote-card button,.cyextv-emote-card a{display:inline-block;padding:4px;color:inherit;background:none;border:0;font:inherit;cursor:pointer}
 .cyextv-emote-card .cx-dismiss{position:absolute;right:7px;top:5px;font-size:18px;line-height:1;width:24px;height:24px;padding:0;display:grid;place-items:center}
 .cyextv-emote-card .cx-dismiss svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-.cyextv-emote-card .cx-copy{justify-self:start;grid-column:2;color:var(--cx-muted);min-height:24px;padding:0 3px}
+.cyextv-emote-card .cx-copy{justify-self:start;grid-column:2;color:var(--cx-muted);min-height:24px;padding:0 3px;margin-left:-3px}
 .cyextv-emote-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0 0}
 .cyextv-emote-card dt{color:var(--cx-dim)}
 .cyextv-emote-card dd{margin:0}

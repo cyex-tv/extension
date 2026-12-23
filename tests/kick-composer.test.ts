@@ -8,6 +8,7 @@ import { inlineReply } from '../src/features/actions/reply';
 import { emoteMenu } from '../src/features/composer';
 import { chatBox, readNotice } from '../src/features/composer/box';
 import { emoteClick } from '../src/features/composer/emote-click';
+import { boxText } from '../src/features/moderation/send';
 import { INSERT_EVENT } from '../src/features/composer/insert-event';
 import type { Feature, FeatureContext, MessageInfo } from '../src/features/types';
 import { DEFAULT_ORDER } from '../src/providers';
@@ -65,6 +66,64 @@ afterEach(() => {
   document.body.replaceChildren();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+describe('drafts when Kick changes channel', () => {
+  const store = () => {
+    const map = new Map<string, string>();
+    return { map, getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), removeItem: (k: string) => void map.delete(k) } as unknown as Storage & { map: Map<string, string> };
+  };
+  const BOX = '<div data-testid="chat-input" contenteditable="true"></div>';
+  const write = (text: string) => {
+    input().textContent = text;
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  it('keeps each channel’s text to itself while the channel lookup is still on its way', () => {
+    vi.useFakeTimers();
+    const navigation = new EventTarget();
+    vi.stubGlobal('navigation', navigation);
+    const go = (path: string) => {
+      history.replaceState(null, '', path);
+      navigation.dispatchEvent(new Event('currententrychange'));
+    };
+    const pass = (ms: number) => {
+      for (let i = 0; i < ms; i += 100) {
+        clock += 100;
+        vi.advanceTimersByTime(100);
+      }
+    };
+    history.replaceState(null, '', '/chan-a');
+    page('', `<div id="slot">${BOX}</div>`);
+    const s = store();
+    // The lookup never answers with the new channel.
+    start(chatBox({ storage: s }), { ...context(), channel: () => ({ platform: 'kick', id: '1', login: 'chan-a' }) });
+    pass(1000);
+    const old = input();
+    write('for a');
+    go('/chan-b');
+    pass(300);
+    expect(old.textContent).toBe('for a');
+    // Kick draws the new channel's box.
+    q('#slot').innerHTML = BOX;
+    pass(1200);
+    expect(input().textContent).toBe('');
+    write('for b');
+    pass(2000);
+    expect(input().textContent).toBe('for b');
+    expect([s.map.get('cyextv-draft:chan-a'), s.map.get('cyextv-draft:chan-b')]).toEqual(['for a', 'for b']);
+    // Back again, in a new box: its own draft.
+    go('/chan-a');
+    q('#slot').innerHTML = BOX;
+    pass(1200);
+    expect(input().textContent).toBe('for a');
+    history.replaceState(null, '', '/');
+  });
+
+  it('reads Kick’s own emotes in the box as their names', () => {
+    document.body.innerHTML = '<div id="b"><span>hi </span><div><img data-emote-id="1" data-emote-name="KEKW"></div><span>  there</span></div>';
+    expect(boxText(document.getElementById('b')!)).toBe('hi KEKW there');
+  });
 });
 
 describe('the card of Kick’s own emotes', () => {

@@ -20,6 +20,7 @@
 //   `data-cyextv-player-stats`, numbers read from Twitch's player once a second.
 import {
   badgeInfo,
+  hydrated,
   publicCard,
   kickSelf,
   tagKickLine,
@@ -45,6 +46,7 @@ import { listenProfiles } from './card-profile';
 import { listen } from './modlogs';
 import { listenInsert, listenKickInsert } from './insert';
 import { listen as listenEmotes } from './site-emotes';
+import { HYDRATED_EVENT } from '../sites/hydrated';
 import { noticeFromMarkup, TWITCH_NOTICE } from '../sites/twitch-notices';
 
 const TWITCH_MESSAGE = '[data-a-target="chat-line-message"]';
@@ -286,4 +288,9 @@ if (!kick) {
     }
   }, true);
   listenInsert(document);
-} else listenKickInsert(document);
+} else {
+  listenKickInsert(document);
+  document.addEventListener(HYDRATED_EVENT, (e) => {
+    if (e.target instanceof Element && hydrated(e.target)) e.preventDefault();
+  });
+}

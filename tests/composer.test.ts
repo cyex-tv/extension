@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
 import { emoteMenu, MENU_EVENT } from '../src/features/composer';
+import { INSERT_EVENT, readInsert } from '../src/features/composer/insert-event';
 import { insertion, MAX_CHATTERS, tabComplete } from '../src/features/composer/tab';
 import { complete, fold, rank, search, type Cand } from '../src/features/composer/rank';
 import { emoteKey, Store, storeFor, USAGE_CAP } from '../src/features/composer/store';
@@ -417,6 +418,62 @@ describe.each([
   });
 });
 
+describe('tab completion in Kick’s editor', () => {
+  /** Kick's box: the page script's part is played by `take`, which answers when it took the text. */
+  const lexical = (html: string) => {
+    document.body.innerHTML = `<div id="channel-chatroom"><div data-testid="chat-input" data-lexical-editor="true" contenteditable="true"><p>${html}</p></div></div>`;
+    const texts = document.querySelectorAll('[data-lexical-text]');
+    const node = texts[texts.length - 1]!.firstChild as Text;
+    setCaret(node, node.length);
+    return document.querySelector<HTMLElement>('[data-testid="chat-input"]')!;
+  };
+  const word = (t: string) => `<span data-lexical-text="true">${t}</span>`;
+  const own = (name: string) => `<div data-lexical-decorator="true"><img data-emote-id="1" data-emote-name="${name}"></div>`;
+  let asked: { text: string; replace: unknown }[] = [];
+  let taken = true;
+  const take = (e: Event) => {
+    asked.push(readInsert((e as CustomEvent<unknown>).detail)!);
+    if (taken) e.preventDefault();
+  };
+  let f: Feature;
+  beforeEach(() => {
+    asked = [];
+    taken = true;
+    document.addEventListener(INSERT_EVENT, take);
+    f = tabComplete();
+    f.start!(context(kick));
+  });
+  afterEach(() => {
+    document.removeEventListener(INSERT_EVENT, take);
+    f.stop!();
+  });
+
+  it('hands the first word over as one replacement, and types nothing itself', () => {
+    const box = lexical(word('kap'));
+    expect(press(box, 'Tab').defaultPrevented).toBe(true);
+    expect(asked).toMatchObject([{ text: 'Kappa ', replace: 3 }]);
+    expect(box.textContent).toBe('kap');
+  });
+
+  it('writes nothing when the editor declines, and leaves the key to Kick', () => {
+    taken = false;
+    const box = lexical(word('hi kap'));
+    expect(press(box, 'Tab').defaultPrevented).toBe(false);
+    expect(asked).toHaveLength(1);
+    expect(box.textContent).toBe('hi kap');
+  });
+
+  it('goes on cycling after Kick made its own emote of the name', () => {
+    const box = lexical(word('hi kap'));
+    press(box, 'Tab');
+    box.querySelector('p')!.innerHTML = word('hi ') + own('Kappa') + word(' ');
+    const node = box.querySelectorAll('[data-lexical-text]')[1]!.firstChild as Text;
+    setCaret(node, 1);
+    press(box, 'Tab');
+    expect(asked[1]).toMatchObject({ text: 'KappaPride ', replace: 'Kappa '.length });
+  });
+});
+
 describe('tab completion in a textarea', () => {
   const textareaSite: Site = { ...twitch, chatInput: (doc) => doc.querySelector<HTMLElement>('textarea') };
   afterEach(() => (document.body.innerHTML = ''));
@@ -640,6 +697,51 @@ describe('emote menu', () => {
     expect(press(box, 'Escape').defaultPrevented).toBe(true);
     expect(panel()).toBeNull();
     expect(input.textContent).toBe('');
+  });
+
+  it('has three Tab stops, round and round: the search box, the tab picked and the emotes', () => {
+    f.start!(context(twitch));
+    toggle();
+    tabEls()[1]!.click();
+    const box = document.querySelector<HTMLInputElement>('.cyextv-em-search')!;
+    expect(tabEls().map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1]);
+    box.focus();
+    for (const next of [() => tabEls()[1], () => cellEls()[0], () => box]) {
+      expect(press(document.activeElement!, 'Tab').defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(next());
+    }
+    press(box, 'Tab', { shiftKey: true });
+    expect(document.activeElement).toBe(cellEls()[0]);
+    expect(panel()).not.toBeNull();
+  });
+
+  it('moves between its tabs with the arrows, Home and End, and keeps focus on the tab', () => {
+    f.start!(context(twitch));
+    toggle();
+    tabEls()[0]!.click();
+    tabEls()[0]!.focus();
+    for (const [key, at] of [['ArrowRight', 1], ['ArrowLeft', 0], ['ArrowLeft', 3], ['ArrowRight', 0], ['End', 3], ['Home', 0]] as const) {
+      press(document.activeElement!, key);
+      expect(document.activeElement).toBe(tabEls()[at]);
+      expect(tabEls()[at]!.getAttribute('aria-selected')).toBe('true');
+    }
+  });
+
+  it('gives focus back to what had it before: the button that opened it, or the message box', () => {
+    f.start!(context(twitch));
+    const btn = document.querySelector<HTMLButtonElement>('.cyextv-em-btn')!;
+    btn.focus();
+    btn.click();
+    press(document.activeElement!, 'Escape');
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(btn);
+    const input = type(twitch, 'hi').input;
+    input.tabIndex = 0;
+    input.focus();
+    toggle();
+    expect(document.activeElement).not.toBe(input);
+    press(document.activeElement!, 'Escape');
+    expect(document.activeElement).toBe(input);
   });
 
   it('inserts the focused emote on click via keyboard activation target', () => {

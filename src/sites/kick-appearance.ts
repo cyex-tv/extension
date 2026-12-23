@@ -3,24 +3,17 @@
 // every button, tab, live dot and link refers to), so both settings change those and reach every
 // page, menus and dialogs included. A few sizes are written out in Kick's classes; those are listed.
 // Rounded without switches adds nothing: Kick's own look stays. Checked on kick.com 2026/12/23.
+import type { RGB } from '../features/looks/readable';
 import type { Settings } from '../settings';
+import { accentOn } from './accent';
 
 type Appearance = Pick<Settings, 'corners' | 'twitchAccent' | 'twitchColor' | 'twitchCorners'>;
 
 const CHAT = '#channel-chatroom';
 const SEND = ':is(#send-message-button,[data-testid="send-message-button"])';
 const EMOTES = ':is(#chat-emotes-btn,[data-testid="emote-picker-button"])';
-const HEX = /^#[0-9a-f]{6}$/i;
-
-/** Choose whichever of black and white has greater WCAG contrast. */
-function foreground(hex: string): string {
-  const linear = (start: number) => {
-    const c = parseInt(hex.slice(start, start + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  const luminance = 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5);
-  return luminance > Math.sqrt(0.0525) - 0.05 ? '#000' : '#fff';
-}
+/** Kick's panels; its page is darker still. */
+const PAGE: RGB = [24, 27, 31];
 
 /** Kick's corner sizes (full rounds stay: dots, switches, progress bars). */
 const RADII = ['--edge-radius-sm', '--edge-radius-md', '--edge-radius-lg', '--radius-md', '--radius-lg', '--radius-xl', '--radius-2xl', '--radius-3xl', '--channel-card-radius'];
@@ -68,16 +61,15 @@ export function kickCss(s: Appearance): string {
   if (s.corners === 'sharp') rules.push(sharp);
   if (s.twitchCorners) {
     // "Round chat buttons": pills in Rounded, squares in Sharp, as on Twitch.
-    rules.push(`html body ${CHAT} :is(${SEND}, ${EMOTES}) { border-radius: ${s.corners === 'sharp' ? '3px' : '999px'} !important; }`);
+    const r = s.corners === 'sharp' ? '3px' : '999px';
+    rules.push(`html:root { --cx-r-i: ${r} !important; }\nhtml body ${CHAT} :is(${SEND}, ${EMOTES}) { border-radius: ${r} !important; }`);
   }
-  const c = s.twitchColor;
-  if (s.twitchAccent && HEX.test(c)) {
-    const ink = foreground(c);
-    // As text on Kick's near-black pages a dark accent is lightened until it reads.
-    const text = ink === '#fff' ? `color-mix(in srgb, ${c}, white 45%)` : c;
+  const accent = s.twitchAccent ? accentOn(s.twitchColor, PAGE) : null;
+  if (accent) {
+    const { fill, ink, text } = accent;
     rules.push(`@media (forced-colors: none) {
-  html:root { ${scale(c)}
-    --edge-color-brand-bg-default: ${c} !important; --edge-color-brand-fg-default: ${ink} !important;
+  html:root { ${scale(fill)}
+    --edge-color-brand-bg-default: ${fill} !important; --edge-color-brand-fg-default: ${ink} !important;
     --edge-color-surface-fg-brand: ${text} !important; --edge-color-glass-fg-brand: ${text} !important; --edge-color-media-fg-brand: ${text} !important; }
   html body [data-slot="avatar"][data-variant="live"] { border-color: ${text} !important; }
 }`);

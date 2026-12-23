@@ -34,7 +34,19 @@ import {
 } from './card-logs';
 
 /** `parts` only when the line had the site's own emotes (Kick's), drawn as pictures in the card. */
-export type Entry = LineIdentity & { time: number; text: string; id?: string; parts?: CardPart[] };
+export type Entry = LineIdentity & { time: number; text: string; id?: string; parts?: CardPart[]; row?: number };
+
+const MINUTE = 60_000;
+/**
+ * Whether `a` was sent after `b`. Kick prints whole minutes: within one, a line drawn `again` goes by
+ * its row number. A new line doesn't (Kick renumbers its rows when it drops old ones): it goes last.
+ */
+function after(a: Entry, b: Entry, again: boolean): boolean {
+  const apart = Math.floor(a.time / MINUTE) - Math.floor(b.time / MINUTE);
+  if (apart) return apart > 0;
+  if (a.row === undefined || b.row === undefined) return a.time > b.time;
+  return again && a.row > b.row;
+}
 
 export const PER_USER = 100;
 export const MAX_USERS = 2000;
@@ -57,11 +69,16 @@ export class MessageLog {
     private maxUsers = MAX_USERS,
   ) {}
 
-  add(login: string, text: string, time: number, identity?: LineIdentity & { id?: string; parts?: CardPart[] }): void {
+  /** Kept in the order sent: Kick draws older lines later, on scrolling up. `again`: maybe a line already here. */
+  add(login: string, text: string, time: number, identity?: LineIdentity & { id?: string; parts?: CardPart[]; row?: number }, again = false): void {
     const list = this.users.get(login) ?? [];
+    const entry: Entry = { time, text, ...identity };
+    if (again && list.some((e) => e.text === text && Math.floor(e.time / MINUTE) === Math.floor(time / MINUTE))) return;
     this.users.delete(login);
     this.total -= list.length;
-    list.push({ time, text, ...identity });
+    let i = list.length;
+    while (i > 0 && after(list[i - 1]!, entry, again)) i--;
+    list.splice(i, 0, entry);
     if (list.length > this.perUser) list.splice(0, list.length - this.perUser);
     this.users.set(login, list);
     this.total += list.length;
@@ -593,8 +610,9 @@ export function usercardMessages(): Feature {
       const body = ctx.site.platform === 'kick' ? ctx.site.body(_m) : null;
       const parts = body && nativeParts(body, ctx.site);
       // Kick prints a time on each line; those it loads with the chat are older than now.
+      const row = ctx.site.platform === 'kick' ? _m.getAttribute('data-index') : null;
       const at = sentAt(ctx.site.siteTime?.(_m)?.textContent ?? '', ctx.now());
-      log.add(info.login, info.text, at, { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}), ...(parts ? {parts} : {}) });
+      log.add(info.login, info.text, at, { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}), ...(parts ? {parts} : {}), ...(row === null ? {} : {row: Number(row)}) }, !!ctx.site.redrawn?.(_m));
       if (info.sender && /^\d{1,20}$/.test(info.sender)) log.setId(info.login, info.sender);
       // While a card is open: its count, or the person it shows, may have changed.
       if (shown?.login === info.login) {

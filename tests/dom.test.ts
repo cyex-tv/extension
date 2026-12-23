@@ -3,7 +3,8 @@
 // 2026/11/17), and the app's flow with a fake site and fake APIs.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderEmotes } from '../src/chat/render';
-import { App, textOf } from '../src/content/app';
+import { textOf } from '../src/chat/render';
+import { App } from '../src/content/app';
 import type { Emote } from '../src/providers/types';
 import { DEFAULTS, type Settings } from '../src/settings';
 import { loginFromPath, type Site } from '../src/sites/index';

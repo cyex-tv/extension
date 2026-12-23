@@ -3,7 +3,7 @@
 // comes from Kick's public channel endpoint (same origin): cyex.tv and 7TV key Kick channels by
 // the broadcaster's user ID.
 import type { HideSelectors, KickHide } from '../hide';
-import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, loginFromPath, type Site, scrollerOf, shownOf, taggedBadges } from './index';
+import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, firstOf, loginFromPath, type Site, scrollerOf, shown, shownOf, taggedBadges } from './index';
 
 // Every Kick selector the extension uses is in this file.
 
@@ -57,7 +57,7 @@ const EMOTE_ID = /^\d{1,20}$/;
 const OURS = ':not([data-cyextv])';
 export const KICK_HIDE_SELECTORS: Record<KickHide, HideSelectors> = {
   sidebar: ['#sidebar-wrapper', '[data-testid="sidebar"]', 'nav[data-sidebar]'],
-  sidebarFollowing: ['[data-testid="sidebar-following"]', '#sidebar-wrapper [data-testid*="following"]', '#sidebar-wrapper [aria-label*="Following"]'],
+  sidebarFollowing: ['#sidebar-wrapper [data-testid="sidebar-following"]', '#sidebar-wrapper [data-testid*="following"]', '#sidebar-wrapper [aria-label*="Following"]'],
   // The entries are `sidebar-recommended-channel-N`; the section holding them (heading and "show
   // more") goes too, unless it also holds the Following list (then only the entries go).
   sidebarRecommended: [
@@ -65,12 +65,14 @@ export const KICK_HIDE_SELECTORS: Record<KickHide, HideSelectors> = {
     '#sidebar-wrapper [data-testid*="recommended"]',
     '#sidebar-wrapper [aria-label*="ecommended"]',
     '#sidebar-wrapper :is(section, div):has(> [data-testid^="sidebar-recommended-channel"]):not(:has([data-testid*="following"]))',
+    '#sidebar-wrapper section:has([data-testid^="sidebar-recommended-channel"]):not(:has([data-testid*="following"]))',
   ],
   pinned: ['[data-testid="pinned-message"]', '[data-testid*="pinned-message"]'],
   predictions: ['[data-testid*="prediction"]', '[data-testid*="poll"]'],
   giftBanners: ['[data-testid*="gift-banner"]', '[data-testid*="sub-gift"]'],
   // Only inside the chat: the home page has a "Featured Leaderboards" section of its own.
   leaderboard: [
+    '#channel-chatroom [data-leaderboard]',
     '#channel-chatroom [data-testid*="leaderboard"]',
     '[id^="chatroom"] [data-testid*="leaderboard"]',
     '#channel-chatroom button[aria-label*="eaderboard" i]',
@@ -82,9 +84,11 @@ export const KICK_HIDE_SELECTORS: Record<KickHide, HideSelectors> = {
 
 // The top bar, and the controls on its right the cyex.tv button goes before (notifications, the user
 // menu, or the language globe, Log In and Sign Up when signed out). Kick keeps two top bars in the
-// page, a phone one (`nav.z-navbar`) and the desktop one (`nav.z-[402]`), and hides one of them by
-// screen width: the button goes in the one drawn. Checked live (kick.com, 2026-11).
-const TOP_BAR = ['[data-testid="navbar"]', '#nav-main', 'nav:not([data-sidebar])', 'header'];
+// page, one for narrow windows and one for wide ones, and hides one of them by screen width: the
+// button goes in the one drawn. A `header` bar's last child is the group on the right, whatever is
+// in it; its links in the middle are a `nav` of their own. An older layout has a `nav` as the whole
+// bar. Checked live (kick.com, 2026/12/23, signed out).
+const TOP_BAR = '[data-testid="navbar"], #nav-main, header, nav:not([data-sidebar])';
 const TOP_RIGHT = [
   '[data-testid="navbar-display-language"]',
   '[data-testid*="notification"]',
@@ -292,12 +296,14 @@ export const kick: Site = {
     return memo(doc, 'send', () => shownOf(doc, ['#send-message-button, [data-testid="send-message-button"], button[aria-label="Send message" i]']) as HTMLElement | null);
   },
   menuSlot(doc) {
-    const bar = shownOf(doc, TOP_BAR);
+    const bars = [...doc.querySelectorAll(TOP_BAR)].filter((b) => shown(b));
+    const bar = bars.find((b) => firstOf(b, TOP_RIGHT)) ?? bars[0];
     if (!bar) return null;
     const right = allOf(bar, TOP_RIGHT);
-    if (right.length) return barSlot(bar, null, right[0]!, right);
-    // Nothing known: the start of the bar's last group (its right-hand side).
-    const last = [...bar.children].filter((c) => !c.hasAttribute('data-cyextv')).pop();
-    return last ? { parent: last, before: last.firstChild } : null;
+    const groups = [...bar.children].filter((c) => !c.hasAttribute('data-cyextv'));
+    if (right.length && bar.tagName !== 'HEADER') return barSlot(bar, null, right[0]!, right);
+    const last = groups.find((g) => right.some((r) => g !== r && g.contains(r))) ?? groups.pop();
+    if (!last) return null;
+    return last.matches('button, a') ? { parent: bar, before: last } : { parent: last, before: last.firstChild };
   },
 };

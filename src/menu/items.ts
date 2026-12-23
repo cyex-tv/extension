@@ -11,7 +11,7 @@ import { type Item, type RuleField, getPath, setPath } from '../options/schema';
 import { ext } from '../ext';
 import type { PermissionAnswer } from '../permissions';
 import { type PermissionKey, LOGS_GRANTED, addedFor, hasFor, needsPermission, releaseUnused, requestFor } from '../permissions';
-import { COSMETIC_LABEL, PROVIDER_LABEL, channelEntry, move, setCosmetics, setEmotes } from '../popup/model';
+import { COSMETIC_LABEL, PROVIDER_LABEL, providerHint, channelEntry, move, setCosmetics, setEmotes } from '../popup/model';
 import type { ProviderId } from '../providers/types';
 import { DEFAULTS, type Settings, merge, parseDuration } from '../settings';
 import type { Patch } from '../ui/saver';
@@ -355,7 +355,7 @@ export function providers(ctx: ItemCtx, withOrder = true): HTMLElement {
   const panel = el('div', { className: 'panel' });
   const s = ctx.settings();
   s.order.forEach((id: ProviderId, i) => {
-    const row = toggle(PROVIDER_LABEL[id], s.emotes[id], (on) => ctx.update(setEmotes(ctx.settings(), id, on)));
+    const row = toggle(PROVIDER_LABEL[id], s.emotes[id], (on) => ctx.update(setEmotes(ctx.settings(), id, on)), providerHint(id));
     row.querySelector('input')?.setAttribute('aria-label', `${PROVIDER_LABEL[id]} emotes`);
     if (withOrder) {
       const up = el('button', { type: 'button', className: 'icon', title: 'Wins earlier', ariaLabel: `Move ${PROVIDER_LABEL[id]} up`, disabled: i === 0 }, icon(ICON.up));

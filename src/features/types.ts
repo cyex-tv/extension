@@ -57,6 +57,8 @@ export interface Feature {
   prepare?(message: Element, info: MessageInfo): boolean | void;
   /** After emotes and badges are drawn. */
   message?(message: Element, info: MessageInfo): void;
+  /** The same for a line of a past broadcast's or clip's chat, which the others never see: for looks only. */
+  replay?(message: Element): void;
   stop?(): void;
 }
 

@@ -5,6 +5,7 @@
 // chip above the box's corner shows the count and the countdown; the cheer question is a card.
 import { ownNames } from '../highlights/match';
 import { count } from '../people/card-data';
+import { loginFromPath } from '../../sites/index';
 import { boxText, setBox, submit } from '../moderation/send';
 import type { Feature, FeatureContext } from '../types';
 
@@ -15,6 +16,8 @@ export const ME_LIMIT = 491;
 export const COUNT_FROM = 0.8;
 export const DRAFT_MAX = 500;
 const TICK_MS = 1000;
+const LEAVE_MS = 3000;
+const LOOK_MS = 100;
 
 /** Twitch's own cheer words; a channel's own cheermotes start with its login. */
 export const CHEER_PREFIXES = [
@@ -127,9 +130,15 @@ export function chatBox(deps: BoxDeps = {}): Feature {
   let watched: Element | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let channel: string | null = null;
+  let navigation: EventTarget | null = null;
+  /** Kick draws a new box for a new channel a moment after the address changed: until then (ms) the old one is left alone. */
+  let leaving = 0;
+  let soon: ReturnType<typeof setTimeout> | null = null;
   /** The box last looked at and what it held, so a change without an input event is saved as well. */
   let known: HTMLElement | null = null;
   let seen = '';
+  /** What each box held last, and in which channel: the sites may keep a box through a channel change. */
+  let held = new WeakMap<HTMLElement, { login: string; text: string }>();
   /** Slow mode's seconds here, as Twitch last said (0: off or unknown). */
   let slow = 0;
   /** Until when you can't send (ms). */
@@ -328,8 +337,9 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     const c = ctx;
     const box = inBox(e);
     if (!c || !box) return;
+    follow(c);
     closeAsk();
-    if (c.settings.box.drafts && channel) putDraft(channel, (seen = boxText(box)));
+    if (c.settings.box.drafts) keepDraft(c, box, true);
     draw();
   };
 
@@ -344,50 +354,82 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     if (list) observer.observe(list, { childList: true, subtree: true });
   }
 
+  function save(box: HTMLElement, login: string, text: string) {
+    seen = text;
+    held.set(box, { login, text });
+    putDraft(login, text);
+  }
+
   /**
-   * Puts the draft back in a box that just appeared, else saves what changed. Kick's editor clears
-   * the box (a delete, the send button) without an input event, or before its text is up to date.
+   * Puts the draft back in a box that just appeared or changed channel (minus what the last channel
+   * left in it, never what was typed since), else saves what changed. Kick's editor clears the box
+   * (a delete, the send button) without an input event, or before its text is up to date.
    */
-  function keepDraft(c: FeatureContext, box: HTMLElement | null) {
+  function keepDraft(c: FeatureContext, box: HTMLElement | null, typed = false) {
     if (!box || !channel) return;
-    if (box !== known) {
-      known = box;
-      const kept = boxText(box).trim() ? '' : getDraft(channel);
-      if (kept) {
-        const focused = c.doc.activeElement as HTMLElement | null;
-        setBox(c.doc, box, kept);
-        // The page keeps its keys (space pauses the player): the draft only waits in the box.
-        if (focused !== box) {
-          box.blur();
-          if (focused && focused !== c.doc.body) focused.focus?.();
-        }
-      }
-      seen = boxText(box);
+    if (!typed && c.now() < leaving && held.get(box)?.login !== channel && held.has(box)) return;
+    const text = boxText(box);
+    if (box === known) {
+      if (text !== seen) save(box, channel, text);
       return;
     }
-    const text = boxText(box);
-    if (text !== seen) putDraft(channel, (seen = text));
+    known = box;
+    const last = held.get(box);
+    const mine = last && last.login !== channel && text.startsWith(last.text) ? text.slice(last.text.length) : text;
+    const want = mine.trim() ? mine : getDraft(channel);
+    if (want.trim()) save(box, channel, want);
+    else held.set(box, { login: channel, text: (seen = '') });
+    if (want === text || !(want.trim() || text.trim())) return;
+    const focused = c.doc.activeElement as HTMLElement | null;
+    setBox(c.doc, box, want);
+    // The page keeps its keys (space pauses the player): the draft only waits in the box.
+    if (focused !== box) {
+      box.blur();
+      if (focused && focused !== c.doc.body) focused.focus?.();
+    }
   }
+
+  /** Notices another channel: by the address, as the channel's own lookup answers later. */
+  function follow(c: FeatureContext) {
+    const now = loginFromPath(c.doc.location?.pathname ?? '') ?? c.channel()?.login ?? null;
+    if (now === channel) return;
+    closeAsk();
+    sent.length = 0;
+    cursor = -1;
+    draft = recalled = '';
+    channel = now;
+    slow = 0;
+    waitUntil = 0;
+    exempt = false;
+    known = null;
+  }
+
+  /** The address changed: what the box holds is still the last channel's, so it is saved there first. */
+  const onNavigate = () => {
+    const c = ctx;
+    if (!c) return;
+    if (c.settings.box.drafts && channel && known?.isConnected && boxText(known) !== seen) save(known, channel, boxText(known));
+    follow(c);
+    if (!c.settings.box.drafts) return;
+    leaving = c.site.platform === 'kick' ? c.now() + LEAVE_MS : 0;
+    keepDraft(c, c.site.chatInput(c.doc));
+    // The new channel's box gets its draft as it appears, not at the next tick.
+    const look = () => {
+      soon = null;
+      if (ctx !== c || c.now() >= leaving) return;
+      if (known === null) keepDraft(c, c.site.chatInput(c.doc));
+      soon = setTimeout(look, LOOK_MS);
+    };
+    if (!soon && leaving) soon = setTimeout(look, LOOK_MS);
+  };
 
   /** Each second: the channel (to swap drafts), the countdown and the chip's place. */
   function tick() {
     const c = ctx;
     if (!c) return;
     watch();
-    const now = c.channel()?.login ?? null;
-    const box = c.site.chatInput(c.doc);
-    if (now !== channel) {
-      closeAsk();
-      sent.length = 0;
-      cursor = -1;
-      draft = recalled = '';
-      channel = now;
-      slow = 0;
-      waitUntil = 0;
-      exempt = false;
-      known = null;
-    }
-    if (c.settings.box.drafts) keepDraft(c, box);
+    follow(c);
+    if (c.settings.box.drafts) keepDraft(c, c.site.chatInput(c.doc));
     draw();
   }
 
@@ -397,12 +439,16 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     start(c) {
       ctx = c;
       channel = null;
+      known = null;
+      held = new WeakMap();
       style = c.doc.createElement('style');
       style.id = 'cyextv-chatbox';
       style.textContent = CSS;
       c.doc.head.append(style);
       c.doc.addEventListener('keydown', onKey, true);
       c.doc.addEventListener('input', onInput, true);
+      navigation = (c.doc.defaultView as (Window & { navigation?: EventTarget }) | null)?.navigation ?? null;
+      navigation?.addEventListener('currententrychange', onNavigate);
       // The site's own notices in chat (slow mode, timeouts) are lines that aren't messages. Kick
       // puts every row under the message selector, so there a row without a sender is one.
       if (c.settings.box.countdown)
@@ -458,6 +504,11 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       cursor = -1;
       ctx?.doc.removeEventListener('keydown', onKey, true);
       ctx?.doc.removeEventListener('input', onInput, true);
+      navigation?.removeEventListener('currententrychange', onNavigate);
+      navigation = null;
+      if (soon) clearTimeout(soon);
+      soon = null;
+      leaving = 0;
       observer?.disconnect();
       observer = null;
       watched = null;

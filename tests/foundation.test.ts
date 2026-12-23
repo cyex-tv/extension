@@ -2,7 +2,8 @@
 // The chat-feature groundwork: the chat settings, the settings page's schema, and how the app
 // runs features (switched on, left to other extensions, once per message, never breaking chat).
 import { beforeEach, describe, expect, it } from 'vitest';
-import { App, textOf } from '../src/content/app';
+import { textOf } from '../src/chat/render';
+import { App } from '../src/content/app';
 import { type Feature, shouldRun } from '../src/features/types';
 import { CATEGORIES, getPath, sectionsOf, setPath } from '../src/options/schema';
 import { CHAT_DEFAULTS, DEFAULTS, MAX_RULES, merge, mergeChat, syncBytes } from '../src/settings';

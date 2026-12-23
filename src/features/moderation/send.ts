@@ -8,9 +8,26 @@ import type { Site } from '../../sites/index';
 
 const isField = (el: HTMLElement): el is HTMLTextAreaElement | HTMLInputElement => el.tagName === 'TEXTAREA' || el.tagName === 'INPUT';
 
+/** The box's text, with Kick's own emotes (pictures in its box) as their names. */
+function written(box: HTMLElement): string {
+  if (!box.querySelector('[data-emote-name]')) return box.textContent ?? '';
+  let out = '';
+  let emote = false;
+  const read = (n: Node) => {
+    const name = n.nodeType === 1 ? (n as Element).getAttribute('data-emote-name') : null;
+    if (name) out += name;
+    // Kick adds a space after an emote, before the one that was typed.
+    else if (n.nodeType === 3) out += emote ? (n as Text).data.replace(/^  /, ' ') : (n as Text).data;
+    else return n.childNodes.forEach(read);
+    emote = !!name;
+  };
+  read(box);
+  return out;
+}
+
 /** The box's text as typed. */
 export function boxText(box: HTMLElement): string {
-  return isField(box) ? box.value : (box.textContent ?? '').replace(/​|﻿/g, '');
+  return isField(box) ? box.value : written(box).replace(/​|﻿/g, '');
 }
 
 function fire(box: HTMLElement, text: string) {

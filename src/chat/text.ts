@@ -59,3 +59,11 @@ export function dropParts(node: Node): boolean {
   }
   return true;
 }
+
+/** The site moved a text node: ours go right after it again. False when there were none. */
+export function followNode(node: Node): boolean {
+  const all = isText(node) && partsOf.get(node);
+  if (!all) return false;
+  if (node.nextSibling !== all[0]) (node as Text).after(...all);
+  return true;
+}

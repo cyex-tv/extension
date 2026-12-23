@@ -17,8 +17,8 @@ import { CosmeticsLive } from '../live/cosmetics';
 import { isActive, placeMotion, setPaused } from '../chat/motion';
 import type { ModifierMode } from '../chat/modifiers';
 import { UsageCounter } from './usage';
-import { EMOTE_CLASS, STYLES, type RenderOptions, renderEmotes } from '../chat/render';
-import { dropParts, unswap } from '../chat/text';
+import { EMOTE_CLASS, STYLES, type RenderOptions, renderEmotes, textOf } from '../chat/render';
+import { dropParts, followNode, unswap } from '../chat/text';
 import { PROVIDERS } from '../providers';
 import { EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, cyexChannel, chatterSets, eventSetsById } from '../providers/cyextv';
 import type { EmoteSet, FetchJson, ProviderId } from '../providers/types';
@@ -389,7 +389,13 @@ export class App {
 
   /** Back online, or the tab is looked at again: no need to sit out the wait. */
   private retryNow = () => {
-    if (this.failed.size && !this.doc.hidden && this.now() - this.retriedAt > RETRY_MS[0]!) void this.retry();
+    if (!this.failed.size || this.doc.hidden) return;
+    if (this.now() - this.retriedAt > RETRY_MS[0]!) return void this.retry();
+    // Asked a moment ago: not again at once, but soon.
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.retries = 0;
+    this.retrySoon();
   };
 
   /** The channel's sets being loaded (see `syncChannel`); tests await it. */
@@ -408,6 +414,9 @@ export class App {
     this.channel = ch;
     for (const key of this.failed) if (key.startsWith('channel:')) this.failed.delete(key);
     this.retries = 0;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    if (this.failed.size) this.retrySoon();
     // Standalone channel sync can precede the chat observer and the first draw.
     if (!this.observer) for (const line of this.doc.querySelectorAll('[data-cyextv-uid]')) {
       this.indexLine(line, this.deps.site.sender(line) ?? undefined);
@@ -589,8 +598,13 @@ export class App {
     };
   }
 
+  /** The colour a painted name had before, to give back. */
+  private readonly ownColor = new WeakMap<HTMLElement, string>();
+
   private clearPaint(name: HTMLElement) {
+    if (name.dataset.cyextvPaint === undefined) return;
     for (const p of PAINT_PROPS) name.style.removeProperty(p);
+    name.style.color = this.ownColor.get(name) ?? '';
     delete name.dataset.cyextvPaint;
     delete name.dataset.cyextvPaintName;
     // The tooltip we gave the name, and only ours.
@@ -608,6 +622,7 @@ export class App {
     if ((name.dataset.cyextvPaint ?? '') === (paint?.id ?? '')) return;
     this.clearPaint(name);
     if (!paint) return;
+    this.ownColor.set(name, name.dataset.cyextvReadable ?? name.style.color);
     // The paint owns the colour now; the readable-colours feature must not put an old one back.
     delete name.dataset.cyextvReadable;
     name.dataset.cyextvPaint = paint.id;
@@ -636,6 +651,8 @@ export class App {
     }
   }
 
+  /** Lines whose words the site changed after they were first drawn. */
+  private readonly rewritten = new WeakSet<Element>();
   // A cold page can deliver hundreds of lines and several catalogs together.
   // Merge work for the same node and yield to Twitch between short slices.
   private readonly drawing = new Map<Element, 'full' | 'looks'>();
@@ -810,6 +827,10 @@ export class App {
       }
       // A feature rewrote the words: later features should judge what is shown.
       if (changed && body) info.text = featureText(body);
+    } else if (this.rewritten.delete(message) && !replay) {
+      // New words from the site in an old line: ignored and cleaned like the first ones, but no second alert.
+      info.text = body ? featureText(body) : '';
+      for (const f of this.running) if (f.prepare && guard(f, () => f.prepare!(message, info)) === false) return;
     }
     if (sender) {
       this.placeBadges(message, sender);
@@ -817,7 +838,7 @@ export class App {
     }
     if (body) renderEmotes(body, (w) => this.index.find(w, sender), this.deps.site.skip, this.renderOptions());
     if (fresh && !replay && !this.rejudged.has(message) && info.at && body && this.usage?.enabled) this.usage.observe(body, this.channelSets.get('cyextv'), this.deps.site.messageId(message));
-    if (fresh && !replay) for (const f of this.running) if (f.message) guard(f, () => f.message!(message, info));
+    if (fresh) for (const f of this.running) if (replay ? f.replay : f.message) guard(f, () => (replay ? f.replay!(message) : f.message!(message, info)));
     if (sender && this.allowPersonal) this.wantPersonal(sender);
     if (sender && this.cyexLooks) this.wantLooks(sender);
   }
@@ -1164,13 +1185,22 @@ export class App {
     this.pendingSize = () => pending.size;
     this.unwatchVisibility = () => this.doc.removeEventListener('visibilitychange', visibility);
     const lineSelector = this.deps.site.messageSelector;
+    /** Text nodes of ours that the site emptied: it may fill them again. */
+    const emptied = new WeakSet<Node>();
+    const rewritten = (line: Element) => {
+      this.rewritten.add(line);
+      redraw(line);
+    };
     const redraw = (line: Element) => later(this.doc, () => line.isConnected && !this.stopped && this.draw([line]));
     const handle = (records: MutationRecord[]) => {
       for (const r of records) {
         if (r.type === 'characterData') {
-          // The site wrote new words into a text node we stand in for.
-          const line = (r.target as Text).data && dropParts(r.target) && r.target.parentElement?.closest(lineSelector);
-          if (line) redraw(line);
+          // The site wrote into a text node we stand in for: new words, or none (it was empty before and is now).
+          const { data } = r.target as Text;
+          const dropped = (data || !r.oldValue) && dropParts(r.target);
+          if (!data && dropped) emptied.add(r.target);
+          const line = data && (emptied.delete(r.target) || dropped) && r.target.parentElement?.closest(lineSelector);
+          if (line) rewritten(line);
           continue;
         }
         if (r.type === 'attributes') {
@@ -1185,7 +1215,8 @@ export class App {
         const line = r.target instanceof Element && r.target.closest(lineSelector);
         if (line) {
           let changed = false;
-          for (const n of r.removedNodes) changed = dropParts(n) || changed;
+          // Moved rather than taken out: ours go along.
+          for (const n of r.removedNodes) changed = (n.isConnected ? followNode(n) : dropParts(n)) || changed;
           if (changed) redraw(line);
           continue;
         }
@@ -1257,12 +1288,12 @@ export class App {
     this.broad = roots.length === 0;
     const meta = ['data-cyextv-channel', 'data-cyextv-others', 'data-cyextv-self'];
     if (this.broad) {
-      obs.observe(this.doc.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-cyextv-uid', ...meta] });
+      obs.observe(this.doc.documentElement, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeFilter: ['data-cyextv-uid', ...meta] });
       return true;
     }
     obs.observe(this.doc.documentElement, { attributes: true, attributeFilter: meta });
     for (const r of roots) {
-      obs.observe(r, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-cyextv-uid'] });
+      obs.observe(r, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeFilter: ['data-cyextv-uid'] });
       // Lines the new list already has (it was drawn before we looked).
       for (const m of this.deps.site.messages(r)) if (!this.seen.has(m)) add(m);
     }
@@ -1443,18 +1474,6 @@ export class App {
 /** A message body's text as typed: drawn emotes count as their names. */
 function featureText(body: Element): string {
   return textOf(body).replace(/\s+/g, ' ').trim();
-}
-
-export function textOf(body: Element): string {
-  let out = '';
-  const walk = (n: Node) => {
-    if (n instanceof Element && (n.classList.contains(EMOTE_CLASS) || n.classList.contains('cyextv-zw'))) out += (n as HTMLElement).dataset.text ?? '';
-    else if (n instanceof HTMLImageElement) out += n.alt;
-    else if (n.nodeType === 3) out += n.nodeValue ?? '';
-    else n.childNodes.forEach(walk);
-  };
-  walk(body);
-  return out;
 }
 
 /** Notes when `id` was asked about, keeping at most SEEN_MAX entries (the oldest go first). */

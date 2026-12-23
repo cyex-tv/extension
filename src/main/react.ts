@@ -8,6 +8,16 @@ export function fiberOf(el: Element): Fiber | null {
   return key ? ((el as unknown as Record<string, Fiber>)[key] ?? null) : null;
 }
 
+/** React's mark on what it has read from the page's HTML but not yet taken over. */
+const HYDRATING = 4096;
+
+/** Whether React has taken over the part of the page `el` is in (see src/sites/hydrated.ts). */
+export function hydrated(el: Element): boolean {
+  const own = fiberOf(el);
+  for (let f = own as (Fiber & { flags?: number }) | null; f; f = f.return ?? null) if ((f.flags ?? 0) & HYDRATING) return false;
+  return !!own;
+}
+
 /** Walks up from `el`'s fiber, at most `depth` steps, returning the first `pick` that isn't null. */
 function climb<T>(el: Element, depth: number, pick: (props: Record<string, unknown>) => T | null): T | null {
   let f = fiberOf(el);

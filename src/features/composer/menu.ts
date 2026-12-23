@@ -90,6 +90,8 @@ export function emoteMenu(): Feature {
   let tabsBar: HTMLElement;
   let body: HTMLElement;
   let tab = FAV_TAB;
+  /** What had focus when the menu opened: closing it with a key goes back there. */
+  let from: HTMLElement | null = null;
   let saved: Saved = null;
   let channelId: string | null = null;
   let siteSets: SiteEmoteSet[] = [];
@@ -285,6 +287,10 @@ export function emoteMenu(): Feature {
     if (!panel || !ctx) return;
     const doc = ctx.doc;
     const top = body.scrollTop;
+    // Focus on a tab or an emote outlives the redraw.
+    const active = panel.contains(doc.activeElement) ? (doc.activeElement as HTMLElement) : null;
+    const onTab = !!active?.dataset.tab;
+    const onKey = active?.dataset.key;
     body.replaceChildren();
     const all = items();
     const SITE_TAB: string = siteTab();
@@ -302,6 +308,7 @@ export function emoteMenu(): Feature {
       t.type = 'button';
       t.setAttribute('role', 'tab');
       t.setAttribute('aria-selected', String(id === tab));
+      t.tabIndex = id === tab ? 0 : -1;
       t.dataset.tab = id;
       tabsBar.append(t);
     }
@@ -345,6 +352,16 @@ export function emoteMenu(): Feature {
       section('Global', mine.filter((i) => !ctx!.index.isChannel(i.emote!)));
     }
     body.scrollTop = top;
+    if (onTab) selectedTab()?.focus();
+    else if (onKey) (cells().find((c) => c.dataset.key === onKey) ?? searchBox).focus({ preventScroll: true });
+  }
+
+  const selectedTab = () => tabsBar.querySelector<HTMLElement>('[aria-selected="true"]');
+
+  function show(id: string) {
+    tab = id;
+    store.setTab(tab);
+    render();
   }
 
   const cells = () => [...body.querySelectorAll<HTMLElement>('.cyextv-em-cell')];
@@ -393,6 +410,30 @@ export function emoteMenu(): Feature {
     }
     const t = e.target as HTMLElement;
     const list = cells();
+    if (e.key === 'Tab') {
+      // Three stops, round and round: the search box, the tab picked, the emotes.
+      const cell = t.classList?.contains('cyextv-em-cell') ? t : list[0];
+      const stops = [searchBox, selectedTab(), cell].filter((s): s is HTMLElement => !!s);
+      const next = stops[(stops.indexOf(t) + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
+      e.preventDefault();
+      next?.focus();
+      return;
+    }
+    if (t.dataset?.tab) {
+      const tabs = [...tabsBar.querySelectorAll<HTMLElement>('.cyextv-em-tab')];
+      const i = tabs.indexOf(t);
+      const n = tabs.length;
+      const to = { ArrowRight: tabs[(i + 1) % n], ArrowLeft: tabs[(i - 1 + n) % n], Home: tabs[0], End: tabs[n - 1] }[e.key];
+      if (to?.dataset.tab) {
+        e.preventDefault();
+        show(to.dataset.tab);
+        selectedTab()?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        (e.key === 'ArrowUp' ? searchBox : list[0])?.focus();
+      }
+      return;
+    }
     if (t === searchBox) {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -421,9 +462,7 @@ export function emoteMenu(): Feature {
     const target = e.target as Element;
     const t = target.closest<HTMLElement>('.cyextv-em-tab');
     if (t?.dataset.tab) {
-      tab = t.dataset.tab;
-      store.setTab(tab);
-      render();
+      show(t.dataset.tab);
       return;
     }
     const em = emoteOf(target.closest('.cyextv-em-cell'));
@@ -453,6 +492,7 @@ export function emoteMenu(): Feature {
     const f = field();
     const doc = ctx.doc;
     const win = doc.defaultView!;
+    from = doc.activeElement instanceof HTMLElement && doc.activeElement !== doc.body ? doc.activeElement : null;
     saved = f ? saveCaret(doc, f) : null;
     panel = el(doc, 'div', 'cyextv-em');
     panel.setAttribute('role', 'dialog');
@@ -467,6 +507,7 @@ export function emoteMenu(): Feature {
     searchBox.addEventListener('input', render);
     tabsBar = el(doc, 'div', 'cyextv-em-tabs');
     tabsBar.setAttribute('role', 'tablist');
+    tabsBar.setAttribute('aria-label', 'Emotes from');
     body = el(doc, 'div', 'cyextv-em-body');
     panel.append(searchBox, tabsBar, body);
     panel.addEventListener('keydown', onPanelKey);
@@ -504,7 +545,7 @@ export function emoteMenu(): Feature {
     searchBox.focus();
   }
 
-  /** Closes the panel; the caret goes back to the message box unless `refocus` is false. */
+  /** Closes the panel; focus goes back to where it was (in the message box: at the same caret) unless `refocus` is false. */
   function close(refocus = true) {
     if (!panel || !ctx) return;
     const doc = ctx.doc;
@@ -514,7 +555,11 @@ export function emoteMenu(): Feature {
     panel = null;
     button?.setAttribute('aria-expanded', 'false');
     const f = field();
-    if (f && refocus) restoreCaret(doc, f, saved);
+    const back = from;
+    from = null;
+    if (!refocus) return;
+    if (back?.isConnected && !f?.contains(back)) back.focus({ preventScroll: true });
+    else if (f && back) restoreCaret(doc, f, saved);
   }
 
   function toggle(want?: boolean) {

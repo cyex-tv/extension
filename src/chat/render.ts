@@ -10,6 +10,19 @@ import { swap, unswap } from './text';
 import { type Find, type Token, tokenize } from './tokenize';
 
 export const EMOTE_CLASS = 'cyextv-emote';
+
+/** An element's text as typed: drawn emotes count as their names. */
+export function textOf(body: Element): string {
+  let out = '';
+  const walk = (n: Node) => {
+    if (n instanceof Element && (n.classList.contains(EMOTE_CLASS) || n.classList.contains('cyextv-zw'))) out += (n as HTMLElement).dataset.text ?? '';
+    else if (n instanceof HTMLImageElement) out += n.alt;
+    else if (n.nodeType === 3) out += n.nodeValue ?? '';
+    else n.childNodes.forEach(walk);
+  };
+  walk(body);
+  return out;
+}
 const PROVIDER_NAME: Record<Emote['provider'], string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 
 export type RenderOptions = {

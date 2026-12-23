@@ -13,6 +13,7 @@ import { isShortcut, liveOnOwnChannel, streamerClass, streamerCss, streamerMode 
 import { streamer, streamerNote } from '../src/features/streamer/state';
 import type { Feature, FeatureContext } from '../src/features/types';
 import { checkHooks } from '../src/health/check';
+import { contrast, parseColor, readableColors } from '../src/features/looks/readable';
 import { statsText, twitchPlayerStats, twitchReplayChannel, twitchReplaySender } from '../src/main/react';
 import { LEFT_TO, compatSummary, leftTo, parseOthers } from '../src/menu/compat';
 import { BUTTON_LABEL, buttonOf, menuButton } from '../src/menu/button';
@@ -405,6 +406,19 @@ describe('chat replay', () => {
     on.process(twitch.messages(document)[0]!);
     expect(prepare).not.toHaveBeenCalled();
     on.stop();
+  });
+
+  it('makes a dark name readable in the replay as in live chat, and gives its own colour back on stop', () => {
+    document.body.innerHTML = TWITCH_REPLAY;
+    const line = twitch.messages(document)[0]!;
+    const name = twitch.nameElement(line)!;
+    name.style.color = 'rgb(0, 0, 255)';
+    const on = new App({ site: twitch, fetch: async () => null, settings: DEFAULTS, sockets: null, features: [readableColors()] });
+    (on as unknown as { startFeatures(): void }).startFeatures();
+    on.process(line);
+    expect(contrast(parseColor(name.style.color)!, [24, 24, 27])).toBeGreaterThanOrEqual(4.5);
+    on.stop();
+    expect(name.style.color).toBe('rgb(0, 0, 255)');
   });
 
   it('the page script reads the author and the video’s owner from Twitch’s props', () => {

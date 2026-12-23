@@ -20,7 +20,10 @@ import { KICK_PIN, modCss } from '../src/features/moderation/style';
 import { pinFromMenu } from '../src/features/moderation/pin';
 import { SevenPresence } from '../src/live/presence';
 import { BUTTON_ID, RECHECK_MS, startMenuButton } from '../src/menu/button';
-import { KICK_LIVE, KICK_TOP_BAR, KICK_USERCARD, kickLiveList } from './site-fixtures';
+import { accentOn } from '../src/sites/accent';
+import { HYDRATED_EVENT } from '../src/sites/hydrated';
+import { contrast, parseColor } from '../src/features/looks/readable';
+import { KICK_LIVE, KICK_PAUSED, KICK_TOP_BAR, KICK_USERCARD, kickLiveList } from './site-fixtures';
 
 const withS = (over: Record<string, unknown>): Settings => merge({ ...compact(DEFAULTS), ...JSON.parse(JSON.stringify(over)) });
 let clock = 1_000_000;
@@ -131,7 +134,7 @@ describe('pause on hover on Kick', () => {
     // Just shown: a click on its way to the last line goes through to it.
     expect(pill.querySelector('button')!.style.pointerEvents).toBe('none');
     const css = document.getElementById('cyextv-pause')!.textContent!;
-    expect(css).toContain('html[data-cyextv-paused] [data-cx-scroll-notice]{display:none!important}');
+    expect(css).toContain('[data-cx-scroll-notice]');
     expect(css).toContain('[data-chat-entries] > .cyextv-paused');
     await new Promise((r) => setTimeout(r, PILL_ARM_MS + 20));
     expect(pill.querySelector('button')!.style.pointerEvents).toBe('');
@@ -144,6 +147,21 @@ describe('pause on hover on Kick', () => {
     expect(state.top).toBe(700);
     f.stop!();
     expect(native.hasAttribute('data-cx-scroll-notice')).toBe(false);
+  });
+
+  it('hides and presses the button Kick shows while its chat is held, even one drawn a moment ago', () => {
+    document.querySelector('button[data-part="root"]')!.remove();
+    const f = chatPause();
+    f.start!(fctx(DEFAULTS, site));
+    over(box.querySelector('[data-index="28"]')!);
+    box.parentElement!.insertAdjacentHTML('beforeend', KICK_PAUSED);
+    const native = document.querySelector<HTMLButtonElement>('.col-start-1 > button')!;
+    expect(getComputedStyle(native).display).toBe('none');
+    const pressed = vi.fn();
+    native.addEventListener('click', pressed);
+    document.querySelector<HTMLButtonElement>('.cyextv-paused button')!.click();
+    expect(pressed).toHaveBeenCalledTimes(1);
+    f.stop!();
   });
 
   it('leaves Kick buttons that aren’t its jump button alone', () => {
@@ -212,12 +230,17 @@ describe('corners and accent on Kick', () => {
     expect(css).toContain('--edge-color-kick-voltGreen-150: #abcdef !important');
     expect(css).toContain('--edge-color-brand-bg-default: #abcdef !important; --edge-color-brand-fg-default: #000 !important');
     expect(css).toContain('--edge-color-surface-fg-brand: #abcdef !important');
-    // A dark accent: white on its buttons, lightened as text.
+    // A dark accent: lifted until its buttons show on the page, white on them, lighter still as text.
     const dark = kickCss(merge({ twitchAccent: true, twitchColor: '#131313' }));
     expect(dark).toContain('--edge-color-brand-fg-default: #fff');
-    expect(dark).toContain('--edge-color-surface-fg-brand: color-mix(in srgb, #131313, white 45%)');
+    const lifted = accentOn('#131313', [24, 27, 31])!;
+    expect(contrast(parseColor(lifted.fill)!, [24, 27, 31])).toBeGreaterThanOrEqual(2);
+    expect(contrast(parseColor(lifted.text)!, [24, 27, 31])).toBeGreaterThanOrEqual(4.5);
+    expect(dark).toContain(`--edge-color-brand-bg-default: ${lifted.fill} !important`);
+    expect(dark).toContain(`--edge-color-surface-fg-brand: ${lifted.text} !important`);
     expect(kickCss({ ...merge({}), twitchAccent: true, twitchColor: '#123456;}body{display:none' })).not.toContain('body{');
-    // "Round chat buttons": pills in Rounded, squares in Sharp.
+    // "Round chat buttons": pills in Rounded, squares in Sharp; our icon buttons beside them too.
+    expect(kickCss(merge({ twitchCorners: true }))).toContain('--cx-r-i: 999px');
     expect(kickCss(merge({ twitchCorners: true }))).toContain('999px');
     expect(kickCss(merge({ twitchCorners: true, corners: 'sharp' }))).not.toContain('999px');
   });
@@ -498,6 +521,8 @@ describe('the menu button on Kick', () => {
   it('watches only its bar once placed: chat churn asks for no check, a redrawn bar does', async () => {
     vi.useFakeTimers();
     document.body.innerHTML = KICK_TOP_BAR + kickLiveList();
+    const ready = (e: Event) => e.preventDefault();
+    document.addEventListener(HYDRATED_EVENT, ready);
     const s = startMenuButton(kick, document, () => {});
     expect(document.getElementById(BUTTON_ID)).not.toBeNull();
     const list = document.querySelector('#chatroom-messages > div')!;
@@ -516,5 +541,6 @@ describe('the menu button on Kick', () => {
     vi.advanceTimersByTime(RECHECK_MS);
     expect(document.getElementById(BUTTON_ID)!.closest('nav')).toBe(document.querySelector('nav.z-\\[402\\]'));
     s.stop();
+    document.removeEventListener(HYDRATED_EVENT, ready);
   });
 });

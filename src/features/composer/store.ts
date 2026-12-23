@@ -125,9 +125,19 @@ export class Store {
       while (this.marks.size || this.uses.size) {
         const stored = await this.local.get([FAVORITES_KEY, USAGE_KEY]);
         this.changed({ [FAVORITES_KEY]: { newValue: stored[FAVORITES_KEY] }, [USAGE_KEY]: { newValue: stored[USAGE_KEY] } });
+        const [marks, uses] = [new Map(this.marks), new Map(this.uses)];
         this.marks.clear();
         this.uses.clear();
-        await this.local.set({ [FAVORITES_KEY]: this.favorites, [USAGE_KEY]: this.usage });
+        try {
+          await this.local.set({ [FAVORITES_KEY]: this.favorites, [USAGE_KEY]: this.usage });
+        } catch (e) {
+          // Still to be written, under what changed meanwhile.
+          for (const [key, on] of this.marks) marks.set(key, on);
+          for (const [key, n] of this.uses) uses.set(key, (uses.get(key) ?? 0) + n);
+          for (const [key, on] of marks) this.marks.set(key, on);
+          for (const [key, n] of uses) this.uses.set(key, n);
+          throw e;
+        }
       }
     } catch {
       /* Kept in memory; the next change tries again. */
