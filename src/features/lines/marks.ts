@@ -6,6 +6,9 @@
 // Positions are read at most once a frame, for the marked lines only, never per message.
 // Lines marked later (the site's notice rows, named a frame after they come in) are picked up from
 // the attribute itself. Each tick belongs to one line, so a focused tick never moves to another.
+// The ticks are one Tab stop (the last focused, else the newest); the arrows walk them.
+// Off on Kick for now: its list is virtualised (rows out of view are unmounted), so only lines near
+// the view could ever have a tick, which is no use on a scrollbar.
 import { resolveTheme } from '../../ui/theme';
 import type { Feature, FeatureContext } from '../types';
 
@@ -52,9 +55,9 @@ export function scrollMarks(): Feature {
   let root: ShadowRoot | null = null;
   let box: HTMLElement | null = null;
   let list: Element | null = null;
-  /** The scroller's parent, made a containing block for the host only when it wasn't one. */
+  /** The scroller's parent, where the host goes. Its style is never touched: on Kick it also holds
+   * the site's own jump button, and chatPause sets its position while its pill shows. */
   let frame: HTMLElement | null = null;
-  let framePosition: string | null = null;
   let resize: ResizeObserver | null = null;
   let lines: MutationObserver | null = null;
   let queued = false;
@@ -62,6 +65,8 @@ export function scrollMarks(): Feature {
   const marked: Element[] = [];
   /** One tick per line, so a tick keeps its line when the cap rolls. */
   const ticks = new Map<Element, HTMLButtonElement>();
+  /** The line whose tick is the Tab stop, once one was focused. */
+  let stop: Element | null = null;
 
   const mark = (el: Element) => {
     if (marked.includes(el)) return;
@@ -74,9 +79,7 @@ export function scrollMarks(): Feature {
     resize = null;
     lines?.disconnect();
     lines = null;
-    if (frame && framePosition !== null) frame.style.position = framePosition;
     frame = null;
-    framePosition = null;
   };
 
   const attach = (): boolean => {
@@ -94,20 +97,19 @@ export function scrollMarks(): Feature {
       host.setAttribute('data-cyextv', '');
       // Hidden until a draw has ticks for it (attach can run before any line is marked).
       host.style.display = 'none';
+      host.setAttribute('role', 'group');
+      host.setAttribute('aria-label', 'Highlights in chat');
       root = host.attachShadow({ mode: 'open' });
       const style = ctx.doc.createElement('style');
       style.textContent = CSS;
       root.append(style);
       // A wheel over a tick would scroll the page, not the chat: hand it to the scroller.
       host.addEventListener('wheel', wheel, { passive: false });
+      root.addEventListener('keydown', walk as EventListener);
+      root.addEventListener('focusin', focused);
     }
     host.dataset.theme = resolveTheme(ctx.settings.theme, ctx.doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)').matches ?? false);
     frame = parent;
-    const pos = ctx.doc.defaultView?.getComputedStyle(parent).position ?? '';
-    if (!pos || pos === 'static') {
-      framePosition = parent.style.position;
-      parent.style.position = 'relative';
-    }
     box.after(host);
     const view = ctx.doc.defaultView;
     if (view?.ResizeObserver) {
@@ -155,25 +157,37 @@ export function scrollMarks(): Feature {
       if (host) host.style.display = 'none';
       return;
     }
-    // All the reads first, then all the writes.
-    const fr = frame.getBoundingClientRect();
+    // Shown first: a hidden host has no offsetParent. Then all the reads, then all the writes.
+    host.style.display = '';
+    // The host's containing block, whatever the site made positioned (it may change, so read each time).
+    // None (with the host shown) means chat is hidden above it: the host is unseen too, and every
+    // box reads as zero, so it is left where it was. Unhiding resizes the scroller: that redraws.
+    const cb = host.offsetParent;
+    const doc = ctx.doc;
+    const view = doc.defaultView;
+    // offsetParent is the body when nothing above is positioned; then it's the page's own box.
+    const page = cb === doc.body && ['', 'static'].includes(view?.getComputedStyle(cb).position ?? '');
+    const fr = !cb || page ? { left: -(view?.scrollX ?? 0), top: -(view?.scrollY ?? 0) } : cb.getBoundingClientRect();
+    const edgeLeft = cb instanceof HTMLElement && !page ? cb.clientLeft - cb.scrollLeft : 0;
+    const edgeTop = cb instanceof HTMLElement && !page ? cb.clientTop - cb.scrollTop : 0;
     const rect = box.getBoundingClientRect();
     // Where the vertical scrollbar starts (the box's right edge when it has none, or overlays it).
     // Twitch hides the native bar and draws its own track (simplebar) beside the scroller: end there.
     const track = frame.querySelector(':scope > .simplebar-track.vertical, :scope > .simplebar-track.simplebar-vertical');
     const custom = track instanceof HTMLElement && track.offsetParent !== null ? track.getBoundingClientRect().left : null;
     const inner = custom ?? (box.clientWidth > 0 ? rect.left + box.clientLeft + box.clientWidth : rect.right);
-    const left = inner - fr.left - frame.clientLeft + frame.scrollLeft - WIDTH;
-    const top = rect.top - fr.top - frame.clientTop + frame.scrollTop;
+    const left = inner - fr.left - edgeLeft - WIDTH;
+    const top = rect.top - fr.top - edgeTop;
     const tall = box.clientHeight || rect.height;
     const height = box.scrollHeight;
     const contentTop = rect.top - box.scrollTop;
-    // Top to bottom (a stable sort: ties keep the order they came in), for Tab order.
+    // Top to bottom (a stable sort: ties keep the order they came in), for the arrows.
     const spots = marked.map((m) => ({ m, at: tickAt(m.getBoundingClientRect().top - contentTop, height) })).sort((a, b) => a.at - b.at);
-    host.style.display = '';
-    host.style.left = `${left}px`;
-    host.style.top = `${top}px`;
-    host.style.height = `${tall}px`;
+    if (cb) {
+      host.style.left = `${left}px`;
+      host.style.top = `${top}px`;
+      host.style.height = `${tall}px`;
+    }
     const keep = new Set(marked);
     for (const [m, t] of ticks) {
       if (!keep.has(m)) {
@@ -181,6 +195,9 @@ export function scrollMarks(): Feature {
         ticks.delete(m);
       }
     }
+    // One Tab stop, not up to MARKS_MAX between chat and the message box.
+    if (stop && !keep.has(stop)) stop = null;
+    const current = stop ?? marked[marked.length - 1];
     // Moved only when out of place: moving a node drops its focus.
     let prev: Element = root.querySelector('style')!;
     for (const { m, at } of spots) {
@@ -194,6 +211,7 @@ export function scrollMarks(): Feature {
       }
       if (prev.nextElementSibling !== t) prev.after(t);
       prev = t;
+      t.tabIndex = m === current ? 0 : -1;
       t.style.top = `${(at * 100).toFixed(2)}%`;
       const color = (m as HTMLElement).style.getPropertyValue('--cyextv-hl');
       if (color) t.style.setProperty('--c', color);
@@ -205,11 +223,35 @@ export function scrollMarks(): Feature {
     }
   };
 
+  /** The tick that took focus becomes the Tab stop. */
+  const focused = (e: Event) => {
+    for (const [m, t] of ticks) {
+      t.tabIndex = t === e.target ? 0 : -1;
+      if (t === e.target) stop = m;
+    }
+  };
+  /** Arrows walk the ticks top to bottom; Home and End go to the ends. Enter and Space are the button's. */
+  const walk = (e: KeyboardEvent) => {
+    if (!root || e.ctrlKey || e.metaKey || e.altKey) return;
+    const all = [...root.querySelectorAll<HTMLButtonElement>('.tick')];
+    const at = all.indexOf(e.target as HTMLButtonElement);
+    if (at < 0) return;
+    const k = e.key;
+    const to = k === 'ArrowDown' || k === 'ArrowRight' ? at + 1 : k === 'ArrowUp' || k === 'ArrowLeft' ? at - 1 : k === 'Home' ? 0 : k === 'End' ? all.length - 1 : null;
+    if (to === null) return;
+    // Kept from the page too: the arrows would scroll it.
+    e.preventDefault();
+    e.stopPropagation();
+    all[Math.max(0, Math.min(all.length - 1, to))]!.focus();
+  };
+
   const wheel = (e: WheelEvent) => {
-    if (!box?.isConnected) return;
+    // Ctrl + wheel (and a trackpad pinch) is the browser's zoom, not a scroll.
+    if (!box?.isConnected || e.ctrlKey) return;
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.clientHeight : 1;
-    // Seen by chatPause (and the site) as the user's own scrolling, as it is.
+    // For chatPause: it counts a wheel on the scroller as the user's own scrolling. (It doesn't
+    // bubble, so the site never sees it.)
     box.dispatchEvent(new WheelEvent('wheel', { deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode }));
     box.scrollTop += e.deltaY * unit;
   };
@@ -217,7 +259,8 @@ export function scrollMarks(): Feature {
   const jump = (m: Element) => {
     if (!ctx || !m.isConnected) return queue();
     // Both chatPause (while chat is held) and the site (when it isn't) put the view back on the next
-    // line unless the user scrolled: say the jump is that (a wheel on the scroller), land at once
+    // line unless the user scrolled. Tell chatPause the jump is that (a wheel on the scroller; it
+    // doesn't bubble, so it is for chatPause only), land at once
     // (a smooth scroll is still on its way when the next line snaps chat to the bottom, and
     // outlasts USER_SCROLL_MS), and report the scroll now, before that line comes in. Landing at
     // once also covers reduced motion.
@@ -251,6 +294,8 @@ export function scrollMarks(): Feature {
     id: 'scrollMarks',
     enabled: (s) => s.lines.scrollMarks,
     start(c) {
+      // Kick: inert (see the top). Without a ctx, message() and stop() do nothing.
+      if (c.site.platform === 'kick') return;
       ctx = c;
       marked.length = 0;
       c.doc.defaultView?.addEventListener('resize', onResize);
@@ -263,7 +308,8 @@ export function scrollMarks(): Feature {
       // Any new line moves the others up the track; marked ones add a tick.
       if (message.hasAttribute('data-cyextv-hl')) mark(message);
       // Not attached yet (no chat when we started): a line means there is one now.
-      if (marked.length || !lines) queue();
+      // Or the chat was remounted (a frame the observer no longer sees): a redraw re-attaches.
+      if (marked.length || !lines || !list?.isConnected) queue();
     },
     stop() {
       ctx?.doc.defaultView?.removeEventListener('resize', onResize);
@@ -272,6 +318,7 @@ export function scrollMarks(): Feature {
       host = null;
       root = null;
       ticks.clear();
+      stop = null;
       box = null;
       list = null;
       marked.length = 0;
