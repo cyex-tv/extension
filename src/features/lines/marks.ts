@@ -3,7 +3,8 @@
 // on a focused tick) scrolls that line into view, as long as the site still has it in its list.
 // The ticks live in their own shadow root, placed next to the scroller inside the chat's own
 // layout, so they move, hide and stack with the chat (and under the site's cards and menus).
-// Positions are read at most once a frame, for the marked lines only, never per message.
+// Positions are read at most once a frame, for the marked lines only, never per message, and only
+// once that frame is laid out (see `afterLayout`), so a read never lays a long list out twice.
 // Lines marked later (the site's notice rows, named a frame after they come in) are picked up from
 // the attribute itself. Each tick belongs to one line, so a focused tick never moves to another.
 // The ticks are one Tab stop (the last focused, else the newest); the arrows walk them.
@@ -48,6 +49,36 @@ function scroller(el: Element | null): HTMLElement | null {
   }
   return null;
 }
+
+/**
+ * Runs `fn` in the next frame, once that frame's own layout is done, so the positions it reads cost
+ * nothing. Read from a frame callback instead, they could come before chat's own drawing in the same
+ * frame (new lines, their emotes and badges): the browser then lays out the whole list once for the
+ * read and again for the frame, which on a long list costs as much as the line itself. A new
+ * ResizeObserver reports what it starts watching right after layout, before paint (the page's root
+ * always has a size; should no report come, a timer runs `fn` anyway). Without one, a frame
+ * callback as before.
+ */
+export function afterLayout(view: Window & typeof globalThis, fn: () => void) {
+  const doc = view.document;
+  if (typeof view.ResizeObserver === 'function' && doc.documentElement) {
+    let done = false;
+    const once = () => {
+      if (done) return;
+      done = true;
+      observer.disconnect();
+      clearTimeout(timer);
+      fn();
+    };
+    const observer = new view.ResizeObserver(once);
+    const timer = setTimeout(once, AFTER_LAYOUT_MAX_MS);
+    observer.observe(doc.documentElement);
+    return;
+  }
+  view.requestAnimationFrame(() => fn());
+}
+/** How long `afterLayout` waits for the frame before running anyway (a tab hidden meanwhile). */
+const AFTER_LAYOUT_MAX_MS = 500;
 
 export function scrollMarks(): Feature {
   let ctx: FeatureContext | null = null;
@@ -281,7 +312,7 @@ export function scrollMarks(): Feature {
         last = ctx?.now() ?? 0;
         draw();
       };
-      if (view?.requestAnimationFrame && !ctx?.doc.hidden) view.requestAnimationFrame(run);
+      if (view?.requestAnimationFrame && !ctx?.doc.hidden) afterLayout(view, run);
       else run();
     }, wait);
   };

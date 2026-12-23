@@ -440,3 +440,58 @@ describe('scroll marks while chat is paused', () => {
     pause.stop!();
   });
 });
+
+describe('scroll marks read positions after the frame is laid out', () => {
+  // A read in a frame callback can run before chat's own drawing in that frame: on a long list the
+  // browser then lays everything out twice. The read waits for the frame's layout instead.
+  it('waits for the frame’s layout (a new ResizeObserver’s first report), then draws once', async () => {
+    const observers: { cb: () => void; observed: Element[]; off: boolean }[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      o: { cb: () => void; observed: Element[]; off: boolean };
+      constructor(cb: () => void) { this.o = { cb, observed: [], off: false }; observers.push(this.o); }
+      observe(e: Element) { this.o.observed.push(e); }
+      disconnect() { this.o.off = true; }
+    });
+    try {
+      const f = scrollMarks();
+      f.start!(fctx());
+      await settle();
+      say([f], 'hey @me', 'nora', 'data-cyextv-hl="mention"');
+      const reads = vi.spyOn(box, 'getBoundingClientRect');
+      await Promise.resolve();
+      // Past the throttle's wait, short of the fallback.
+      vi.advanceTimersByTime(300);
+      // The frame came, but no layout report yet: nothing read, nothing drawn.
+      expect(reads).not.toHaveBeenCalled();
+      expect(ticks()).toHaveLength(0);
+      const once = observers.find((o) => o.observed.includes(document.documentElement) && !o.off)!;
+      expect(once).toBeDefined();
+      once.cb();
+      expect(reads).toHaveBeenCalled();
+      expect(ticks()).toHaveLength(1);
+      expect(once.off).toBe(true);
+      // A second report (none should come) draws nothing more, and the fallback timer is gone.
+      reads.mockClear();
+      once.cb();
+      vi.advanceTimersByTime(1000);
+      expect(reads).not.toHaveBeenCalled();
+      f.stop!();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('draws anyway when no layout report comes (a tab hidden meanwhile)', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    try {
+      const f = scrollMarks();
+      f.start!(fctx());
+      say([f], 'hey @me', 'nora', 'data-cyextv-hl="mention"');
+      await settle();
+      expect(ticks()).toHaveLength(1);
+      f.stop!();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
