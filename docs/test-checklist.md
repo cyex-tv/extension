@@ -177,6 +177,13 @@ Run in Chrome and in Firefox, each on Twitch and on Kick, before a release. Load
 - [ ] "/" outside any text box focuses the message box and doesn't type a slash; inside the message box, search fields or other inputs it types a slash as usual.
 - [ ] Shortcuts off: Alt+E and "/" do nothing.
 
+## Offline screens
+
+- [ ] An offline Twitch channel with a screen: it loops silently in the home box and the chat tab's player, in theatre mode and full screen, under Twitch's buttons. Twitch's picture stays until it starts.
+- [ ] It goes at once when you open another channel or the channel goes live. Nothing on a channel playing a past video, or one without a Twitch offline picture.
+- [ ] System reduced motion: the still picture with a play button (mouse, Tab and Space). Still and Off apply without a reload.
+- [ ] Selector check: "Offline picture" is found on an offline channel that has one.
+
 ## Hide on Twitch and Kick
 
 - [ ] Settings page: "Hide on Twitch" lists side bar, top bar, under the stream, over chat, in chat, by the message box and player groups, each switch with a one-line hint; "Hide on Kick" lists its own. All start off.

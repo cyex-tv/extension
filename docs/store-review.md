@@ -57,7 +57,7 @@ Always, to show emotes and badges:
 - api.frankerfacez.com
 - api.cyex.app/badges/v1
 
-These requests carry the open channel's ID and the IDs of people chatting, so the right emotes and badges load. This is why the Firefox manifest declares `browsingActivity` as required. No cookies or sign-in. “Help count channel emotes” is off by default. It checks in with the platform and channel ID. One selected device reports cyexTV emote IDs and aggregate counts to api.cyex.tv/v1/usage/report without chat text or viewer names. Firefox also requests websiteContent for this option.
+These requests carry the open channel's ID and the IDs of people chatting, so the right emotes and badges load. This is why the Firefox manifest declares `browsingActivity` as required. No cookies or sign-in. On an offline Twitch channel, one more request to api.cyex.tv asks for that channel’s offline screen (Offline screens, on by default), and its picture or video loads from media.cyex.tv as an ordinary image or video element, which needs no host permission. “Help count channel emotes” is off by default. It checks in with the platform and channel ID. One selected device reports cyexTV emote IDs and aggregate counts to api.cyex.tv/v1/usage/report without chat text or viewer names. Firefox also requests websiteContent for this option.
 
 Optional: each host below is asked for only when the user switches its feature on in the settings, and given back when they switch it off.
 
