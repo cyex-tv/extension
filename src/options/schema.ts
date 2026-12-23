@@ -163,7 +163,7 @@ const STREAMER_SECTIONS: Section[] = [
         kind: 'choice',
         key: 'streamer.when',
         label: 'Streamer mode',
-        hint: 'Automatic: while you’re live on your own channel page (Twitch).',
+        hint: 'Automatic: while you’re live on your own channel page. Switches on by itself on Twitch only.',
         options: [
           ['auto', 'Automatic'],
           ['always', 'Always'],
@@ -176,10 +176,10 @@ const STREAMER_SECTIONS: Section[] = [
   {
     title: 'While on',
     items: [
-      { kind: 'toggle', key: 'streamer.links', label: 'Hide link previews', hint: 'Ours and the site’s cards under links.' },
+      { kind: 'toggle', key: 'streamer.links', label: 'Hide link previews', hint: 'Ours, and Twitch’s cards under links.' },
       { kind: 'toggle', key: 'streamer.avatars', label: 'Hide avatars', hint: 'In the side bar and on usercards.' },
       { kind: 'toggle', key: 'streamer.modNotes', label: 'Hide mod notes', hint: 'The “(timed out 10m)” notes after you act.' },
-      { kind: 'toggle', key: 'streamer.whispers', label: 'Hide whispers', hint: 'The whisper button and windows.' },
+      { kind: 'toggle', key: 'streamer.whispers', label: 'Hide whispers', hint: 'The whisper button and windows on Twitch.' },
       { kind: 'toggle', key: 'streamer.sounds', label: 'Mute our sounds', hint: 'Mention and highlight sounds.' },
       { kind: 'toggle', key: 'streamer.notifications', label: 'No desktop notifications', hint: 'Mentions and channels going live.' },
     ],
@@ -678,7 +678,7 @@ export const CATEGORIES: Category[] = [
           {
             title: 'Keyboard',
             items: [
-              { kind: 'toggle', key: 'chat.shortcuts', label: 'Shortcuts', hint: 'Alt+E, /, Ctrl+H and the keys for picking a chat line. The others below have switches of their own.' },
+              { kind: 'toggle', key: 'chat.shortcuts', label: 'Shortcuts', hint: 'Alt+E, /, Ctrl+H and the keys for picking a chat line. The others below work without it.' },
               {
                 kind: 'shortcuts',
                 keys: [
