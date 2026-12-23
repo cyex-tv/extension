@@ -132,7 +132,8 @@ export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number
     if (res.status === 404) {
       if (current()) {
         // One channel read feeds the active set, personal permission and modifiers.
-        if (key.startsWith(`${API_ORIGIN}/v1/channels/`)) remember(key, null, null);
+        // An offline channel without a screen isn't asked about again right away.
+        if (key.startsWith(`${API_ORIGIN}/v1/channels/`) || key.startsWith(`${API_ORIGIN}/v1/offline-screens/`)) remember(key, null, null);
         else cache.delete(key);
       }
       return { ok: true, data: null };

@@ -23,6 +23,7 @@ import { translate } from './translate/index';
 import { usercardMessages } from './people/usercard';
 // Page features (player, side bar, whispers, drops) and streamer mode.
 import { claimDrops, whispersHide } from './page/misc';
+import { offlineScreens } from './page/offline';
 import { playerStats, skipMature, videoClick } from './page/player';
 import { sideExpand, sidePreview } from './page/sidebar';
 import { streamerMode } from './streamer/index';
@@ -106,6 +107,7 @@ export const FEATURES: FeatureFactory[] = [
   skipMature,
   playerStats,
   videoClick,
+  offlineScreens,
   sidePreview,
   sideExpand,
   whispersHide,

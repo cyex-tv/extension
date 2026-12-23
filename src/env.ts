@@ -5,6 +5,8 @@ declare const __CYEXTV_API__: string | undefined;
 
 export const DEFAULT_API_ORIGIN = 'https://api.cyex.tv';
 export const API_ORIGIN = typeof __CYEXTV_API__ === 'string' && __CYEXTV_API__ ? __CYEXTV_API__ : DEFAULT_API_ORIGIN;
+/** Where offline screens are served from (its own host: large video files). */
+export const MEDIA_ORIGIN = 'https://media.cyex.tv';
 export const API_HOST = new URL(API_ORIGIN).hostname;
 /** True only in a local beta build. */
 export const LOCAL_API = API_ORIGIN !== DEFAULT_API_ORIGIN;
