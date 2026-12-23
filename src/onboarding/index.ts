@@ -4,9 +4,11 @@
 // touches a Twitch or Kick tab, so chat works whether or not it's ever finished.
 import { formatDuration } from '../features/moderation/commands';
 import { ext } from '../ext';
+import { hasFor, requestFor } from '../permissions';
 import { hollowMark } from '../menu/mark';
 import { STORAGE_KEY, type Settings, load } from '../settings';
 import { showMenu } from '../menu/launcher';
+import { PRIVACY } from '../public-links';
 import { type Saver, createSaver, patchFrom } from '../ui/saver';
 import { ICON, el, icon, toggle, trackInputMethod } from '../ui/dom';
 import { useTheme } from '../ui/theme';
@@ -119,11 +121,13 @@ function actions(primary: HTMLButtonElement, extra?: HTMLElement): HTMLElement {
 
 function welcomeStep(): HTMLElement[] {
   const mark = el('div', { className: 'hero-mark' }, hollowMark(document, 44));
+  const privacy = el('a', { href: PRIVACY, target: '_blank', rel: 'noreferrer' }, 'Privacy policy');
   return [
     mark,
     el('h1', { id: 'step-title', tabIndex: -1 }, 'Welcome to cyex.tv'),
     el('p', { className: 'lead' }, 'See emotes, badges and name paints from cyex.tv, 7TV, BetterTTV and FrankerFaceZ in Twitch and Kick chat.'),
     el('p', { className: 'hint' }, 'Choose the tools you use as a viewer, streamer or moderator. You can change them later in Settings.'),
+    el('p', { className: 'hint' }, 'To show emotes, the open channel’s ID is sent to cyex.tv, 7TV, BetterTTV and FrankerFaceZ, and chatters’ IDs to cyex.tv for their badges. No cookies, no chat text. ', privacy),
     actions(button('Get started', 'btn primary', () => go(next(state)))),
   ];
 }
@@ -258,6 +262,27 @@ async function closeTab() {
   window.close();
 }
 
+/**
+ * Recent history is on by default but needs the browser's permission, which only a click here can
+ * ask for. Leaving it is fine: nothing changes, and chat offers it as before.
+ */
+function historyRow(): HTMLElement[] {
+  const now = state.skipped ? settings : apply(settings, state);
+  if (!now.history.enabled) return [];
+  const allow = button('Allow', 'btn history-allow', () => {
+    // No await before the request: browsers only prompt straight from the click.
+    void requestFor('history.enabled', now).then((ok) => (ok ? granted() : toast('The browser didn’t allow it, so nothing changed.')));
+  });
+  const granted = () => {
+    allow.textContent = 'Allowed';
+    allow.disabled = true;
+  };
+  void hasFor('history.enabled', now).then((ok) => ok && granted());
+  const hint = `Earlier messages when a Twitch chat opens. If you allow it, the channel’s name goes to recent-messages.zneix.eu, a third-party service${now.history.fromLogs ? ', and to logs.cyex.app' : ''}.`;
+  const text = el('span', { className: 'text' }, el('span', { className: 'name' }, 'Recent chat history'), el('span', { className: 'hint' }, hint));
+  return [el('div', { className: 'panel' }, el('div', { className: 'row static' }, text, allow))];
+}
+
 function doneStep(): HTMLElement[] {
   const menu = button('Open settings', 'btn quiet', () => {
     void showMenu({ opener: menu }).catch(() => toast('Couldn’t open settings. Reload this page and try again.'));
@@ -266,7 +291,8 @@ function doneStep(): HTMLElement[] {
   return [
     el('p', { className: 'label' }, 'Done'),
     el('h1', { id: 'step-title', tabIndex: -1 }, 'You’re set'),
-    el('p', { className: 'lead' }, state.skipped ? 'The defaults are on. Open a Twitch or Kick chat and the emotes are there.' : 'Saved. Open a Twitch or Kick chat and the emotes are there.'),
+    el('p', { className: 'lead' }, `${state.skipped ? 'The defaults are on.' : 'Saved.'} Reload any Twitch or Kick tab that was already open.`),
+    ...historyRow(),
     el('p', { className: 'hint' }, 'Everything else is in the cyex.tv menu: the button in the Twitch or Kick top bar. Run setup again from its Home.'),
     el('div', { className: 'links' }, link('Open Twitch', 'https://www.twitch.tv'), link('Open cyex.tv', 'https://cyex.tv'), menu),
     el('div', { className: 'actions' }, el('span', { className: 'grow' }), button('Done', 'btn primary', () => void closeTab())),

@@ -384,7 +384,7 @@ export const CATEGORIES: Category[] = [
           BADGE_SETS_SECTION,
           { title: '7TV', items: [
             { kind: 'toggle', key: 'sevenMirror', label: 'Use cdn.lilb.dev', hint: 'Load 7TV images from this third-party mirror. Leave off to use cdn.7tv.app.' },
-            { kind: 'toggle', key: 'sevenPresence', label: 'Share 7TV presence', hint: 'On Twitch, send your account and channel IDs to 7TV to load your cosmetics privately when joining and show them to others when you chat.' },
+            { kind: 'toggle', key: 'sevenPresence', label: 'Share 7TV presence', hint: 'Send your account and channel IDs to 7TV, to load your cosmetics when you join a chat and show them to others when you write.' },
           ] },
           {
             title: 'Other extensions',

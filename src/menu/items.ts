@@ -89,7 +89,7 @@ function setGuarded(ctx: ItemCtx, key: string, value: unknown): void {
   if (ctx.permissions === 'elsewhere') {
     const added = addedFor(key, before, next);
     const denied = () => ctx.notePermission({ key, text: PERMISSION_DENIED });
-    if (!logs && !(key === 'shareEmoteCounts' && next.shareEmoteCounts) && !added.permissions.length && !added.origins.length) return void save();
+    if (!logs && !((key === 'shareEmoteCounts' || key === 'sevenPresence') && next[key]) && !added.permissions.length && !added.origins.length) return void save();
     const check = ctx.hasPermission;
     if (!check) return denied();
     void check(key, next, true).then((answer) => {

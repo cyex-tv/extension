@@ -6,7 +6,7 @@ A browser extension (Chrome and Firefox, Manifest V3) that shows emotes, badges 
 - Badges and paints: cyex.tv's own (badges and name paints from api.cyex.tv, live), cyex deck supporter badges, 7TV, BTTV, FFZ
 - Chat features, each with its own switch: see [docs/features.md](docs/features.md) for what's built and what's later
 
-Phase 8 of the [platform plan](https://github.com/cyex-tv/platform) is in progress. The extension renders emotes, badges and name paints in Twitch and Kick chat. Open **Extension → Look** to choose a theme, adjust corner shapes or customize Twitch chat buttons.
+Open **Extension → Look** in the settings to choose a theme, adjust corner shapes and set an accent color. The settings button is in the Twitch and Kick top bar.
 
 ## Channel dashboard
 
@@ -24,6 +24,7 @@ npm run build        # dist/chrome and dist/firefox, minified (no source maps; s
 npm test
 npm run check        # TypeScript
 npm run licences     # the licence allow-list
+npm run package      # store zips and the source zip in dist/ (see docs/release.md)
 ```
 
 Load `dist/chrome` with "Load unpacked" on `chrome://extensions` (developer mode), or `dist/firefox/manifest.json` from `about:debugging` → "Load Temporary Add-on".

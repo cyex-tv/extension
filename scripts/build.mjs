@@ -7,13 +7,14 @@
 //   npm run build -- beta    the nightly beta ("cyex.tv beta", installs next to the store build) into dist/<browser>-beta
 //   npm run build -- dev     Chrome only, into dist/chrome-dev (or CYEX_TV_DEV_OUT): reloads itself when a new build lands there
 //   CYEX_TV_API=http://localhost:8787 npm run build -- beta   a beta that talks to a local API or the website's mock
-import { copyFile, cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, transformWithEsbuild } from 'vite';
 import { manifest } from './manifest.mjs';
 import { icons } from './icons.mjs';
+import { notices } from './notices.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
@@ -72,16 +73,17 @@ for (const target of dev ? ['chrome'] : targets.length ? targets : ['chrome', 'f
   }
   await writeFile(join(out, 'manifest.json'), `${JSON.stringify(manifest(target, version, { beta, api }), null, 2)}\n`);
   await mkdir(join(out, 'icons'), { recursive: true });
-  for (const [size, png] of Object.entries(icons())) await writeFile(join(out, 'icons', `${size}.png`), png);
+  for (const [size, png] of Object.entries(icons(beta ? 'beta' : dev ? 'dev' : 'store'))) await writeFile(join(out, 'icons', `${size}.png`), png);
   for (const file of STATIC) {
     const name = file.split('/').pop();
     if (name.endsWith('.css')) {
       const { code } = await transformWithEsbuild(await readFile(join(root, file), 'utf8'), file, { loader: 'css', minify: true, sourcemap: false });
       await writeFile(join(out, name), code);
-    } else await copyFile(join(root, file), join(out, name));
+    } else await copyText(join(root, file), join(out, name));
   }
   const licence = join(root, 'LICENSE');
-  if (existsSync(licence)) await copyFile(licence, join(out, 'LICENSE'));
+  if (existsSync(licence)) await copyText(licence, join(out, 'LICENSE'));
+  await writeFile(join(out, 'THIRD_PARTY_LICENCES.txt'), await notices(root));
   await verify(out);
   if (dev) {
     // Finished files go over the loaded ones, the stamp last: a half-written build is never picked up.
@@ -93,6 +95,11 @@ for (const target of dev ? ['chrome'] : targets.length ? targets : ['chrome', 'f
     continue;
   }
   console.log(`built dist/${beta ? `${target}-beta` : target} (${version}${api ? `, API ${api}` : ''})`);
+}
+
+/** Copied with LF line endings, so a Windows checkout builds the same bytes as a Linux one. */
+async function copyText(from, to) {
+  await writeFile(to, (await readFile(from, 'utf8')).replace(/\r\n/g, '\n'));
 }
 
 /** The beta's fourth version part: CYEX_TV_BUILD_NUMBER, else days since 2026/01/01 (one nightly a day). */

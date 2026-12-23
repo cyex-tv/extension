@@ -333,6 +333,8 @@ describe('the page', () => {
     box.click();
   };
   let removeTab: ReturnType<typeof vi.fn>;
+  let access: { request: ReturnType<typeof vi.fn>; contains: ReturnType<typeof vi.fn> };
+  const allow = () => document.querySelector<HTMLButtonElement>('.history-allow')!;
 
   beforeEach(async () => {
     data.sync = {};
@@ -341,7 +343,9 @@ describe('the page', () => {
     refuse = false;
     vi.resetModules();
     removeTab = vi.fn(async () => {});
+    access = { request: vi.fn(async () => true), contains: vi.fn(async () => false) };
     const api = {
+      permissions: access,
       runtime: { id: 'x', openOptionsPage: vi.fn(async () => {}), getURL: (p: string) => p, sendMessage: vi.fn(), onMessage: { addListener() {} }, onInstalled: { addListener() {} } },
       tabs: { query: async () => [], create: vi.fn(async () => ({})), getCurrent: async () => ({ id: 7 }), remove: removeTab },
       storage: { sync: area(data.sync, true), local: area(data.local), onChanged: { addListener() {} } },
@@ -367,6 +371,40 @@ describe('the page', () => {
     expect(writes).toBe(0);
     expect(readProgress(data.local[ONBOARDING_KEY])?.done).toBe(true);
     expect(document.activeElement).toBe(document.querySelector('h1'));
+  });
+
+  it('says on welcome what is sent where, with the privacy policy', () => {
+    expect(document.querySelector('#step')!.textContent).toContain('No cookies, no chat text.');
+    expect(document.querySelector('#step a[href="https://cyex.tv/privacy"]')).not.toBeNull();
+  });
+
+  it('offers recent history on the last step and asks from the click', async () => {
+    await press('Skip, use defaults');
+    expect(document.body.textContent).toContain('Reload any Twitch or Kick tab that was already open.');
+    expect(document.body.textContent).toContain('recent-messages.zneix.eu');
+    expect(access.request).not.toHaveBeenCalled();
+    allow().click();
+    expect(access.request).toHaveBeenCalledWith({ origins: ['https://recent-messages.zneix.eu/*'] });
+    await flush();
+    expect(allow().textContent).toBe('Allowed');
+    expect(allow().disabled).toBe(true);
+    expect(writes).toBe(0);
+  });
+
+  it('a refusal leaves the button and the settings as they were', async () => {
+    access.request.mockResolvedValue(false);
+    await press('Skip, use defaults');
+    allow().click();
+    await flush();
+    expect(allow().textContent).toBe('Allow');
+    expect(document.querySelector('#toast')!.textContent).toContain('didn’t allow');
+    expect(writes).toBe(0);
+  });
+
+  it('shows history as allowed when it already is', async () => {
+    access.contains.mockResolvedValue(true);
+    await press('Skip, use defaults');
+    expect(allow().textContent).toBe('Allowed');
   });
 
   it('Continue on roles needs a pick; Skip and Back are there', async () => {

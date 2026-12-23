@@ -16,6 +16,7 @@ import { MAX_CHANNELS, STORAGE_KEY, type Settings, type Theme, load, merge } fro
 import { el, icon, input as inputEl, toggle } from '../ui/dom';
 import { type Patch, type Saver, createSaver } from '../ui/saver';
 import { toast } from '../ui/toast';
+import { EMOTE_BROWSER, HELP, ISSUES, PRIVACY, SOURCE, WEBSITE } from '../public-links';
 import { CHANGELOG } from './changelog';
 import { type ItemCtx, type PermissionNote, type RuleError, button, field, itemNode, pageLink, providers } from './items';
 import { hollowMark } from './mark';
@@ -49,8 +50,6 @@ export type MenuEnv = {
   others?(): Other[];
 };
 
-export const WEBSITE = 'https://cyex.tv';
-export const EMOTE_BROWSER = 'https://cyex.tv/emotes';
 /** At this width and under, the rail shows icons only until it is opened (and then lies over the content). */
 export const NARROW = '(max-width: 640px)';
 
@@ -650,6 +649,14 @@ export class Menu {
       field('Emote browser', 'Find emotes and add them to a channel.', ext(EMOTE_BROWSER, 'Browse emotes')),
       field('Settings backup', 'Export your settings to a file, or import one.', backup),
     );
+    const about = el(
+      'div',
+      { className: 'panel' },
+      field('Help', 'Answers about cyex.tv.', ext(HELP, 'Open help')),
+      field('Privacy', 'What cyex.tv does with data.', ext(PRIVACY, 'Read policy')),
+      field('Source code', 'Free and open source (AGPL-3.0).', ext(SOURCE, 'Open GitHub')),
+      field('Report a problem', 'Bugs and ideas, on GitHub.', ext(ISSUES, 'Open issues')),
+    );
 
     const latest = CHANGELOG[0];
     const news = el('div', { className: 'block' });
@@ -679,7 +686,7 @@ export class Menu {
       part('This channel', null, channel),
       part('Emote providers', 'Order and badges are under Emotes and badges.', providers(ctx, false)),
       part('Compatibility', null, compat),
-      part('Links', null, links),
+      part('Links', null, links, about),
       part('What’s new', null, news),
       part('Setup', null, setup),
     ];

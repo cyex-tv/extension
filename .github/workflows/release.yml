@@ -1,0 +1,41 @@
+name: Release packages
+
+# Builds the store packages (Chrome, Firefox, source) for a version tag, or on demand. The zips are
+# kept as workflow artifacts; the owner uploads them. Nothing is published to a store or a release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check the tag against package.json
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $version in package.json"
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run licences
+      - run: npm run check
+      - run: npm test
+      - run: npm run package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cyex-tv-packages-${{ github.sha }}
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 90

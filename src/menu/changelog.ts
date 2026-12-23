@@ -6,8 +6,14 @@ export type ChangelogEntry = { version: string; date: string; items: string[] };
 export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '0.1.3',
-    date: '2026/12/21',
+    date: '2026/12/23',
     items: [
+      'Kick: usercards with paints, badges, account facts, chat history and your notes. You can drag them.',
+      'Kick: emote cards, reply on every line, and a countdown for slow mode and timeouts.',
+      'Kick: highlights, mentions, cyex.tv and 7TV badges, and your corner style and accent color.',
+      'Chat pause keeps your place while messages come in.',
+      'Long streams no longer make the tab use more and more memory.',
+      'Setup asks about recent chat history, and Home links to help, privacy and source.',
       'Zero-width emotes now sit on top of emoji, Twitch emotes and other extensions’ emotes too.',
       'Reply sits at the end of a Twitch message. Pin is at the top right for moderators. The Copy button is gone.',
       'Twitch chat does less work as new messages arrive. Usercards take up less space.',

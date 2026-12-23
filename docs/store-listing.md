@@ -34,6 +34,8 @@ Chat tools (each with its own switch):
 - Mod tools: buttons on each line, ban on a name click, mod and VIP buttons, ad breaks.
 - Streamer mode, hides for the parts of Twitch and Kick you don't use, player stats and chat replay on past broadcasts.
 
+Recent chat history, the extra badge sets, user card lookups, live and bell alerts, player stats and chat replay are Twitch only.
+
 Your choices:
 - Switch each provider's emotes, and each provider's badges, on or off.
 - Pick which provider wins when two use the same name.
@@ -43,8 +45,9 @@ Your choices:
 
 Privacy:
 - No sign-in. You can opt in to help estimate channel emote use. Only the platform, channel ID, emote IDs and totals are shared for this feature, without chat text or viewer names.
-- To load the right emotes and badges, it asks the providers' public APIs (api.cyex.tv, 7tv.io, api.betterttv.net, api.frankerfacez.com, and api.cyex.app for cyex deck badges) for the open channel's lists and the badges of the people chatting, without cookies. Optional Satorino badges use satorino.satos.cc. You can switch 7TV images to cdn.lilb.dev. If you enable 7TV presence, 7TV receives account and channel identifiers for cosmetics on join and public presence when you chat.
-- Recent history is selected by default. It starts when you allow browser access. You can grant or revoke optional lookups in settings.
+- To load the right emotes and badges, it asks the providers' public APIs (api.cyex.tv, 7tv.io, api.betterttv.net, api.frankerfacez.com, and api.cyex.app for cyex deck badges) for the open channel's lists, and api.cyex.tv for the badges, paints and personal emotes of the people chatting, without cookies. Optional Satorino badges use satorino.satos.cc. You can switch 7TV images to cdn.lilb.dev. If you enable 7TV presence, 7TV receives your account and channel IDs, to load your cosmetics on join and show them to others when you chat.
+- Recent chat history is on by default, but nothing is asked of its service until you allow browser access (in setup, in chat or in the settings). Optional access can be given and taken back in the settings.
+- Privacy policy: https://cyex.tv/privacy
 - Your settings stay in your browser's own storage.
 
 Free and open source (AGPL-3.0): https://github.com/cyex-tv/extension
@@ -59,7 +62,10 @@ Chrome: Social & Communication. Firefox: Social & Communication.
 
 - `storage`: keeps your settings.
 - `activeTab`: lets the popup see which channel is open when you click the toolbar button, to switch the extension off there.
-- Host access to the providers' APIs loads emote and badge lists. On Twitch usercards the extension can look up a custom profile picture by Twitch ID on cyex.tv and request public cosmetics by login from 7TV. You can turn off profile pictures and other card features under Users → Usercard.
+- Host access to the providers' APIs (`api.cyex.tv`, `7tv.io`, `api.betterttv.net`, `api.frankerfacez.com`, `api.cyex.app/badges/v1`) loads emote, badge and paint lists. On user cards the extension can look up a custom profile picture by user ID on cyex.tv and public cosmetics by user ID (on Twitch also by login) from 7TV. Profile pictures and other card features can be switched off under Usercard in the settings.
+- Content scripts on www.twitch.tv and kick.com: draw emotes and badges in chat and add the chat tools. The page bridge reads sender, channel and signed-in viewer IDs, and Twitch facts through the site's own client.
+- Content script on all twitch.tv pages and frames: only applies the corner and accent style you chose; reads nothing.
+- Content script on cyex.tv: lets your channel dashboard read, start, pause or clear the emote totals kept in this browser.
 
 Optional, asked for only when you switch the feature on in the settings (nothing at install):
 - `recent-messages.zneix.eu`: Recent chat and usercards. Sends the channel name and filters messages in your browser.
@@ -70,7 +76,6 @@ Optional, asked for only when you switch the feature on in the settings (nothing
 - `api.ivr.fi`: the user card's "Look people up on api.ivr.fi". Gets public facts about the person whose card you opened (account age, followers, Partner or Affiliate, verified bot, last stream, sub status and follow age in that channel). Their login and the channel's login are sent; nothing about you.
 - `roles.tv`: the user card's "Roles in other channels". Gets where the person whose card you opened is mod, VIP, founder or artist. Their numeric Twitch ID is sent.
 - `api.ffzap.com`, `raw.githubusercontent.com`, `flxrs.com`, `chatterinohomies.com`, `itzalex.github.io` and `satorino.satos.cc`: the extra badge sets (FFZ:AP, Chatsen, DankChat, Chatterino Homies and Satorino), one switch each. Downloads that set's public list of badges and who wears them; nothing is sent. On raw.githubusercontent.com only Chatsen's one data file is ever fetched.
-- Content scripts on twitch.tv and kick.com: to draw emotes and badges in chat and apply optional Twitch appearance settings. The page bridge reads sender and channel IDs. It also reads the signed-in viewer ID when 7TV presence is enabled.
 
 ## Single purpose (Chrome)
 
@@ -80,7 +85,7 @@ Customize how you read and participate in Twitch and Kick chat with emotes, badg
 
 Built into the manifest by `scripts/manifest.mjs` (owner decision 2026/12/11), shown by Firefox 140+ at install:
 - Required: `browsingActivity`. Loading a channel's emotes tells the providers which channel is open.
-- Optional: `websiteContent`. It is asked for with the switch of link previews, Translate or the user card lookups (each sends what's on the page to another service), and given back when the last of them goes off.
+- Optional: `websiteContent`. It is asked for with the switch of link previews, Translate, the user card lookups, "Help count channel emotes" or "Share 7TV presence" (each sends something from the page to another service), and given back when the last of them goes off.
 
 ## Data use (Chrome's privacy form)
 

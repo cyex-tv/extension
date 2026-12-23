@@ -12,7 +12,12 @@ export const COSMETIC_LABEL: Record<keyof Settings['cosmetics'], string> = {
   ffz: 'FrankerFaceZ',
 };
 
-/** `platform:login` for a Twitch or Kick channel address, or null for anything else. */
+/** The site the address belongs to and the host access the extension needs there, or null. */
+export function siteAccess(url: string | undefined): { name: string; origin: string } | null {
+  if (!onSupportedSite(url)) return null;
+  return new URL(url!).hostname === 'kick.com' ? { name: 'Kick', origin: 'https://kick.com/*' } : { name: 'Twitch', origin: 'https://www.twitch.tv/*' };
+}
+
 /** Whether the address is a page of Twitch or Kick (a channel or not). */
 export function onSupportedSite(url: string | undefined): boolean {
   try {
@@ -23,6 +28,7 @@ export function onSupportedSite(url: string | undefined): boolean {
   }
 }
 
+/** `platform:login` for a Twitch or Kick channel address, or null for anything else. */
 export function channelKey(url: string | undefined): string | null {
   if (!url) return null;
   let parsed: URL;
