@@ -61,6 +61,9 @@ function readBackground(ctx: FeatureContext, list = listOf(ctx)): RGB {
 
 const listOf = (ctx: FeatureContext) => ctx.site.chatList(ctx.doc) ?? firstOf(ctx.doc, ctx.site.page?.replayList ?? []);
 
+/** The background last read, and of which list: after a settings change the next start takes it over. */
+let lastRead: { list: Element; bg: RGB } | null = null;
+
 export function readableColors(): Feature {
   let ctx: FeatureContext | null = null;
   let bg = FALLBACK;
@@ -86,7 +89,9 @@ export function readableColors(): Feature {
   const recheck = () => {
     if (!ctx) return;
     readAt = ctx.now();
-    const next = readBackground(ctx);
+    const list = listOf(ctx);
+    const next = readBackground(ctx, list);
+    lastRead = list && { list, bg: next };
     if (next.join() === bg.join()) return;
     const old = cache;
     bg = next;
@@ -134,7 +139,12 @@ export function readableColors(): Feature {
     start(c) {
       ctx = c;
       const list = listOf(c);
-      bg = readBackground(c, list);
+      // Reading it now, with every style on the page just changed, would hold the page up; a moment later it's free.
+      if (list && lastRead?.list === list) {
+        bg = lastRead.bg;
+        themeChanged();
+      } else bg = readBackground(c, list);
+      lastRead = list && { list, bg };
       // No chat yet: the first line looks again.
       readAt = list ? c.now() : -Infinity;
       cache = new Map();

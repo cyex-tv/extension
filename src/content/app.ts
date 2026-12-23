@@ -88,7 +88,39 @@ const PAINT_PROPS = ['background-image', 'background-clip', '-webkit-background-
 /** When each message first reached us (0: it was already on the page at load); shared across Apps so a restart keeps the times. */
 const arrived = new WeakMap<Element, number>();
 
+/** The settings that decide how emotes and badges are drawn: unchanged, the drawn ones can stay. */
+const drawnBy = (s: Settings) =>
+  JSON.stringify([s.animations, s.animateOnlyFocused, s.tooltips, s.emoteFx, s.order, s.emotes, s.overrideOthers, s.cosmetics, s.badgeSets, s.page?.replay, s.disabledChannels]);
+
+/** What an App knows of the page it runs on. After a settings change the next one takes it over, so chat never goes back to plain text. */
+export type Known = {
+  channel: Channel;
+  globals: Map<ProviderId, EmoteSet>;
+  channelSets: Map<ProviderId, EmoteSet>;
+  allowPersonal: boolean;
+  modifierMode: ModifierMode;
+  /** Of the chatters on screen; the others are looked up again when they write. */
+  personal: Map<string, EmoteSet>;
+  events: Map<string, string[]>;
+  eventSets: Map<string, EventSet>;
+  badges: Map<BadgeProvider, BadgeMap>;
+  cyexLooks: CyexCosmetics | null;
+  seventvLooks: SeventvCosmetics | null;
+  /** Whether the emotes and badges drawn stay as they are under the next settings. */
+  keepDrawn: boolean;
+};
+
+/** Whether a set that was loaded again is the one we have (nothing to draw again then). */
+export function sameSet(a: EmoteSet | undefined, b: EmoteSet): boolean {
+  return !!a && a.setId === b.setId && a.emotes.length === b.emotes.length && JSON.stringify(a.emotes) === JSON.stringify(b.emotes);
+}
+
+/** What each badge row shows, so one that stays the same isn't drawn again (its pictures would blink). */
+const drawnBadges = new WeakMap<Element, string>();
+
 export type AppDeps = {
+  /** What the App before this one knew (see `App.known`). */
+  known?: Known | null;
   site: Site;
   fetch: FetchJson;
   settings: Settings;
@@ -167,6 +199,45 @@ export class App {
     this.index = new EmoteIndex(deps.settings.order);
     this.live = deps.sockets === null ? null : new ChannelLive(deps.sockets);
     this.allFeatures = deps.features ?? FEATURES.map((f) => f());
+  }
+
+  /** What the next App, under the settings `next`, can start with; null when it had better start from nothing. */
+  known(next: Settings): Known | null {
+    // The mirror is part of every 7TV picture's address.
+    if (this.stopped || !this.observer || !this.channel || next.sevenMirror !== this.settings.sevenMirror) return null;
+    const here = new Set(this.onScreen().map((m) => m.dataset.cyextvUid!));
+    const ofThose = <T>(all: Map<string, T>) => new Map([...all].filter(([id]) => here.has(id)));
+    return {
+      channel: this.channel,
+      globals: new Map(this.globals),
+      channelSets: new Map(this.channelSets),
+      allowPersonal: this.allowPersonal,
+      modifierMode: this.modifierMode,
+      personal: ofThose(this.chatterPersonal),
+      events: ofThose(this.chatterEvents),
+      eventSets: new Map(this.eventSets),
+      badges: new Map(this.badges),
+      cyexLooks: this.cyexLooks,
+      seventvLooks: this.seventvLooks,
+      keepDrawn: drawnBy(next) === drawnBy(this.settings),
+    };
+  }
+
+  /** Starts with what the App before this one knew. */
+  private takeOver(k: Known) {
+    this.channel = k.channel;
+    this.globals = k.globals;
+    this.channelSets = k.channelSets;
+    this.allowPersonal = k.allowPersonal;
+    this.modifierMode = k.modifierMode;
+    this.chatterPersonal = k.personal;
+    this.chatterEvents = k.events;
+    this.eventSets = k.eventSets;
+    this.badges = k.badges;
+    if (this.settings.cosmetics.cyextv) this.cyexLooks = k.cyexLooks;
+    if (this.seventvCosmeticsOn()) this.seventvLooks = k.seventvLooks;
+    this.rebuild();
+    for (const id of new Set([...k.personal.keys(), ...k.events.keys()])) this.applyChatter(id);
   }
 
   private allFeatures: Feature[];
@@ -339,7 +410,7 @@ export class App {
     await Promise.allSettled(
       ids.map(async (id) => {
         const set = await this.orRetry(`global:${id}`, () => PROVIDERS[id].global(this.deps.fetch));
-        if (this.stopped) return;
+        if (this.stopped || sameSet(this.globals.get(id), set)) return;
         this.globals.set(id, set);
         this.setsArrived();
       }),
@@ -426,10 +497,6 @@ export class App {
     if (!this.observer) for (const line of this.doc.querySelectorAll('[data-cyextv-uid]')) {
       this.indexLine(line, this.deps.site.sender(line) ?? undefined);
     }
-    if (this.deps.local) this.usage?.watch(ch, this.deps.local,
-      this.settings.shareEmoteCounts ? () => this.channel === ch && !this.stopped &&
-        !!this.channelSets.get('cyextv')?.emotes.length && !!this.deps.site.chatRoots?.(this.doc).length &&
-        !/^\/(videos|clip)\//.test(this.doc.location?.pathname ?? '') : undefined);
     this.styleAppearance();
     this.presence?.stop();
     this.presence = null;
@@ -441,8 +508,16 @@ export class App {
     this.modifierMode = 'all';
     this.clearPersonal();
     this.rebuild();
-    this.channelLoad = this.afterChannel(ch);
+    this.enterChannel(ch);
     return true;
+  }
+
+  private enterChannel(ch: Channel) {
+    if (this.deps.local) this.usage?.watch(ch, this.deps.local,
+      this.settings.shareEmoteCounts ? () => this.channel === ch && !this.stopped &&
+        !!this.channelSets.get('cyextv')?.emotes.length && !!this.deps.site.chatRoots?.(this.doc).length &&
+        !/^\/(videos|clip)\//.test(this.doc.location?.pathname ?? '') : undefined);
+    this.channelLoad = this.afterChannel(ch);
   }
 
   private clearPersonal() {
@@ -485,6 +560,7 @@ export class App {
           const change = emoteChange(before, set);
           if (change) this.doc.dispatchEvent(new CustomEvent(EMOTE_CHANGES_EVENT, { detail: change }));
         }
+        if (sameSet(before, set)) return;
         this.channelSets.set(id, set);
         this.setsArrived();
       }),
@@ -757,12 +833,19 @@ export class App {
     const id = m.getAttribute('data-cyextv-uid');
     if (!id) return;
     if (this.settings.page?.replay === false && this.deps.site.replay?.(m)) return;
-    m.querySelector('.cyextv-badges')?.remove();
-    this.placeBadges(m, id);
+    const drawn = m.querySelector('.cyextv-badges');
+    if (!drawn || drawnBadges.get(drawn) !== this.badgeKey(id)) {
+      drawn?.remove();
+      this.placeBadges(m, id);
+    }
     // A cyex.tv paint can change under the same ID, so it is drawn again from scratch.
     const name = this.deps.site.nameElement(m);
     if (name?.dataset.cyextvPaint?.startsWith('cyextv:')) this.clearPaint(name);
     this.applyPaint(m, id);
+  }
+
+  private badgeKey(sender: string): string {
+    return JSON.stringify([this.moving(), this.badgesOf(sender).map((b) => [b.urls, b.title, b.color])]);
   }
 
   private placeBadges(message: Element, sender: string) {
@@ -774,6 +857,7 @@ export class App {
     if (!slot) return;
     const wrap = this.doc.createElement('span');
     wrap.className = 'cyextv-badges';
+    drawnBadges.set(wrap, this.badgeKey(sender));
     for (const b of list) {
       const img = this.doc.createElement('img');
       const set = (u: readonly [string, string, string]) => `${u[0]} 1x, ${u[1]} 2x, ${u[2]} 4x`;
@@ -923,7 +1007,7 @@ export class App {
 
   /** Starts cyex.tv's live socket: cosmetics (the catalog too), earned event sets, and the global set. */
   private startCyexLooks() {
-    const looks = this.settings.cosmetics.cyextv ? new CyexCosmetics(this.deps.site.platform) : null;
+    const looks = this.settings.cosmetics.cyextv ? (this.cyexLooks ?? new CyexCosmetics(this.deps.site.platform)) : null;
     this.cyexLooks = looks;
     if (looks) {
       void this.loadCatalog();
@@ -1143,6 +1227,8 @@ export class App {
     this.doc.addEventListener('visibilitychange', this.retryNow);
     this.stopped = false;
     this.startedAt = this.now();
+    const known = this.deps.known;
+    if (known) this.takeOver(known);
     siteLook(this.doc, this.settings.theme, this.deps.site.platform);
     this.doc.documentElement.dataset.cyextvCorners = this.settings.corners;
     this.styleAppearance();
@@ -1270,8 +1356,11 @@ export class App {
         this.deps.site.redrawn?.(m);
         arrived.set(m, 0);
       }
-      add(m);
+      // At once, in order, before the browser paints: nobody sees the lines without their emotes.
+      if (known) this.process(m);
+      else add(m);
     });
+    if (known) this.enterChannel(known.channel);
     scheduled = true;
     later(this.doc, flush);
   }
@@ -1420,7 +1509,8 @@ export class App {
     e.preventDefault();
   };
 
-  stop({ restoreText = false } = {}) {
+  /** `restoreText`: emotes become words again. `keepDrawn`: they and the badges stay, for the App that starts right after. */
+  stop({ restoreText = false, keepDrawn = false } = {}) {
     this.usage?.stop();
     this.stopped = true;
     this.bySender.clear();
@@ -1452,15 +1542,17 @@ export class App {
     this.running = [];
     // Restore the exact token, including overlay names and modifiers. A new
     // app may have a different provider order, or the channel may now be off.
-    if (restoreText) {
+    if (restoreText && !keepDrawn) {
       this.doc.querySelectorAll<HTMLElement>(`.${EMOTE_CLASS}[data-provider][data-text], .cyextv-zw[data-text]`).forEach((el) => {
         unswap(el, el.dataset.text!);
       });
     }
     // Our badges go too, so a new App places them again under its settings.
-    this.doc.querySelectorAll('.cyextv-badges').forEach((n) => n.remove());
-    // The badge rows Kick's adapter made for lines without Kick badges.
-    this.doc.querySelectorAll('[data-cyextv="badge-slot"]').forEach((n) => n.remove());
+    if (!keepDrawn) {
+      this.doc.querySelectorAll('.cyextv-badges').forEach((n) => n.remove());
+      // The badge rows Kick's adapter made for lines without Kick badges.
+      this.doc.querySelectorAll('[data-cyextv="badge-slot"]').forEach((n) => n.remove());
+    }
     this.presence?.stop();
     this.presence = null;
     this.live?.stop();

@@ -40,10 +40,12 @@ const list = () => document.querySelector('[data-test-selector="chat-scrollable-
 /** As src/content/index.ts does it. */
 function apply(settings: object) {
   const old = app;
-  app = new App({ doc: document, settings: merge(settings as never), site, fetch: async () => null, sockets: null, now: () => clock, send: async (m: unknown) => void sends.push(m), local, features: [factory()] } as never);
+  const next = merge(settings as never);
+  const known = old?.known(next) ?? null;
+  app = new App({ known, doc: document, settings: next, site, fetch: async () => null, sockets: null, now: () => clock, send: async (m: unknown) => void sends.push(m), local, features: [factory()] } as never);
   (app as unknown as { globals: Map<string, unknown> }).globals.set('7tv', { provider: '7tv', scope: 'global', emotes: [EMOTE] });
   (app as unknown as { rebuild(): void }).rebuild();
-  old?.stop({ restoreText: true });
+  old?.stop({ restoreText: true, keepDrawn: !!known?.keepDrawn });
   app.start();
 }
 async function run(f: FeatureFactory, settings: object) {
@@ -270,5 +272,46 @@ describe('changed words', () => {
     expect(words(m)).toBe('zero\u200Bwidth z\u0300\u0301\u0302');
     await restart({ chat: { cleanInvisible: false, cleanZalgo: false } });
     expect(words(m)).toBe(sent);
+  });
+});
+
+describe('the lines on screen', () => {
+  const none: FeatureFactory = () => ({ id: 'none', enabled: () => true });
+  const emote = (m: Element) => m.querySelector('.cyextv-emote');
+
+  it('keep their emotes in place when the change has nothing to do with them', async () => {
+    await run(none, {});
+    const line = await say('look Hydra here');
+    const before = emote(line)!;
+    apply({ chat: { mentionComma: true } });
+    // Before the browser could paint, and the very same picture.
+    expect(emote(line)).toBe(before);
+    await drawn();
+    expect(emote(line)).toBe(before);
+    expect(words(line)).toBe('look Hydra here');
+  });
+
+  it('are drawn anew at once when the change is about how emotes look', async () => {
+    await run(none, {});
+    const line = await say('look Hydra here');
+    expect((emote(line) as HTMLElement).title).toContain('Hydra');
+    apply({ tooltips: false });
+    expect((emote(line) as HTMLElement).title).toBe('');
+    expect(words(line)).toBe('look Hydra here');
+  });
+
+  it('go back to words at once when the provider is switched off', async () => {
+    await run(none, {});
+    const line = await say('look Hydra here');
+    apply({ emotes: { '7tv': false } });
+    expect(emote(line)).toBeNull();
+    expect(line.querySelector('.text-fragment')!.textContent).toBe('look Hydra here');
+  });
+
+  it('get new emotes that come in after the change', async () => {
+    await run(none, {});
+    await say('look Hydra here');
+    await restart({ chat: { mentionComma: true } });
+    expect(emote(await say('Hydra again'))).not.toBeNull();
   });
 });

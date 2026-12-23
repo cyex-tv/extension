@@ -121,8 +121,9 @@ function applySettings(settings: Settings) {
   // Streamer mode's state outlives the App; the feature only runs when it can switch on.
   streamer.configure(settings.streamer);
   useSevenMirror(settings.sevenMirror);
-  const next = new App({ openUsercardSettings: (key = 'card.ivr') => openMenu(document.activeElement as HTMLElement ?? document.body, key), site, fetch: fetchJson, settings, local, send });
-  app?.stop({ restoreText: true });
+  const known = app?.known(settings) ?? null;
+  const next = new App({ known, openUsercardSettings: (key = 'card.ivr') => openMenu(document.activeElement as HTMLElement ?? document.body, key), site, fetch: fetchJson, settings, local, send });
+  app?.stop({ restoreText: true, keepDrawn: !!known?.keepDrawn });
   app = next;
   // Fail open: hidden people, ignores and highlights work at once; emotes and badges are drawn
   // as each provider answers (the background gives up on one after 5 s).

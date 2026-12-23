@@ -21,6 +21,9 @@ vi.mock('../src/content/app', () => ({
     loadBadges() {
       return Promise.resolve();
     }
+    known() {
+      return null;
+    }
     start() {
       this.started = true;
     }
