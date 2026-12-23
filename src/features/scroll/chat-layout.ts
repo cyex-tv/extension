@@ -6,7 +6,7 @@ const COLUMN = '.channel-root__right-column';
 const CSS = `
 /* Keep Twitch's positioning wrapper, but draw only one surface on the actual control. */
 html body .chat-list--default :is([class*="chat-paused-footer"],[data-a-target="chat-paused-footer"]):has([data-cx-scroll-notice]),
-html body .chat-list--default div:has(>[data-cx-scroll-notice]:only-child){
+html body .chat-list--default [data-cx-scroll-wrap]{
  background:transparent!important;box-shadow:none!important;border:0!important;border-radius:0!important}
 html body [data-cx-scroll-notice],html body .cyextv-paused>button{
  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;
@@ -169,6 +169,8 @@ export function chatLayout(): Feature {
             if (b.querySelector(selector)) continue;
             b.parentElement?.closest('[data-cx-scroll-notice]')?.removeAttribute('data-cx-scroll-notice');
             b.setAttribute('data-cx-scroll-notice','');
+            // Marked here, not with :has(): the page would check that again for every new line.
+            if (b.parentElement?.matches('.chat-list--default div') && b.parentElement.childElementCount === 1) b.parentElement.setAttribute('data-cx-scroll-wrap','');
           }
         }
       };
@@ -223,6 +225,7 @@ export function chatLayout(): Feature {
         win.cancelAnimationFrame(frame);
         notices.disconnect();
         chat?.querySelectorAll('[data-cx-scroll-notice]').forEach(n => n.removeAttribute('data-cx-scroll-notice'));
+        chat?.querySelectorAll('[data-cx-scroll-wrap]').forEach(n => n.removeAttribute('data-cx-scroll-wrap'));
         grip.remove();
         style.remove();
         root.removeAttribute('data-cx-width');

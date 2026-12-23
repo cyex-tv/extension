@@ -8,6 +8,7 @@
 // is our own block just above Twitch's list, inside the same scroll area: it scrolls with chat
 // and reads like the top of it, but Twitch's "messages kept" trimming doesn't touch it (it is
 // capped here instead), and it is not interleaved with lines Twitch shows itself.
+import { scrollerOf } from '../../sites/index';
 import { LOGS_GRANTED } from '../../permissions';
 import type { FetchJson } from '../../providers/types';
 import type { Feature, FeatureContext } from '../types';
@@ -75,15 +76,6 @@ export async function loadHistory(fetch: FetchJson, login: string, limit: number
 let kept: { block: HTMLElement; key: string } | null = null;
 let dropping: (() => void) | null = null;
 
-/** The nearest scrolling ancestor, to keep the view on live chat while the block goes in above it. */
-function scroller(el: Element): Element | null {
-  for (let n = el.parentElement; n; n = n.parentElement) {
-    const o = n.ownerDocument.defaultView?.getComputedStyle(n).overflowY;
-    if (o === 'auto' || o === 'scroll') return n;
-  }
-  return null;
-}
-
 /**
  * Keeps at most `room` history lines in the block (cyex deck's "Messages kept", for history and
  * live chat together): the oldest go first. Twitch trims its own list; ours is capped here.
@@ -112,7 +104,7 @@ export function history(): Feature {
   const place = (ctx: FeatureContext, block: HTMLElement) => {
     const list = ctx.site.chatList(ctx.doc);
     if (!list) return false;
-    const box = ctx.site.chatScroller?.(ctx.doc) ?? scroller(list);
+    const box = ctx.site.chatScroller?.(ctx.doc) ?? scrollerOf(list);
     const fromBottom = box ? box.scrollHeight - box.scrollTop - box.clientHeight : 0;
     list.before(block);
     // At the bottom before: stay at the bottom (live chat), not on the block.

@@ -1028,7 +1028,11 @@ export class App {
   /** The maps of what chatters hold stay within SEEN_MAX (the oldest go, as in `remember`). */
   private capChatters() {
     for (const m of [this.chatterPersonal, this.chatterEvents] as Map<string, unknown>[]) {
-      while (m.size > SEEN_MAX) m.delete(m.keys().next().value as string);
+      while (m.size > SEEN_MAX) {
+        const id = m.keys().next().value as string;
+        m.delete(id);
+        this.applyChatter(id);
+      }
     }
   }
 

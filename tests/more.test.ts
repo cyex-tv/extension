@@ -216,7 +216,9 @@ describe('emote clicks', () => {
     const footer = document.querySelector('[data-a-target="chat-paused-footer"]')!;
     expect(footer.hasAttribute('data-cx-scroll-notice')).toBe(false);
     expect(footer.querySelector('button')?.hasAttribute('data-cx-scroll-notice')).toBe(true);
+    expect(footer.hasAttribute('data-cx-scroll-wrap')).toBe(true);
     f.stop!();
+    expect(document.querySelector('[data-cx-scroll-wrap]')).toBeNull();
     expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(0);
   });
 

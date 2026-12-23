@@ -303,6 +303,19 @@ describe('a hidden tab', () => {
     // Asked again: it is the newest now.
     expect([...seen.keys()].at(-1)).toBe('10');
   });
+
+  it('forgets a chatter’s own emotes together with the chatter', () => {
+    const one = new App({ site: twitch, fetch: async () => null, settings: DEFAULTS, sockets: null }) as unknown as {
+      chatterPersonal: Map<string, unknown>; index: { personal: Map<string, unknown> }; applyChatter(id: string): void; capChatters(): void;
+    };
+    const set = { emotes: [{ id: '1', name: 'Own', provider: '7tv' }] };
+    for (let i = 0; i < SEEN_MAX + 3; i++) {
+      one.chatterPersonal.set(String(i), set);
+      if (i < 5) one.applyChatter(String(i));
+    }
+    one.capChatters();
+    expect([...one.index.personal.keys()]).toEqual(['3', '4']);
+  });
 });
 
 // --- 4 and 5. Saving from two pages, and rapid toggles -----------------------------------------

@@ -3,7 +3,6 @@
 // the site's text colour, so they read on Twitch's and Kick's light and dark themes alike.
 import { MOD_FLAGS, type ModSettings } from '../../settings';
 
-export const ACCENT = '#145aff';
 export const DANGER = '#e5484d';
 const BG = '#1e1f23';
 const SURFACE = '#26272c';

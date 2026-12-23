@@ -9,7 +9,6 @@ import type { CardSettings } from '../tools-settings';
 import { type KickUser, ago, count } from './card-data';
 import { day } from './card-logs';
 
-export const KICK_CARD = '#user-identity';
 const MARK = 'data-cyextv-kc';
 const AGE = 'data-cyextv-age';
 
