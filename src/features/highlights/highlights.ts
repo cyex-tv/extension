@@ -22,7 +22,7 @@ const CSS = `
 #chatroom-messages [data-index] > .cyextv-context { padding: 2px 12px 0; }
 /* Contrast themes drop shadows and tints: a highlighted line keeps a rail in the system colour. */
 @media (forced-colors: active) {
-  [data-cyextv-line]:not(#chatroom-messages [data-index]), #chatroom-messages [data-index][data-cyextv-line] > div > div:first-child { border-inline-start: 3px solid Highlight; }
+  [data-cyextv-line]:not(#chatroom-messages [data-index]), #chatroom-messages [data-index][data-cyextv-line] > div > div:first-child { border-inline-start: 3px solid Highlight; margin-inline-start: -3px; } /* the rail sits in the margin: text stays in line with other lines */
   .cyextv-word { outline: 1px solid Highlight; }
 }
 `;

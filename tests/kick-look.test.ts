@@ -414,7 +414,7 @@ describe('highlights and mentions on Kick', () => {
     const css = document.getElementById('cyextv-highlights')!.textContent!;
     expect(css).toContain('#chatroom-messages [data-index][data-cyextv-line] > div > div:first-child');
     // Contrast themes drop the tint and the shadow rail: a border in the system colour stays.
-    expect(css).toMatch(/@media \(forced-colors: active\)[\s\S]*div:first-child \{ border-inline-start: 3px solid Highlight; \}/);
+    expect(css).toMatch(/@media \(forced-colors: active\)[\s\S]*div:first-child \{ border-inline-start: 3px solid Highlight; margin-inline-start: -3px; \}/);
     f.stop!();
   });
 
