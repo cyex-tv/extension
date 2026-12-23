@@ -36,6 +36,8 @@ export interface Site {
   redrawn?(message: Element): boolean;
   /** The chatter's name, for name paints. */
   nameElement(message: Element): HTMLElement | null;
+  /** The " (login)" the site itself prints after a localised name, where it does. */
+  ownLogin?(message: Element): HTMLElement | null;
   /** The signed-in viewer's login, lower case, or null when signed out or unknown. */
   self(doc: Document): string | null;
   /** The scrolling list that holds the messages. */

@@ -9,6 +9,8 @@ import type { Feature, FeatureContext } from '../types';
 const ATTR = 'data-cyextv-name';
 const LOGIN = 'data-cyextv-login';
 const SHOWN = 'data-cyextv-display';
+/** On the site's own " (login)", while our look already says it. */
+const OWN = 'data-cyextv-own-login';
 const STYLE_ID = 'cyextv-names';
 
 export const NAMES_CSS = `
@@ -16,6 +18,7 @@ export const NAMES_CSS = `
 :is([${ATTR}="login"],[${ATTR}="loginDisplay"]):not([data-cyextv-nick]){font-size:0!important;unicode-bidi:isolate}
 [${ATTR}="login"]:not([data-cyextv-nick])::after{content:attr(${LOGIN});font-size:var(--cyextv-name-size,13px)}
 [${ATTR}="loginDisplay"]:not([data-cyextv-nick])::after{content:attr(${LOGIN}) " (" attr(${SHOWN}) ")";font-size:var(--cyextv-name-size,13px)}
+[${OWN}]{display:none!important}
 `;
 
 /** Whether two names differ beyond letter case. */
@@ -64,6 +67,13 @@ export function nameDisplay(): Feature {
       if (!name) return;
       const look = nameLook(ctx.settings.names.display, shown, info.login);
       if (!look) return;
+      // Twitch prints " (login)" after a localised name itself: that is "both" already, and with
+      // the login first it would say it twice.
+      const own = ctx.site.ownLogin?.(message);
+      if (own) {
+        if (look === 'both') return;
+        own.setAttribute(OWN, '');
+      }
       if (look !== 'both' && !sized) {
         // One read per start, not per line: the size the site gives names, for our own text.
         sized = true;
@@ -80,6 +90,7 @@ export function nameDisplay(): Feature {
         n.removeAttribute(LOGIN);
         n.removeAttribute(SHOWN);
       });
+      ctx?.doc.querySelectorAll(`[${OWN}]`).forEach((n) => n.removeAttribute(OWN));
       ctx?.doc.documentElement.style.removeProperty('--cyextv-name-size');
       style?.remove();
       style = null;

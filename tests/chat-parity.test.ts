@@ -167,6 +167,30 @@ describe('name display', () => {
     f.stop!();
     expect(name.hasAttribute('data-cyextv-name')).toBe(false);
   });
+
+  it('says the login once when Twitch prints it too', () => {
+    const line = (display: 'both' | 'login' | 'loginDisplay') => {
+      const f = nameDisplay();
+      const c = ctx(twitch);
+      c.settings.names.display = display;
+      f.start!(c);
+      const m = say(f, 'hi', 'nora', { display: 'ノラ' });
+      const name = twitch.nameElement(m)!;
+      name.removeAttribute('data-cyextv-name');
+      const own = document.createElement('span');
+      own.className = 'chat-author__intl-login';
+      own.textContent = ' (nora)';
+      name.after(own);
+      f.message!(m, { login: 'nora' } as never);
+      const got = [name.getAttribute('data-cyextv-name'), own.hasAttribute('data-cyextv-own-login')];
+      f.stop!();
+      expect(own.hasAttribute('data-cyextv-own-login')).toBe(false);
+      return got;
+    };
+    expect(line('both')).toEqual([null, false]);
+    expect(line('login')).toEqual(['login', true]);
+    expect(line('loginDisplay')).toEqual(['loginDisplay', true]);
+  });
 });
 
 describe('name clicks', () => {
