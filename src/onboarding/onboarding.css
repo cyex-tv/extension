@@ -20,7 +20,7 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 .strip-wrap { margin: 0 -20px 4px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
 .strip { display: flex; align-items: center; height: 38px; gap: 2px; margin: 0; padding: 0 14px; list-style: none; }
 .strip li { display: flex; align-items: center; gap: 6px; flex: none; height: 28px; padding: 0 8px; color: var(--dim); font-size: .8rem; white-space: nowrap; }
-.strip li[aria-current='step'] { background: var(--accent-dim); border-radius: 3px; }
+.strip li[aria-current='step'] { background: var(--accent-dim); border-radius: var(--radius); }
 .strip .num { display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--border-strong); border-radius: 50%; font-size: .68rem; font-variant-numeric: tabular-nums; }
 .strip li.past { color: var(--muted); }
 .strip li.past .num { border-color: var(--dim); }
@@ -38,7 +38,7 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 
 /* Role cards: a checkbox each; a picked card is filled. */
 .roles { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
-.role { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.role { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-surface); cursor: pointer; }
 .role:hover { background: var(--surface-hover); }
 .role.on { background: color-mix(in srgb, var(--text) 12%, var(--surface)); }
 .role:has(.box:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

@@ -107,7 +107,7 @@
 /* Items (also the options page). */
 .row.static { cursor: default; }
 .row.static:hover { background: none; }
-.block { display: grid; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); }
+.block { display: grid; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-surface); }
 .input { height: var(--control-h); padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; min-width: 0; }
 .input::placeholder { color: var(--dim); }
 .input.accent-picker { width: 48px; padding: 2px 4px; cursor: pointer; }
@@ -120,7 +120,7 @@
 .chips:empty { display: none; }
 .chip { display: inline-flex; align-items: center; gap: 2px; height: var(--chip-h); padding-left: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: .8rem; overflow-wrap: anywhere; }
 .chip .icon { width: 22px; height: 22px; }
-.rules { display: grid; background: var(--surface); border: 1px solid var(--border); }
+.rules { display: grid; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-surface); overflow: clip; }
 .rule { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .rule:last-child { border-bottom: 0; }
 .rule > .input { flex: 1 1 180px; }
@@ -153,7 +153,7 @@
 .panel > .wide { display: block; width: 100%; height: 36px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
 .panel > .wide:hover { background: var(--surface-hover); }
 
-.keys { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); }
+.keys { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-surface); }
 .keys dt { color: var(--muted); white-space: nowrap; }
 .keys dd { margin: 0; color: var(--muted); }
 kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); color: var(--text); font: 600 .74rem/18px var(--font-ui); text-align: center; }
