@@ -12,7 +12,7 @@ import { type Find, type Token, tokenize } from './tokenize';
 export const EMOTE_CLASS = 'cyextv-emote';
 
 /** An element's text as typed: drawn emotes count as their names. */
-export function textOf(body: Element): string {
+export function textOf(body: Node): string {
   let out = '';
   const walk = (n: Node) => {
     if (n instanceof Element && (n.classList.contains(EMOTE_CLASS) || n.classList.contains('cyextv-zw'))) out += (n as HTMLElement).dataset.text ?? '';
