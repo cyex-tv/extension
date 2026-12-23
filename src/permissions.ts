@@ -161,6 +161,30 @@ export function allNeeds(s: Settings): Needs {
 /** What the change of `key` to the settings `next` needs (that feature's whole set). */
 export const needsFor = (key: PermissionKey, next: Settings) => groupNeeds(groupOf(key), next);
 
+/**
+ * `s` with only `key` left on among the switches that share its feature but not its hosts (the
+ * badge sets, the card's lookups), so asking or checking for one never brings in another.
+ */
+export function only(key: PermissionKey, s: Settings): Settings {
+  const [group, name] = key.split('.');
+  if (group === 'badgeSets') return { ...s, badgeSets: Object.fromEntries(BADGE_SETS.map((b) => [b, b === name && s.badgeSets[b]])) as Settings['badgeSets'] };
+  if (group === 'card') return { ...s, card: { ...s.card, ivr: key === 'card.ivr' && s.card.ivr, roles: key === 'card.roles' && s.card.roles } };
+  return s;
+}
+
+/**
+ * Whether `key` is on under `s` and needs access of its own. What only refines another switch
+ * (a source, the gap filling) counts with the switch it belongs to.
+ */
+export function wantsAccess(key: PermissionKey, s: Settings): boolean {
+  if (key === 'history.fromLogs' || key === 'links.resolver' || key === 'chat.usercardMessages') return false;
+  if (key === 'chat.usercardLogs') return s.chat.usercardMessages && (s.chat.usercardLogs === 'recent' || s.chat.usercardLogs === 'twitch-logs');
+  if (key === 'chat.usercardNames') return s.chat.usercardMessages && s.chat.usercardNames && !wantsAccess('chat.usercardLogs', s);
+  const [group, name] = key.split('.') as [keyof Settings, string | undefined];
+  const value: unknown = s[group];
+  return (name ? (value as Record<string, unknown>)[name] : value) === true;
+}
+
 /** What `next` needs for `key`'s feature that `before` didn't: nothing when a change only takes away. */
 export function addedFor(key: PermissionKey, before: Settings, next: Settings): Needs {
   const was = needsFor(key, before);

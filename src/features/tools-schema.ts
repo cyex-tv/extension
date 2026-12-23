@@ -27,7 +27,7 @@ const CARD_LABEL: Record<CardItem, [string, string]> = {
 export const USERCARD_SECTIONS: Section[] = [
   {
     title: 'Shown on the card',
-    hint: 'Twitch only. Each one off is not looked up either.',
+    hint: 'Most are Twitch only. Each one off is not looked up either.',
     items: CARD_ITEMS.map((k): Item => ({ kind: 'toggle', key: `card.show.${k}`, label: CARD_LABEL[k][0], hint: CARD_LABEL[k][1] })),
   },
   {

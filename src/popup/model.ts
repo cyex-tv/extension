@@ -4,7 +4,8 @@ import { type Animations, MAX_CHANNELS, type Settings } from '../settings';
 import { loginFromPath } from '../sites/index';
 
 export const PROVIDER_LABEL: Record<ProviderId, string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BetterTTV', ffz: 'FrankerFaceZ' };
-export const DRAW_ANYWAY_HINT = 'Also show a provider’s emotes, and run the features it has, while its own extension (7TV, BetterTTV, FrankerFaceZ) is installed.';
+export const RUN_ALONGSIDE = 'Run alongside other extensions';
+export const RUN_ALONGSIDE_HINT = 'Also show a provider’s emotes, and run the features it has, while its own extension (7TV, BetterTTV, FrankerFaceZ) is installed.';
 /** BetterTTV and FrankerFaceZ have emotes for Twitch channels only. */
 export const providerHint = (id: ProviderId): string | undefined => (id === 'bttv' || id === 'ffz' ? 'Twitch only' : undefined);
 export const COSMETIC_LABEL: Record<keyof Settings['cosmetics'], string> = {

@@ -19,6 +19,7 @@ import {
   combine,
   drop,
   initial,
+  isRerun,
   knobsFor,
   next,
   readProgress,
@@ -242,6 +243,37 @@ describe('review', () => {
   });
 });
 
+describe('run again', () => {
+  const mine = merge({ chat: { deleted: 'hidden', autoClaim: true, hide: { topPrime: true } }, mod: { enabled: false, buttons: [] } });
+  const again = (...roles: Role[]) => ({ ...roles.reduce(toggleRole, next(initial(mine))), step: 'review' as const });
+
+  it('starts every control from what is saved, and proposes nothing', () => {
+    const s = again('viewer', 'streamer', 'mod');
+    expect(s.values).toMatchObject({ mentions: 'on', tabComplete: 'on', deleted: 'hidden', autoClaim: true, cleanTwitch: false, 'mod.enabled': false, 'mod.buttons': false, 'mod.flags': true });
+    expect(review(mine, s).flatMap((g) => g.lines)).toEqual([]);
+    expect(apply(mine, { ...s, step: 'done' })).toBe(mine);
+  });
+
+  it('reads every control the way it writes it', () => {
+    for (const k of Object.values(KNOBS)) for (const v of k.options?.map(([o]) => o) ?? [true, false]) expect(k.read(merge(k.write(DEFAULTS, v))), `${k.id} ${v}`).toBe(v);
+  });
+
+  it('saves only what you change', () => {
+    const s = setValue(again('viewer', 'mod'), 'mod.enabled', true);
+    expect(review(mine, s).flatMap((g) => g.lines.map((l) => l.id))).toEqual(['mod.enabled']);
+    const out = apply(mine, { ...s, step: 'done' });
+    expect(out).toEqual(merge({ ...mine, mod: { ...mine.mod, enabled: true } }));
+    // Part of a set stays as it was, also after switching it on and off again.
+    expect(apply(mine, { ...setValue(setValue(again('viewer'), 'cleanTwitch', true), 'cleanTwitch', false), step: 'done' })).toBe(mine);
+  });
+
+  it('is told by an earlier finish, or by settings of your own', () => {
+    expect(isRerun(undefined, DEFAULTS)).toBe(false);
+    expect(isRerun({ done: true, version: 1, at: 1 }, DEFAULTS)).toBe(true);
+    expect(isRerun(undefined, mine)).toBe(true);
+  });
+});
+
 describe('when it opens', () => {
   it('opens on a fresh install only, and not again once finished', () => {
     expect(shouldShow('install', undefined)).toBe(true);
@@ -362,6 +394,26 @@ describe('the page', () => {
     expect(document.querySelector('.hero-mark svg rect')).not.toBeNull();
     expect(document.querySelector('.strip [aria-current="step"]')!.textContent).toContain('Welcome');
     expect(labels()).toEqual(['Skip, use defaults', 'Get started']);
+  });
+
+  it('run again: shows your choices, Skip changes nothing and says so', async () => {
+    data.local[ONBOARDING_KEY] = { done: true, version: ONBOARDING_VERSION, at: 1 };
+    data.sync[STORAGE_KEY] = { chat: { emoteMenu: false } };
+    vi.resetModules();
+    document.body.innerHTML = '<main id="step"></main><div id="toast"></div>';
+    await import('../src/onboarding/index');
+    await flush();
+    expect(labels()).toEqual(['Skip', 'Get started']);
+    await press('Get started');
+    tick('Viewer and chatter');
+    await press('Continue');
+    const row = [...document.querySelectorAll<HTMLLabelElement>('.row')].find((r) => r.textContent!.startsWith('Emote menu'))!;
+    expect(row.querySelector('input')!.checked).toBe(false);
+    await press('Skip');
+    expect(document.querySelector('#step .lead')!.textContent).toMatch(/^Nothing changed\./);
+    // The step strip says "Done" already.
+    expect(document.querySelector('#step > .label')).toBeNull();
+    expect(writes).toBe(0);
   });
 
   it('skipping marks it done and writes no settings', async () => {

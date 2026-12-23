@@ -35,7 +35,7 @@ const lines: Section = {
       kind: 'choice',
       key: 'lines.mentionStyle',
       label: 'Mentions',
-      hint: 'How @name looks in messages, from the colors of people who chatted here. Twitch.',
+      hint: 'How @name looks in messages, from the colors of people who chatted here.',
       options: [
         ['colored', 'Their color'],
         ['painted', 'Their paint'],
@@ -48,7 +48,7 @@ const lines: Section = {
 
 const similar: Section = {
   title: 'Similar messages',
-  hint: 'Messages very like one sent just before. Never highlighted ones, nor yours unless you say so.',
+  hint: 'Messages very like one sent just before. Never highlighted ones, nor yours unless you say so. Ctrl+H hides or shows them in this tab.',
   items: [
     {
       kind: 'choice',
@@ -64,7 +64,7 @@ const similar: Section = {
     { kind: 'number', key: 'similar.maxAge', label: 'Within', min: 1, max: 600, unit: 's' },
     { kind: 'number', key: 'similar.depth', label: 'Compared with', hint: 'How many of the latest messages.', min: 1, max: 20, unit: 'messages' },
     { kind: 'toggle', key: 'similar.sameUser', label: 'Same chatter only', hint: 'Only someone repeating themself.' },
-    { kind: 'toggle', key: 'similar.own', label: 'Check your own messages', hint: 'Your lines count too. Ctrl+H hides or shows near-duplicates in this tab.' },
+    { kind: 'toggle', key: 'similar.own', label: 'Check your own messages', hint: 'Your lines count too.' },
   ],
 };
 
@@ -108,7 +108,7 @@ const badges: Section = {
       label: 'Badges',
       fields: [
         { key: 'badge', label: 'Badge', kind: 'text', placeholder: 'Badge, like vip' },
-        { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays the chime.' },
+        { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays your alert sound.' },
         ...ALERT_FIELDS,
         { key: 'color', label: 'Color', kind: 'color', hint: 'Tints the message. Empty goes back to amber.', fallback: '#d9822b' },
         ...WHEN_FIELDS,
@@ -132,7 +132,7 @@ const highlightLook: Section = {
         ['none', 'Nothing'],
       ],
     },
-    { kind: 'number', key: 'highlight.opacity', label: 'Tint strength', min: 5, max: 60, unit: '%' },
+    { kind: 'number', key: 'highlight.opacity', label: 'Tint strength', hint: 'Needs a tint above.', needs: { key: 'highlight.style', not: 'none' }, min: 5, max: 60, unit: '%' },
   ],
 };
 

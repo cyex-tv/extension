@@ -14,9 +14,23 @@ describe('nothing is marked with a bar on an edge', () => {
     expect(hits(/inset\s+(?:-?[1-9]\d*px\s+-?\d+(?:px)?|0(?:px)?\s+-?[1-9]\d*px)/)).toEqual([]);
   });
 
-  it('has no thick or accent border on one side, but for the grey rail of a translation', () => {
+  it('has no thick or accent border on one side', () => {
     const one = /border-(?:top|right|bottom|left|inline-start|inline-end|block-start|block-end)\s*:\s*(?:[2-9]px|[^;}]*--accent|[^;}]*--cyextv-hl)/;
-    expect(hits(one, (line) => line.includes('${OUT_CLASS}'))).toEqual([]);
+    expect(hits(one)).toEqual([]);
+  });
+});
+
+describe('groups and cards', () => {
+  // Read from disk: vitest hands out style sheets empty.
+  const fs = (globalThis as unknown as { process: { getBuiltinModule(id: 'node:fs'): { readFileSync(path: string, encoding: 'utf8'): string } } }).process.getBuiltinModule('node:fs');
+  const css = (name: string) => fs.readFileSync(`src/${name}`, 'utf8');
+  it('share one corner, rounded or sharp, and cut what is in them to it', () => {
+    expect(css('popup/popup.css')).toMatch(/--radius-surface: 8px;[^]*data-corners='sharp'\] \{[^}]*--radius-surface: 3px;/);
+    for (const [file, sel] of [['popup/popup.css', '.panel'], ['menu/menu.css', '.block'], ['menu/menu.css', '.rules'], ['menu/menu.css', '.keys'], ['onboarding/onboarding.css', '.role']] as const) {
+      const rule = css(file).split('\n').find((l) => l.startsWith(`${sel} {`))!;
+      expect(rule, sel).toContain('border-radius: var(--radius-surface)');
+      if (sel === '.panel' || sel === '.rules') expect(rule, sel).toContain('overflow: clip');
+    }
   });
 });
 

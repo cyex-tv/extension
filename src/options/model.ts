@@ -50,8 +50,8 @@ function words(category: Category, page: SubPage, section: Section, item: Item):
   const own = 'label' in item ? `${item.label} ${item.hint ?? ''}` : '';
   const fields = 'fields' in item ? item.fields.map((f) => `${f.label} ${f.hint ?? ''}`).join(' ') : '';
   const choices = item.kind === 'choice' ? item.options.map(([, text]) => text).join(' ') : item.kind === 'link' ? `${item.text} setup` : '';
-  const permission = 'key' in item && needsPermission(item.key) ? 'permission browser access' : '';
-  return plain(`${category.title} ${page.title} ${section.title} ${section.hint ?? ''} ${own} ${fields} ${choices} ${permission} ${DRAWN[item.kind] ?? ''}`);
+  const permission = 'key' in item && needsPermission(item.key) ? 'permissions browser access privacy' : '';
+  return plain(`${category.title} ${page.title} ${section.title} ${section.hint ?? ''} ${own} ${fields} ${choices} ${permission} ${DRAWN[item.kind] ?? ''} ${ALSO['key' in item ? item.key : item.kind] ?? ''}`);
 }
 
 /** Words for the items the menu draws itself. */
@@ -59,10 +59,60 @@ const DRAWN: Partial<Record<Item['kind'], string>> = {
   providers: 'cyex.tv 7TV BetterTTV BTTV FrankerFaceZ order emotes',
   cosmetics: 'badges paints cyex deck',
   hiddenEmotes: 'hidden emotes unhide show again',
-  compat: 'compatibility 7TV BetterTTV BTTV FrankerFaceZ other extensions draw anyway',
+  compat: 'compatibility 7TV BetterTTV BTTV FrankerFaceZ other extensions run alongside draw anyway',
   backup: 'export import backup file reset everything',
   localList: 'alias rename quick replies custom commands',
   notes: 'nickname note color',
+};
+
+/** Everyday words for a setting that its own text doesn't use, by its key (or its kind, for drawn items). */
+export const ALSO: Record<string, string> = {
+  theme: 'dark mode light mode',
+  corners: 'roundness',
+  twitchCorners: 'roundness',
+  animations: 'performance freeze gif',
+  animateOnlyFocused: 'performance',
+  sevenPresence: 'privacy',
+  shareEmoteCounts: 'privacy',
+  disabledChannels: 'disable block turn off',
+  overrideOthers: 'draw anyway',
+  'chat.hiddenPeople': 'block mute ignore user',
+  'chat.hiddenIn': 'block mute ignore user',
+  'highlight.muted': 'mute',
+  'chat.mentionSound': 'mute',
+  'chat.volume': 'mute',
+  'chat.highlights': 'keyword',
+  'chat.ignores': 'keyword block replace censor',
+  'chat.repeats': 'spam copypasta',
+  'similar.mode': 'spam copypasta near-duplicates',
+  'mod.modesMenu': 'r9k',
+  'chat.fontSize': 'zoom resize font size',
+  'chat.emoteScale': 'zoom resize',
+  'chat.lineHeight': 'line spacing',
+  'chat.compact': 'line spacing density',
+  'chat.readableColors': 'contrast',
+  'highlight.opacity': 'opacity',
+  'chat.alternate': 'zebra',
+  'chat.lastRead': 'unread',
+  'chat.scrollback': 'scrollback messages limit performance',
+  'chat.pauseOnHover': 'freeze',
+  'chat.pauseKey': 'freeze hotkey',
+  'chat.shortcuts': 'hotkey keybind',
+  'streamer.shortcut': 'hotkey obs',
+  'streamer.when': 'obs privacy',
+  'chat.tabComplete': 'autocomplete tab complete',
+  'composer.colon': 'autocomplete',
+  'composer.commandCompletion': 'autocomplete',
+  'composer.quickReplies': 'quick reply macro',
+  'composer.commands': 'macro',
+  'chat.emoteMenu': 'picker',
+  'chat.emoteMenuOnly': 'picker',
+  'page.whispers': 'fullscreen',
+  'page.replay': 'vod',
+  localList: 'macro quick reply',
+  shortcuts: 'hotkey keybind resize',
+  backup: 'sync transfer',
+  link: 'onboarding welcome page',
 };
 
 /** Lower case, one spelling each for color, side bar and usercard, and either apostrophe. */
@@ -142,13 +192,13 @@ export type Imported =
 /** The settings with every regex rule's "Regex" switch off, and how many there were. */
 export function switchRegexOff(settings: Settings): { settings: Settings; count: number } {
   let count = 0;
-  const off = <T extends { regex: boolean }>(rules: T[]): T[] =>
+  const off = <T extends { regex?: boolean }>(rules: T[]): T[] =>
     rules.map((r) => {
       if (!r.regex) return r;
       count++;
       return { ...r, regex: false };
     });
-  const chat = { ...settings.chat, highlights: off(settings.chat.highlights), ignores: off(settings.chat.ignores) };
+  const chat = { ...settings.chat, highlights: off(settings.chat.highlights), ignores: off(settings.chat.ignores), people: off(settings.chat.people) };
   return { settings: { ...settings, chat }, count };
 }
 

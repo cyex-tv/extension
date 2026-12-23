@@ -18,7 +18,7 @@ import { type Patch, type Saver, createSaver } from '../ui/saver';
 import { toast } from '../ui/toast';
 import { EMOTE_BROWSER, HELP, ISSUES, PRIVACY, SOURCE, WEBSITE } from '../public-links';
 import { CHANGELOG } from './changelog';
-import { type ItemCtx, type PermissionNote, type RuleError, button, field, itemNode, pageLink, providers } from './items';
+import { type ItemCtx, type PermissionNote, type RuleError, applyAndGiveBack, button, field, itemNode, pageLink, providers } from './items';
 import { hollowMark } from './mark';
 import { compatSummary } from './compat';
 import type { Other } from '../features/types';
@@ -508,9 +508,9 @@ export class Menu {
     if (isDefault(this.settings, s)) return null;
     const r = button('Reset', 'link', () => {
       const before = this.settings;
-      void this.applyPatch((now) => resetSection(now, s));
+      void applyAndGiveBack(this.ctx(), (now) => resetSection(now, s));
       // Undo puts back this section only; changes made elsewhere since stay.
-      this.toast(`${s.title} is back to the defaults.`, () => void this.applyPatch((now) => restoreSection(now, s, before)));
+      this.toast(`${s.title} is back to the defaults.`, () => void applyAndGiveBack(this.ctx(), (now) => restoreSection(now, s, before)));
     });
     r.setAttribute('aria-label', `Reset ${s.title} to the defaults`);
     r.dataset.fk = `reset:${c.id}:${s.title}`;
@@ -683,7 +683,7 @@ export class Menu {
       field('Other extensions', compatSummary(this.env.others ? this.env.others() : null, s), button('Compatibility', 'btn', () => this.go({ view: 'category', id: 'extension', page: 'compat' }))),
     );
 
-    const setup = el('div', { className: 'panel' }, field('Run setup again', 'The short steps from the first install: your roles and the switches that matter most for them.', pageLink(ctx, 'onboarding.html', 'Run setup')));
+    const setup = el('div', { className: 'panel' }, field('Your roles', 'The short steps from the first install: your roles and the switches that matter most for them.', pageLink(ctx, 'onboarding.html', 'Run setup again')));
 
     const part = (title: string, hint: string | null, ...body: HTMLElement[]) => {
       const sec = el('section', { className: 'section' }, el('div', { className: 'section-head' }, el('h2', { className: 'label' }, title)));
@@ -695,7 +695,8 @@ export class Menu {
       part('This channel', null, channel),
       part('Emote providers', 'Order and badges are under Emotes and badges.', providers(ctx, false)),
       part('Compatibility', null, compat),
-      part('Links', null, links, about),
+      part('Links', null, links),
+      part('Help and about', null, about),
       part('What’s new', null, news),
       part('Setup', null, setup),
     ];

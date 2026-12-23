@@ -1,10 +1,10 @@
 // Compatibility: which other emote extensions are on the page (the page script looks for 7TV,
-// BetterTTV and FrankerFaceZ), what we leave to each of them, and the "Draw anyway" switch.
+// BetterTTV and FrankerFaceZ), what we leave to each of them, and the "Run alongside" switch.
 // The list of features is kept here rather than read from the features themselves, so the menu
 // script doesn't carry every feature's code; a test checks it against them.
 import type { Other } from '../features/types';
 import { type Settings, merge } from '../settings';
-import { DRAW_ANYWAY_HINT } from '../popup/model';
+import { RUN_ALONGSIDE, RUN_ALONGSIDE_HINT } from '../popup/model';
 import { el, toggle } from '../ui/dom';
 import type { ItemCtx } from './items';
 
@@ -46,10 +46,10 @@ export function compatSummary(found: readonly Other[] | null, s: Settings): stri
   if (found === null) return 'To check a page, open this menu on Twitch or Kick.';
   if (!found.length) return 'No other emote extension on this page. Everything is drawn by cyex.tv.';
   const names = found.map((o) => OTHER_LABEL[o]).join(', ');
-  return s.overrideOthers ? `${names} found. Draw anyway is on: cyex.tv draws everything too.` : `${names} found. What they do already is left to them.`;
+  return s.overrideOthers ? `${names} found. Run alongside is on: cyex.tv draws everything too.` : `${names} found. What they do already is left to them.`;
 }
 
-/** The Compatibility panel: per extension, found or not and what is left to it; then Draw anyway. */
+/** The Compatibility panel: per extension, found or not and what is left to it; then Run alongside. */
 export function compatItem(ctx: ItemCtx): HTMLElement {
   const s = ctx.settings();
   const found = ctx.others ? ctx.others() : null;
@@ -67,10 +67,10 @@ export function compatItem(ctx: ItemCtx): HTMLElement {
   }
   panel.append(
     toggle(
-      'Draw anyway',
+      RUN_ALONGSIDE,
       s.overrideOthers,
       (on) => void ctx.update(merge({ ...ctx.settings(), overrideOthers: on })),
-      DRAW_ANYWAY_HINT,
+      RUN_ALONGSIDE_HINT,
     ),
   );
   return panel;

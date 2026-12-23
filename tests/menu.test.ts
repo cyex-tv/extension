@@ -149,6 +149,23 @@ describe('the cyex.tv button', () => {
       s.stop();
     });
 
+    it('waits again for a bar that comes back later', async () => {
+      vi.useFakeTimers();
+      document.body.innerHTML = KICK_HEADER;
+      const s = startMenuButton(kick, document, () => {});
+      vi.advanceTimersByTime(HYDRATE_MS);
+      document.body.innerHTML = '';
+      vi.advanceTimersByTime(HYDRATE_MAX_MS * 2);
+      await flush();
+      document.body.innerHTML = KICK_HEADER;
+      await flush();
+      vi.advanceTimersByTime(RECHECK_MS + HYDRATE_MS);
+      expect(document.getElementById(BUTTON_ID)).toBeNull();
+      vi.advanceTimersByTime(HYDRATE_MAX_MS + HYDRATE_MS);
+      expect(document.getElementById(BUTTON_ID)).not.toBeNull();
+      s.stop();
+    });
+
     it('goes by the shape of the bar when nothing in it is known', () => {
       document.addEventListener(HYDRATED_EVENT, ready);
       document.body.innerHTML = KICK_HEADER;
@@ -349,7 +366,7 @@ describe('the dialog', () => {
   it('opens the welcome page through the background (a site page can’t)', async () => {
     const { sendMessage } = stubChrome();
     await openMenu({ opener });
-    [...shadow().querySelectorAll<HTMLButtonElement>('#page button')].find((b) => b.textContent === 'Run setup')!.click();
+    [...shadow().querySelectorAll<HTMLButtonElement>('#page button')].find((b) => b.textContent === 'Run setup again')!.click();
     expect(sendMessage).toHaveBeenCalledWith({ type: 'open-page', page: 'onboarding.html' });
   });
 
