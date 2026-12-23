@@ -87,8 +87,27 @@ type LexicalLike = {
 const isLexical = (v: unknown): v is LexicalLike =>
   typeof v === 'object' && v !== null && typeof (v as LexicalLike).update === 'function' && (v as LexicalLike)._nodes instanceof Map;
 
-/** Inserts the emote at the editor's caret (its end when it has none), then a space. */
-export function insertKickEmote(editor: LexicalLike, emote: { id: string; name: string }): boolean {
+/**
+ * Selects the `replace` characters before the caret (one of Kick's emotes counts as its name);
+ * false, with nothing changed, when they aren't there.
+ */
+function selectBack(state: NonNullable<LexicalLike['_pendingEditorState']>, sel: LexicalSelection, replace: number): boolean {
+  const from = sel.anchor;
+  const at = sel.focus;
+  if (!from?.set || !at || at.type !== 'text' || from.key !== at.key || from.offset !== at.offset) return false;
+  const more = replace - at.offset;
+  if (more > 0) {
+    const emote = state._nodeMap.get(at.key)?.getPreviousSibling?.();
+    const name = emote?.exportJSON?.().emoteName;
+    if (typeof name !== 'string' || name.length !== more) return false;
+    emote?.remove?.();
+  }
+  from.set(at.key, Math.max(0, -more), 'text');
+  return true;
+}
+
+/** Inserts the emote at the editor's caret (its end when it has none) in place of `replace` characters before it, then a space. */
+export function insertKickEmote(editor: LexicalLike, emote: { id: string; name: string }, replace = 0): boolean {
   const klass = editor._nodes.get('custom-emote')?.klass;
   if (typeof klass?.importJSON !== 'function') return false;
   let done = false;
@@ -98,11 +117,11 @@ export function insertKickEmote(editor: LexicalLike, emote: { id: string; name: 
       if (!state) return;
       if (!state._selection) state._nodeMap.get('root')?.selectEnd?.();
       const sel = state._selection;
-      if (!sel || typeof sel.insertNodes !== 'function') return;
+      if (!sel || typeof sel.insertNodes !== 'function' || (replace && !selectBack(state, sel, replace))) return;
       sel.insertNodes([klass.importJSON({ emoteId: emote.id, emoteName: emote.name, type: 'custom-emote', version: 1 })]);
       state._selection?.insertText(' ');
       done = true;
-    });
+    }, { discrete: replace > 0 });
   } catch {
     return false;
   }
@@ -126,18 +145,7 @@ export function insertKickText(editor: LexicalLike, text: string, spaced: boolea
       if (!sel || typeof sel.insertText !== 'function') return;
       const at = sel.focus;
       const node = at && state._nodeMap.get(at.key);
-      if (replace) {
-        const from = sel.anchor;
-        if (!from?.set || !at || at.type !== 'text' || from.key !== at.key || from.offset !== at.offset) return;
-        const more = replace - at.offset;
-        if (more > 0) {
-          const emote = node?.getPreviousSibling?.();
-          const name = emote?.exportJSON?.().emoteName;
-          if (typeof name !== 'string' || name.length !== more) return;
-          emote?.remove?.();
-        }
-        from.set(at.key, Math.max(0, -more), 'text');
-      }
+      if (replace && !selectBack(state, sel, replace)) return;
       let prev = '';
       if (spaced && at && node) {
         const text = (n?: LexicalNode | null) => n?.getTextContent?.() ?? '';
@@ -183,7 +191,7 @@ export function listenKickInsert(d: Document): () => void {
     const box = boxFor(e, d, '[data-testid="chat-input"][data-lexical-editor], #message-input[data-lexical-editor]');
     const editor = box ? (box as unknown as { __lexicalEditor?: unknown }).__lexicalEditor : null;
     if (!req || !isLexical(editor)) return;
-    if (req.emote ? insertKickEmote(editor, req.emote) : req.replace === 'all' ? setKickText(editor, req.text) : insertKickText(editor, req.text, req.spaced, req.replace)) e.preventDefault();
+    if (req.emote ? insertKickEmote(editor, req.emote, req.replace === 'all' ? 0 : req.replace) : req.replace === 'all' ? setKickText(editor, req.text) : insertKickText(editor, req.text, req.spaced, req.replace)) e.preventDefault();
   };
   d.addEventListener(INSERT_EVENT, on);
   return () => d.removeEventListener(INSERT_EVENT, on);

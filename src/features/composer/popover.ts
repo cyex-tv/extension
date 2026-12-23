@@ -19,8 +19,10 @@ export const POPOVER_CSS = `
 .item[aria-selected='true']{background:var(--cx-pick)}
 .item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;background:var(--hover)}
 .item:active,.x:active,.btn:not([disabled]):active{opacity:.6}
-.item img{height:24px;width:auto;max-width:48px;object-fit:contain;flex:none}
-.item .glyph{width:24px;text-align:center;font-size:18px;flex:none}
+/* One width for every picture, as wide as a wide emote: the names line up, before the pictures load too. */
+.item .pic{width:48px;height:24px;display:grid;place-items:center;flex:none}
+.item .pic img{height:24px;width:auto;max-width:48px;object-fit:contain}
+.item .glyph{font-size:18px}
 .item .note{margin-left:auto;color:var(--dim);font-size:11px;flex:none}
 .x{all:unset;box-sizing:border-box;width:28px;height:28px;display:grid;place-items:center;color:var(--dim);cursor:pointer;border-radius:var(--cx-r-c);flex:none}
 .x svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}

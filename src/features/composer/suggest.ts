@@ -1,6 +1,6 @@
 // Emote suggestions while typing (cyex deck and 7TV have them): after ":" and two letters (the
 // default), or for any word of three letters ("always"), a short list of matching emotes from
-// every provider, your aliases for them, and emoji when asked. Up and Down choose, Tab or Enter
+// every provider and the site's own, your aliases for them, and emoji when asked. Up and Down choose, Tab or Enter
 // put it in, Esc closes; the pointer works too. The message box keeps the focus throughout.
 // Matching is "starts with" (default) or "includes"; names that start with it come first.
 import type { Emote } from '../../providers/types';
@@ -12,12 +12,13 @@ import type { Feature, FeatureContext } from '../types';
 import { SPACE, caretOf, replaceBefore } from './editor';
 import { EMOJI } from './emoji';
 import { type EmoteAlias, type LocalLists, localLists } from './lists';
+import { type OwnEmote, insertOwn, ownEmotes, ownPicture } from './own-emotes';
 import { type Popover, openPopover, place } from './popover';
 
 export const SUGGEST_MAX = 8;
 const HOST_ID = 'cyextv-suggest';
 
-export type Suggestion = { label: string; insert: string; emote?: Emote; glyph?: string; note: string };
+export type Suggestion = { label: string; insert: string; emote?: Emote; own?: OwnEmote; glyph?: string; note: string };
 
 /** The word being typed, as a query: null when nothing should be suggested. */
 export function queryOf(word: string, mode: ColonMode): { query: string; colon: boolean } | null {
@@ -29,10 +30,13 @@ export function queryOf(word: string, mode: ColonMode): { query: string; colon: 
 
 const matches = (name: string, q: string, match: MatchMode) => (match === 'includes' ? name.toLowerCase().includes(q) : name.toLowerCase().startsWith(q));
 
-/** Suggestions for `query`: names starting with it first, then shorter ones, then A to Z; at most SUGGEST_MAX. */
+/**
+ * Suggestions for `query`: names starting with it first, then shorter ones; at most SUGGEST_MAX. The
+ * site's subscriber emotes come last while you aren't known to subscribe, and say so.
+ */
 export function suggestions(
   query: string,
-  o: { emotes: readonly Emote[]; aliases: readonly EmoteAlias[]; emoji: boolean; match: MatchMode; colon: boolean },
+  o: { emotes: readonly Emote[]; own?: readonly OwnEmote[]; aliases: readonly EmoteAlias[]; emoji: boolean; match: MatchMode; colon: boolean },
 ): Suggestion[] {
   const q = query.toLowerCase();
   if (!q) return [];
@@ -44,14 +48,24 @@ export function suggestions(
       if (e && matches(a.alias, q, o.match)) out.push({ label: a.alias, insert: e.name, emote: e, note: `${e.name}, your alias` });
     }
   }
-  for (const e of o.emotes) if (matches(e.name, q, o.match)) out.push({ label: e.name, insert: e.name, emote: e, note: PROVIDER_LABEL[e.provider] });
+  // One entry per name: the site's own emote is what chat shows for it, unless you can't use it.
+  const own = o.own?.filter((e) => matches(e.name, q, o.match)) ?? [];
+  const site = new Set(own.filter((e) => !e.locked).map((e) => e.name));
+  const ours = new Set<string>();
+  for (const e of o.emotes) {
+    if (site.has(e.name) || !matches(e.name, q, o.match)) continue;
+    ours.add(e.name);
+    out.push({ label: e.name, insert: e.name, emote: e, note: PROVIDER_LABEL[e.provider] });
+  }
+  for (const e of own) if (!ours.has(e.name)) out.push({ label: e.name, insert: e.name, own: e, note: e.note });
   // Emoji only after a colon: in "always" mode plain words would fill the list with them.
   if (o.emoji && o.colon) for (const [code, glyph] of EMOJI) if (matches(code, q, o.match)) out.push({ label: `:${code}:`, insert: glyph, glyph, note: 'Emoji' });
   const starts = (s: Suggestion) => (s.label.replace(/^:/, '').toLowerCase().startsWith(q) ? 0 : 1);
+  const locked = (s: Suggestion) => (s.own?.locked ? 1 : 0);
   // Stable sort: within a tie the provider order of the index stays.
   return out
     .map((s, i) => ({ s, i }))
-    .sort((a, b) => starts(a.s) - starts(b.s) || a.s.label.length - b.s.label.length || a.i - b.i)
+    .sort((a, b) => locked(a.s) - locked(b.s) || starts(a.s) - starts(b.s) || a.s.label.length - b.s.label.length || a.i - b.i)
     .slice(0, SUGGEST_MAX)
     .map((x) => x.s);
 }
@@ -83,7 +97,8 @@ export function emoteSuggest(lists: LocalLists = localLists): Feature {
     const caret = box ? caretOf(ctx.doc, box) : null;
     close();
     if (!box || !caret || caret.before.split(SPACE).pop() !== typed) return;
-    replaceBefore(ctx.doc, box, caret, typed.length, `${s.insert} `);
+    if (s.own) insertOwn(ctx, box, caret, typed.length, s.own);
+    else replaceBefore(ctx.doc, box, caret, typed.length, `${s.insert} `);
   };
 
   const draw = (box: HTMLElement) => {
@@ -100,18 +115,21 @@ export function emoteSuggest(lists: LocalLists = localLists): Feature {
       li.id = `cyextv-suggest-${i}`;
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', String(i === pickIndex));
-      if (s.emote) {
+      const pic = doc.createElement('span');
+      pic.className = 'pic';
+      li.append(pic);
+      if (s.emote || s.own) {
         const img = doc.createElement('img');
-        const still = s.emote.animated && ctx!.settings.animations !== 'on' && s.emote.stills?.length ? s.emote.stills : s.emote.images;
-        img.src = cdnUrl(still[0]!.url);
+        const still = s.emote?.animated && ctx!.settings.animations !== 'on' && s.emote.stills?.length ? s.emote.stills : s.emote?.images;
+        img.src = still ? cdnUrl(still[0]!.url) : ownPicture(ctx!, s.own!.id);
         img.alt = '';
         img.loading = 'lazy';
-        li.append(img);
+        pic.append(img);
       } else if (s.glyph) {
         const g = doc.createElement('span');
         g.className = 'glyph';
         g.textContent = s.glyph;
-        li.append(g);
+        pic.append(g);
       }
       const name = doc.createElement('span');
       name.textContent = s.label;
@@ -138,7 +156,7 @@ export function emoteSuggest(lists: LocalLists = localLists): Feature {
     const mods = ctx.settings.emoteFx.modifiers ? modifierSuggestions(word, (n) => ctx!.index.find(n)) : null;
     const q = mods ? null : queryOf(word, c.colon);
     if (!q && !mods) return close();
-    shown = mods ?? suggestions(q!.query, { emotes: ctx.index.all(), aliases: ctx.settings.emoteFx.aliases ? lists.aliases.list() : [], emoji: c.emoji, match: c.match, colon: q!.colon });
+    shown = mods ?? suggestions(q!.query, { emotes: ctx.index.all(), own: ownEmotes(ctx), aliases: ctx.settings.emoteFx.aliases ? lists.aliases.list() : [], emoji: c.emoji, match: c.match, colon: q!.colon });
     if (!shown.length) return close();
     typed = word;
     pickIndex = 0;

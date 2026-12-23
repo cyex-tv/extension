@@ -15,11 +15,11 @@ export function readInsert(detail: unknown): InsertRequest | null {
     const v: unknown = JSON.parse(detail);
     if (typeof v !== 'object' || v === null) return null;
     const { text, spaced, replace, emote } = v as Record<string, unknown>;
+    const rep = replace === 'all' ? 'all' : typeof replace === 'number' && Number.isInteger(replace) && replace > 0 && replace <= MAX_INSERT ? replace : 0;
     if (typeof emote === 'object' && emote !== null) {
       const { id, name } = emote as Record<string, unknown>;
-      return typeof id === 'string' && /^\d{1,20}$/.test(id) && typeof name === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(name) ? { text: '', spaced: true, replace: 0, emote: { id, name } } : null;
+      return typeof id === 'string' && /^\d{1,20}$/.test(id) && typeof name === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(name) ? { text: '', spaced: true, replace: rep === 'all' ? 0 : rep, emote: { id, name } } : null;
     }
-    const rep = replace === 'all' ? 'all' : typeof replace === 'number' && Number.isInteger(replace) && replace > 0 && replace <= MAX_INSERT ? replace : 0;
     if (typeof text !== 'string' || text.length > MAX_INSERT || /[\r\n]/.test(text) || (text.length === 0 && rep !== 'all')) return null;
     return { text, spaced: spaced === true, replace: rep };
   } catch {
@@ -34,9 +34,9 @@ export function askInsert(doc: Document, field: HTMLElement, text: string, space
   return !field.dispatchEvent(new Ev(INSERT_EVENT, { detail: JSON.stringify({ text, spaced, replace }), bubbles: true, cancelable: true }));
 }
 
-/** True when Kick's editor took the emote (as an emote, with a space after it). */
-export function askEmote(doc: Document, field: HTMLElement, id: string, name: string): boolean {
+/** True when Kick's editor took the emote (as an emote, with a space after it), in place of the `replace` characters before the caret. */
+export function askEmote(doc: Document, field: HTMLElement, id: string, name: string, replace = 0): boolean {
   if (!field.hasAttribute('data-lexical-editor')) return false;
   const Ev = (doc.defaultView?.CustomEvent ?? CustomEvent) as typeof CustomEvent;
-  return !field.dispatchEvent(new Ev(INSERT_EVENT, { detail: JSON.stringify({ emote: { id, name } }), bubbles: true, cancelable: true }));
+  return !field.dispatchEvent(new Ev(INSERT_EVENT, { detail: JSON.stringify({ emote: { id, name }, ...(replace ? { replace } : {}) }), bubbles: true, cancelable: true }));
 }
