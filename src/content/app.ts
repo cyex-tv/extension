@@ -420,7 +420,10 @@ export class App {
     );
   }
 
-  /** Loads that failed (`global:<provider>` or `channel:<provider>`), tried again until they answer. */
+  /**
+   * Loads that failed, tried again until they answer: `global:<provider>`, `channel:<provider>`,
+   * `catalog` (badges and paints) and `switched` (the global set after a switch).
+   */
   private failed = new Set<string>();
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retries = 0;
@@ -448,7 +451,7 @@ export class App {
     this.retryTimer = setTimeout(() => void this.retry(), wait * (0.8 + Math.random() * 0.4));
   }
 
-  /** Asks only the providers that failed again. */
+  /** Asks again only for what failed. */
   private async retry() {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
@@ -457,12 +460,13 @@ export class App {
     const on = this.enabled();
     const of = (kind: string) => on.filter((id) => this.failed.has(`${kind}:${id}`));
     const [globals, channels, ch] = [of('global'), of('channel'), this.channel];
+    const [catalog, switched] = [this.failed.has('catalog'), this.failed.has('switched')];
     this.failed.clear();
-    const globalsDone = this.loadGlobals(globals);
+    const othersDone = Promise.all([this.loadGlobals(globals), catalog && this.loadCatalog(true), switched && this.reloadCyexGlobal()]);
     const sets = () => `${this.channelSets.get('7tv')?.setId} ${this.channelSets.get('cyextv')?.setId}`;
     const before = sets();
     if (ch && channels.length && (await this.loadChannel(ch, false, channels)) && sets() !== before) this.watchLive(ch);
-    await globalsDone;
+    await othersDone;
     if (!this.failed.size) this.retries = 0;
   }
 
@@ -1056,14 +1060,14 @@ export class App {
     const looks = this.cyexLooks;
     if (!looks) return;
     try {
-      const catalog = await loadCatalog(this.deps.fetch, fresh);
+      const catalog = await this.orRetry('catalog', () => loadCatalog(this.deps.fetch, fresh), () => !this.stopped && this.cyexLooks === looks);
       if (!catalog || this.stopped || this.cyexLooks !== looks) return;
       const known = looks.setCatalog(catalog);
       // Chatters on screen before the catalog arrived show nothing yet; draw them now.
       const onScreen = [...this.doc.querySelectorAll<HTMLElement>('[data-cyextv-uid]')].map((m) => m.dataset.cyextvUid ?? '');
       this.relook([...new Set([...known, ...onScreen])]);
     } catch {
-      // The next refresh or event tries again.
+      // Tried again soon (`orRetry`).
     }
   }
 
@@ -1122,12 +1126,12 @@ export class App {
   private async reloadCyexGlobal() {
     if (!this.enabled().includes('cyextv')) return;
     try {
-      const set = await PROVIDERS.cyextv.global(this.deps.fetch, true);
+      const set = await this.orRetry('switched', () => PROVIDERS.cyextv.global(this.deps.fetch, true));
       if (this.stopped) return;
       this.globals.set('cyextv', set);
       this.setsArrived();
     } catch {
-      // The next switch, resync or reload tries again.
+      // Tried again soon (`orRetry`).
     }
   }
 

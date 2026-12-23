@@ -358,6 +358,26 @@ describe('the app', () => {
     expect(names[0]!.hasAttribute('title')).toBe(false);
   });
 
+  it('asks for the catalog again soon when it couldn’t be read', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = row('1', 'lumen');
+    let down = true;
+    const answer = answers();
+    const fetch = async (url: string) => {
+      if (down && url.endsWith('/v1/cosmetics')) throw new Error('503');
+      return answer(url);
+    };
+    const app = new App({ site, fetch, settings: quiet, sockets: null });
+    app.start();
+    await settleAll();
+    const name = document.querySelector<HTMLElement>('.chat-author__display-name')!;
+    expect(name.dataset.cyextvPaint).toBeUndefined();
+    down = false;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(name.dataset.cyextvPaint).toBe('cyextv:P1');
+    app.stop();
+  });
+
   it('leaves a name’s own title alone (Kick’s is the login the adapter reads)', async () => {
     vi.useFakeTimers();
     document.body.innerHTML = row('1', 'lumen').replace('class="chat-author__display-name"', 'class="chat-author__display-name" title="lumen"');
