@@ -3,6 +3,7 @@
 // kick.com drew it (names made up). The composer's own markup wasn't captured: it is a guess.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
+import { EMOTE_CLASS } from '../src/chat/render';
 import { inlineReply } from '../src/features/actions/reply';
 import { emoteMenu } from '../src/features/composer';
 import { chatBox, readNotice } from '../src/features/composer/box';
@@ -103,6 +104,73 @@ describe('the card of Kick’s own emotes', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(card()).toBeNull();
     expect(document.activeElement).toBe(input());
+  });
+
+  const key = (el: Element, k: string, init: KeyboardEventInit = {}) => {
+    const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
+    el.dispatchEvent(e);
+    return e;
+  };
+  /** Ours and one of Kick's own, in one line. */
+  const OURS = `<span class="${EMOTE_CLASS}" data-name="catJAM" data-provider="7tv" data-id="abc"><img alt="catJAM" src="x.webp"></span>`;
+  const TAB_STOPS = 'button, input, a[href], [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+  const name = () => q<HTMLButtonElement>('#chatroom-messages button');
+  const marked = () => [...document.querySelectorAll<HTMLElement>('[data-cyextv-key]')];
+
+  it('walks a line’s emotes with the arrows, without adding a Tab stop', () => {
+    page(message(0, 'viewer1', `${OURS} hi ${EMOTE}`) + message(1, 'viewer2'));
+    start(emoteClick(), context(site));
+    const stops = document.querySelectorAll(TAB_STOPS).length;
+    expect(marked()).toHaveLength(0);
+    name().focus();
+    // Only the focused line is touched.
+    expect(marked().map((el) => [el.getAttribute('tabindex'), el.getAttribute('role'), el.getAttribute('aria-label')])).toEqual([
+      ['-1', 'button', 'catJAM'],
+      ['-1', 'button', 'goldKEKW'],
+    ]);
+    expect(document.querySelectorAll(TAB_STOPS)).toHaveLength(stops);
+    const [ours, own] = marked();
+    key(name(), 'ArrowRight');
+    expect(document.activeElement).toBe(ours);
+    key(ours!, 'ArrowRight');
+    expect(document.activeElement).toBe(own);
+    key(own!, 'ArrowLeft');
+    key(ours!, 'ArrowLeft');
+    expect(document.activeElement).toBe(name());
+  });
+
+  it.each(['Enter', ' '])('opens the card with %j and gives focus back to the emote on Escape or Close', (press) => {
+    page(message(0, 'viewer1', `${OURS} hi ${EMOTE}`));
+    start(emoteClick(), context(site));
+    name().focus();
+    expect(marked()).toHaveLength(2);
+    for (const emote of marked()) {
+      emote.focus();
+      expect(key(emote, press).defaultPrevented).toBe(true);
+      expect(card()!.getAttribute('aria-label')).toBe(emote.getAttribute('aria-label'));
+      key(document.activeElement!, 'Escape');
+      expect(card()).toBeNull();
+      expect(document.activeElement).toBe(emote);
+      key(emote, press);
+      card()!.querySelector<HTMLButtonElement>('.cx-dismiss')!.click();
+      expect(document.activeElement).toBe(emote);
+    }
+  });
+
+  it('leaves the mouse as it was, and takes its attributes back when stopped', () => {
+    page(message(0, 'viewer1'));
+    const f = start(emoteClick(), context(site));
+    name().focus();
+    const img = q('#chatroom-messages img');
+    expect(img.hasAttribute('tabindex')).toBe(true);
+    img.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(img.hasAttribute('tabindex')).toBe(false);
+    expect(img.hasAttribute('role')).toBe(false);
+    name().blur();
+    name().focus();
+    f.stop!();
+    expect(marked()).toHaveLength(0);
+    expect(img.hasAttribute('tabindex')).toBe(false);
   });
 
   it('inserts it as an emote, or as its code when the editor won’t take it', () => {

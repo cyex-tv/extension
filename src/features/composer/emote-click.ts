@@ -12,6 +12,10 @@ const TOAST_ID = 'cyextv-toast';
 /** On the page while our card is open, so the site's own emote tooltip stays out of the way. */
 const OPEN = 'cyextvEmoteCard';
 const TOAST_MS = 1400;
+/** On an emote we made focusable for the keyboard. */
+const KEY = 'data-cyextv-key';
+const KEY_ATTRS = [KEY, 'tabindex', 'role', 'aria-label'];
+const TWITCH_EMOTE = /^https:\/\/static-cdn\.jtvnw\.net\/emoticons\/v[12]\/([\w-]+)\//;
 const CSS = `#${TOAST_ID}{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:2147483646;padding:6px 10px;border:1px solid #43454d;border-radius:3px;background:#26272c;color:#e8e8ea;font:600 12px/1.4 'IBM Plex Sans','Segoe UI',system-ui,sans-serif;pointer-events:none}`;
 
 /** One of the site's own emotes (not drawn by us), as the card shows it. */
@@ -185,7 +189,7 @@ export function emoteClick(): Feature {
     if (!target && ctx.site.platform === 'twitch' && ctx.settings.chat.emoteClick === 'card') {
       const img = e.target.closest('button,[data-a-target="emote-name"]')?.querySelector('img') ?? e.target;
       if (img instanceof HTMLImageElement && img.alt && img.closest(selector)) {
-        const id = /^https:\/\/static-cdn\.jtvnw\.net\/emoticons\/v[12]\/([\w-]+)\//.exec(img.src)?.[1];
+        const id = TWITCH_EMOTE.exec(img.src)?.[1];
         if (id) {
           own = { id, provider: 'twitch', big: siteEmoteUrl(id, 2, ctx.settings.animations !== 'on') };
           ownName = img.alt;
@@ -204,6 +208,71 @@ export function emoteClick(): Feature {
     if (mode === 'insert') insert(name);
     else if (mode === 'copy') copy(name);
     else if (mode === 'card') show(ctx, target, name, own);
+  };
+
+  // Keyboard: emotes are never Tab stops (a busy chat has hundreds). Only the line that has focus
+  // gets its emotes made focusable; the arrows walk them, Enter or Space does what a click does.
+  const lines = () => ctx!.site.messageSelector + ', .cyextv-uc-row';
+  /** A line's emotes in reading order, made focusable on the way. */
+  function reachable(line: Element): HTMLElement[] {
+    const { site, settings } = ctx!;
+    const found: HTMLElement[] = [];
+    for (const el of line.querySelectorAll<HTMLElement>(`.${EMOTE_CLASS}, img`)) {
+      let name: string | undefined;
+      if (el.classList.contains(EMOTE_CLASS)) name = el.dataset.name;
+      else if (settings.chat.emoteClick === 'card' && !el.closest(`.${EMOTE_CLASS}`)) {
+        name = site.nativeEmote?.(el)?.name;
+        if (!name && site.platform === 'twitch' && TWITCH_EMOTE.test((el as HTMLImageElement).src)) name = (el as HTMLImageElement).alt;
+      }
+      if (!name) continue;
+      if (!el.hasAttribute(KEY)) {
+        el.setAttribute(KEY, '');
+        el.setAttribute('tabindex', '-1');
+        el.setAttribute('role', 'button');
+        el.setAttribute('aria-label', name);
+      }
+      found.push(el);
+    }
+    return found;
+  }
+  const unmark = (el: Element) => KEY_ATTRS.forEach((a) => el.removeAttribute(a));
+  /** What had focus in a line before the arrows moved onto its emotes. */
+  let walkedFrom: HTMLElement | null = null;
+  const onFocus = (e: FocusEvent) => {
+    const line = e.target instanceof Element ? e.target.closest(lines()) : null;
+    if (line) reachable(line);
+  };
+  // A mouse press never focuses an emote: clicking stays as it was.
+  const onPress = (e: MouseEvent) => {
+    const el = e.target instanceof Element ? e.target.closest(`[${KEY}]`) : null;
+    if (el) unmark(el);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const at = e.target;
+    if (!ctx || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !(at instanceof HTMLElement)) return;
+    const press = e.key === 'Enter' || e.key === ' ';
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (press && at.hasAttribute(KEY)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) at.click();
+      return;
+    }
+    if (!step || at.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) return;
+    const line = at.closest(lines());
+    if (!line) return;
+    const emotes = reachable(line);
+    const index = emotes.indexOf(at);
+    let next: HTMLElement | undefined;
+    if (index >= 0) next = emotes[index + step] ?? (step < 0 && walkedFrom && line.contains(walkedFrom) ? walkedFrom : undefined);
+    else if (step > 0) {
+      next = emotes.find((el) => at.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (next) walkedFrom = at;
+    }
+    if (!next) return;
+    e.preventDefault();
+    e.stopPropagation();
+    next.focus();
   };
 
   return {
@@ -236,17 +305,26 @@ html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card[data-site="kick"
 .cyextv-emote-card[data-site="kick"] .cx-emote-actions > *{flex:1 0 auto;text-align:center;white-space:nowrap}
 html[data-cyextv-emote-card] [data-radix-popper-content-wrapper]:has([role="tooltip"]){display:none!important}
 ${c.site.nativeEmote && c.settings.chat.emoteClick === 'card' ? `${c.site.messageSelector} [data-emote-id]{cursor:pointer}` : ''}
-:is(${c.site.messageSelector},.cyextv-uc-row) .${EMOTE_CLASS}{cursor:pointer}`;
+:is(${c.site.messageSelector},.cyextv-uc-row) .${EMOTE_CLASS}{cursor:pointer}
+[${KEY}]:focus-visible{outline:2px solid currentColor;outline-offset:1px}`;
       c.doc.head.append(style);
       c.doc.addEventListener('keydown', escape, true);
       c.doc.defaultView?.addEventListener('resize', close);
       c.doc.addEventListener('click', onClick, true);
+      c.doc.addEventListener('keydown', onKey, true);
+      c.doc.addEventListener('focusin', onFocus);
+      c.doc.addEventListener('mousedown', onPress, true);
     },
     stop() {
       close();
       ctx?.doc.removeEventListener('keydown', escape, true);
       ctx?.doc.defaultView?.removeEventListener('resize', close);
       ctx?.doc.removeEventListener('click', onClick, true);
+      ctx?.doc.removeEventListener('keydown', onKey, true);
+      ctx?.doc.removeEventListener('focusin', onFocus);
+      ctx?.doc.removeEventListener('mousedown', onPress, true);
+      ctx?.doc.querySelectorAll(`[${KEY}]`).forEach(unmark);
+      walkedFrom = null;
       ctx?.doc.getElementById(TOAST_ID)?.remove();
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = null;
