@@ -90,8 +90,12 @@ export interface Site {
   page?: Readonly<Record<PagePart, HideSelectors>>;
   /** Pictures of people streamer mode hides, on a site without `page`. */
   avatars?: HideSelectors;
-  /** Whether a message is a line of a past broadcast's or clip's chat replay (Twitch only). */
+  /** Whether a message is a line of a past broadcast's or clip's chat replay. */
   replay?(message: Element): boolean;
+  /** Whether the page is a past broadcast's or clip's: no live room to join there. */
+  replayPage?(doc: Document): boolean;
+  /** The message's ID and when it was sent (ms), on a site whose page script also hands over the messages not drawn (Kick). */
+  sent?(message: Element): { id: string; at: number } | null;
   // Lighter chat and deck parity (optional: a site without them falls back or skips the feature).
   /**
    * The parts of the page that hold chat lines (the live list with what sits around it, a replay

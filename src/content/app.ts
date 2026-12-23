@@ -16,6 +16,7 @@ import { CyexCosmetics, type PaintCss, USERS_MAX, loadCatalog, lookupUsers, pain
 import { CosmeticsLive } from '../live/cosmetics';
 import { isActive, placeMotion, setPaused } from '../chat/motion';
 import type { ModifierMode } from '../chat/modifiers';
+import { type Heard, type HeardLog, heardInfo, heardOn, listenHeard } from './heard';
 import { UsageCounter } from './usage';
 import { EMOTE_CLASS, STYLES, type RenderOptions, renderEmotes, textOf } from '../chat/render';
 import { dropParts, followNode, isSiteText, restoreWords, siteWrote, unswap } from '../chat/text';
@@ -25,12 +26,12 @@ import { EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, cyexChannel, chatterS
 import type { EmoteSet, FetchJson, ProviderId } from '../providers/types';
 import { FEATURES } from '../features/index';
 import { EMOTE_CHANGES_EVENT, emoteChange } from '../features/emotes/changes';
-import { type Feature, type FeatureContext, type Other, shouldRun } from '../features/types';
+import { type Feature, type FeatureContext, type MessageInfo, type Other, shouldRun } from '../features/types';
 import type { Settings } from '../settings';
 import { twitchChatCss, twitchLayoutCss } from '../sites/twitch-appearance';
 import { kickCss } from '../sites/kick-appearance';
 import { siteLook } from '../ui/site-tokens';
-import type { Channel, Site } from '../sites/index';
+import { type Channel, type Site, loginFromPath } from '../sites/index';
 
 /** The waits before asking a provider that didn't answer again; the last one repeats. */
 const RETRY_MS = [5_000, 15_000, 60_000, 300_000];
@@ -39,6 +40,8 @@ const FIRST_BATCH_MS = 250;
 const NEXT_BATCH_MS = 1500;
 /** Messages waiting for the next flush, at most (a hidden tab can go long without one). */
 export const PENDING_MAX = 500;
+/** Messages heard of that a new App goes through again, for the features' logs. */
+const HEARD_AGAIN = 500;
 /** Chatters remembered as recently asked about (personal emotes, cyex.tv looks), at most; the oldest go. */
 export const SEEN_MAX = 5000;
 /** cyex deck's badge spec asks for every 30 minutes; BTTV's and FFZ's lists change as rarely. */
@@ -516,8 +519,13 @@ export class App {
     if (this.deps.local) this.usage?.watch(ch, this.deps.local,
       this.settings.shareEmoteCounts ? () => this.channel === ch && !this.stopped &&
         !!this.channelSets.get('cyextv')?.emotes.length && !!this.deps.site.chatRoots?.(this.doc).length &&
-        !/^\/(videos|clip)\//.test(this.doc.location?.pathname ?? '') : undefined);
+        !this.replayPage() : undefined);
     this.channelLoad = this.afterChannel(ch);
+  }
+
+  /** A past broadcast or a clip: nothing there is live. */
+  private replayPage(): boolean {
+    return this.deps.site.replayPage?.(this.doc) ?? /^\/(videos|clip)\//.test(this.doc.location?.pathname ?? '');
   }
 
   private clearPersonal() {
@@ -577,7 +585,7 @@ export class App {
     const cyex = setOf('cyextv');
     if (!this.presence && (ch.platform === 'twitch' || ch.platform === 'kick') && this.settings.sevenPresence && this.seventvLooks &&
         !this.disabledHere() && !this.doc.documentElement.dataset.cyextvOthers?.split(',').includes('7tv') &&
-        !/^\/(videos|clip)\//.test(this.doc.location?.pathname ?? '')) {
+        !this.replayPage()) {
       this.presence = new SevenPresence(this.doc, ch.id, this.deps.fetch, () => this.deps.site.self(this.doc), this.now, ch.platform);
     }
     const seven = setOf('7tv');
@@ -886,6 +894,47 @@ export class App {
     return printedEarlier(this.deps.site.siteTime?.(message)?.textContent ?? '', new Date(now));
   }
 
+  /** The messages of this page known without their lines (Kick), or null. */
+  private heard: HeardLog | null = null;
+  private unhear: (() => void) | null = null;
+
+  /** Not of the chat we just left. */
+  private ofThisChat(m: Heard): boolean {
+    return m.channel === (this.channel?.login ?? loginFromPath(this.doc.location?.pathname ?? ''));
+  }
+
+  /** Each message once through the features that want them all; a hidden one stops there, as its line does. */
+  private hear(messages: Iterable<Heard>) {
+    if (this.stopped || this.disabledHere()) return;
+    const wants = this.running.filter((f) => f.heard || f.words);
+    if (!wants.length) return;
+    for (const m of messages) {
+      if (!this.ofThisChat(m)) continue;
+      const info = heardInfo(m);
+      for (const f of wants) {
+        if (f.heard && guard(f, () => f.heard!(info)) === false) break;
+        if (!f.words) continue;
+        const said = (text: string) => guard(f, () => f.words!(text, info)) ?? text;
+        const text = said(info.text);
+        if (text === info.text) continue;
+        info.text = text;
+        info.parts = info.parts?.map((p) => (p.emote ? p : { ...p, text: said(p.text) }));
+      }
+    }
+  }
+
+  /** The features started over: their logs are filled again. What was news then is not news now (`at`). */
+  private hearAgain() {
+    if (this.heard) this.hear(this.heard.latest(HEARD_AGAIN));
+  }
+
+  /** The words a deleted line had, as `prepare` would have left them. */
+  private wordsOf(m: Heard | undefined, info: MessageInfo) {
+    const said = (text: string) => this.running.reduce((t, f) => (f.words ? (guard(f, () => f.words!(t, info)) ?? t) : t), text);
+    info.parts = m?.parts.map((p) => (p.emote ? p : { ...p, text: said(p.text) })) ?? [];
+    info.text = m ? heardInfo(m).text : '';
+  }
+
   /** Rewrites one message's emotes and adds its sender's badges; queues the sender for a personal-set lookup. */
   process(message: Element) {
     if (this.stopped || this.disabledHere()) return;
@@ -905,14 +954,26 @@ export class App {
     if ((fresh || again) && !replay) restoreWords(message);
     // Earlier lines we drew from the chat history count like the backlog at load: never news; so
     // do old lines the site draws again (Kick, scrolling back up).
-    if (!arrived.has(message)) arrived.set(message, message.hasAttribute('data-cyextv-history') || this.deps.site.redrawn?.(message) || this.fromBacklog(message) ? 0 : this.now());
-    const info = { sender: sender ?? null, login: fresh || again || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? featureText(body) : '', at: arrived.get(message)! };
+    const tag = this.deps.site.sent?.(message) ?? null;
+    const heard = tag ? this.heard?.get(tag.id) : undefined;
+    if (!arrived.has(message)) {
+      const old = message.hasAttribute('data-cyextv-history') || this.deps.site.redrawn?.(message);
+      arrived.set(message, old ? 0 : (heard?.at ?? (this.fromBacklog(message) ? 0 : this.now())));
+    }
+    const info: MessageInfo = { sender: sender ?? null, login: fresh || again || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? featureText(body) : '', at: arrived.get(message)! };
+    if (tag) Object.assign(info, { id: heard?.id ?? tag.id, sent: tag.at });
+    if (heard ? this.ofThisChat(heard) : !tag && this.heard?.covers(this.channel?.login)) info.told = true;
+    else if (tag && fresh && !replay) this.heard?.sawLine(tag.id);
+    // Kick's note in place of a deleted message isn't what they wrote.
+    const removed = !!tag && (fresh || again) && !replay && !!this.deps.site.deletedNotice(message);
+    if (removed) info.deleted = true;
     // The page bridge can attach the sender ID a frame after the text.
     // Presence consumes a pending local send only once, even on redraw.
     if (sender && !replay) this.presence?.message(info.login, sender, info.at);
     if (fresh && replay) this.seen.add(message);
     else if (fresh) {
       this.seen.add(message);
+      if (removed) this.wordsOf(heard, info);
       let changed = false;
       for (const f of this.running) {
         if (!f.prepare) continue;
@@ -921,10 +982,11 @@ export class App {
         if (r === true) changed = true;
       }
       // A feature rewrote the words: later features should judge what is shown.
-      if (changed && body) info.text = featureText(body);
+      if (changed && body && !removed) info.text = featureText(body);
     } else if (again) {
       // Ignored and cleaned like the first ones, but no second alert.
-      info.text = body ? featureText(body) : '';
+      if (removed) this.wordsOf(heard, info);
+      else info.text = body ? featureText(body) : '';
       for (const f of this.running) if (f.prepare && guard(f, () => f.prepare!(message, info)) === false) return;
     }
     if (sender) {
@@ -1233,6 +1295,18 @@ export class App {
     this.doc.documentElement.dataset.cyextvCorners = this.settings.corners;
     this.styleAppearance();
     this.startFeatures();
+    if (this.deps.site.sent) {
+      this.heard = heardOn(this.doc).log;
+      this.hearAgain();
+      this.unhear = listenHeard(this.doc, this.now, ({ heard, deleted }) => {
+        // As for the lines: the channel first.
+        void this.syncChannel().then(() => {
+          this.hear(heard);
+          if (this.stopped || this.disabledHere()) return;
+          for (const m of deleted) for (const f of this.running) if (f.unsaid) guard(f, () => f.unsaid!(heardInfo(m)));
+        });
+      });
+    }
     const style = this.doc.createElement('style');
     style.id = 'cyextv-styles';
     style.textContent = this.deps.site.platform === 'kick' ? STYLES + KICK_BADGE_CSS : STYLES;
@@ -1432,6 +1506,7 @@ export class App {
         return;
       }
       this.startFeatures();
+      this.hearAgain();
       const lines = this.deps.site.messages(this.doc);
       for (const m of lines) this.seen.delete(m);
       // These lines were counted for emote use when they came; judging them again isn't a new use.
@@ -1464,6 +1539,7 @@ export class App {
       this.presence = null;
       this.live?.stop();
       this.startFeatures();
+      this.hearAgain();
       // Providers load on their own; the channel (and so chat) doesn't wait for them.
       void this.loadGlobals();
       if (!this.stopped) await this.syncChannel().catch((e) => console.warn('[cyex.tv]', e));
@@ -1514,6 +1590,8 @@ export class App {
     this.usage?.stop();
     this.stopped = true;
     this.bySender.clear();
+    this.unhear?.();
+    this.unhear = null;
     this.drawTicket++;
     this.drawing.clear();
     delete this.doc.documentElement.dataset.cyextvCorners;

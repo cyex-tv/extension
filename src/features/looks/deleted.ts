@@ -1,18 +1,20 @@
 // Deleted messages: keeps each message's text, and when the site swaps it for its own notice,
 // shows the kept text again in the chosen style. React's nodes are only hidden, never removed.
-import { EMOTE_CLASS } from '../../chat/render';
+// A line drawn after its message was deleted (Kick draws rows afresh when you scroll) never had the
+// text: there it comes with the message (`info.parts`), when the site's data still has it.
+import { EMOTE_CLASS, renderEmotes } from '../../chat/render';
 import { Handover } from '../handover';
-import type { Feature, FeatureContext } from '../types';
+import type { Feature, FeatureContext, MessageInfo } from '../types';
 
 const KEPT = 'cyextv-kept';
 /** The copies, and the ones shown on deleted lines: the site no longer has those words. */
 const handover = new Handover<{ kept: WeakMap<Element, Element>; shown: { notice: Element; parts: Element[] }[] }>();
 
 export function deletedCss(style: 'strike' | 'faded' | 'hidden'): string {
-  const base = '[data-cyextv-deleted-placeholder]{display:none!important}.cyextv-deleted-note{margin-left:4px;font-size:.85em;color:color-mix(in srgb,currentColor 55%,transparent)}';
+  const base = '.cyextv-kept [data-emote-id]>img{display:inline-block;height:calc(1em*28/13);width:auto;vertical-align:middle;margin:0 1px}[data-cyextv-deleted-placeholder]{display:none!important}.cyextv-deleted-note{margin-left:4px;font-size:.85em;color:color-mix(in srgb,currentColor 55%,transparent)}';
   if (style === 'hidden') return `${base}.cyextv-deleted{display:none!important}`;
   if (style === 'faded') return `${base}.cyextv-deleted{opacity:.4}`;
-  return `${base}.${KEPT}{color:color-mix(in srgb,currentColor 55%,transparent);text-decoration:line-through}.${KEPT} .${EMOTE_CLASS}{opacity:.5}`;
+  return `${base}.${KEPT}{color:color-mix(in srgb,currentColor 55%,transparent);text-decoration:line-through}.${KEPT} :is(.${EMOTE_CLASS},[data-emote-id]){opacity:.5}`;
 }
 
 export function deleted(): Feature {
@@ -34,13 +36,50 @@ export function deleted(): Feature {
     const clone = kept.get(message);
     const notice = ctx.site.deletedNotice(message);
     if (!clone || !notice || notice.closest(`.${KEPT}`)) return;
+    bringBack(message, notice, ctx.doc.adoptNode(clone));
+  };
+
+  const bringBack = (message: Element, notice: Element, words: Element) => {
+    if (!ctx) return;
     const wrap = ctx.doc.createElement('span');
     wrap.className = KEPT;
-    wrap.append(ctx.doc.adoptNode(clone));
+    wrap.append(words);
+    // Kick tells a moderator how it went right after the words ("(Deleted)", "(Banned)").
+    if (ctx.site.platform === 'kick' && notice.nextElementSibling?.matches('span.font-semibold')) return show(message, notice, [wrap]);
     const note = ctx.doc.createElement('span');
     note.className = 'cyextv-deleted-note';
     note.textContent = '(deleted)';
     show(message, notice, [wrap, note]);
+  };
+
+  /** A line that was deleted before it was drawn. */
+  const drawnDeleted = (message: Element, info: MessageInfo) => {
+    const notice = ctx?.site.deletedNotice(message);
+    if (!ctx || !notice) return;
+    // Struck through by the site: the words are there. Or nobody knows them: the notice stays.
+    if (notice.matches('.line-through') || !info.parts?.length) {
+      message.setAttribute('data-cyextv-deleted', '');
+      message.classList.add('cyextv-deleted');
+      return;
+    }
+    const { doc, site, index, settings } = ctx;
+    const words = doc.createElement('span');
+    for (const p of info.parts) {
+      if (!p.emote) {
+        words.append(p.text);
+        continue;
+      }
+      const emote = doc.createElement('span');
+      emote.dataset.emoteId = p.emote;
+      emote.dataset.emoteName = p.text;
+      const img = doc.createElement('img');
+      img.src = `https://files.kick.com/emotes/${p.emote}/fullsize`;
+      img.alt = p.text;
+      emote.append(img);
+      words.append(emote);
+    }
+    renderEmotes(words, (w) => index.find(w, info.sender ?? undefined), site.skip, { animations: settings.animations, tooltips: settings.tooltips });
+    bringBack(message, notice, words);
   };
 
   const show = (message: Element, notice: Element, parts: Element[]) => {
@@ -57,7 +96,7 @@ export function deleted(): Feature {
     if (list === watched) return;
     observer?.disconnect();
     watched = list;
-    if (list) observer?.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    if (list) observer?.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-cyextv-removed'] });
   };
 
   return {
@@ -94,9 +133,10 @@ export function deleted(): Feature {
       watch();
     },
     // After emotes are drawn, so the kept copy shows them.
-    message(message) {
+    message(message, info) {
       if (!ctx || message.hasAttribute('data-cyextv-deleted')) return;
       if (!watched?.isConnected) watch();
+      if (info.deleted) return drawnDeleted(message, info);
       const body = ctx.site.body(message);
       if (!body) return;
       store ??= ctx.doc.implementation.createHTMLDocument('');

@@ -15,7 +15,10 @@
 //   extensions found: 7tv, bttv, ffz), `data-cyextv-role` (Twitch: broadcaster, mod or none in this chat);
 // - chat replay lines (past broadcasts, clips): `data-cyextv-uid`, and on <html> the video owner's
 //   `data-cyextv-channel` and `data-cyextv-channel-login`;
-// - Kick: <html> `data-cyextv-self` (the signed-in name, from Kick's own user endpoint);
+// - Kick: <html> `data-cyextv-self` (the signed-in name, from Kick's own user endpoint), on rows
+//   `data-cyextv-sent` (when, and the message's ID), `data-cyextv-replay` (a past broadcast's or
+//   clip's chat) and `data-cyextv-removed` (deleted), and while the content script asks, every
+//   message Kick holds, drawn or not (./kick-feed.ts);
 // - only while the content script asks (`data-cyextv-want-stats` on <html>, the stats overlay):
 //   `data-cyextv-player-stats`, numbers read from Twitch's player once a second.
 import {
@@ -42,6 +45,7 @@ import {
   twitchViewerRole,
   twitchViewerId,
 } from './react';
+import { listenKickFeed } from './kick-feed';
 import { listenProfiles } from './card-profile';
 import { listen } from './modlogs';
 import { listenInsert, listenKickInsert } from './insert';
@@ -249,6 +253,7 @@ if (kick) {
     flush();
   });
   void kickSelf(html);
+  listenKickFeed(document);
 } else watchTwitch();
 tagIn(document);
 meta();

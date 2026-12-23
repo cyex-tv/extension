@@ -11,6 +11,13 @@ export const INBOX_FLUSH_MS = 1000;
  */
 export const inboxed = new WeakSet<Element>();
 
+/** The same for messages without a line, by ID; the oldest go. */
+export const heardListed = new Set<string>();
+export function noteListed(id: string): void {
+  heardListed.add(id);
+  if (heardListed.size > 1000) heardListed.delete(heardListed.values().next().value!);
+}
+
 export type Mention = { platform: 'twitch' | 'kick'; channel: string; login: string; text: string; at: number };
 
 const isMention = (m: unknown): m is Mention => {
