@@ -140,6 +140,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     if (!d) return;
     d.querySelectorAll('.cyextv-protected-action').forEach(el => el.classList.remove('cyextv-protected-action'));
     d.querySelectorAll(`[${MOD}], [data-cyextv-pin], [${BAR}], .cyextv-mod-flag, .cyextv-mod-slide, .${NOTE}`).forEach((n) => n.remove());
+    d.querySelectorAll('[data-cyextv-pinnable]').forEach((n) => n.removeAttribute('data-cyextv-pinnable'));
     d.querySelectorAll(`[${CARDED}], [${FLAG}], [data-cyextv-sliding]`).forEach((n) => {
       n.removeAttribute(CARDED);
       n.removeAttribute(FLAG);
@@ -267,7 +268,10 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const login = ctx.site.login(msg);
     if (!login || !validLogin(platform(), login)) return;
     // Pin is a message action. Even a moderator's own line can be pinned.
-    if (pinTemplate && ctx.site.body(msg) && !ctx.site.replay?.(msg)) msg.append(pinTemplate.cloneNode(true));
+    if (pinTemplate && ctx.site.body(msg) && !ctx.site.replay?.(msg)) {
+      msg.append(pinTemplate.cloneNode(true));
+      msg.setAttribute('data-cyextv-pinnable', ''); // For the styles: cheaper than `:has()` on every row.
+    }
     if (!template || protectedLogin(login, ctx.site.badges(msg))) return;
     const slot = ctx.site.timeSlot(msg);
     if (!slot) return;

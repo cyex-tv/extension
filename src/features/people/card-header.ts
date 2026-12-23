@@ -153,19 +153,30 @@ const ACTION = '.viewer-card :is(' + [
   'div:has(> div > [data-a-target="usercard-whisper-button"]) button:is([class*="ScButtonIcon"],[aria-label*="more" i])',
 ].join(',') + '):not([hidden],[aria-hidden="true"])';
 
-export const HEADER_CSS = `
-.viewer-card-header__banner:has(.cyextv-tools){position:relative;box-sizing:border-box;min-height:80px!important;height:auto!important;padding-bottom:29px!important}
-.viewer-card-header__background:has(.cyextv-tools),.viewer-card-header__overlay:has(.cyextv-tools){height:auto!important;min-height:80px!important}
-.viewer-card-layer:has(.viewer-card){z-index:20!important}
+/** Our own parts of a card's header, the same on both sites. */
+export const LAYER_CSS = `
 .cyextv-card-roles{display:flex;gap:3px;margin:2px 0;max-width:100%;overflow:hidden}
 .cyextv-card-roles .cyextv-cf-chip{font:600 11px/16px system-ui;background:#18181bd9;color:#efeff1;padding:0 4px;border:1px solid #ffffff38;border-radius:3px;white-space:nowrap}
-.viewer-card-header__display-name:has(.cyextv-identity){display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:0!important;height:auto!important}
 .cyextv-identity{display:flex;align-items:flex-start;flex-direction:column;max-width:100%}
 .cyextv-identity:empty{display:none}
 .cyextv-paint-hint{display:block;margin:2px 0;max-width:155px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:3px;background-size:cover;color:white;font:600 11px/19px system-ui;padding:0 6px;text-shadow:0 1px 3px #000;box-shadow:inset 0 0 0 20px #0005}
 .cyextv-tools svg.cyextv-seven-logo,.cyextv-pic-switch svg.cyextv-seven-logo{width:16px;height:13px;stroke:none;fill:currentColor}
 .cyextv-badge-tip{position:fixed;z-index:2147482999;background:#343436;border:1px solid #ffffff24;box-shadow:0 4px 14px #0005;box-sizing:border-box;width:max-content;max-width:min(260px,100vw - 8px);border-radius:3px;padding:7px 9px;color:#c5c5ca;pointer-events:none;text-align:left;font:12px/1.45 system-ui;overflow:hidden;overflow-wrap:anywhere}
 .cyextv-badge-tip strong{display:block;color:#efeff1;font-size:13px}
+.cyextv-tools{position:absolute;right:8px;bottom:4px;display:flex;align-items:center;gap:1px;z-index:2}
+.cyextv-name-copy,.cyextv-tools :is(button,a),.cyextv-pic-switch{display:grid;place-items:center;width:20px;height:21px;padding:0;border:0;background:transparent;color:#efeff1;font:600 11px/1 sans-serif;cursor:pointer;border-radius:3px;text-decoration:none}
+.cyextv-tools :is(button,a):hover,.cyextv-pic-switch:hover{color:white;background:#ffffff30}
+.cyextv-tools :is(button,a):focus-visible,.cyextv-pic-switch:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.cyextv-pic-switch svg,.cyextv-name-copy svg,.cyextv-tools svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.cyextv-streamer-avatars :is(.cyextv-picture,.cyextv-pic-switch){display:none!important}
+`;
+
+/** Around Twitch's own card. Never on Kick: its many `:has()` rules would be worked out for every chat row. */
+export const HEADER_CSS = `
+.viewer-card-header__banner:has(.cyextv-tools){position:relative;box-sizing:border-box;min-height:80px!important;height:auto!important;padding-bottom:29px!important}
+.viewer-card-header__background:has(.cyextv-tools),.viewer-card-header__overlay:has(.cyextv-tools){height:auto!important;min-height:80px!important}
+.viewer-card-layer:has(.viewer-card){z-index:20!important}
+.viewer-card-header__display-name:has(.cyextv-identity){display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:0!important;height:auto!important}
 .viewer-card .cyextv-native-badges button{cursor:default}
 .viewer-card .cyextv-badge-more{display:none!important}
 ${slimScroll(':is(.viewer-card,[data-a-target="viewer-card"],[data-test-selector="viewer-card"],.viewer-card :is(.cyextv-native-badges,:has(> .cyextv-native-badges)))')}
@@ -175,17 +186,11 @@ ${slimScroll(':is(.viewer-card,[data-a-target="viewer-card"],[data-test-selector
 .viewer-card-header__banner:has(.cyextv-tools) .viewer-card-header__display-name{min-width:0}
 .viewer-card-header__banner:has(.cyextv-tools) h4{margin:0!important;display:flex;align-items:center;gap:4px}
 .viewer-card-header__banner:has(.cyextv-tools) h4 a{max-width:188px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.cyextv-tools{position:absolute;right:8px;bottom:4px;display:flex;align-items:center;gap:1px;z-index:2}
-.cyextv-name-copy,.cyextv-tools :is(button,a),.cyextv-pic-switch{display:grid;place-items:center;width:20px;height:21px;padding:0;border:0;background:transparent;color:#efeff1;font:600 11px/1 sans-serif;cursor:pointer;border-radius:3px;text-decoration:none}
-.cyextv-tools :is(button,a):hover,.cyextv-pic-switch:hover{color:white;background:#ffffff30}
-.cyextv-tools :is(button,a):focus-visible,.cyextv-pic-switch:focus-visible{outline:2px solid currentColor;outline-offset:1px}
-.cyextv-pic-switch svg,.cyextv-name-copy svg,.cyextv-tools svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
 .tw-avatar:has(.cyextv-picture){position:relative}
 .tw-avatar .cyextv-picture{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;pointer-events:none}
 .viewer-card-header__banner .cyextv-pic-switch{position:absolute;top:46px;left:46px;width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;aspect-ratio:1;box-sizing:border-box;padding:0!important;background:#18181be8;border:1px solid #ffffff50;z-index:3;font-size:10px}
 .viewer-card-header__banner .cyextv-pic-switch svg{width:11px;height:11px}
 .viewer-card-header__banner .cyextv-pic-switch::after{content:"";position:absolute;inset:-4px}
-.cyextv-streamer-avatars :is(.cyextv-picture,.cyextv-pic-switch){display:none!important}
 .viewer-card-header__display-name a.cyextv-card-painted,.viewer-card.cyextv-log-paint .cyextv-uc-name{background-image:var(--cx-art);background-size:var(--cx-size,cover);background-repeat:var(--cx-repeat,no-repeat);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:var(--cx-ink);filter:var(--cx-shadow);font-weight:700}
 .viewer-card:has([data-cyextv-cardfacts]) .viewer-card-drag-cancel:has(button img[src*="/badges/v1/"]) > div{padding:4px 9px!important}
 .viewer-card .cyextv-native-badges{display:flex!important;flex-wrap:wrap;gap:3px!important;height:auto!important;margin:2px 0!important}

@@ -26,7 +26,7 @@ import { EMOTE_CHANGES_EVENT, emoteChange } from '../features/emotes/changes';
 import { type Feature, type FeatureContext, type Other, shouldRun } from '../features/types';
 import type { Settings } from '../settings';
 import { twitchChatCss, twitchLayoutCss } from '../sites/twitch-appearance';
-import { kickChatCss } from '../sites/kick-appearance';
+import { kickCss } from '../sites/kick-appearance';
 import type { Channel, Site } from '../sites/index';
 
 const PERSONAL_BATCH_MS = 400;
@@ -275,8 +275,8 @@ export class App {
       ? ''
       : platform === 'twitch'
         ? [twitchLayoutCss(this.settings), this.channel ? twitchChatCss(this.settings) : ''].filter(Boolean).join('\n')
-        : platform === 'kick' && this.channel
-          ? kickChatCss(this.settings)
+        : platform === 'kick'
+          ? kickCss(this.settings)
           : '';
     if (!css) {
       this.appearanceStyle?.remove();

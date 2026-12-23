@@ -26,12 +26,14 @@ button:hover { color: var(--color-fill-button-icon-hover, currentColor); }
   border-radius: var(--border-radius-medium, 4px); font-size: 13px; font-weight: 600; line-height: 1.2; padding: 3px 6px; }
 `;
 
-// Kick's top bar: larger, softer icon buttons in the bar's own text colour.
+// Kick's top bar: its links and its search button are 48px high with 12px corners, 16px apart, and grow a
+// little under the pointer (measured on kick.com 2026/12/23). In Sharp our button follows its neighbours.
 const KICK_CSS = `
-:host { display: flex; align-items: center; flex: none; position: relative; }
-button { --hover: color-mix(in srgb, currentColor 12%, transparent); --active: color-mix(in srgb, currentColor 20%, transparent);
-  width: 36px; height: 36px; border-radius: 4px; color: inherit; }
-.tip { top: calc(100% + 6px); background: CanvasText; color: Canvas; border-radius: 4px; font-size: 13px; font-weight: 600; line-height: 1.2; padding: 4px 8px; }
+:host { display: flex; align-items: center; flex: none; position: relative; margin-inline-end: 16px; }
+button { --hover: var(--edge-color-state-hovered, color-mix(in srgb, currentColor 5%, transparent)); --active: color-mix(in srgb, currentColor 12%, transparent);
+  width: 48px; height: 48px; border-radius: var(--radius-xl, 12px); color: var(--edge-color-surface-fg-default, currentColor); outline-offset: 2px; transition: scale .4s cubic-bezier(.2, .8, .2, 1); }
+.tip { top: calc(100% + 4px); background: #232729; color: #fff; border-radius: var(--edge-radius-md, 8px); font-size: 12px; font-weight: 600; line-height: 1.2; padding: 6px 10px; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { button:hover { scale: 1.06; } }
 `;
 
 const BASE_CSS = `
@@ -57,7 +59,7 @@ export function menuButton(doc: Document, platform: Site['platform'], onpress: (
   button.type = 'button';
   button.setAttribute('aria-label', BUTTON_LABEL);
   button.setAttribute('aria-haspopup', 'dialog');
-  button.append(hollowMark(doc, 20));
+  button.append(hollowMark(doc, 20, platform === 'kick'));
   const tip = doc.createElement('span');
   tip.className = 'tip';
   tip.setAttribute('aria-hidden', 'true');

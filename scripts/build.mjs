@@ -5,8 +5,9 @@
 //   npm run build            both browsers
 //   npm run build -- chrome  one
 //   npm run build -- beta    the nightly beta ("cyex.tv beta", installs next to the store build) into dist/<browser>-beta
+//   npm run build -- dev     Chrome only, into dist/chrome-dev (or CYEX_TV_DEV_OUT): reloads itself when a new build lands there
 //   CYEX_TV_API=http://localhost:8787 npm run build -- beta   a beta that talks to a local API or the website's mock
-import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,6 +35,8 @@ const STATIC = ['src/popup/popup.html', 'src/popup/popup.css', 'src/options/opti
 const args = process.argv.slice(2);
 const targets = args.filter((t) => t === 'chrome' || t === 'firefox');
 const beta = args.includes('beta');
+const dev = args.includes('dev') ? String(Date.now()) : '';
+if (dev && beta) throw new Error('dev and beta are different builds: pick one');
 const api = (process.env.CYEX_TV_API ?? '').replace(/\/+$/, '');
 if (api && !beta) throw new Error('CYEX_TV_API is only for beta builds: CYEX_TV_API=... npm run build -- beta');
 if (api && !/^(http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?|https:\/\/[a-z0-9.-]+(:\d{1,5})?)$/.test(api)) {
@@ -41,8 +44,8 @@ if (api && !/^(http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?|https:\/\/[a-z0-9.-]
 }
 const version = beta ? `${pkg.version}.${buildNumber()}` : pkg.version;
 
-for (const target of targets.length ? targets : ['chrome', 'firefox']) {
-  const out = join(root, 'dist', beta ? `${target}-beta` : target);
+for (const target of dev ? ['chrome'] : targets.length ? targets : ['chrome', 'firefox']) {
+  const out = join(root, 'dist', beta ? `${target}-beta` : dev ? `${target}-dev-build` : target);
   await rm(out, { recursive: true, force: true });
   for (const [name, entry] of [...Object.entries(ENTRIES), ...Object.entries(MODULES)]) {
     const format = name in MODULES ? 'es' : 'iife';
@@ -50,7 +53,7 @@ for (const target of targets.length ? targets : ['chrome', 'firefox']) {
       root,
       configFile: false,
       logLevel: 'warn',
-      define: { __TARGET__: JSON.stringify(target), __CYEXTV_API__: JSON.stringify(api) },
+      define: { __TARGET__: JSON.stringify(target), __CYEXTV_API__: JSON.stringify(api), __DEV_BUILD__: JSON.stringify(dev) },
       build: {
         outDir: out,
         emptyOutDir: false,
@@ -80,6 +83,15 @@ for (const target of targets.length ? targets : ['chrome', 'firefox']) {
   const licence = join(root, 'LICENSE');
   if (existsSync(licence)) await copyFile(licence, join(out, 'LICENSE'));
   await verify(out);
+  if (dev) {
+    // Finished files go over the loaded ones, the stamp last: a half-written build is never picked up.
+    const live = resolve(process.env.CYEX_TV_DEV_OUT ?? join(root, 'dist', 'chrome-dev'));
+    await cp(out, live, { recursive: true });
+    await writeFile(join(live, 'build.txt'), dev);
+    await rm(out, { recursive: true, force: true });
+    console.log(`built ${live} (${version}, dev ${dev})`);
+    continue;
+  }
   console.log(`built dist/${beta ? `${target}-beta` : target} (${version}${api ? `, API ${api}` : ''})`);
 }
 

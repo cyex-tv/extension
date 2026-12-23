@@ -664,7 +664,7 @@ describe('line looks', () => {
       expect(pointer).not.toContain('opacity:.8;pointer-events:auto');
       expect(pointer).toContain(`${button} > svg{opacity:.8}`);
       const text = site === kick ? ' > div:not(.cyextv-context)' : '';
-      expect(touch).toContain(`${site.messageSelector}:has(button[data-cyextv-reply-action])${text}{padding-inline-end:40px}`);
+      expect(touch).toContain(`${site.messageSelector}[data-cyextv-answerable]${text}{padding-inline-end:40px}`);
       f.stop!();
     }
   });
@@ -673,7 +673,7 @@ describe('line looks', () => {
     const f = inlineReply();
     f.start!(ctx(twitch));
     const sheet = document.head.querySelector('style')!.textContent!;
-    expect(sheet).toContain(`@layer base{:where(${twitch.messageSelector}:has(button[data-cyextv-reply-action])){position:relative}}`);
+    expect(sheet).toContain(`@layer base{:where(${twitch.messageSelector}[data-cyextv-answerable]){position:relative}}`);
     expect(sheet).toContain('background:rgb(52,52,60)');
     expect(sheet).toContain(`.tw-root--theme-light ${twitch.messageSelector} button[data-cyextv-reply-action]{background:rgb(228,228,229)}`);
     expect(sheet).toContain('button[data-cyextv-reply-action]:hover{background:color-mix(in srgb,currentColor 14%,rgb(52,52,60))}');

@@ -5,6 +5,8 @@ import type { Feature, FeatureContext } from '../types';
 // across wrapped lines, and let Twitch decide which messages can receive replies.
 const NATIVE = ':is(button[data-a-target="chat-reply-button"],button[data-test-selector="chat-reply-button"],button[aria-label^="Click to reply" i])';
 const BUTTON = 'button[data-cyextv-reply-action]';
+/** On a line that has our button: a plain attribute, since `:has()` is worked out again for every new row. */
+const ANSWERABLE = 'data-cyextv-answerable';
 
 // The row's hover colour under the button, opaque so text doesn't show through: Kick's, and
 // Twitch's translucent hover over its dark and light chat.
@@ -22,7 +24,7 @@ ${line} ${BUTTON}:focus-visible{outline:2px solid currentColor}
   // shows it, so there the line's text stops short of the corner instead.
   const under = twitch ? UNDER.twitchDark : UNDER.kick;
   // The pin button has the top right corner; on touch the text stops short of both.
-  const pinned = `${line}:has(> [data-cyextv-pin])`;
+  const pinned = `${line}[data-cyextv-pinnable]`;
   // Twitch pads the line itself; on Kick the row is the virtualiser's, so its block is padded.
   const text = twitch ? '' : ' > div:not(.cyextv-context)';
   // The button itself is opaque, so the text it sits over never shows through; only the arrow is dimmed.
@@ -34,15 +36,15 @@ ${line} ${BUTTON} > svg{opacity:.8}
 ${line} ${BUTTON}:hover > svg{opacity:1}
 `;
   const touch = `${line} ${BUTTON}{background:none;opacity:1;width:24px;height:24px}
-${line}:has(${BUTTON})${text}{padding-inline-end:40px}
-${pinned}:has(${BUTTON})${text}{padding-inline-end:68px}`;
+${line}[${ANSWERABLE}]${text}{padding-inline-end:40px}
+${pinned}[${ANSWERABLE}]${text}{padding-inline-end:68px}`;
   if (twitch) {
     const can = `:has(${NATIVE}:enabled:not([aria-disabled="true"]))`;
     // Layered, so a position the site gives its line wins.
-    return `${look}@layer base{:where(${line}:has(${BUTTON})){position:relative}}
+    return `${look}@layer base{:where(${line}[${ANSWERABLE}]){position:relative}}
 ${corner}.tw-root--theme-light ${line} ${BUTTON}{background:${UNDER.twitchLight}}
 .tw-root--theme-light ${line} ${BUTTON}:hover{background:color-mix(in srgb,currentColor 14%,${UNDER.twitchLight})}
-${line}:has(${BUTTON}) ${NATIVE}{display:none!important}
+${line}[${ANSWERABLE}] ${NATIVE}{display:none!important}
 ${line}${can} ${BUTTON}{visibility:visible;opacity:0;pointer-events:none}
 ${line}:is(:hover,:focus-within)${can} ${BUTTON}{opacity:1;pointer-events:auto}
 @media(hover:none){${touch}
@@ -55,7 +57,7 @@ ${line}${can} ${BUTTON}{opacity:1;pointer-events:auto}}
   return `${look}${corner}${line} ${BUTTON}{visibility:visible;opacity:0;pointer-events:none}
 ${line}:is(:hover,:focus-within) ${BUTTON}{opacity:1;pointer-events:auto}
 ${line} ${BUTTON}:hover{opacity:1}
-${line}:has(${BUTTON}) button:is([aria-label="Reply" i],[title="Reply" i]):not([data-cyextv],[data-prevent-expand]){display:none!important}
+${line}[${ANSWERABLE}] button:is([aria-label="Reply" i],[title="Reply" i]):not([data-cyextv],[data-prevent-expand]){display:none!important}
 @media(hover:none){${touch}
 ${line} ${BUTTON}{pointer-events:auto}}
 `;
@@ -123,11 +125,15 @@ export function inlineReply(): Feature {
       if (!template || !ctx || !line.matches(ctx.site.messageSelector) || line.querySelector(BUTTON)) return;
       // Rows without a sender (dividers, notices) have nobody to answer.
       if (ctx.site.platform !== 'twitch' && !ctx.site.login(line)) return;
-      ctx.site.body(line)?.after(template.cloneNode(true));
+      const body = ctx.site.body(line);
+      if (!body) return;
+      body.after(template.cloneNode(true));
+      line.setAttribute(ANSWERABLE, '');
     },
     stop() {
       ctx?.doc.removeEventListener('click', click, true);
       ctx?.doc.querySelectorAll(BUTTON).forEach((b) => b.remove());
+      ctx?.doc.querySelectorAll(`[${ANSWERABLE}]`).forEach((l) => l.removeAttribute(ANSWERABLE));
       style?.remove();
       template = ctx = style = null;
     },

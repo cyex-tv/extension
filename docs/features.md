@@ -251,7 +251,11 @@ In **Users → Usercard**, Profile pictures tries cyex.tv and then 7TV. The pict
 
 Under **Emotes and badges → Providers**, enable Satorino to show equipped badges from the public feed. 7TV images use cdn.7tv.app unless you select the cdn.lilb.dev mirror. Twitch viewers can opt in to 7TV presence with 7TV cosmetics enabled. It requests cosmetics privately on join and publishes presence after you chat. The official 7TV extension takes priority for presence when detected.
 
-Under **Extension → Look**, Rounded keeps Twitch’s native corners and rounds the extension controls by default. Sharp gives the extension and Twitch smaller corners across navigation, avatars, cards, search, menus and chat. The Twitch accent setting recolors the brand palette, including buttons, links, selected tabs and Creator Dashboard controls. You can also round the chat buttons in Rounded mode. Changes take effect without a reload. On Kick (2026/12/22) the same switches reach its chat: Sharp gives rows, the message box, chat buttons and the user card 3px corners, and the accent recolours Kick's brand buttons, send, Follow and the message box's focus ring. Rounded with the switches off leaves Kick as it is.
+Under **Extension → Look**, Rounded keeps Twitch’s native corners and rounds the extension controls by default. Sharp gives the extension and Twitch smaller corners across navigation, avatars, cards, search, menus and chat. The Custom accent setting recolors the brand palette, including buttons, links, selected tabs and Creator Dashboard controls. You can also round the chat buttons in Rounded mode. Changes take effect without a reload. On Kick (2026/12/23) the same switches reach the whole site through Kick's own size and colour variables: Sharp gives 3px corners to the player, cards, menus, avatars, buttons and chat (dots, switches and the player in theatre mode stay as they are), and the accent takes the place of Kick's green everywhere but its logo. Rounded with the switches off leaves Kick as it is.
+
+### Cost on a busy chat
+
+Browsers work out `:has()` and partial class matches (`[class*=…]`) again for each new chat row. So rules for one site are never loaded on the other, and a row that holds one of our buttons carries an attribute (`data-cyextv-answerable`, `data-cyextv-pinnable`) instead of being matched with `:has()`. Keep it that way for anything that runs on a chat page.
 
 ### Zero-width emotes
 

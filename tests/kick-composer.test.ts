@@ -282,7 +282,7 @@ describe('inline reply on Kick', () => {
     // Over the line's corner, out of the text: a nearly full line never wraps it onto a blank line of its own.
     expect(css).toMatch(/\[data-index\] button\[data-cyextv-reply-action\]\{[^}]*position:absolute/);
     // Beside a moderator's Pin button (top right), not on it.
-    expect(css).toContain(':has(> [data-cyextv-pin]) button[data-cyextv-reply-action]{inset-inline-end:40px}');
+    expect(css).toContain('[data-cyextv-pinnable] button[data-cyextv-reply-action]{inset-inline-end:40px}');
     f.stop!();
     running.pop();
     expect(ours()).toBeNull();
