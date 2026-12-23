@@ -168,6 +168,18 @@ describe('scroll marks pick up rows marked later', () => {
   });
 });
 
+describe('scroll marks on a chat that already has highlights', () => {
+  it('give rows marked before they started a tick, with no new line', async () => {
+    chatList().insertAdjacentHTML('beforeend', '<div class="user-notice-line" data-cyextv-hl="sub">Sub: ivy</div>');
+    const f = scrollMarks();
+    f.start!(fctx());
+    await settle();
+    expect(ticks()).toHaveLength(1);
+    expect(ticks()[0]!.getAttribute('aria-label')).toBe('Sub');
+    f.stop!();
+  });
+});
+
 describe('scroll marks when the site swaps its list', () => {
   it('drop the old list’s ticks without a new message, and watch the new list', async () => {
     const f = scrollMarks();

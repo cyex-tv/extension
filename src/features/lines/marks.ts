@@ -133,6 +133,8 @@ export function scrollMarks(): Feature {
       });
       lines.observe(parent, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['data-cyextv-hl'] });
     }
+    // Rows marked before we watched (notices named while starting, or a list we just moved to).
+    for (const row of [...list.querySelectorAll('[data-cyextv-hl]')].slice(-MARKS_MAX)) mark(row);
     return true;
   };
 
