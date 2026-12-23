@@ -5,13 +5,14 @@
 //
 // An entry is `{ type, id, data }`: `message` (data: Kick's message), `divider` (put before the
 // first live message, so what comes ahead of it is history), gifts, moderator actions.
-import { FEED_EVENT, FEED_MAX, FEED_TEXT_MAX, type FeedItem, WANT_FEED } from '../sites/kick-feed';
-import { badgeList, climb, idText, isProps } from './react';
+import { loginFromPath } from '../sites/index';
+import { FEED_EVENT, FEED_MAX, FEED_TEXT_MAX, type FeedItem, TAG_EVENT, WANT_FEED } from '../sites/kick-feed';
+import { badgeList, climb, idText, isProps, tagKickLine } from './react';
 
 type Entry = Record<string, unknown>;
 
-/** IDs remembered, at most; well over what Kick keeps itself. */
-const IDS_MAX = 5000;
+/** IDs remembered, at most: more than Kick keeps itself, fewer than the content script does, so what is forgotten here is still known there. */
+export const IDS_MAX = 1800;
 const ID = /^[\w-]{1,64}$/;
 
 /** The list component's messages, and the channel they are of. React keeps two versions of a component; either can be the newer. */
@@ -21,7 +22,14 @@ export function kickEntries(list: Element): { channel: string; versions: unknown
     const other = fiber.alternate?.memoizedProps;
     return isProps(other) && Array.isArray(other.messages) && other.messages !== p.messages ? [p.messages, other.messages] : [p.messages];
   });
-  const channel = climb(list, 12, (p) => (typeof p.channelSlug === 'string' ? p.channelSlug.toLowerCase() : null));
+  // On a switch one version can still name the last channel: the page's address decides.
+  const here = loginFromPath(list.ownerDocument.location?.pathname ?? '');
+  const channel = climb(list, 12, (p, fiber) => {
+    if (typeof p.channelSlug !== 'string') return null;
+    const other = fiber.alternate?.memoizedProps;
+    const now = p.channelSlug.toLowerCase();
+    return isProps(other) && typeof other.channelSlug === 'string' && other.channelSlug.toLowerCase() === here ? here : now;
+  });
   return versions && channel ? { channel, versions } : null;
 }
 
@@ -83,9 +91,12 @@ export class KickFeed {
       unread = true;
       if (e.type === 'divider') old = true;
       if (e.type !== 'message' || !isProps(e.data)) continue;
+      const notes = isProps(e.data.ui_metadata) ? e.data.ui_metadata : {};
+      // A past broadcast's or clip's chat.
+      if (typeof notes.adjusted_timestamp === 'number') continue;
       const m = item(e.data);
       if (!m) continue;
-      const deleted = isProps(e.data.ui_metadata) && !!e.data.ui_metadata.deleted;
+      const deleted = !!notes.deleted;
       const known = this.ids.get(m.id);
       if (known !== undefined) {
         old = true;
@@ -158,11 +169,19 @@ export function listenKickFeed(doc: Document, every = 500): () => void {
     timer = setInterval(attach, every);
     attach();
   };
+  // A row drawn in a list we haven't found yet: tagged, and its message handed over, before it counts by itself.
+  const tag = (e: Event) => {
+    if (!(e.target instanceof Element) || !e.target.closest('#chatroom-messages')) return;
+    tagKickLine(e.target);
+    if (feed) attach();
+  };
+  doc.addEventListener(TAG_EVENT, tag);
   const wanted = new MutationObserver(follow);
   wanted.observe(html, { attributes: true, attributeFilter: [WANT_FEED] });
   follow();
   return () => {
     wanted.disconnect();
+    doc.removeEventListener(TAG_EVENT, tag);
     observer.disconnect();
     if (timer) clearInterval(timer);
     feed = null;

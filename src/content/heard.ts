@@ -9,7 +9,7 @@ import { FEED_EVENT, type FeedItem, type FeedPart, WANT_FEED, feedParts, readFee
 export const HEARD_MAX = 2000;
 
 /** One message as heard; `at` as in MessageInfo (0: it came with the chat). */
-export type Heard = FeedItem & { channel: string; at: number; parts: FeedPart[] };
+export type Heard = FeedItem & { channel: string; at: number; parts: FeedPart[]; /** The features had it: the first time it can be news. */ passed?: true };
 
 export class HeardLog {
   private all = new Map<string, Heard>();
@@ -25,6 +25,11 @@ export class HeardLog {
   /** The latest `n`, oldest first. */
   latest(n: number): Heard[] {
     return [...new Set(this.all.values())].slice(-n);
+  }
+
+  /** All of one channel, oldest first. */
+  of(channel: string): Heard[] {
+    return this.latest(HEARD_MAX).filter((m) => m.channel === channel);
   }
 
   /** Whether the feed works in this channel: a line without an ID is no message of its own then. */

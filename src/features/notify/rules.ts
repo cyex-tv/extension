@@ -5,6 +5,8 @@
 import type { NotifySettings } from '../../settings';
 
 export const CHANNEL_LOGIN = /^[a-z0-9_]{2,25}$/;
+/** Kick's channel addresses have a hyphen where the name has an underscore. */
+const KICK_CHANNEL = /^[a-z0-9_-]{2,40}$/;
 /** One mention notification per chat this often, at most; the rest still show in chat. */
 export const MENTION_GAP_MS = 10_000;
 /** A channel seen live within this long isn't news when it shows up again. */
@@ -31,7 +33,7 @@ export function readNotifyRequest(raw: unknown): NotifyRequest | null {
   if (o.kind === 'bell') return typeof o.count === 'number' && Number.isInteger(o.count) && o.count > 0 && o.count < 1000 ? { kind: 'bell', count: o.count } : null;
   const channel = typeof o.channel === 'string' ? o.channel.toLowerCase() : '';
   const text = typeof o.text === 'string' ? clean(o.text, TEXT_MAX) : '';
-  if (!CHANNEL_LOGIN.test(channel)) return null;
+  if (!(o.platform === 'kick' ? KICK_CHANNEL : CHANNEL_LOGIN).test(channel)) return null;
   if (o.kind === 'live') return o.platform === 'twitch' ? { kind: 'live', platform: 'twitch', channel, text } : null;
   if ((o.kind !== 'mention' && o.kind !== 'highlight') || (o.platform !== 'twitch' && o.platform !== 'kick')) return null;
   const login = typeof o.login === 'string' ? o.login.toLowerCase() : '';
