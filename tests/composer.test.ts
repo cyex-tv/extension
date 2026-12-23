@@ -589,9 +589,12 @@ describe('emote menu', () => {
     expect(data.emoteFavorites).toEqual([]);
   });
 
-  it('explains the empty Favorites tab', () => {
+  it('opens on emotes while nothing is used yet, and explains the empty Favorites tab', () => {
     f.start!(context(twitch));
     toggle();
+    expect(cellEls().length).toBeGreaterThan(0);
+    expect(tabEls()[1]!.getAttribute('aria-selected')).toBe('true');
+    tabEls()[0]!.click();
     expect(document.querySelector('.cyextv-em-empty')!.textContent).toContain('Right-click');
   });
 

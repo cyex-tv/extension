@@ -29,13 +29,15 @@ ${sel} svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8
 
 type Platform = 'twitch' | 'kick';
 
-/** Kick has no light theme of its own, so there only an explicit "light" turns our parts light. */
-export function siteTheme(theme: Theme, platform: Platform, prefersLight: boolean): 'dark' | 'light' {
+/** On "system" our parts match the site: Twitch's own light or dark (the OS until it says which), and Kick is always dark. */
+export function siteTheme(theme: Theme, platform: Platform, prefersLight: boolean, root?: Element): 'dark' | 'light' {
   if (platform === 'kick') return theme === 'light' ? 'light' : 'dark';
+  if (theme === 'system' && root?.classList.contains('tw-root--theme-light')) return 'light';
+  if (theme === 'system' && root?.classList.contains('tw-root--theme-dark')) return 'dark';
   return resolveTheme(theme, prefersLight);
 }
 
-/** The theme last asked for in a document; its listener follows the OS while that is "system". */
+/** The theme last asked for in a document; its listeners follow Twitch and the OS while that is "system". */
 const chosen = new WeakMap<Document, Theme>();
 
 /** Puts the properties on the page and sets the site and theme they are read for. */
@@ -51,10 +53,12 @@ export function siteLook(doc: Document, theme: Theme, platform?: Platform): void
   root.dataset.cyextvSite = platform ?? root.dataset.cyextvSite ?? (kick ? 'kick' : 'twitch');
   const mq = doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)');
   const set = () => {
-    root.dataset.cyextvTheme = siteTheme(chosen.get(doc) ?? 'system', root.dataset.cyextvSite as Platform, mq?.matches ?? false);
+    root.dataset.cyextvTheme = siteTheme(chosen.get(doc) ?? 'system', root.dataset.cyextvSite as Platform, mq?.matches ?? false, root);
   };
   const first = !chosen.has(doc);
   chosen.set(doc, theme);
   set();
-  if (first) mq?.addEventListener?.('change', set);
+  if (!first) return;
+  mq?.addEventListener?.('change', set);
+  new MutationObserver(set).observe(root, { attributes: true, attributeFilter: ['class'] });
 }

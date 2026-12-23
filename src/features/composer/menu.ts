@@ -290,6 +290,8 @@ export function emoteMenu(): Feature {
     const SITE_TAB: string = siteTab();
     const shown: string[] = [...(siteSets.length ? [SITE_TAB] : []), ...providers()];
     if (tab !== FAV_TAB && !shown.includes(tab)) tab = FAV_TAB;
+    // Nothing of your own yet and no tab ever picked: start with emotes, not with an empty page.
+    if (tab === FAV_TAB && !store.tab && shown[0] && !store.favorites.length && !Object.keys(store.usage).length) tab = shown[0];
 
     tabsBar.replaceChildren();
     for (const id of [FAV_TAB, ...shown]) {

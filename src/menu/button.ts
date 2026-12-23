@@ -14,13 +14,13 @@ export const OPEN_PAGE_MESSAGE = 'open-page';
 /** How long the bar may be busy before the button is checked again (the sites redraw it often). */
 export const RECHECK_MS = 250;
 
-// Twitch's top-bar icon buttons: 32px with 4px either side, 4px corners, a text-button hover from its own tokens.
+// Twitch's top-bar icon buttons: 32px with 4px either side, round (3px in Sharp), a text-button hover from its own tokens.
 // Fallbacks (no Twitch variables) are drawn from the text colour, never a colour of our own.
 const TWITCH_CSS = `
 :host { display: flex; align-items: center; align-self: center; flex: none; position: relative; margin: 0 4px; }
 button { --hover: var(--color-background-button-text-hover, color-mix(in srgb, currentColor 14%, transparent));
   --active: var(--color-background-button-text-active, color-mix(in srgb, currentColor 22%, transparent));
-  width: 32px; height: 32px; border-radius: var(--border-radius-medium, 4px); color: var(--color-fill-button-icon, currentColor); }
+  width: 32px; height: 32px; border-radius: var(--cx-r-i, 50%); color: var(--color-fill-button-icon, currentColor); }
 button:hover { color: var(--color-fill-button-icon-hover, currentColor); }
 .tip { top: calc(100% + 2px); background: var(--color-background-tooltip, CanvasText); color: var(--color-text-tooltip, Canvas);
   border-radius: var(--border-radius-medium, 4px); font-size: 13px; font-weight: 600; line-height: 1.2; padding: 3px 6px; }

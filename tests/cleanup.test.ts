@@ -167,7 +167,7 @@ describe('richTooltips', () => {
     f.stop!();
   });
 
-  it('hides on scroll, ignores other elements, and replaces the card on the next emote', () => {
+  it('hides once its emote scrolled away, ignores other elements, and replaces the card on the next emote', () => {
     const f = richTooltips();
     f.start!(ctx(twitch, DEFAULTS));
     const a = make(false);
@@ -178,6 +178,10 @@ describe('richTooltips', () => {
     fire(a, 'mouseover');
     fire(b, 'mouseover');
     expect(document.querySelectorAll('.cyextv-tip')).toHaveLength(1);
+    // A new line scrolled chat but the emote is where it was: the card stays.
+    document.dispatchEvent(new Event('scroll'));
+    expect(document.querySelectorAll('.cyextv-tip')).toHaveLength(1);
+    b.getBoundingClientRect = () => new DOMRect(0, -40, 28, 28);
     document.dispatchEvent(new Event('scroll'));
     expect(document.querySelector('.cyextv-tip')).toBeNull();
     f.stop!();

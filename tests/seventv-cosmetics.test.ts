@@ -74,12 +74,12 @@ describe('7TV paints', () => {
 
   it('turns gradients, pictures and shadows into CSS', () => {
     const p = paint('P1', PAINT.body.object.data)!;
-    expect(p.backgroundImage).toBe('linear-gradient(90deg, rgba(67, 127, 249, 1) 0%, rgba(109, 206, 252, 1) 100%)');
+    expect(p.backgroundImage).toBe('linear-gradient(90deg, rgba(67, 127, 249, 1) 0%, rgba(109, 206, 252, 1) 100%), linear-gradient(currentColor, currentColor)');
     expect(p.filter).toBe('drop-shadow(0px 0px 4px rgba(67, 127, 249, 1))');
     expect(paint('R', { function: 'RADIAL_GRADIENT', repeat: true, shape: 'ellipse', stops: [{ at: 0.5, color: -1 }] })!.backgroundImage).toBe(
-      'repeating-radial-gradient(ellipse, rgba(255, 255, 255, 1) 50%)',
+      'repeating-radial-gradient(ellipse, rgba(255, 255, 255, 1) 50%), linear-gradient(currentColor, currentColor)',
     );
-    expect(paint('U', { function: 'URL', image_url: '//cdn.7tv.app/paint/U/1x.webp', stops: [] })!.backgroundImage).toBe('url("https://cdn.7tv.app/paint/U/1x.webp")');
+    expect(paint('U', { function: 'URL', image_url: '//cdn.7tv.app/paint/U/1x.webp', stops: [] })!.backgroundImage).toBe('url("https://cdn.7tv.app/paint/U/1x.webp"), linear-gradient(currentColor, currentColor)');
     // Pictures from anywhere else aren't loaded.
     expect(paint('X', { function: 'URL', image_url: 'https://evil.example/x.png', stops: [] })).toBeNull();
     expect(paint('C', { color: -16776961, stops: [] })).toMatchObject({ backgroundImage: '', color: 'rgba(255, 0, 0, 1)' });
@@ -148,7 +148,7 @@ describe('7TV cosmetics in a channel', () => {
     const name = document.querySelector<HTMLElement>('.chat-author__display-name')!;
     expect(name.dataset.cyextvPaint).toBe('P1');
     expect(name.style.backgroundImage).toContain('linear-gradient');
-    expect(name.style.color).toBe('transparent');
+    expect(name.style.getPropertyValue('-webkit-text-fill-color')).toBe('transparent');
     expect([...document.querySelectorAll('.cyextv-badges img')].map((i) => (i as HTMLImageElement).alt)).toEqual(['7TV Subscriber (3 Years)']);
     // Taken back: the name is plain again.
     ws.receive({ op: 0, d: entitlement('PAINT', 'P1', 'entitlement.delete') });

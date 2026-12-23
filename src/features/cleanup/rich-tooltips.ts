@@ -6,6 +6,8 @@ import type { Feature } from '../types';
 
 const PROVIDER_NAME: Record<string, string> = { twitch: 'Twitch', kick: 'Kick', cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 const GAP = 8;
+/** An emote that moved further than this (px) is no longer under the pointer. */
+const MOVED = 12;
 
 export const CSS = `
 .cyextv-tip { position: fixed; z-index: 2147483000; pointer-events: none; box-sizing: border-box; overflow:hidden; width:max-content; max-width: min(260px, 100vw - 8px); padding: 8px;
@@ -96,6 +98,7 @@ export function beside(el: HTMLElement, target: HTMLElement, selector: string) {
 export function richTooltips(): Feature {
   let style: HTMLStyleElement | null = null;
   let card: HTMLElement | null = null;
+  let shown: { target: HTMLElement; top: number; left: number } | null = null;
   let remove: (() => void) | null = null;
   let docRef: Document | null = null;
   return {
@@ -112,6 +115,13 @@ export function richTooltips(): Feature {
       const hide = () => {
         card?.remove();
         card = null;
+        shown = null;
+      };
+      // New lines scroll chat too, and a held chat is put back at once: only an emote that left goes.
+      const scrolled = () => {
+        if (!card || !shown) return;
+        const now = shown.target.getBoundingClientRect();
+        if (!shown.target.isConnected || Math.abs(now.top - shown.top) > MOVED || Math.abs(now.left - shown.left) > MOVED) hide();
       };
       const over = (e: Event) => {
         const target = e.target instanceof Element ? e.target.closest<HTMLElement>(`.${EMOTE_CLASS}`) : null;
@@ -132,6 +142,8 @@ export function richTooltips(): Feature {
         position();
         el.dataset.shown = '';
         card = el;
+        const at = target.getBoundingClientRect();
+        shown = { target, top: at.top, left: at.left };
       };
       const out = (e: Event) => {
         if (e.target instanceof Element && e.target.closest(`.${EMOTE_CLASS}`)) hide();
@@ -139,12 +151,12 @@ export function richTooltips(): Feature {
       doc.defaultView?.addEventListener('resize', hide);
       doc.addEventListener('mouseover', over);
       doc.addEventListener('mouseout', out);
-      doc.addEventListener('scroll', hide, true);
+      doc.addEventListener('scroll', scrolled, true);
       remove = () => {
         doc.defaultView?.removeEventListener('resize', hide);
         doc.removeEventListener('mouseover', over);
         doc.removeEventListener('mouseout', out);
-        doc.removeEventListener('scroll', hide, true);
+        doc.removeEventListener('scroll', scrolled, true);
         hide();
       };
     },

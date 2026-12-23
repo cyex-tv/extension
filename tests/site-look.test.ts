@@ -136,6 +136,19 @@ describe('theme and corners', () => {
     expect(document.querySelectorAll('#cyextv-tokens')).toHaveLength(1);
   });
 
+  it('matches Twitch’s own theme on "system", also when it is switched', async () => {
+    const root = document.documentElement;
+    siteLook(document, 'system', 'twitch');
+    root.classList.add('tw-root--theme-light');
+    await Promise.resolve();
+    expect(root.dataset.cyextvTheme).toBe('light');
+    root.classList.replace('tw-root--theme-light', 'tw-root--theme-dark');
+    await Promise.resolve();
+    expect(root.dataset.cyextvTheme).toBe('dark');
+    root.className = '';
+    expect(siteTheme('dark', 'twitch', true)).toBe('dark');
+  });
+
   it('reaches a panel in a shadow root', () => {
     delete document.documentElement.dataset.cyextvSite;
     openPopover(document, 'p', 'light', 'x').close();

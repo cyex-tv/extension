@@ -56,6 +56,8 @@ export function paint(id: string, d: Record<string, unknown>): Paint | null {
     .join(' ');
   const color = typeof d.color === 'number' ? rgba(d.color) : undefined;
   if (layers.length === 0 && !color) return null;
+  // The text colour lies under every 7TV paint: a see-through or missing picture leaves the name readable.
+  if (layers.length) layers.push('linear-gradient(currentColor, currentColor)');
   return { id, name: str(d.name) ?? 'Paint', backgroundImage: layers.join(', '), filter: shadows, ...(color ? { color } : {}) };
 }
 

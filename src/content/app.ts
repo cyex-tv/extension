@@ -30,7 +30,9 @@ import { kickCss } from '../sites/kick-appearance';
 import { siteLook } from '../ui/site-tokens';
 import type { Channel, Site } from '../sites/index';
 
-const PERSONAL_BATCH_MS = 400;
+/** Chatters are looked up in batches: soon after the first new one, then on a slower beat so a busy chat fills each request. */
+const FIRST_BATCH_MS = 250;
+const NEXT_BATCH_MS = 1500;
 /** Messages waiting for the next flush, at most (a hidden tab can go long without one). */
 export const PENDING_MAX = 500;
 /** Chatters remembered as recently asked about (personal emotes, cyex.tv looks), at most; the oldest go. */
@@ -65,8 +67,7 @@ const PERSONAL_TTL_MS = 10 * 60_000;
 const EVENT_CACHE_MAX = 200;
 /** Edits to several event sets in a row are fetched once, after this quiet time. */
 const EVENT_REFRESH_MS = 500;
-/** cyex.tv cosmetics: chatters are asked about in one batch after this quiet time, and an answer stands this long. */
-const LOOKS_BATCH_MS = 250;
+/** cyex.tv cosmetics: an answer stands this long. */
 const LOOKS_TTL_MS = 10 * 60_000;
 /** The catalog is revalidated (ETag) this often as well as on events. */
 export const CATALOG_REFRESH_MS = 30 * 60_000;
@@ -117,6 +118,9 @@ export class App {
   private personalQueue = new Set<string>();
   private personalTimer: ReturnType<typeof setTimeout> | null = null;
   /** What each chatter's emotes are made of: their personal set and the IDs of their event sets (newest first). */
+  /** When each kind of chatter lookup last went out. */
+  private personalAt = -Infinity;
+  private looksAt = -Infinity;
   private chatterPersonal = new Map<string, EmoteSet>();
   private chatterEvents = new Map<string, string[]>();
   /** Earned event sets by ID, with their versions. */
@@ -559,8 +563,8 @@ export class App {
       if (css.backgroundRepeat) name.style.setProperty('background-repeat', css.backgroundRepeat);
       name.style.setProperty('-webkit-background-clip', 'text');
       name.style.setProperty('background-clip', 'text');
-      if (css.backgroundImage.startsWith('url(')) {
-        // A picture paint keeps its colour and hides the text with text-fill-color instead: its flat
+      if (css.backgroundImage.endsWith('linear-gradient(currentColor, currentColor)')) {
+        // Such a paint keeps its colour and hides the text with text-fill-color instead: its flat
         // under-layer is drawn in currentColor (the paint's colour, else the chatter's own), so a
         // picture that fails or has see-through parts leaves the name readable.
         name.style.setProperty('-webkit-text-fill-color', 'transparent');
@@ -766,7 +770,7 @@ export class App {
     if (seen !== undefined && this.now() - seen < PERSONAL_TTL_MS) return;
     remember(this.personalSeen, userId, this.now());
     this.personalQueue.add(userId);
-    this.personalTimer ??= setTimeout(() => void this.flushPersonal(), PERSONAL_BATCH_MS);
+    this.personalTimer ??= setTimeout(() => void this.flushPersonal(), this.batchWait(this.personalAt));
   }
 
   /** Queues a chatter for cyex.tv's badge and paint lookup, unless asked about recently. */
@@ -776,12 +780,17 @@ export class App {
     if (seen !== undefined && this.now() - seen < LOOKS_TTL_MS) return;
     remember(this.looksSeen, userId, this.now());
     this.looksQueue.add(userId);
-    this.looksTimer ??= setTimeout(() => void this.flushLooks(), LOOKS_BATCH_MS);
+    this.looksTimer ??= setTimeout(() => void this.flushLooks(), this.batchWait(this.looksAt));
+  }
+
+  private batchWait(last: number): number {
+    return this.now() - last < NEXT_BATCH_MS ? NEXT_BATCH_MS : FIRST_BATCH_MS;
   }
 
   /** Looks up the queued chatters, 100 at a time, and redraws the ones whose look arrived. */
   async flushLooks() {
     this.looksTimer = null;
+    this.looksAt = this.now();
     const looks = this.cyexLooks;
     if (this.stopped || !looks) return;
     const ids = [...this.looksQueue];
@@ -988,6 +997,7 @@ export class App {
 
   async flushPersonal() {
     this.personalTimer = null;
+    this.personalAt = this.now();
     if (this.stopped || !this.allowPersonal) return;
     const generation = this.personalGeneration;
     const ch = this.channel;
