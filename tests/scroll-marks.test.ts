@@ -1,0 +1,164 @@
+// @vitest-environment jsdom
+// Scroll marks: the ticks sit inside the chat's own layout (so they move with it and stay under the
+// site's cards), keep off the scrollbar, follow lines the site removes or un-highlights, and a jump
+// sticks while chatPause holds chat.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EmoteIndex } from '../src/chat/index';
+import { scrollMarks } from '../src/features/lines/marks';
+import { chatPause } from '../src/features/scroll/pause';
+import type { Feature, FeatureContext } from '../src/features/types';
+import { DEFAULT_ORDER } from '../src/providers';
+import { DEFAULTS } from '../src/settings';
+import { twitch } from '../src/sites/twitch';
+
+let clock = 1_000_000;
+const fctx = (): FeatureContext => ({ doc: document, site: twitch, settings: DEFAULTS, index: new EmoteIndex(DEFAULT_ORDER), now: () => clock, channel: () => ({ platform: 'twitch', id: '1', login: 'chan' }), others: () => [], local: null });
+const line = (text: string, login: string, attrs = '') =>
+  `<div data-a-target="chat-line-message" data-a-user="${login}" ${attrs}><span class="chat-line__username-container"><span class="chat-line__username"><span class="chat-author__display-name" data-a-user="${login}">${login}</span></span></span><span data-a-target="chat-line-message-body"><span class="text-fragment">${text}</span></span></div>`;
+const chatList = () => document.querySelector('[data-test-selector="chat-scrollable-area__message-container"]')!;
+function say(fs: Feature[], text: string, login = 'nora', attrs = ''): HTMLElement {
+  chatList().insertAdjacentHTML('beforeend', line(text, login, attrs));
+  const m = chatList().lastElementChild as HTMLElement;
+  for (const f of fs) f.message?.(m, { sender: null, login, text, at: clock });
+  return m;
+}
+const rect = (left: number, top: number, width: number, height: number) =>
+  ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+const host = () => document.getElementById('cyextv-scroll-marks');
+const ticks = () => [...(host()?.shadowRoot?.querySelectorAll<HTMLButtonElement>('.tick') ?? [])];
+/** Mutation records, then the throttle's timer and frame. */
+const settle = async () => {
+  await Promise.resolve();
+  vi.advanceTimersByTime(1000);
+};
+
+let panel: HTMLElement;
+let box: HTMLElement;
+let top = 500;
+beforeEach(() => {
+  clock = 1_000_000;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+  document.head.innerHTML = '';
+  document.body.innerHTML = `<div class="panel"><div class="simplebar-scroll-content" style="overflow-y:auto"><div class="wrap"><div data-test-selector="chat-scrollable-area__message-container">${line('one', 'ivy')}</div></div></div></div>`;
+  panel = document.querySelector('.panel')!;
+  box = document.querySelector('.simplebar-scroll-content')!;
+  top = 500;
+  Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => 1000 });
+  Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => 500 });
+  Object.defineProperty(box, 'clientWidth', { configurable: true, get: () => 290 });
+  Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => void (top = Math.min(500, Math.max(0, v))) });
+  panel.getBoundingClientRect = () => rect(100, 50, 300, 600);
+  box.getBoundingClientRect = () => rect(100, 70, 300, 500);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('scroll marks placement', () => {
+  it('sit next to the scroller inside the chat, make a static parent a containing block, and undo it all on stop', async () => {
+    const f = scrollMarks();
+    f.start!(fctx());
+    say([f], 'hey @me', 'nora', 'data-cyextv-hl="mention"');
+    await settle();
+    expect(host()!.parentElement).toBe(panel);
+    expect(host()!.previousElementSibling).toBe(box);
+    expect(panel.style.position).toBe('relative');
+    f.stop!();
+    expect(host()).toBeNull();
+    expect(panel.style.position).toBe('');
+  });
+
+  it('end where the scrollbar starts, so they never cover it', async () => {
+    const f = scrollMarks();
+    f.start!(fctx());
+    say([f], 'hey @me', 'nora', 'data-cyextv-hl="mention"');
+    await settle();
+    const h = host()!;
+    // The scroller starts 20px into the panel; its 10px scrollbar starts at 290.
+    expect(h.style.top).toBe('20px');
+    expect(h.style.height).toBe('500px');
+    const right = parseFloat(h.style.left) + 10;
+    expect(right).toBe(290);
+    f.stop!();
+  });
+
+  it('stack just above the list, under the site’s cards and menus', async () => {
+    const f = scrollMarks();
+    f.start!(fctx());
+    say([f], 'hey @me', 'nora', 'data-cyextv-hl="mention"');
+    await settle();
+    const css = host()!.shadowRoot!.querySelector('style')!.textContent!;
+    const z = Number(/z-index:\s*(\d+)/.exec(css)?.[1]);
+    expect(z).toBeGreaterThan(0);
+    expect(z).toBeLessThan(10);
+    f.stop!();
+  });
+
+  it('hand a wheel over a tick to the chat', async () => {
+    const f = scrollMarks();
+    f.start!(fctx());
+    say([f], 'hey @me', 'nora', 'data-cyextv-hl="mention"');
+    await settle();
+    const e = new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true, composed: true });
+    ticks()[0]!.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(top).toBe(380);
+    f.stop!();
+  });
+});
+
+describe('scroll marks follow the list', () => {
+  it('drop a tick when its line is removed or un-highlighted, without a new message', async () => {
+    const f = scrollMarks();
+    f.start!(fctx());
+    const a = say([f], 'hey @me', 'nora', 'data-cyextv-hl="mention"');
+    const b = say([f], 'gg', 'ivy', 'data-cyextv-hl="word"');
+    await settle();
+    expect(ticks()).toHaveLength(2);
+    a.remove();
+    await settle();
+    expect(ticks()).toHaveLength(1);
+    expect(ticks()[0]!.getAttribute('aria-label')).toBe('Highlight from ivy');
+    b.removeAttribute('data-cyextv-hl');
+    await settle();
+    expect(ticks()).toHaveLength(0);
+    expect(host()!.style.display).toBe('none');
+    f.stop!();
+  });
+});
+
+describe('scroll marks while chat is paused', () => {
+  it('a jump sticks while chatPause holds the view', async () => {
+    const pause = chatPause();
+    const marks = scrollMarks();
+    pause.start!(fctx());
+    marks.start!(fctx());
+    const fs = [pause, marks];
+    chatList().firstElementChild!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(true);
+    const m = say(fs, 'hey @me', 'nora', 'data-cyextv-hl="mention"');
+    // The browser would centre the line: here it sits at 100.
+    m.scrollIntoView = vi.fn(() => void (box.scrollTop = 100));
+    await settle();
+    expect(top).toBe(500);
+    ticks()[0]!.click();
+    expect(top).toBe(100);
+    // The browser's own scroll event, then a line that comes in: the view stays at the jump.
+    box.dispatchEvent(new Event('scroll'));
+    expect(top).toBe(100);
+    say(fs, 'more', 'ivy');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(top).toBe(100);
+    // Long after the jump, a scroll by the site is pinned back to it, not to the old place.
+    vi.advanceTimersByTime(1000);
+    clock += 1000;
+    top = 500;
+    box.dispatchEvent(new Event('scroll'));
+    expect(top).toBe(100);
+    // At once: a smooth scroll would outlast the time pause counts it as the user's.
+    expect(m.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+    marks.stop!();
+    pause.stop!();
+  });
+});

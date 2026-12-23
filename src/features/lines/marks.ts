@@ -1,22 +1,29 @@
 // Scroll marks (cyex deck): small ticks on the chat's scrollbar edge where highlighted lines are
 // (mentions, words, people, badges, first messages), in their highlight colour. A click (or Enter
 // on a focused tick) scrolls that line into view, as long as the site still has it in its list.
-// The ticks live in their own shadow root, fixed over the chat's right edge. Positions are read
-// at most once a frame, for the marked lines only, never per message.
+// The ticks live in their own shadow root, placed next to the scroller inside the chat's own
+// layout, so they move, hide and stack with the chat (and under the site's cards and menus).
+// Positions are read at most once a frame, for the marked lines only, never per message.
 import { resolveTheme } from '../../ui/theme';
 import type { Feature, FeatureContext } from '../types';
 
 export const MARKS_MAX = 60;
 export const MARKS_GAP_MS = 250;
+/** The host's width: each tick's hit area, ending where the scrollbar starts. */
+const WIDTH = 10;
 const HOST_ID = 'cyextv-scroll-marks';
+const PAUSED = 'data-cyextv-paused';
 const LABEL: Record<string, string> = { mention: 'Mention', word: 'Highlight', person: 'Highlight', badge: 'Highlight', first: 'First message', own: 'Your message' };
+// z-index 2: above the list's rows, below the pause pill (3) and anything the site lays over chat.
 const CSS = `
-:host{all:initial;position:fixed;z-index:2147482000;pointer-events:none;width:6px}
+:host{all:initial;position:absolute;z-index:2;pointer-events:none;width:${WIDTH}px}
 :host{--accent:#145aff}
-.tick{position:absolute;right:0;width:6px;height:4px;margin-top:-2px;padding:0;border:0;border-radius:1px;background:var(--c,var(--accent));opacity:.9;pointer-events:auto;cursor:pointer}
-.tick:hover{width:10px;opacity:1}
-.tick:focus-visible{outline:2px solid var(--accent);outline-offset:1px;width:10px;opacity:1}
-@media (prefers-reduced-motion:no-preference){.tick{transition:width .12s ease}}
+.tick{position:absolute;right:0;width:${WIDTH}px;height:12px;margin-top:-6px;padding:0;border:0;background:none;pointer-events:auto;cursor:pointer}
+.tick::after{content:'';position:absolute;right:0;top:4px;width:3px;height:4px;border-radius:1px;background:var(--c,var(--accent));opacity:.9}
+.tick:hover::after{width:6px;opacity:1}
+.tick:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.tick:focus-visible::after{width:6px;opacity:1}
+@media (prefers-reduced-motion:no-preference){.tick::after{transition:width .12s ease}}
 `;
 
 /** Where a tick goes, as a fraction of the track: the line's top over the content's height. */
@@ -41,18 +48,33 @@ export function scrollMarks(): Feature {
   let root: ShadowRoot | null = null;
   let box: HTMLElement | null = null;
   let list: Element | null = null;
+  /** The scroller's parent, made a containing block for the host only when it wasn't one. */
+  let frame: HTMLElement | null = null;
+  let framePosition: string | null = null;
   let resize: ResizeObserver | null = null;
+  let lines: MutationObserver | null = null;
   let queued = false;
   const marked: Element[] = [];
+
+  const release = () => {
+    resize?.disconnect();
+    resize = null;
+    lines?.disconnect();
+    lines = null;
+    if (frame && framePosition !== null) frame.style.position = framePosition;
+    frame = null;
+    framePosition = null;
+  };
 
   const attach = (): boolean => {
     if (!ctx) return false;
     const now = ctx.site.chatList(ctx.doc);
-    if (now && now === list && box?.isConnected) return true;
+    if (now && now === list && box?.isConnected && host?.parentElement === frame) return true;
+    release();
     list = now;
-    box = scroller(list);
-    resize?.disconnect();
-    if (!box) return false;
+    box = list ? (ctx.site.chatScroller?.(ctx.doc) ?? scroller(list)) : null;
+    const parent = box?.parentElement ?? null;
+    if (!box || !list || !parent) return false;
     if (!host) {
       host = ctx.doc.createElement('div');
       host.id = HOST_ID;
@@ -61,13 +83,28 @@ export function scrollMarks(): Feature {
       const style = ctx.doc.createElement('style');
       style.textContent = CSS;
       root.append(style);
+      // A wheel over a tick would scroll the page, not the chat: hand it to the scroller.
+      host.addEventListener('wheel', wheel, { passive: false });
     }
     host.dataset.theme = resolveTheme(ctx.settings.theme, ctx.doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)').matches ?? false);
-    if (!host.isConnected) (ctx.doc.body ?? ctx.doc.documentElement).append(host);
-    const RO = ctx.doc.defaultView?.ResizeObserver;
-    if (RO) {
-      resize = new RO(() => queue());
+    frame = parent;
+    const pos = ctx.doc.defaultView?.getComputedStyle(parent).position ?? '';
+    if (!pos || pos === 'static') {
+      framePosition = parent.style.position;
+      parent.style.position = 'relative';
+    }
+    box.after(host);
+    const view = ctx.doc.defaultView;
+    if (view?.ResizeObserver) {
+      resize = new view.ResizeObserver(() => queue());
       resize.observe(box);
+    }
+    if (view?.MutationObserver) {
+      // Lines cleared or un-highlighted without a new message: only removals and the mark itself.
+      lines = new view.MutationObserver((records) => {
+        if (marked.length && records.some((r) => r.type === 'attributes' || r.removedNodes.length)) queue();
+      });
+      lines.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-cyextv-hl'] });
     }
     return true;
   };
@@ -75,23 +112,32 @@ export function scrollMarks(): Feature {
   const draw = () => {
     queued = false;
     if (!ctx) return;
-    // Lines the site removed go first, so the list never holds on to them.
-    for (let i = marked.length - 1; i >= 0; i--) if (!marked[i]!.isConnected) marked.splice(i, 1);
+    // Lines the site removed or that lost their highlight go first, so the list never holds on to them.
+    for (let i = marked.length - 1; i >= 0; i--) {
+      const m = marked[i]!;
+      if (!m.isConnected || !m.hasAttribute('data-cyextv-hl')) marked.splice(i, 1);
+    }
     // (The host is made by `attach`, so it comes before any use of it.)
-    if (!marked.length || !attach() || !box || !root || !host) {
+    if (!marked.length || !attach() || !box || !frame || !root || !host) {
       root?.querySelectorAll('.tick').forEach((t) => t.remove());
       if (host) host.style.display = 'none';
       return;
     }
     // All the reads first, then all the writes.
+    const fr = frame.getBoundingClientRect();
     const rect = box.getBoundingClientRect();
+    // Where the vertical scrollbar starts (the box's right edge when it has none, or overlays it).
+    const inner = box.clientWidth > 0 ? rect.left + box.clientLeft + box.clientWidth : rect.right;
+    const left = inner - fr.left - frame.clientLeft + frame.scrollLeft - WIDTH;
+    const top = rect.top - fr.top - frame.clientTop + frame.scrollTop;
+    const tall = box.clientHeight || rect.height;
     const height = box.scrollHeight;
-    const top = rect.top - box.scrollTop;
-    const spots = marked.map((m) => ({ m, at: tickAt(m.getBoundingClientRect().top - top, height) }));
+    const contentTop = rect.top - box.scrollTop;
+    const spots = marked.map((m) => ({ m, at: tickAt(m.getBoundingClientRect().top - contentTop, height) }));
     host.style.display = '';
-    host.style.left = `${rect.right - 6}px`;
-    host.style.top = `${rect.top}px`;
-    host.style.height = `${rect.height}px`;
+    host.style.left = `${left}px`;
+    host.style.top = `${top}px`;
+    host.style.height = `${tall}px`;
     const ticks = [...root.querySelectorAll<HTMLButtonElement>('.tick')];
     spots.forEach(({ m, at }, i) => {
       let t = ticks[i];
@@ -105,6 +151,7 @@ export function scrollMarks(): Feature {
       t.style.top = `${(at * 100).toFixed(2)}%`;
       const color = (m as HTMLElement).style.getPropertyValue('--cyextv-hl');
       if (color) t.style.setProperty('--c', color);
+      else t.style.removeProperty('--c');
       const kind = m.getAttribute('data-cyextv-hl') ?? '';
       const who = ctx!.site.login(m);
       t.setAttribute('aria-label', `${LABEL[kind] ?? 'Highlight'}${who ? ` from ${who}` : ''}`);
@@ -116,11 +163,26 @@ export function scrollMarks(): Feature {
 
   const targets = new WeakMap<HTMLButtonElement, Element>();
 
+  const wheel = (e: WheelEvent) => {
+    if (!box?.isConnected) return;
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.clientHeight : 1;
+    // Seen by chatPause (and the site) as the user's own scrolling, as it is.
+    box.dispatchEvent(new WheelEvent('wheel', { deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode }));
+    box.scrollTop += e.deltaY * unit;
+  };
+
   const jump = (tick: HTMLButtonElement) => {
     const m = targets.get(tick);
     if (!ctx || !m?.isConnected) return queue();
     const reduce = ctx.doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    m.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    // chatPause pins the view while chat is held, except for the user's own scrolling (a wheel on
+    // the scroller): say the jump is that, land at once (a smooth scroll outlasts USER_SCROLL_MS),
+    // and tell it now, before a new line's pin could put the old place back.
+    const paused = ctx.doc.documentElement.hasAttribute(PAUSED);
+    if (paused) box?.dispatchEvent(new WheelEvent('wheel'));
+    m.scrollIntoView({ block: 'center', behavior: reduce || paused ? 'auto' : 'smooth' });
+    if (paused) box?.dispatchEvent(new Event('scroll'));
   };
 
   let last = 0;
@@ -139,6 +201,10 @@ export function scrollMarks(): Feature {
       else run();
     }, wait);
   };
+  // The host follows the chat by itself; this catches the scroller moving inside its parent.
+  const onResize = () => {
+    if (marked.length) queue();
+  };
 
   return {
     id: 'scrollMarks',
@@ -146,6 +212,7 @@ export function scrollMarks(): Feature {
     start(c) {
       ctx = c;
       marked.length = 0;
+      c.doc.defaultView?.addEventListener('resize', onResize);
     },
     // After the highlights (and badge highlights) have marked the line.
     message(message) {
@@ -158,8 +225,8 @@ export function scrollMarks(): Feature {
       if (marked.length) queue();
     },
     stop() {
-      resize?.disconnect();
-      resize = null;
+      ctx?.doc.defaultView?.removeEventListener('resize', onResize);
+      release();
       host?.remove();
       host = null;
       root = null;
