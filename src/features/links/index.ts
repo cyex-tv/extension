@@ -168,6 +168,8 @@ export function linkPreviews(): Feature {
       h.style.visibility = 'hidden';
       await pic.decode().catch(() => {});
       if (host !== h) return;
+      // Its line went meanwhile: nothing left to stand beside.
+      if (!a.isConnected) return void hide();
       h.style.visibility = '';
     }
     // Below the link, or above it when there's no room; inside the window either way.

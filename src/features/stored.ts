@@ -100,11 +100,11 @@ export function listChange<T>(before: readonly T[], after: readonly T[]): (now: 
  * it is now, so an entry added or removed elsewhere meanwhile doesn't shift it; null removes it.
  */
 export function entryChange<T>(before: readonly T[], i: number, change: (entry: T) => T | null): (now: T[]) => T[] {
-  const id = JSON.stringify(before[i]);
+  const drawn = before.map((x) => JSON.stringify(x));
   return (now) => {
-    let at = now.findIndex((x) => JSON.stringify(x) === id);
-    // Another field of the same entry was saved first: it is still in its place.
-    if (at < 0 && now.length === before.length) at = i;
+    let at = now.findIndex((x) => JSON.stringify(x) === drawn[i]);
+    // Another field of the same entry was saved first: it is still in its place, with words not drawn before.
+    if (at < 0 && now.length === before.length && !drawn.includes(JSON.stringify(now[i])) && now.every((x, j) => j === i || JSON.stringify(x) === drawn[j])) at = i;
     const next = change(at < 0 ? before[i]! : now[at]!);
     if (at < 0) return next === null ? now : [...now, next];
     return next === null ? now.filter((_, j) => j !== at) : now.map((x, j) => (j === at ? next : x));

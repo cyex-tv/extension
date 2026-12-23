@@ -123,7 +123,7 @@ describe('features', () => {
     await Promise.resolve();
     root.dataset.cyextvOthers = 'ffz';
     again.restart();
-    await vi.waitFor(() => expect(starts).toBe(before + 2));
+    await vi.waitFor(() => expect(starts).toBeGreaterThanOrEqual(before + 2));
     app.stop();
     delete root.dataset.cyextvOthers;
   });

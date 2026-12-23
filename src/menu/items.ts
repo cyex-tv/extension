@@ -4,7 +4,7 @@
 import type { HiddenEmotesStore } from '../features/cleanup/hide-emote';
 import { formatDuration } from '../features/moderation/commands';
 import { regexProblem } from '../features/highlights/match';
-import { COMMAND_BODY_MAX, COMMANDS_MAX, type LocalLists, QUICK_LENGTH, QUICK_MAX } from '../features/composer/lists';
+import { COMMAND_BODY_MAX, COMMANDS_MAX, type LocalLists, QUICK_LENGTH, QUICK_MAX, readCommands } from '../features/composer/lists';
 import { NICK_MAX, NOTE_MAX, type NotesStore, splitNoteKey } from '../features/people/notes';
 import { entryChange } from '../features/stored';
 import { type Imported, backupFile, readBackup, regexNotice } from '../options/model';
@@ -224,10 +224,10 @@ function addTo(ctx: ItemCtx, key: string, current: unknown[], entry: unknown, ty
 
 // --- Small parts -------------------------------------------------------------------------------
 
-export function field(label: string, hint: string | undefined, control: Node): HTMLElement {
+export function field(label: string, hint: string | undefined, control?: Node): HTMLElement {
   const text = el('span', { className: 'text' }, el('span', { className: 'name' }, label));
   if (hint) text.append(el('span', { className: 'hint' }, hint));
-  return el('div', { className: 'row static' }, text, control);
+  return el('div', { className: 'row static' }, text, ...(control ? [control] : []));
 }
 
 function textInput(value: string, placeholder: string, onsave: (v: string) => void, label: string): HTMLInputElement {
@@ -500,6 +500,9 @@ function hiddenEmotesItem(ctx: ItemCtx): HTMLElement {
   return panel;
 }
 
+/** A new command being saved: drawn again in its fields when that fails. */
+let newCommand: { name: string; body: string } | null = null;
+
 /** A list kept on this device (quick replies, custom commands, emote aliases), edited in place. */
 function localListItem(ctx: ItemCtx, item: Extract<Item, { kind: 'localList' }>): HTMLElement {
   const lists = ctx.lists;
@@ -531,22 +534,22 @@ function localListItem(ctx: ItemCtx, item: Extract<Item, { kind: 'localList' }>)
       const name = textInput('', 'Add: /name', () => {}, 'New command name');
       const body = textInput('', 'What it sends, like: hi {1}, welcome to {channel}', () => {}, 'What the new command sends');
       body.maxLength = COMMAND_BODY_MAX;
-      const row = el('div', { className: 'rule new' }, name, body);
+      if (newCommand && readCommands([...all, newCommand]).length > all.length) [name.value, body.value] = [newCommand.name, newCommand.body];
       const save = () => {
         const typed = { name: name.value, body: body.value };
         if (!typed.name.trim() || !typed.body.trim()) return;
-        const before = lists.commands.list().length;
+        const now = lists.commands.list();
+        if (readCommands([...now, typed]).length === now.length) return void ctx.toast('Command names are letters, digits, _ and -, up to 25, and each once.');
+        newCommand = typed;
         // Empty again before the list is drawn with it, or the row would be kept as not saved yet.
         name.value = body.value = '';
-        void saved(ctx, lists.commands.set([...lists.commands.list(), typed])).then((ok) => {
-          if (ok && lists.commands.list().length > before) return;
-          if (!name.value && !body.value) [name.value, body.value] = [typed.name, typed.body];
-          if (ok) ctx.toast('Command names are letters, digits, _ and -, up to 25, and each once.');
+        void saved(ctx, lists.commands.set([...now, typed])).then(() => {
+          if (newCommand === typed) newCommand = null;
         });
       };
       name.addEventListener('change', save);
       body.addEventListener('change', save);
-      wrap.append(row);
+      wrap.append(el('div', { className: 'rule new' }, name, body));
     }
     return wrap;
   }

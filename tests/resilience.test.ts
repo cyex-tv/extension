@@ -362,6 +362,12 @@ describe('what is kept on this device', () => {
     void list.edit(now, 1, (e) => ({ ...e, n: 'A' }));
     await list.edit(now, 1, (e) => ({ ...e, b: '9' }));
     expect(d.x).toEqual([{ n: 'new', b: '0' }, { n: 'A', b: '9' }, { n: 'b', b: '3' }]);
+    // Its entry was removed and another added meanwhile: the others stay as they are.
+    const old = [{ n: 'gone', b: '1' }, ...list.list().slice(1)];
+    void list.edit(old, 0, () => null);
+    await list.edit(old, 0, (e) => ({ ...e, b: '2' }));
+    expect(d.x).toEqual([{ n: 'new', b: '0' }, { n: 'A', b: '9' }, { n: 'b', b: '3' }, { n: 'gone', b: '2' }]);
+    await list.edit(list.list(), 3, () => null);
     await list.edit(list.list(), 0, () => null);
     expect(d.x).toHaveLength(2);
   });

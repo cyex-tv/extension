@@ -234,7 +234,7 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
 
   if (s.paint && f.paint && !f.toolbar) fact('Paint', f.paint);
   if (s.userId && f.id) fact('User ID', f.id, copy('user ID', f.id));
-  else if (s.userId && asking) blank('User ID');
+  else if (s.userId && reserved) fact('User ID', el(doc, 'span', 'cyextv-cf-note', asking ? '…' : '–'));
   const color = f.color ?? user?.chatColor ?? null;
   if (s.chatColor && color) {
     const sw = el(doc, 'span', 'cyextv-cf-swatch');

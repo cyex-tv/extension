@@ -765,11 +765,18 @@ export class Menu {
     else this.content.scrollTop = 0;
 
     if (typing) {
-      const fresh = [...this.content.querySelectorAll<HTMLInputElement>('[data-fk]')].find((e) => e.dataset.fk === typing.dataset.fk && e.getAttribute('aria-label') === typing.getAttribute('aria-label'));
+      const fields = [...this.content.querySelectorAll<HTMLInputElement>('[data-fk]')];
+      const there = fields.find((e) => e.dataset.fk === typing.dataset.fk && e.getAttribute('aria-label') === typing.getAttribute('aria-label'));
+      // Another entry has its place now (one came or went above it): it goes with its own.
+      const moved = there?.dataset.base !== typing.dataset.base && typing.dataset.base ? fields.find((e) => e.dataset.base === typing.dataset.base && e.placeholder === typing.placeholder) : null;
+      const fresh = moved ?? there;
       if (fresh) {
         const freshRow = newRow && fresh.closest('.rule.new');
         if (freshRow) freshRow.replaceWith(newRow);
-        else fresh.replaceWith(typing);
+        else {
+          typing.setAttribute('aria-label', fresh.getAttribute('aria-label') ?? '');
+          fresh.replaceWith(typing);
+        }
         typing.focus();
         if (caret?.[0] != null && caret[1] != null) typing.setSelectionRange(caret[0], caret[1]);
       }

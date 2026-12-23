@@ -145,7 +145,10 @@ export function chatPause(): Feature {
     if (!box) return;
     remember();
     // At the live edge nothing below is unseen.
-    if (anchor && box.scrollHeight - box.scrollTop - box.clientHeight <= AT_BOTTOM_PX) count = 0;
+    if (anchor && box.scrollHeight - box.scrollTop - box.clientHeight <= AT_BOTTOM_PX) {
+      count = 0;
+      drawPill();
+    }
   };
 
   /** Twitch trims from the top: it holds chat itself before the held line's turn comes. */

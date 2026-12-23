@@ -433,10 +433,36 @@ describe('the dialog', () => {
     b.focus();
     b.value = 'typed';
     m.other('quickReplies', ['new', 'a', 'b', 'c']);
-    m.input('Quick reply 2').dispatchEvent(new Event('change'));
+    // It went along with its own row.
+    expect([1, 2, 3, 4].map((n) => (n === 3 ? b : m.input(`Quick reply ${n}`)).value)).toEqual(['new', 'a', 'typed', 'c']);
     b.dispatchEvent(new Event('change'));
     await flush();
     expect(local.quickReplies).toEqual(['new', 'a', 'typed', 'c']);
+  });
+
+  it('leaves a command that can’t be saved in its fields', async () => {
+    const local: Data = { customCommands: [] };
+    const m = await withLists(local, 'custom commands');
+    const type = (name: string, body: string) => {
+      m.input('New command name').value = name;
+      m.input('What the new command sends').value = body;
+      m.input('What the new command sends').dispatchEvent(new Event('change'));
+    };
+    const typed = () => [m.input('New command name').value, m.input('What the new command sends').value];
+    type('/a b!', 'hi');
+    await flush();
+    expect(shadow().querySelector('#toast')!.textContent).toContain('Command names are');
+    expect(typed()).toEqual(['/a b!', 'hi']);
+    const set = chrome!.storage.local.set;
+    chrome!.storage.local.set = async () => { throw new Error('full'); };
+    type('/so', 'hi');
+    await vi.waitFor(() => expect(shadow().querySelector('#toast')!.textContent).toBe(NOT_SAVED));
+    expect(typed()).toEqual(['/so', 'hi']);
+    chrome!.storage.local.set = set;
+    type('/so', 'hi');
+    await flush();
+    expect(local.customCommands).toEqual([{ name: 'so', body: 'hi' }]);
+    expect(typed()).toEqual(['', '']);
   });
 
   it('keeps a half typed command whole when something else changes, and saves it once', async () => {

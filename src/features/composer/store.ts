@@ -122,7 +122,17 @@ export class Store {
     const usage: Record<string, number> = {};
     for (const [k, n] of Object.entries(this.usage)) usage[to(k)] = (usage[to(k)] ?? 0) + n;
     this.usage = usage;
-    if (this.local) await this.local.set({ [FAVORITES_KEY]: this.favorites, [USAGE_KEY]: this.usage });
+    // What waits to be written is in there already.
+    const waiting = { marks: [...this.marks], uses: [...this.uses] };
+    this.marks.clear();
+    this.uses.clear();
+    try {
+      if (this.local) await this.local.set({ [FAVORITES_KEY]: this.favorites, [USAGE_KEY]: this.usage });
+    } catch (e) {
+      for (const [k, on] of waiting.marks) if (!this.marks.has(to(k))) this.marks.set(to(k), on);
+      for (const [k, n] of waiting.uses) this.uses.set(to(k), (this.uses.get(to(k)) ?? 0) + n);
+      throw e;
+    }
   }
 
   setTab(tab: string) {

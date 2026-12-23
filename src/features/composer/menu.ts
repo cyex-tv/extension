@@ -453,8 +453,8 @@ export function emoteMenu(): Feature {
       const found = search(q, all, (i) => store.count(i.key), MAX_RESULTS);
       if (found.length) section('Results', found);
       else body.append(el(doc, 'div', 'cyextv-em-empty', 'No emote matches.'));
-      // What Enter puts in.
-      preview(found[0] ?? null);
+      // What Enter puts in, unless another one is pointed at.
+      if (!found.some((i) => i.key === viewed)) preview(found[0] ?? null);
     } else if (tab === FAV_TAB) {
       const used = Object.entries(store.usage)
         .sort((a, b) => b[1] - a[1])
@@ -671,6 +671,7 @@ export function emoteMenu(): Feature {
     searchBox.spellcheck = false;
     searchBox.addEventListener('input', () => {
       body.scrollTop = 0;
+      preview(null);
       render();
     });
     tabsBar = el(doc, 'div', 'cyextv-em-tabs');

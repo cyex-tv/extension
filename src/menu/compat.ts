@@ -60,7 +60,7 @@ export function compatItem(ctx: ItemCtx): HTMLElement {
       const here = found.includes(o);
       const left = here ? leftTo(o, s) : [];
       const text = !here ? 'Not on this page.' : left.length ? `Found. It takes care of: ${left.join(', ')}.` : 'Found. cyex.tv draws everything anyway.';
-      panel.append(field(OTHER_LABEL[o], text, ''));
+      panel.append(field(OTHER_LABEL[o], text));
     }
   }
   panel.append(
