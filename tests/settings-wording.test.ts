@@ -276,7 +276,7 @@ describe('lists of lengths and emptied fields', () => {
 describe('settings that need another', () => {
   it.each([
     ['chat.richTooltips', { tooltips: false }], ['chat.seconds', { chat: { timestamps: false } }], ['chat.clock', { chat: { timestamps: false } }], ['highlight.opacity', { highlight: { style: 'none' } }],
-    ['animateOnlyFocused', { animations: 'off' }], ['chat.usercardNames', { chat: { usercardMessages: false } }], ['mod.nukeAction', {}], ['mod.nukeDuration', {}], ['mod.nukeLookback', {}], ['mod.nukeForward', {}],
+    ['animateOnlyFocused', { animations: 'off' }], ['animateOnlyFocused', { animations: 'hover' }], ['chat.usercardNames', { chat: { usercardMessages: false } }], ['mod.nukeAction', {}], ['mod.nukeDuration', {}], ['mod.nukeLookback', {}], ['mod.nukeForward', {}],
   ])('%s is greyed out without it, and says what it needs', (key, off) => {
     const item = itemOf(key);
     const node = draw(key, merge(off));

@@ -875,10 +875,10 @@ describe('hotkeys', () => {
     f.start!(fctx());
     key('h', { ctrlKey: true });
     expect(document.documentElement.hasAttribute(SIMILAR_FLIP)).toBe(true);
-    expect(document.getElementById('cyextv-shortcut-note')!.textContent).toBe('Near-duplicates hidden');
+    expect(document.getElementById('cyextv-shortcut-note')!.textContent).toBe('Similar messages hidden');
     key('h', { ctrlKey: true });
     expect(document.documentElement.hasAttribute(SIMILAR_FLIP)).toBe(false);
-    expect(document.getElementById('cyextv-shortcut-note')!.textContent).toBe('Near-duplicates shown');
+    expect(document.getElementById('cyextv-shortcut-note')!.textContent).toBe('Similar messages shown');
     f.stop!();
   });
 

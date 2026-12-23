@@ -20,6 +20,12 @@ export const CHANGELOG: ChangelogEntry[] = [
       'See emote counts from this browser on your channel dashboard.',
       'Help estimate channel emote use with an optional switch in Emotes. Counts can have gaps.',
       'Clearer access prompts for earlier messages and more consistent chat pause notices.',
+      'Changing a setting keeps deleted messages, folded repeats and your last read mark in chat.',
+      'Emotes, badges and paints come back by themselves after a provider was down.',
+      'Unsent messages stay with their channel, and Tab completes from the first word.',
+      'Switches ask for browser access only when they need it, and unused access is given back.',
+      'Settings search knows more everyday words, and settings that need another one say so.',
+      'Buttons, menus and cards share one look on Twitch and Kick, in both themes and corner styles.',
     ],
   },
   {

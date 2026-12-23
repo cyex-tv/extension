@@ -1,7 +1,7 @@
 // Player tweaks (Twitch): skip the mature-content warning, a small stats overlay, and what a click
 // on the video does. Each clicks or reads Twitch's own player parts; nothing of the player is
 // rewritten. With 7TV installed these are left to it (it has the same switches), unless
-// "Draw anyway" is on, so two extensions never both react to one click.
+// "Run alongside" is on, so two extensions never both react to one click.
 import { clickable } from '../cleanup/auto-claim';
 import type { Feature, FeatureContext } from '../types';
 import { el, onTick, part, partSelector, shadowHost } from './ui';

@@ -36,7 +36,7 @@ export type RuleField = {
 };
 
 /** What must hold for an item to do anything: a switch that is on, or a choice that isn't `not`. */
-export type Needs = { key: string; not?: string };
+export type Needs = { key: string; not?: string; is?: string };
 
 export type Item =
   | { kind: 'color'; key: string; label: string; hint?: string }
@@ -352,7 +352,7 @@ export const CATEGORIES: Category[] = [
                   ['off', 'Off'],
                 ],
               },
-              { kind: 'toggle', key: 'animateOnlyFocused', label: 'Animate only when focused', hint: 'Emotes, badges and cyex.tv paints hold still while this window is in the background. Needs Animations.', needs: { key: 'animations', not: 'off' } },
+              { kind: 'toggle', key: 'animateOnlyFocused', label: 'Animate only when focused', hint: 'Emotes, badges and cyex.tv paints hold still while this window is in the background. Needs Animations on.', needs: { key: 'animations', is: 'on' } },
               { kind: 'toggle', key: 'shareEmoteCounts', label: 'Help count channel emotes', hint: 'Sends cyex.tv the platform and channel ID, and, if your browser is picked to count, which cyex.tv emotes chat uses and how often. No message text or names.' },
               { kind: 'toggle', key: 'tooltips', label: 'Tooltips', hint: 'Name, provider and author on hover.' },
               { kind: 'toggle', key: 'chat.richTooltips', label: 'Large previews', hint: 'The tooltip shows the emote big, with its name and provider. Needs Tooltips.', needs: { key: 'tooltips' } },
@@ -871,7 +871,9 @@ export function getPath(obj: unknown, key: string): unknown {
 export function unmet(settings: unknown, item: Item): boolean {
   if (!('needs' in item) || !item.needs) return false;
   const value = getPath(settings, item.needs.key);
-  return item.needs.not === undefined ? value !== true : value === item.needs.not;
+  const { is, not } = item.needs;
+  if (is !== undefined) return value !== is;
+  return not === undefined ? value !== true : value === not;
 }
 
 /** A copy of `obj` with the dotted key set; the original is untouched. */

@@ -41,7 +41,7 @@ export function shortcuts(): Feature {
           const flipped = flipSimilar(ctx.doc);
           const mode = ctx.settings.similar.mode;
           const hidden = mode === 'off' ? flipped : mode === 'hide' ? !flipped : false;
-          note(ctx.doc, mode === 'dim' && !flipped ? 'Near-duplicates dimmed' : hidden ? 'Near-duplicates hidden' : 'Near-duplicates shown');
+          note(ctx.doc, mode === 'dim' && !flipped ? 'Similar messages dimmed' : hidden ? 'Similar messages hidden' : 'Similar messages shown');
           return;
         }
         if (e.ctrlKey || e.metaKey) return;

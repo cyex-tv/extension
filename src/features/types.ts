@@ -47,7 +47,7 @@ export interface Feature {
   readonly id: string;
   /**
    * Extensions that already do this; with any of them on the page the feature stays off, unless
-   * the user picked "Draw anyway". Empty or absent: always runs.
+   * the user picked "Run alongside". Empty or absent: always runs.
    */
   readonly providedBy?: readonly Other[];
   /** Whether the user switched it on. */
