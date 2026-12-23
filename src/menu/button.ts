@@ -108,6 +108,8 @@ export function startMenuButton(site: Site, doc: Document, onpress: (button: HTM
     timer = null;
     const slot = site.menuSlot(doc);
     if (!slot) {
+      // The next bar is a new one: it gets its own wait.
+      waiting = 0;
       arm();
       return !!host?.isConnected;
     }
