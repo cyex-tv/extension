@@ -547,10 +547,12 @@ export function usercardMessages(): Feature {
     },
     message(_m: Element, info: MessageInfo) {
       if (!ctx || !info.login) return;
+      // Lines seen before the channel is known (Kick looks it up after the chat draws) are its
+      // lines: kept. Only another known channel starts a new log.
       const id = ctx.channel()?.id ?? null;
-      if (id !== channelId) {
+      if (id !== null && id !== channelId) {
+        if (channelId !== null) log.clear();
         channelId = id;
-        log.clear();
         lookup = null;
         shown = null;
       }

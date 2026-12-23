@@ -151,6 +151,13 @@ export function markKick(parts: KickParts, f: Facts, now: number): void {
   };
   mark(parts.card, 'card');
   if (parts.panel !== parts.card) mark(parts.panel, 'panel');
+  // The panel scrolls inside the room below its top, so its end is never past the window's.
+  // (Dragging keeps the whole card inside the window, so a later move never needs more.)
+  const win = parts.panel.ownerDocument.defaultView;
+  if (win && parts.panel !== parts.card) {
+    const room = `${Math.max(200, Math.floor(win.innerHeight - parts.panel.getBoundingClientRect().top - 8))}px`;
+    if (parts.panel.style.getPropertyValue('--cx-room') !== room) parts.panel.style.setProperty('--cx-room', room);
+  }
   mark(parts.banner, 'banner');
   mark(parts.avatar, 'avatar');
   mark(parts.badges, 'badges');
@@ -175,7 +182,10 @@ export function markKick(parts: KickParts, f: Facts, now: number): void {
 
 /** Takes our marks and ages off Kick's card. */
 export function unmarkKick(doc: Document): void {
-  for (const el of doc.querySelectorAll(`[${MARK}]`)) el.removeAttribute(MARK);
+  for (const el of doc.querySelectorAll<HTMLElement>(`[${MARK}]`)) {
+    el.removeAttribute(MARK);
+    el.style.removeProperty('--cx-room');
+  }
   for (const el of doc.querySelectorAll<HTMLElement>(`[${AGE}]`)) {
     el.removeAttribute(AGE);
     el.removeAttribute('title');
@@ -214,7 +224,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, cls: s
   return e;
 };
 
-function btn(doc: Document, text: string, onclick: () => void, cls: string, label?: string): HTMLButtonElement {
+function btn(doc: Document, text: string, onclick: (b: HTMLButtonElement) => void, cls: string, label?: string): HTMLButtonElement {
   const b = el(doc, 'button', cls, text);
   b.type = 'button';
   if (label) {
@@ -224,7 +234,7 @@ function btn(doc: Document, text: string, onclick: () => void, cls: string, labe
   b.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    onclick();
+    onclick(b);
   });
   return b;
 }
@@ -276,7 +286,7 @@ export function fillKickFacts(root: HTMLElement, f: Facts, c: CardSettings, hook
     grid.append(el(doc, 'span', 'cyextv-cf-key', key), v);
     return v;
   };
-  const copy = (what: string, value: string) => btn(doc, 'Copy', () => hooks.copy(value), 'cyextv-cf-btn cyextv-cf-mini', `Copy ${what}`);
+  const copy = (what: string, value: string) => btn(doc, 'Copy', (b) => hooks.copy(value, b), 'cyextv-cf-btn cyextv-cf-mini', `Copy ${what}`);
   if (s.userId && f.id) fact('User ID', f.id, copy('user ID', f.id));
   if (s.chatColor && f.color) {
     const sw = el(doc, 'span', 'cyextv-cf-swatch');
@@ -346,7 +356,7 @@ const K = `[${MARK}="card"]`;
 
 /** Our layer on Kick's card, in Kick's dark surfaces; rounded by default, sharp on request. */
 export const KICK_CSS = `
-${K} [${MARK}="panel"]{max-height:min(82dvh,760px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#fff3 transparent}
+${K} [${MARK}="panel"]{max-height:min(82dvh,760px,var(--cx-room,82dvh));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#fff3 transparent}
 ${K} [${MARK}="banner"]:not(.absolute,.fixed){position:relative}
 ${K} [${MARK}="banner"]{cursor:grab;touch-action:none}
 ${K} [${MARK}="banner"]:active{cursor:grabbing}

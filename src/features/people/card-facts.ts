@@ -109,7 +109,8 @@ export type Facts = {
 
 export type FactsHooks = {
   now: number;
-  copy: (text: string) => void;
+  /** Copies; `from` (the button pressed) says so for a moment once it's done. */
+  copy: (text: string, from?: HTMLElement) => void;
   run: (b: CardButton) => void;
   openRole: (role: OtherRole) => void;
   openSettings?: (key?: string) => void;
@@ -124,7 +125,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, cls: s
   return e;
 };
 
-function btn(doc: Document, text: string, onclick: () => void, cls = 'cyextv-cf-btn', label?: string): HTMLButtonElement {
+function btn(doc: Document, text: string, onclick: (b: HTMLButtonElement) => void, cls = 'cyextv-cf-btn', label?: string): HTMLButtonElement {
   const b = el(doc, 'button', cls, text);
   b.type = 'button';
   if (label) {
@@ -134,9 +135,30 @@ function btn(doc: Document, text: string, onclick: () => void, cls = 'cyextv-cf-
   b.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    onclick();
+    onclick(b);
   });
   return b;
+}
+
+/** How long a copy button says "Copied". */
+export const COPIED_MS = 1600;
+/** A copy button says it worked: "Copied" in its label (and its text, for a text button) for a moment. */
+export function copied(b: HTMLElement): void {
+  if (b.hasAttribute('data-cyextv-copied')) return;
+  const label = b.getAttribute('aria-label');
+  const title = b.getAttribute('title');
+  const text = b.children.length === 0 ? b.textContent : null;
+  b.setAttribute('data-cyextv-copied', '');
+  b.setAttribute('aria-label', 'Copied');
+  if (title !== null) b.title = 'Copied';
+  if (text !== null) b.textContent = 'Copied';
+  b.ownerDocument.defaultView?.setTimeout(() => {
+    b.removeAttribute('data-cyextv-copied');
+    if (label === null) b.removeAttribute('aria-label');
+    else b.setAttribute('aria-label', label);
+    if (title !== null) b.title = title;
+    if (text !== null) b.textContent = text;
+  }, COPIED_MS);
 }
 
 function link(doc: Document, text: string, href: string, label: string): HTMLAnchorElement {
@@ -190,7 +212,7 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
     grid.append(el(doc, 'span', 'cyextv-cf-key', key), v);
     return v;
   };
-  const copy = (what: string, value: string) => btn(doc, 'Copy', () => hooks.copy(value), 'cyextv-cf-btn cyextv-cf-mini', `Copy ${what}`);
+  const copy = (what: string, value: string) => btn(doc, 'Copy', (b) => hooks.copy(value, b), 'cyextv-cf-btn cyextv-cf-mini', `Copy ${what}`);
 
   if (s.paint && f.paint && !f.toolbar) fact('Paint', f.paint);
   if (s.userId && f.id) fact('User ID', f.id, copy('user ID', f.id));
@@ -281,7 +303,7 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
   }
 
   const buttons = el(doc, 'div', 'cyextv-cf-buttons');
-  if (s.userId && !f.toolbar) buttons.append(btn(doc, 'Copy name', () => hooks.copy(f.login)));
+  if (s.userId && !f.toolbar) buttons.append(btn(doc, 'Copy name', (b) => hooks.copy(f.login, b)));
   if (f.toolbar && hooks.openSettings && !c.ivr && ((s.created && user?.createdAt == null) || (s.followers && user?.followers == null) || (s.lastLive && user?.lastLive == null))) {
     buttons.append(btn(doc,'Enable account details',() => hooks.openSettings?.('card.ivr'),'cyextv-cf-btn cyextv-cf-mini',
       'Turn on “Look people up on api.ivr.fi” for creation date, followers and last stream'));
@@ -464,7 +486,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
   function hooks(c: FeatureContext, f: Facts): FactsHooks {
     return {
       now: c.now(),
-      copy: (t) => void c.doc.defaultView?.navigator.clipboard?.writeText(t).catch(() => {}),
+      copy: (t, from) => void c.doc.defaultView?.navigator.clipboard?.writeText(t).then(() => from && copied(from), () => {}),
       run: (b) => {
         const text = buttonText(b, { user: f.login, channel: f.channel ?? '', self: c.site.self(c.doc) ?? '' }, lists, c.site.platform);
         if (text) (deps.sender ? deps.sender(c) : chatSender(c.doc, c.site))(text);

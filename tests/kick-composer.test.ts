@@ -94,6 +94,17 @@ describe('the card of Kick’s own emotes', () => {
     visibleSets.delete(document);
   });
 
+  it('gives focus back to the message box when it closes', () => {
+    page(message(0, 'viewer1'));
+    start(emoteClick(), context(site));
+    input().focus();
+    click();
+    expect(card()!.contains(document.activeElement)).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(card()).toBeNull();
+    expect(document.activeElement).toBe(input());
+  });
+
   it('inserts it as an emote, or as its code when the editor won’t take it', () => {
     page(message(0, 'viewer1'));
     start(emoteClick(), context(site));

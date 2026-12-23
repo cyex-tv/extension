@@ -7,9 +7,9 @@ import { EmoteIndex } from '../src/chat/index';
 import { badgeHover } from '../src/features/people/badge-hover';
 import { cardDrag } from '../src/features/people/card-drag';
 import { kickUser, readKickUser } from '../src/features/people/card-data';
-import { cardFacts } from '../src/features/people/card-facts';
+import { COPIED_MS, cardFacts, copied } from '../src/features/people/card-facts';
 import { watchBodyCard, watchCard } from '../src/features/people/card-watch';
-import { KICK_CSS, kickLineBadges, kickParts, kickSlug, nativeCells } from '../src/features/people/kick-card';
+import { KICK_CSS, kickLineBadges, kickParts, kickSlug, markKick, nativeCells, unmarkKick } from '../src/features/people/kick-card';
 import { usercardNotes } from '../src/features/people/notes-card';
 import { usercardMessages } from '../src/features/people/usercard';
 import type { Feature, FeatureContext } from '../src/features/types';
@@ -171,6 +171,17 @@ describe('Kick card parts', () => {
     expect([...nativeCells(p.grid).keys()]).toEqual(['joined', 'followed']);
     expect(p.actions?.querySelectorAll('button')).toHaveLength(2);
     expect(kickSlug(p)).toBe('viewer-1');
+  });
+
+  it('lets the panel scroll only in the room below it, so its end stays in the window', () => {
+    document.body.innerHTML = CARD();
+    const p = kickParts(document.querySelector('#user-identity')!);
+    p.panel.getBoundingClientRect = () => ({ top: 300 }) as DOMRect;
+    markKick(p, {} as never, NOW);
+    expect(p.panel.style.getPropertyValue('--cx-room')).toBe(`${innerHeight - 308}px`);
+    expect(KICK_CSS).toContain('max-height:min(82dvh,760px,var(--cx-room,82dvh))');
+    unmarkKick(document);
+    expect(p.panel.style.getPropertyValue('--cx-room')).toBe('');
   });
 
   it('falls back when the classes change', () => {
@@ -344,6 +355,44 @@ describe('Kick card messages and notes', () => {
     expect(section.querySelector<HTMLImageElement>('.cyextv-uc-badge[src^="data:image/svg+xml"]')).not.toBeNull();
     expect(section.querySelector('.cyextv-uc-name')!.getAttribute('style')).toContain('rgb(49, 214, 194)');
     expect(panel.querySelector('[data-cyextv-usercard-notes]')?.nextElementSibling).toBe(section);
+  });
+});
+
+describe('Kick card history and the channel lookup', () => {
+  it('keeps lines seen before Kick’s channel was known', async () => {
+    document.body.innerHTML = CHAT(row('Viewer_1', 'early', 0) + row('Viewer_1', 'later', 1));
+    const messages = usercardMessages();
+    running.push(messages);
+    let channel: { platform: 'kick'; id: string; login: string } | null = null;
+    messages.start!(ctx(merge({ chat: { usercardMessages: true } }), { channel: () => channel }));
+    const [first, second] = [...document.querySelectorAll('[data-index]')];
+    messages.message!(first!, { sender: '4242', login: 'viewer_1', text: 'early', at: 0 });
+    channel = { platform: 'kick', id: '99', login: 'chan' };
+    messages.message!(second!, { sender: '4242', login: 'viewer_1', text: 'later', at: 0 });
+    document.body.insertAdjacentHTML('beforeend', CARD());
+    await tick(4);
+    const section = () => document.querySelector('[data-cyextv-usercard]')!.textContent!;
+    expect(section()).toContain('early');
+    expect(section()).toContain('later');
+  });
+});
+
+describe('copy buttons', () => {
+  it('say Copied for a moment, then go back', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<button aria-label="Copy user ID" title="Copy user ID">Copy</button><button aria-label="Copy name"><svg></svg></button>';
+    const [text, icon] = [...document.querySelectorAll('button')];
+    copied(text!);
+    copied(icon!);
+    expect(text!.textContent).toBe('Copied');
+    expect(text!.title).toBe('Copied');
+    expect(icon!.getAttribute('aria-label')).toBe('Copied');
+    expect(icon!.querySelector('svg')).not.toBeNull();
+    vi.advanceTimersByTime(COPIED_MS);
+    expect(text!.textContent).toBe('Copy');
+    expect(text!.title).toBe('Copy user ID');
+    expect(icon!.getAttribute('aria-label')).toBe('Copy name');
+    vi.useRealTimers();
   });
 });
 

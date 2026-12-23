@@ -316,7 +316,7 @@ export class CardHeader {
     this.bar.setAttribute('role', 'toolbar');
     this.bar.setAttribute('aria-label', 'User actions');
     this.bar.setAttribute('data-cyextv', '');
-    const tool = (label: string, glyph: keyof typeof icons, action: string | (() => void)) => {
+    const tool = (label: string, glyph: keyof typeof icons, action: string | ((e: Event) => void)) => {
       const item = typeof action === 'string' ? doc.createElement('a') : doc.createElement('button');
       if (typeof action === 'string' && item instanceof HTMLAnchorElement) {
         item.href = action;
@@ -348,7 +348,7 @@ export class CardHeader {
     this.identity.setAttribute('data-cyextv', '');
     this.hint = doc.createElement('span');
     this.hint.className = 'cyextv-paint-hint';
-    this.copy = tool('Copy name','copy',() => hooks.copy(f.login));
+    this.copy = tool('Copy name','copy',(e) => hooks.copy(f.login, e.currentTarget as HTMLElement));
     this.copy.className = 'cyextv-name-copy';
     this.copy.setAttribute('data-cyextv', '');
     if (ctx.settings.chat.usercardNotes) tool('Nickname and notes','edit',() => {

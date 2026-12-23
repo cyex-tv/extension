@@ -45,9 +45,15 @@ export function emoteClick(): Feature {
 
   let card: HTMLElement | null = null;
   let anchor: HTMLElement | null = null;
+  /** Where focus was when the card opened (the message box, say): it goes back there on close. */
+  let returnTo: HTMLElement | null = null;
   function close() {
+    // Only when focus is still ours: a click elsewhere has put it where it belongs already.
+    const active = card?.ownerDocument.activeElement;
+    const ours = !!card && (!active || active === card.ownerDocument.body || card.contains(active));
     card?.remove();
-    card = anchor = null;
+    if (ours && returnTo?.isConnected) returnTo.focus({ preventScroll: true });
+    card = anchor = returnTo = null;
     if (ctx) delete ctx.doc.documentElement.dataset[OPEN];
   }
   function insert(name: string, kickId?: string) {
@@ -141,6 +147,10 @@ export function emoteClick(): Feature {
       }));
     }
     anchor = target;
+    if (!card) {
+      const active = doc.activeElement;
+      returnTo = active instanceof HTMLElement && active !== doc.body ? active : null;
+    }
     card = panel;
     const position = () => { if (panel === card && target.isConnected) beside(panel, target, site.messageSelector); };
     panel.addEventListener('load', position, true);

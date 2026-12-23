@@ -20,6 +20,11 @@ const CSS = `
 #chatroom-messages [data-index][data-cyextv-line] > div > div:first-child { background: color-mix(in srgb, var(--cyextv-hl) 18%, transparent); box-shadow: inset 3px 0 var(--cyextv-hl); }
 @media (hover: hover) { #chatroom-messages [data-index][data-cyextv-line]:hover > div > div:first-child { background: color-mix(in srgb, var(--cyextv-hl) 26%, transparent); } }
 #chatroom-messages [data-index] > .cyextv-context { padding: 2px 12px 0; }
+/* Contrast themes drop shadows and tints: a highlighted line keeps a rail in the system colour. */
+@media (forced-colors: active) {
+  [data-cyextv-line]:not(#chatroom-messages [data-index]), #chatroom-messages [data-index][data-cyextv-line] > div > div:first-child { border-inline-start: 3px solid Highlight; }
+  .cyextv-word { outline: 1px solid Highlight; }
+}
 `;
 
 /**
