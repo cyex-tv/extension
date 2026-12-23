@@ -18,6 +18,13 @@ export function deleted(): Feature {
   let observer: MutationObserver | null = null;
   let watched: Element | null = null;
   let kept = new WeakMap<Element, Element>();
+  /**
+   * Where the copies wait: a document with no window. A copy made in the page's own document keeps
+   * its emote pictures listening to the viewport, which keeps the copy (and its message) alive
+   * after the site removes the line; one in here holds nothing, and only a deleted line's copy is
+   * brought into the page.
+   */
+  let store: Document | null = null;
 
   const check = (message: Element) => {
     if (!ctx || message.hasAttribute('data-cyextv-deleted')) return;
@@ -29,7 +36,7 @@ export function deleted(): Feature {
     notice.setAttribute('data-cyextv-deleted-placeholder', '');
     const wrap = ctx.doc.createElement('span');
     wrap.className = KEPT;
-    wrap.append(clone);
+    wrap.append(ctx.doc.adoptNode(clone));
     const note = ctx.doc.createElement('span');
     note.className = 'cyextv-deleted-note';
     note.textContent = '(deleted)';
@@ -79,7 +86,9 @@ export function deleted(): Feature {
       if (!ctx) return;
       if (!watched?.isConnected) watch();
       const body = ctx.site.body(message);
-      if (body) kept.set(message, body.cloneNode(true) as Element);
+      if (!body) return;
+      store ??= ctx.doc.implementation.createHTMLDocument('');
+      kept.set(message, store.importNode(body, true));
     },
     stop() {
       observer?.disconnect();
@@ -95,6 +104,7 @@ export function deleted(): Feature {
       style?.remove();
       style = null;
       kept = new WeakMap();
+      store = null;
       ctx = null;
     },
   };

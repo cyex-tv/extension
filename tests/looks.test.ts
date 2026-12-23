@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Chat looks: timestamps, deleted messages, readable colours, line styles, last read.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleted } from '../src/features/looks/deleted';
 import { lastRead } from '../src/features/looks/lastread';
 import { lineCss, lineStyles } from '../src/features/looks/lines';
@@ -282,6 +282,17 @@ describe('deleted', () => {
     for (const row of rows) expect(getComputedStyle(row).display).not.toBe('none');
     f.stop!();
     expect(rows.map(row => row.getAttribute('data-cyextv-notice'))).toEqual(kinds);
+  });
+
+  it('keeps copies outside the page (their pictures hold nothing), and brings only a deleted line’s in', async () => {
+    const imports = vi.spyOn(Document.prototype, 'importNode');
+    const { f, m } = await fire('strike');
+    const copy = imports.mock.results[0]!.value as Element;
+    expect(imports.mock.contexts[0]).not.toBe(document);
+    expect(copy.ownerDocument).toBe(document);
+    expect(m.querySelector('.cyextv-kept')!.contains(copy)).toBe(true);
+    imports.mockRestore();
+    f.stop!();
   });
 
   it('keeps the text after the notice and hides the notice (strike)', async () => {
