@@ -56,6 +56,15 @@ export function kickSender(el: Element): string | null {
   });
 }
 
+/** When a Kick chat entry was sent and its ID, as `<ms> <id>` (`props.message.created_at`, `.id`). */
+export function kickSent(el: Element): string | null {
+  return climb(el.querySelector('button[title]') ?? el, 12, (p) => {
+    const m = p.message as { id?: unknown; created_at?: unknown; sender?: unknown } | undefined;
+    const at = m?.sender && typeof m.created_at === 'string' ? Date.parse(m.created_at) : NaN;
+    return at > 0 && typeof m!.id === 'string' && /^[\w-]{1,64}$/.test(m!.id) ? `${at} ${m!.id}` : null;
+  });
+}
+
 /** The name each tagged Kick row was tagged for. */
 const kickTagged = new WeakMap<Element, string>();
 
@@ -70,12 +79,15 @@ export function tagKickLine(el: Element): boolean {
     if (was === undefined || was === name) return true;
     el.removeAttribute('data-cyextv-uid');
     el.removeAttribute('data-cyextv-badges');
+    el.removeAttribute('data-cyextv-sent');
   }
   const badges = kickBadges(el);
   if (badges) el.setAttribute('data-cyextv-badges', badges);
   const id = kickSender(el);
   if (!id) return false;
   kickTagged.set(el, name);
+  const sent = kickSent(el);
+  if (sent) el.setAttribute('data-cyextv-sent', sent);
   el.setAttribute('data-cyextv-uid', id);
   return true;
 }

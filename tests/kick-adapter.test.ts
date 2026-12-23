@@ -63,6 +63,20 @@ describe('rows drawn again', () => {
     list.insertAdjacentHTML('beforeend', row(7));
     expect(kick.redrawn!(list.lastElementChild!)).toBe(false);
   });
+
+  it('knows messages by their own ID once Kick numbers its rows anew', () => {
+    const row = (i: number, id: string, s: number) =>
+      KICK_LIVE.plain.replace(/data-index="\d+"/, `data-index="${i}" data-cyextv-sent="${1_790_000_000_000 + s * 1000} ${id}"`);
+    const list = load(kickLiveList([row(298, 'a', 10), row(299, 'b', 10)]))[0]!.parentElement!;
+    expect([...list.children].map((r) => kick.redrawn!(r))).toEqual([false, false]);
+    // Two at once in a full list: they take the top two numbers, and both are new.
+    list.insertAdjacentHTML('beforeend', row(298, 'c', 11) + row(299, 'd', 11));
+    const [c, d] = [...list.children].slice(-2);
+    expect([kick.redrawn!(c!), kick.redrawn!(d!), kick.redrawn!(c!)]).toEqual([false, false, false]);
+    // Scrolled up and down again: known ones and ones from long before are old.
+    list.insertAdjacentHTML('afterbegin', row(100, 'z', 1) + row(297, 'b', 10));
+    expect([...list.children].slice(0, 2).map((r) => kick.redrawn!(r))).toEqual([true, true]);
+  });
 });
 
 describe('a line', () => {
@@ -149,6 +163,18 @@ describe('who is signed in', () => {
 });
 
 describe('the page script on Kick', () => {
+  it('notes when a message was sent and its ID, nothing odd', () => {
+    const row = load()[1]!;
+    const message = { id: '01a2-b3', created_at: '2026-12-23T21:37:00+00:00', sender: { id: 7 } };
+    Object.assign(row.querySelector('button[title]')!, { __reactFiber$x: { memoizedProps: { message } } });
+    expect(tagKickLine(row)).toBe(true);
+    expect(row.getAttribute('data-cyextv-sent')).toBe(`${Date.UTC(2026, 11, 23, 21, 37)} 01a2-b3`);
+    const other = load()[1]!;
+    Object.assign(other.querySelector('button[title]')!, { __reactFiber$x: { memoizedProps: { message: { ...message, id: 'a b"' } } } });
+    tagKickLine(other);
+    expect(other.hasAttribute('data-cyextv-sent')).toBe(false);
+  });
+
   it('tags a row, and again when the row shows someone else', () => {
     const row = load()[1]!;
     const name = () => row.querySelector('button[title]')!;

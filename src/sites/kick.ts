@@ -118,6 +118,30 @@ async function lookup(login: string): Promise<Channel | null> {
 
 /** The highest row index seen in each of Kick's chat lists (see `redrawn`). */
 const highestIndex = new WeakMap<Element, number>();
+/** When the newest message seen in each list was sent (ms). */
+const newestSent = new WeakMap<Element, number>();
+/** Messages already seen, by Kick's ID, and what `redrawn` said for each row (asked more than once per row). */
+const seenIds = new Set<string>();
+const SEEN_IDS_MAX = 2000;
+const verdicts = new WeakMap<Element, { id: string; old: boolean }>();
+/** Kick's times are whole seconds, and messages can come in slightly out of order (ms). */
+const OUT_OF_ORDER_MS = 5000;
+
+/** `redrawn` by the message's own ID and time, which the page script notes on the row; null without them. */
+function redrawnById(message: Element, list: Element): boolean | null {
+  const m = /^(\d{12,14}) ([\w-]{1,64})$/.exec(message.getAttribute('data-cyextv-sent') ?? '');
+  if (!m) return null;
+  const [sent, id] = [Number(m[1]), m[2]!];
+  const known = verdicts.get(message);
+  if (known?.id === id) return known.old;
+  const newest = newestSent.get(list) ?? -Infinity;
+  const old = seenIds.has(id) || sent < newest - OUT_OF_ORDER_MS;
+  verdicts.set(message, { id, old });
+  seenIds.add(id);
+  if (seenIds.size > SEEN_IDS_MAX) seenIds.delete(seenIds.values().next().value!);
+  if (sent > newest) newestSent.set(list, sent);
+  return old;
+}
 
 export const kick: Site = {
   platform: 'kick',
@@ -181,12 +205,14 @@ export const kick: Site = {
     name.before(made);
     return made;
   },
-  // New rows come in index order, each at least the highest so far (Kick may cap its index, so
-  // the newest can share the top one); a row drawn again on scrolling back up is below it. Asked
-  // once per row, as it is first seen.
+  // Past 300 messages Kick drops the oldest and numbers its rows anew, so the message's own ID and
+  // time decide. Without them: new rows come in index order, each at least the highest so far; a
+  // row drawn again on scrolling back up is below it.
   redrawn(message) {
     const at = Number(message.getAttribute('data-index'));
     const list = message.parentElement;
+    const byId = list && redrawnById(message, list);
+    if (typeof byId === 'boolean') return byId;
     if (!list || !message.hasAttribute('data-index') || !Number.isFinite(at)) return false;
     const top = highestIndex.get(list) ?? -Infinity;
     if (at < top) return true;
