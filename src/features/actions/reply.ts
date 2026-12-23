@@ -25,10 +25,13 @@ ${line} ${BUTTON}:focus-visible{outline:2px solid currentColor}
   const pinned = `${line}:has(> [data-cyextv-pin])`;
   // Twitch pads the line itself; on Kick the row is the virtualiser's, so its block is padded.
   const text = twitch ? '' : ' > div:not(.cyextv-context)';
+  // The button itself is opaque, so the text it sits over never shows through; only the arrow is dimmed.
   const corner = `${line} ${BUTTON}{position:absolute;inset-inline-end:12px;bottom:2px;width:20px;height:20px;border-radius:4px;background:${under}}
 html[data-cyextv-corners="sharp"] ${line} ${BUTTON}{border-radius:3px}
 ${pinned} ${BUTTON}{inset-inline-end:40px}
 ${line} ${BUTTON}:hover{background:color-mix(in srgb,currentColor 14%,${under})}
+${line} ${BUTTON} > svg{opacity:.8}
+${line} ${BUTTON}:hover > svg{opacity:1}
 `;
   const touch = `${line} ${BUTTON}{background:none;opacity:1;width:24px;height:24px}
 ${line}:has(${BUTTON})${text}{padding-inline-end:40px}
@@ -41,7 +44,7 @@ ${corner}.tw-root--theme-light ${line} ${BUTTON}{background:${UNDER.twitchLight}
 .tw-root--theme-light ${line} ${BUTTON}:hover{background:color-mix(in srgb,currentColor 14%,${UNDER.twitchLight})}
 ${line}:has(${BUTTON}) ${NATIVE}{display:none!important}
 ${line}${can} ${BUTTON}{visibility:visible;opacity:0;pointer-events:none}
-${line}:is(:hover,:focus-within)${can} ${BUTTON}{opacity:.8;pointer-events:auto}
+${line}:is(:hover,:focus-within)${can} ${BUTTON}{opacity:1;pointer-events:auto}
 @media(hover:none){${touch}
 .tw-root--theme-light ${line} ${BUTTON}{background:none}
 ${line}${can} ${BUTTON}{opacity:1;pointer-events:auto}}
@@ -50,7 +53,7 @@ ${line}${can} ${BUTTON}{opacity:1;pointer-events:auto}}
   // Elsewhere every message can be answered (by name at least), and the site's own button may
   // only exist while the line is hovered.
   return `${look}${corner}${line} ${BUTTON}{visibility:visible;opacity:0;pointer-events:none}
-${line}:is(:hover,:focus-within) ${BUTTON}{opacity:.8;pointer-events:auto}
+${line}:is(:hover,:focus-within) ${BUTTON}{opacity:1;pointer-events:auto}
 ${line} ${BUTTON}:hover{opacity:1}
 ${line}:has(${BUTTON}) button:is([aria-label="Reply" i],[title="Reply" i]):not([data-cyextv],[data-prevent-expand]){display:none!important}
 @media(hover:none){${touch}

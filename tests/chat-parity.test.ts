@@ -634,6 +634,9 @@ describe('line looks', () => {
       const [pointer, touch] = sheet.split('@media(hover:none){') as [string, string];
       expect(pointer).toContain(`${button}{position:absolute;inset-inline-end:12px`);
       expect(touch).not.toContain('position:static');
+      // Opaque over the text it covers; only the arrow is dimmed.
+      expect(pointer).not.toContain('opacity:.8;pointer-events:auto');
+      expect(pointer).toContain(`${button} > svg{opacity:.8}`);
       const text = site === kick ? ' > div:not(.cyextv-context)' : '';
       expect(touch).toContain(`${site.messageSelector}:has(button[data-cyextv-reply-action])${text}{padding-inline-end:40px}`);
       f.stop!();
