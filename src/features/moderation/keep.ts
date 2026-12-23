@@ -3,12 +3,15 @@
 // label, so a mod (or anyone) can still see what was said. The copies are ours; the site's own
 // list is never touched. Told apart from the site pruning old lines (one or two at a time from
 // the top) by every line going at once, and from a channel change by the address staying the same.
+import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
 
 const KEPT = 'data-cyextv-cleared';
 /** At least this many lines must vanish at once for it to count as a clear. */
 export const CLEAR_MIN = 3;
 export const KEEP_MAX = 150;
+/** The block with the kept lines, and the address it belongs to. */
+const handover = new Handover<{ box: Element | null; path: string }>();
 
 const CSS = `[${KEPT}]{opacity:.55;border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent);padding-bottom:4px;margin-bottom:4px}
 [${KEPT}] .cyextv-cleared-label{padding:4px 10px;font-size:.68rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
@@ -22,11 +25,12 @@ export function keepOnClear(): Feature {
   let timer: ReturnType<typeof setInterval> | null = null;
   let path = '';
 
+  const here = () => ctx?.doc.defaultView?.location.pathname ?? '';
+
   function cleared(records: MutationRecord[]) {
     if (!ctx || !watched) return;
-    const here = ctx.doc.defaultView?.location.pathname ?? '';
-    if (here !== path) {
-      path = here;
+    if (here() !== path) {
+      path = here();
       return;
     }
     const gone: Element[] = [];
@@ -67,7 +71,7 @@ export function keepOnClear(): Feature {
     if (list === watched) return;
     observer?.disconnect();
     watched = list;
-    path = ctx.doc.defaultView?.location.pathname ?? '';
+    path = here();
     if (list) observer?.observe(list, { childList: true, subtree: true });
   }
 
@@ -82,18 +86,24 @@ export function keepOnClear(): Feature {
       c.doc.head.append(style);
       observer = new MutationObserver((records) => cleared(records));
       watch();
+      const left = handover.take();
+      // Kept over a settings change, not into another channel.
+      if (left?.box && left.path === path) watched?.before(left.box);
       timer = setInterval(watch, 2000);
     },
     message() {
       if (!watched?.isConnected) watch();
     },
     stop() {
+      if (!ctx) return;
+      // Off the page while the rest stops, so nothing is tidied out of the copies.
+      handover.leave({ box: ctx.doc.querySelector(`[${KEPT}]`), path });
+      ctx.doc.querySelectorAll(`[${KEPT}]`).forEach((n) => n.remove());
       observer?.disconnect();
       observer = null;
       watched = null;
       if (timer) clearInterval(timer);
       timer = null;
-      ctx?.doc.querySelectorAll(`[${KEPT}]`).forEach((n) => n.remove());
       style?.remove();
       style = null;
       ctx = null;

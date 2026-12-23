@@ -1,9 +1,12 @@
 // Deleted messages: keeps each message's text, and when the site swaps it for its own notice,
 // shows the kept text again in the chosen style. React's nodes are only hidden, never removed.
 import { EMOTE_CLASS } from '../../chat/render';
+import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
 
 const KEPT = 'cyextv-kept';
+/** The copies, and the ones shown on deleted lines: the site no longer has those words. */
+const handover = new Handover<{ kept: WeakMap<Element, Element>; shown: { notice: Element; parts: Element[] }[] }>();
 
 export function deletedCss(style: 'strike' | 'faded' | 'hidden'): string {
   const base = '[data-cyextv-deleted-placeholder]{display:none!important}.cyextv-deleted-note{margin-left:4px;font-size:.85em;color:color-mix(in srgb,currentColor 55%,transparent)}';
@@ -31,16 +34,20 @@ export function deleted(): Feature {
     const clone = kept.get(message);
     const notice = ctx.site.deletedNotice(message);
     if (!clone || !notice || notice.closest(`.${KEPT}`)) return;
-    message.setAttribute('data-cyextv-deleted', '');
-    message.classList.add('cyextv-deleted');
-    notice.setAttribute('data-cyextv-deleted-placeholder', '');
     const wrap = ctx.doc.createElement('span');
     wrap.className = KEPT;
     wrap.append(ctx.doc.adoptNode(clone));
     const note = ctx.doc.createElement('span');
     note.className = 'cyextv-deleted-note';
     note.textContent = '(deleted)';
-    notice.after(wrap, note);
+    show(message, notice, [wrap, note]);
+  };
+
+  const show = (message: Element, notice: Element, parts: Element[]) => {
+    message.setAttribute('data-cyextv-deleted', '');
+    message.classList.add('cyextv-deleted');
+    notice.setAttribute('data-cyextv-deleted-placeholder', '');
+    notice.after(...parts);
   };
 
   // The list can be replaced (channel change, popout reload): follow it.
@@ -59,7 +66,8 @@ export function deleted(): Feature {
     enabled: (s) => s.chat.deleted !== 'site',
     start(c) {
       ctx = c;
-      kept = new WeakMap();
+      const left = handover.take();
+      kept = left?.kept ?? new WeakMap();
       const mode = c.settings.chat.deleted;
       if (mode === 'site') return;
       style = c.doc.createElement('style');
@@ -67,6 +75,10 @@ export function deleted(): Feature {
       style.textContent = deletedCss(mode);
       c.doc.head.append(style);
       const sel = c.site.messageSelector;
+      for (const { notice, parts } of left?.shown ?? []) {
+        const message = notice.isConnected && notice.closest(sel);
+        if (message) show(message, notice, parts);
+      }
       observer = new MutationObserver((records) => {
         watch();
         const seen = new Set<Element>();
@@ -83,7 +95,7 @@ export function deleted(): Feature {
     },
     // After emotes are drawn, so the kept copy shows them.
     message(message) {
-      if (!ctx) return;
+      if (!ctx || message.hasAttribute('data-cyextv-deleted')) return;
       if (!watched?.isConnected) watch();
       const body = ctx.site.body(message);
       if (!body) return;
@@ -91,13 +103,21 @@ export function deleted(): Feature {
       kept.set(message, store.importNode(body, true));
     },
     stop() {
+      if (!ctx) return;
       observer?.disconnect();
       observer = null;
       watched = null;
-      const doc = ctx?.doc;
-      doc?.querySelectorAll(`.${KEPT}, .cyextv-deleted-note`).forEach((e) => e.remove());
-      doc?.querySelectorAll('[data-cyextv-deleted-placeholder]').forEach((e) => e.removeAttribute('data-cyextv-deleted-placeholder'));
-      doc?.querySelectorAll('[data-cyextv-deleted]').forEach((e) => {
+      const { doc } = ctx;
+      // Off the page while the rest stops, so nothing is tidied out of them.
+      const shown = [...doc.querySelectorAll('[data-cyextv-deleted-placeholder]')].map((notice) => {
+        const wrap = notice.nextElementSibling;
+        const note = wrap?.nextElementSibling;
+        return { notice, parts: [wrap, note].filter((e): e is Element => !!e?.matches(`.${KEPT}, .cyextv-deleted-note`)) };
+      });
+      handover.leave({ kept, shown });
+      doc.querySelectorAll(`.${KEPT}, .cyextv-deleted-note`).forEach((e) => e.remove());
+      doc.querySelectorAll('[data-cyextv-deleted-placeholder]').forEach((e) => e.removeAttribute('data-cyextv-deleted-placeholder'));
+      doc.querySelectorAll('[data-cyextv-deleted]').forEach((e) => {
         e.removeAttribute('data-cyextv-deleted');
         e.classList.remove('cyextv-deleted');
       });

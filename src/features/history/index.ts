@@ -11,6 +11,7 @@
 import { scrollerOf } from '../../sites/index';
 import { LOGS_GRANTED } from '../../permissions';
 import type { FetchJson } from '../../providers/types';
+import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
 import { type HistoryLine, readHistory } from './irc';
 import { HISTORY_CLASS, HISTORY_CSS, historyBlock, lineElement } from './render';
@@ -74,7 +75,7 @@ export async function loadHistory(fetch: FetchJson, login: string, limit: number
 
 /** A block that survives an app restart (settings saved) for the same channel and length. */
 let kept: { block: HTMLElement; key: string } | null = null;
-let dropping: (() => void) | null = null;
+const handover = new Handover<true>();
 
 /**
  * Keeps at most `room` history lines in the block (cyex deck's "Messages kept", for history and
@@ -222,7 +223,7 @@ export function history(): Feature {
       stopped = false;
       doc = ctx.doc;
       // A stop just before (the settings were saved) keeps the block for this start to reuse.
-      dropping = null;
+      handover.take();
       if (ctx.site.platform !== 'twitch' || !ctx.fetch) return;
       if (!ctx.doc.getElementById(STYLE_ID)) {
         const style = ctx.doc.createElement('style');
@@ -241,16 +242,12 @@ export function history(): Feature {
       timer = null;
       loading = '';
       // Taken down unless a new start (same tick) wants it again.
-      const drop = () => {
-        if (dropping !== drop) return;
-        dropping = null;
+      handover.leave(true, () => {
         kept?.block.remove();
         kept = null;
         doc?.getElementById(STYLE_ID)?.remove();
         doc?.querySelectorAll(`.${HISTORY_CLASS}`).forEach((b) => b.remove());
-      };
-      dropping = drop;
-      queueMicrotask(drop);
+      });
     },
   };
 }
