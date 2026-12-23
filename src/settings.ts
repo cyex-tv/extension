@@ -903,13 +903,42 @@ function diff(value: unknown, base: unknown): unknown {
   return JSON.stringify(value) === JSON.stringify(base) ? undefined : value;
 }
 
+/** Settings we once had and dropped: not carried along. */
+const RETIRED = new Set(['lines.copyButton']);
+
+/** The parts of what is stored that only a newer version knows (another device, or before a rollback). */
+function unknownIn(stored: unknown, base: unknown, path = ''): Obj {
+  const out: Obj = {};
+  if (!isObj(stored) || !isObj(base)) return out;
+  for (const [k, v] of Object.entries(stored)) {
+    if (k === '__proto__' || RETIRED.has(path + k)) continue;
+    if (!Object.hasOwn(base, k)) out[k] = v;
+    else {
+      const inner = unknownIn(v, base[k], `${path}${k}.`);
+      if (Object.keys(inner).length) out[k] = inner;
+    }
+  }
+  return out;
+}
+
+const joined = (a: Obj, b: Obj): Obj => {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b)) out[k] = isObj(out[k]) && isObj(v) ? joined(out[k], v) : v;
+  return out;
+};
+
+const bytesOf = (stored: Obj) => new TextEncoder().encode(KEY + JSON.stringify(stored)).length;
+
 export async function save(area: ExtStorageArea, settings: Settings): Promise<void> {
-  await area.set({ [KEY]: compact(settings) });
+  const own = compact(settings);
+  const all = joined(own, unknownIn((await area.get(KEY))[KEY], DEFAULTS));
+  // Your own settings come first when both don't fit.
+  await area.set({ [KEY]: bytesOf(all) > SYNC_QUOTA_BYTES ? own : all });
 }
 
 /** What the settings take in synced storage, in bytes (the key plus the JSON of what is stored). */
 export function syncBytes(settings: Settings): number {
-  return new TextEncoder().encode(KEY + JSON.stringify(compact(settings))).length;
+  return bytesOf(compact(settings));
 }
 
 const kb = (bytes: number) => (Math.round(bytes / 102.4) / 10).toFixed(1).replace(/\.0$/, '');
