@@ -332,14 +332,15 @@ describe('the app on Kick’s chat', () => {
     const spy: Feature = { id: 'at-spy', enabled: () => true, message: (_m, i) => void times.push(i.at) };
     const app = new App({ site: kick, settings: DEFAULTS, features: [spy], fetch: async () => null, sockets: null });
     app.start();
-    await flush();
+    // Each row's draw is waited for, not a fixed number of ticks: a busy run draws later.
+    await vi.waitFor(() => expect(times).toHaveLength(2));
     expect(times).toEqual([0, 0]);
     const list = document.querySelector('#chatroom-messages > div')!;
     list.insertAdjacentHTML('afterbegin', row(2));
-    await flush();
+    await vi.waitFor(() => expect(times).toHaveLength(3));
     expect(times.at(-1)).toBe(0);
     list.insertAdjacentHTML('beforeend', row(7));
-    await flush();
+    await vi.waitFor(() => expect(times).toHaveLength(4));
     expect(times.at(-1)).toBeGreaterThan(0);
     app.stop();
   });
