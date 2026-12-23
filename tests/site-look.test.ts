@@ -6,11 +6,13 @@ import { actionsCss } from '../src/features/actions/row';
 import { openPopover } from '../src/features/composer/popover';
 import { count } from '../src/features/people/card-data';
 import { LAYER_CSS } from '../src/features/people/card-header';
+import { HOVER_MS, linkPreviews } from '../src/features/links/index';
 import { modCss } from '../src/features/moderation/style';
 import { statRows } from '../src/features/page/player';
 import { DEFAULTS } from '../src/settings';
+import { twitch } from '../src/sites/twitch';
 import { SITE_TOKENS_CSS, iconButtonCss, siteLook, siteTheme } from '../src/ui/site-tokens';
-import { closeToast, siteToast } from '../src/ui/site-toast';
+import { TOAST_CSS, closeToast, siteToast } from '../src/ui/site-toast';
 
 // Read from disk: the test runner empties stylesheets imported as modules.
 type Fs = { readFileSync(path: string, encoding: 'utf8'): string };
@@ -240,4 +242,49 @@ it('themes the permission frame’s button', () => {
   const html = src('menu/permission.html');
   expect(html).toContain("[data-theme='light']");
   expect(html).toContain("[data-corners='sharp']");
+});
+
+it('sizes are px on the sites: Twitch’s root font is 10px, so a rem is too small to read there', () => {
+  for (const f of [...ON_SITE, 'features/translate/index.ts']) expect(src(f).match(/[\d.]+rem\b/g) ?? [], f).toEqual([]);
+});
+
+it('mod surfaces: the slider’s words have their own fill, cards scroll, and high contrast shows progress', () => {
+  const css = modCss(DEFAULTS.mod);
+  expect(css).toMatch(/\.cyextv-mod-slide>span\{[^}]*width:108px[^}]*background:var\(--cx-surface\)/);
+  expect(css).toMatch(/\.cyextv-mp\{[^}]*overflow:auto/);
+  expect(css).toMatch(/\[data-wide\]::after\{content:attr\(data-wide\);height:0/);
+  expect(css).toMatch(/\.cyextv-mp\[data-kind="progress"\]\{width:240px/);
+  expect(css).toMatch(/forced-colors:active\)\{.*\.cyextv-mp-bar>span\{background:Highlight/);
+  expect(css).not.toMatch(/margin-(left|right):4px/);
+});
+
+it('a second note doesn’t move the first, and in a chat popout neither covers the message box', () => {
+  expect(TOAST_CSS).toMatch(/flex-direction:column-reverse/);
+  expect(TOAST_CSS).toMatch(/max-width:600px\)\{#cyextv-toasts\{top:8px;bottom:auto;flex-direction:column\}/);
+  expect(TOAST_CSS).toMatch(/\.cyextv-toast\{[^}]*min-height:38px/);
+});
+
+it('the page check, translation and stats keep the site’s look and size', () => {
+  expect(src('health/panel.ts')).toContain("slimScroll('.list')");
+  expect(src('health/panel.ts')).not.toContain('IBM Plex Sans');
+  expect(src('features/translate/index.ts')).toContain("text.dir = 'auto'");
+  expect(src('features/page/player.ts')).toMatch(/\.box \{[^}]*[^-]width: 220px/);
+});
+
+it('a link card that fits on neither side of its link goes without its picture', async () => {
+  vi.useFakeTimers();
+  document.body.innerHTML = '<div data-test-selector="chat-scrollable-area__message-container"><div class="chat-line__message" data-a-target="chat-line-message"><a href="https://example.com/a">a</a></div></div>';
+  const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(900);
+  const f = linkPreviews();
+  const data = { url: 'https://example.com/a', host: 'example.com', via: '', kind: '', site: '', title: 'Title', lines: [], image: 'data:image/png;base64,AA', nsfw: false, from: 'chatterino' };
+  const settings = { ...DEFAULTS, links: { ...DEFAULTS.links, enabled: true, thumbnails: 'large' as const } };
+  f.start!({ doc: document, site: twitch, settings, send: async () => ({ ok: true, ...data }), now: () => 0, others: () => [], channel: () => null, local: null, index: undefined } as never);
+  document.querySelector('a')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  await vi.advanceTimersByTimeAsync(HOVER_MS + 50);
+  const card = [...document.querySelectorAll('[data-cyextv]')].find((h) => h.shadowRoot?.querySelector('#card'))!.shadowRoot!;
+  expect(card.textContent).toContain('Title');
+  expect(card.querySelector('img')).toBeNull();
+  f.stop!();
+  height.mockRestore();
+  vi.useRealTimers();
 });

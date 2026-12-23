@@ -2,6 +2,7 @@
 // site's styles can't reach it and it adds nothing to the site's own UI. It lists every hook and
 // every "Hide on ..." part with found / not found and a count, and copies a JSON report.
 import type { Theme } from '../settings';
+import { slimScroll } from '../ui/scrollbar';
 import { siteLook } from '../ui/site-tokens';
 import { type HealthReport, type HideResult, type HookResult, reportJson } from './check';
 
@@ -10,7 +11,7 @@ export const PANEL_ID = 'cyextv-health';
 const CSS = `
 :host { all: initial; position: fixed; top: 12px; right: 12px; z-index: 2147483000; }
 :host { --bg:var(--cx-surface); --surface:var(--cx-raised); --hover:var(--cx-over); --border:var(--cx-border); --strong:var(--cx-border); --text:var(--cx-text); --muted:var(--cx-muted); --dim:var(--cx-dim); --accent:var(--cx-accent);
-  --font: 'IBM Plex Sans','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; --mono: 'IBM Plex Mono',ui-monospace,Consolas,monospace; }
+  --font: Inter,system-ui,sans-serif; --mono: 'IBM Plex Mono',ui-monospace,Consolas,monospace; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .panel { display: flex; flex-direction: column; width: min(380px, calc(100vw - 24px)); max-height: min(640px, calc(100vh - 24px)); background: var(--bg); color: var(--text);
@@ -20,37 +21,38 @@ const CSS = `
 button { font: inherit; color: inherit; }
 header { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border); flex: none; }
 header .mark .b { fill: var(--text); } header .mark .l { fill: var(--accent); }
-h2 { margin: 0; flex: 1; font-size: .95rem; font-weight: 700; }
+h2 { margin: 0; flex: 1; font-size: 15px; font-weight: 700; }
 .x { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--muted); cursor: pointer; }
 .x:hover { background: var(--border); color: var(--text); }
 .x svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .top { display: grid; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); flex: none; }
-.sum { margin: 0; color: var(--muted); font-size: .8rem; }
+.sum { margin: 0; color: var(--muted); font-size: 13px; }
 .sum b { color: var(--text); font-weight: 700; }
 .seg { display: flex; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--strong); border-radius: var(--cx-r-c); }
-.seg button { flex: 1; height: 26px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--muted); font-size: .8rem; font-weight: 600; cursor: pointer; }
+.seg button { flex: 1; height: 26px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
 .seg button:hover { background: var(--hover); color: var(--text); }
 .seg button[aria-pressed='true'] { background: var(--cx-pick); color: var(--text); }
 .x:active, .seg button:active, .btn:active { opacity: .6; }
 .list { overflow: auto; overscroll-behavior: contain; flex: 1; min-height: 0; }
-.group { margin: 0; padding: 10px 14px 4px; font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); position: sticky; top: 0; background: var(--bg); }
+${slimScroll('.list')}
+.group { margin: 0; padding: 10px 14px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); position: sticky; top: 0; background: var(--bg); }
 ul { margin: 0; padding: 0; list-style: none; background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 li { display: flex; align-items: flex-start; gap: 10px; padding: 7px 14px; border-bottom: 1px solid var(--border); }
 li:last-child { border-bottom: 0; }
 li:hover { background: var(--hover); }
 .t { display: grid; flex: 1; min-width: 0; }
 .n { font-weight: 600; }
-.s { color: var(--dim); font-size: .75rem; overflow-wrap: anywhere; }
-.s code { font-family: var(--mono); font-size: .72rem; }
-.st { flex: none; text-align: right; font-size: .8rem; color: var(--dim); white-space: nowrap; }
+.s { color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
+.s code { font-family: var(--mono); font-size: 11px; }
+.st { flex: none; text-align: right; font-size: 13px; color: var(--dim); white-space: nowrap; }
 .st.ok { color: var(--text); font-weight: 700; }
 .empty { margin: 0; padding: 18px 14px; color: var(--dim); text-align: center; }
 footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); flex: none; }
-.btn { height: 30px; padding: 0 12px; white-space: nowrap; border: 1px solid var(--strong); border-radius: var(--cx-r-c); background: var(--surface); font-weight: 600; font-size: .8rem; cursor: pointer; }
+.btn { height: 30px; padding: 0 12px; white-space: nowrap; border: 1px solid var(--strong); border-radius: var(--cx-r-c); background: var(--surface); font-weight: 600; font-size: 13px; cursor: pointer; }
 .btn:hover { background: var(--hover); }
 .btn.go { color: var(--text); }
 /* One line of its own when the buttons leave no room (a narrow panel): never three. */
-.fine { flex: 1 0 auto; text-align: right; white-space: nowrap; color: var(--dim); font-size: .72rem; }
+.fine { flex: 1 0 auto; text-align: right; white-space: nowrap; color: var(--dim); font-size: 11px; }
 @media (prefers-reduced-motion: no-preference) { .btn, .x, .seg button { transition: background-color .12s, color .12s; } }
 `;
 

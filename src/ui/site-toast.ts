@@ -1,11 +1,15 @@
-// The one short note we show over Twitch and Kick: a stack at the bottom of the page, so two
-// notes sit above each other. Each has its own id, and a new text replaces the old one.
+// The one short note we show over Twitch and Kick: a stack at the bottom of the page, a new note above
+// the one that is there (which stays where it is). A chat popout has its message box down there, so
+// in a narrow window the stack is at the top. Each has its own id, and a new text replaces the old one.
 const STACK_ID = 'cyextv-toasts';
 const STYLE_ID = 'cyextv-toast-style';
 
 export const TOAST_CSS = `
-#${STACK_ID}{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:2147483646;display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 16px);pointer-events:none}
-.cyextv-toast{box-sizing:border-box;display:flex;gap:10px;align-items:center;max-width:100%;padding:6px 10px;border:1px solid var(--cx-border);border-radius:var(--cx-r-s);background:var(--cx-surface);color:var(--cx-text);box-shadow:var(--cx-lift);font:600 12px/1.4 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+#${STACK_ID}{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:2147483646;display:flex;flex-direction:column-reverse;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 16px);pointer-events:none}
+@media (max-width:600px){#${STACK_ID}{top:8px;bottom:auto;flex-direction:column}}
+.cyextv-toast{box-sizing:border-box;display:flex;gap:10px;align-items:center;min-height:38px;max-width:100%;padding:6px 10px;border:1px solid var(--cx-border);border-radius:var(--cx-r-s);background:var(--cx-surface);color:var(--cx-text);box-shadow:var(--cx-lift);font:600 12px/1.4 Inter,system-ui,sans-serif;overflow-wrap:anywhere;animation:cyextv-toast-in .2s ease-out}
+@keyframes cyextv-toast-in{from{opacity:0;transform:translateY(4px)}}
+@media (prefers-reduced-motion:reduce){.cyextv-toast{animation:none}}
 .cyextv-toast button{all:unset;box-sizing:border-box;flex:none;min-height:24px;padding:0 4px;border-radius:var(--cx-r-c);cursor:pointer;text-decoration:underline;text-underline-offset:2px;pointer-events:auto}
 .cyextv-toast button:hover{background:var(--cx-over)}
 .cyextv-toast button:active{opacity:.6}
