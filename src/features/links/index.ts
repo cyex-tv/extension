@@ -37,9 +37,9 @@ const CSS = `
 :host { all: initial; position: fixed; z-index: 2147483000; pointer-events: auto; }
 :host { --surface:var(--cx-surface); --border:var(--cx-border); --text:var(--cx-text); --muted:var(--cx-muted); --dim:var(--cx-dim); --warn:var(--cx-warn); --font:Inter,system-ui,sans-serif; }
 * { box-sizing: border-box; }
-.card { width: max-content; min-width: 220px; max-width: min(340px, calc(100vw - 8px)); max-height: calc(100vh - 8px); overflow: hidden; padding: 10px 12px; display: grid; gap: 6px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--cx-r-s); box-shadow: var(--cx-lift); font: 13px/1.4 var(--font); animation: in .2s ease; }
+.card { width: max-content; min-width: 220px; max-width: min(340px, calc(100vw - 8px)); max-height: calc(100vh - 8px); overflow: hidden; padding: 10px 12px; display: grid; gap: 6px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--cx-r-s); box-shadow: var(--cx-lift); font: 13px/1.4 var(--font); animation: in .12s ease; }
 @keyframes in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
-@media (prefers-reduced-motion: reduce) { .card { animation: fade .2s ease; } @keyframes fade { from { opacity: 0; } } }
+@media (prefers-reduced-motion: reduce) { .card { animation: fade .12s ease; } @keyframes fade { from { opacity: 0; } } }
 .host { font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
 .via { color: var(--warn); font-size: 12px; }
 .meta { color: var(--dim); font-size: 12px; }

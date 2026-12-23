@@ -17,7 +17,7 @@ import { ICONS, modCss, svg } from './style';
 import type { Matcher } from '../highlights/match';
 import { pinFromMenu } from './pin';
 import { closeToast, siteToast } from '../../ui/site-toast';
-import { type Settings, merge, trySave } from '../../settings';
+import { COULD_NOT_SAVE, type Settings, merge, trySave } from '../../settings';
 import { ext } from '../../ext';
 
 export { keepOnClear } from './keep';
@@ -34,9 +34,9 @@ const CHECK_MS = 1000;
 const TOAST_MS = 5000;
 const CLEAR_AGAIN = 'Click again to clear';
 
-const BUTTON_LABEL: Record<ModButton, string> = { delete: 'Delete message', timeout: 'Timeout', ban: 'Ban', warn: 'Warn', unban: 'Unban', pin: 'Pin message' };
+const BUTTON_LABEL: Record<ModButton, string> = { delete: 'Delete message', timeout: 'Time out', ban: 'Ban', warn: 'Warn', unban: 'Unban', pin: 'Pin message' };
 
-const pickLabel = (p: SliderPick) => (p.kind === 'ban' ? 'Ban' : p.kind === 'timeout' ? `Timeout ${formatDuration(p.seconds)}` : 'Cancel');
+const pickLabel = (p: SliderPick) => (p.kind === 'ban' ? 'Ban' : p.kind === 'timeout' ? `Time out ${formatDuration(p.seconds)}` : 'Cancel');
 
 export type ModerationDeps = {
   /** How commands reach the site; the message box by default. Tests pass their own. */
@@ -225,7 +225,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       btn.type = 'button';
       btn.className = 'cyextv-mod-btn';
       btn.setAttribute(ACT, b);
-      const label = b === 'timeout' ? `Timeout ${formatDuration(m.timeouts[0] ?? 600)}` : BUTTON_LABEL[b];
+      const label = b === 'timeout' ? `Time out ${formatDuration(m.timeouts[0] ?? 600)}` : BUTTON_LABEL[b];
       btn.setAttribute('aria-label', label);
       // The tooltip goes on the button's face, not the button: Kick's adapter finds the sender's
       // name as the line's first `button[title]`.
@@ -268,7 +268,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     switch (act) {
       case 'delete': {
         const id = ctx.site.messageId(msg);
-        if (!id) return toast('This line has no message id yet, so it can’t be deleted from here.');
+        if (!id) return toast('This message can’t be deleted from here yet. Try again in a moment.');
         run({ kind: 'delete', id });
         return;
       }
@@ -580,7 +580,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     if (!login) return;
     const save = deps.save ?? saveSynced;
     void save((s) => ({ ...s, modPlus: { ...s.modPlus, offIn: off ? [...new Set([...s.modPlus.offIn, login])] : s.modPlus.offIn.filter((c) => c !== login) } })).then((ok) => {
-      toast(!ok ? 'Couldn’t save that. Try again in a moment.' : off ? `Mod tools off in ${login}` : `Mod tools on in ${login}`);
+      toast(!ok ? COULD_NOT_SAVE : off ? `Mod tools off in ${login}` : `Mod tools on in ${login}`);
     });
     closePanel();
   }
@@ -693,7 +693,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const names = div('cyextv-mp-names', targets.slice(0, 12).map((t) => t.login).join(', ') + (targets.length > 12 ? ` and ${targets.length - 12} more` : ''));
     const hint = div('cyextv-mp-hint', 'Never the broadcaster, mods or you. Sent a few a second; /nuke undo takes it back.');
     const row = div('cyextv-mp-row');
-    const go = button(!targets.length ? 'Start' : c.action === 'ban' ? `Ban ${targets.length}` : c.action === 'delete' ? 'Delete' : `Timeout ${targets.length}`, () => confirmNuke(c, match, targets.map((t) => t.login), targets.flatMap((t) => t.ids)), 'cyextv-mp-danger');
+    const go = button(!targets.length ? 'Start' : c.action === 'ban' ? `Ban ${targets.length}` : c.action === 'delete' ? 'Delete' : `Time out ${targets.length}`, () => confirmNuke(c, match, targets.map((t) => t.login), targets.flatMap((t) => t.ids)), 'cyextv-mp-danger');
     const cancel = button('Cancel', () => closePanel(true));
     row.append(go, cancel);
     card.append(title, summary);
@@ -834,7 +834,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const why = () => reason.value.trim() || undefined;
 
     const presets = div('cyextv-mb-row');
-    for (const s of m.timeouts) presets.append(button(formatDuration(s), () => run({ kind: 'timeout', login, seconds: s, reason: why() }), '', `Timeout ${formatDuration(s)}`));
+    for (const s of m.timeouts) presets.append(button(formatDuration(s), () => run({ kind: 'timeout', login, seconds: s, reason: why() }), '', `Time out ${formatDuration(s)}`));
     presets.append(
       button('Ban', () => run({ kind: 'ban', login, reason: why() }), 'cyextv-mb-danger', `Ban ${login}`),
       button('Unban', () => run({ kind: 'unban', login }), '', `Unban ${login} (also ends a timeout)`),

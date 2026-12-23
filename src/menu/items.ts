@@ -483,15 +483,15 @@ function hiddenEmotesItem(ctx: ItemCtx): HTMLElement {
       img.addEventListener('error', () => img.remove());
       kids.push(img);
     }
-    const unhide = button('Unhide', 'link', () => {
+    const unhide = button('Show', 'link', () => {
       void saved(ctx, hidden.remove(e)).then((ok) => ok && ctx.toast(`${e.name} is shown again.`, () => void saved(ctx, hidden.add(e))));
     });
-    unhide.setAttribute('aria-label', `Unhide ${e.name}`);
+    unhide.setAttribute('aria-label', `Show ${e.name}`);
     panel.append(el('div', { className: 'row static' }, ...kids, text, unhide));
   }
   if (all.length > 1) {
     panel.append(
-      button('Unhide all', 'wide', () => {
+      button('Show all', 'wide', () => {
         const before = hidden.list();
         void saved(ctx, hidden.set([])).then((ok) => ok && ctx.toast('Every emote is shown again.', () => void saved(ctx, hidden.set(before))));
       }),

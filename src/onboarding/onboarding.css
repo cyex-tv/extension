@@ -1,7 +1,7 @@
 /* The welcome page, on popup.css's tokens and controls: one card in the middle of the window,
    drawn like the settings menu (hairline head, square panels, rows and switches). */
 body.welcome { width: auto; min-height: 100vh; display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center; padding: 24px 16px 0; }
-.card { width: min(620px, 100%); background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-dialog); }
+.card { width: min(620px, 100%); background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-surface); box-shadow: var(--shadow-dialog); }
 .card-head { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--border); }
 .card-head .head-mark { color: var(--text); flex: none; }
 .card-head .sub { color: var(--dim); font-size: .85rem; }
@@ -69,7 +69,7 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 .btn:active { opacity: .6; transition: none; }
 .btn.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
 .btn.primary:hover { background: var(--accent-2); border-color: var(--accent-2); }
-.btn:disabled, .btn.primary:disabled { opacity: .45; cursor: default; background: none; border-color: var(--border-strong); color: var(--muted); }
+.btn:disabled, .btn.primary:disabled { opacity: .4; cursor: default; background: none; border-color: var(--border-strong); color: var(--muted); }
 /* Quiet: the same size as the others, a hairline border and muted text, so Back and Skip read as options. */
 .btn.quiet { border-color: var(--border); color: var(--muted); }
 .btn.quiet:hover { border-color: var(--border-strong); color: var(--text); background: var(--surface-hover); }

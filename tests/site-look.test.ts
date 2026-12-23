@@ -25,14 +25,15 @@ const ON_SITE = [
   'features/composer/box.ts', 'features/composer/emote-click.ts', 'features/composer/menu.ts',
   'features/composer/popover.ts', 'features/composer/quick.ts', 'features/links/index.ts',
   'features/moderation/style.ts', 'features/names/clicks.ts', 'features/page/player.ts',
-  'features/page/sidebar.ts', 'features/page/ui.ts', 'features/people/card-facts.ts',
+  'features/page/sidebar.ts', 'features/page/ui.ts', 'features/scroll/pause.ts', 'features/scroll/chat-layout.ts',
+  'features/actions/reply.ts', 'features/lines/marks.ts', 'features/people/card-facts.ts',
   'features/people/card-header.ts', 'features/people/notes-card.ts', 'features/people/shortcuts.ts',
   'features/people/usercard.ts', 'features/scroll/select.ts', 'health/panel.ts', 'ui/site-toast.ts',
   'content/index.ts',
 ];
 
 /** Chips over a banner picture, and see-through greys: the same in every theme. */
-const ANY_THEME = ['#18181bd9', '#ffffff30', '#18181be8', '#8883', 'rgba(127,127,127,.12)'];
+const ANY_THEME = ['#18181bd9', '#ffffff30', '#18181be8', 'rgba(127,127,127,.12)'];
 
 it('takes every on-site surface colour and corner from the shared properties', () => {
   const found: string[] = [];

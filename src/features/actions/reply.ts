@@ -30,8 +30,7 @@ ${line} ${BUTTON}:focus-visible{outline:2px solid currentColor}
   // Twitch pads the line itself; on Kick the row is the virtualiser's, so its block is padded.
   const text = twitch ? '' : ' > div:not(.cyextv-context)';
   // The button itself is opaque, so the text it sits over never shows through; only the arrow is dimmed.
-  const corner = `${line} ${BUTTON}{position:absolute;inset-inline-end:12px;bottom:min(calc(50% - 10px),7px);width:20px;height:20px;border-radius:4px;background:${under}}
-html[data-cyextv-corners="sharp"] ${line} ${BUTTON}{border-radius:3px}
+  const corner = `${line} ${BUTTON}{position:absolute;inset-inline-end:12px;bottom:min(calc(50% - 10px),7px);width:20px;height:20px;border-radius:var(--cx-r-c);background:${under}}
 ${pinned} ${BUTTON}{inset-inline-end:40px}
 ${line} ${BUTTON}:hover{background:color-mix(in srgb,currentColor 14%,${under})}
 ${line} ${BUTTON} > svg{opacity:.8}

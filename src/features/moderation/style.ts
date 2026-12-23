@@ -6,7 +6,7 @@ import { MOD_FLAGS, type ModSettings } from '../../settings';
 import { slimScroll } from '../../ui/scrollbar';
 import { iconButtonCss } from '../../ui/site-tokens';
 
-export const DANGER = '#e5484d';
+export const DANGER = 'var(--cx-danger)';
 const SURFACE = 'var(--cx-raised)';
 const STRONG = 'var(--cx-border)';
 const TEXT = 'var(--cx-text)';

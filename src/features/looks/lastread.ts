@@ -6,7 +6,7 @@ const ATTR = 'data-cyextv-lastread';
 /** The marked line. */
 const handover = new Handover<Element | null>();
 // Neutral, so it doesn't read as a mention or a warning; four times as strong as alternating lines.
-const CSS = `[${ATTR}]{background:color-mix(in srgb,currentColor 16%,transparent)}`;
+const CSS = `[${ATTR}]{background:color-mix(in srgb,currentColor 16%,transparent)}@media (forced-colors:active){[${ATTR}]{outline:1px solid Highlight;outline-offset:-1px}}`;
 
 export function lastRead(): Feature {
   let ctx: FeatureContext | null = null;

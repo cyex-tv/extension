@@ -74,8 +74,8 @@ export function emoteClick(): Feature {
   }
   function copy(name: string, label = name) {
     const clip = ctx?.doc.defaultView?.navigator.clipboard;
-    if (!clip) return toast('Clipboard unavailable');
-    void clip.writeText(name).then(() => toast('Copied ' + label), () => toast('Copy failed'));
+    if (!clip) return toast('Couldn’t copy. Allow clipboard access and try again.');
+    void clip.writeText(name).then(() => toast('Copied ' + label), () => toast('Couldn’t copy. Allow clipboard access and try again.'));
   }
   function show(c: FeatureContext, target: HTMLElement, name: string, own?: Own, from?: HTMLElement | null) {
     const { doc, site } = c;

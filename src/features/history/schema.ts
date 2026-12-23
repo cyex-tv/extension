@@ -5,13 +5,13 @@ import type { Section } from '../../options/schema';
 import { HISTORY_MAX, HISTORY_MIN, HISTORY_SERVICE_MAX, SCROLLBACK_MAX, SCROLLBACK_MIN } from '../../settings';
 
 export const HISTORY_SECTION: Section = {
-  title: 'Recent history',
+  title: 'Recent chat history',
   hint: 'Twitch only. Kick has no history service.',
   items: [
     {
       kind: 'toggle',
       key: 'history.enabled',
-      label: 'Recent history',
+      label: 'Recent chat history',
       hint: 'The last messages, dimmed, above a Twitch chat when it opens. From recent-messages.zneix.eu; your browser asks for access to it once.',
     },
     {

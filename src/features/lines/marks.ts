@@ -24,7 +24,7 @@ const LABEL: Record<string, string> = {
 // z-index 2: above the list's rows, below the pause pill (3) and anything the site lays over chat.
 const CSS = `
 :host{all:initial;position:absolute;z-index:2;pointer-events:none;width:${WIDTH}px}
-:host{--accent:#145aff}
+:host{--accent:var(--cx-accent)}
 .tick{position:absolute;right:0;width:${WIDTH}px;height:12px;margin-top:-6px;padding:0;border:0;background:none;pointer-events:auto;cursor:pointer}
 .tick::after{content:'';position:absolute;right:0;top:4px;width:3px;height:4px;border-radius:1px;background:var(--c,var(--accent));opacity:.9}
 .tick:hover::after{width:6px;opacity:1}

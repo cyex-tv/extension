@@ -17,6 +17,7 @@ export const POPOVER_CSS = `
 .item{all:unset;box-sizing:border-box;flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:30px;padding:4px 8px;border-radius:var(--cx-r-c);cursor:pointer;overflow-wrap:anywhere}
 .item:hover{background:var(--hover)}
 .item[aria-selected='true']{background:var(--cx-pick)}
+@media (forced-colors:active){.item[aria-selected='true']{forced-color-adjust:none;background:Highlight;color:HighlightText}}
 .item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;background:var(--hover)}
 .item:active,.x:active,.btn:not([disabled]):active{opacity:.6}
 /* One width for every picture, as wide as a wide emote: the names line up, before the pictures load too. */
@@ -33,7 +34,7 @@ export const POPOVER_CSS = `
 .btn{all:unset;box-sizing:border-box;height:28px;padding:0 10px;border:1px solid var(--border);border-radius:var(--cx-r-c);background:var(--raised);color:var(--text);cursor:pointer;font:inherit}
 .btn:hover{background:var(--hover)}
 .btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.btn[disabled]{opacity:.5;cursor:default}
+.btn[disabled]{opacity:.4;cursor:default}
 `;
 
 export type Popover = { host: HTMLElement; root: ShadowRoot; panel: HTMLElement; close(): void };

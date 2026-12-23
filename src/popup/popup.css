@@ -22,14 +22,14 @@
   --accent-text: #e8e8ea;
   --accent-ink: #1e1f23;
   --accent-dim: rgba(232, 232, 234, .08);
-  --red: #ff6b6b;
+  --red: #ff8589;
   --overlay: rgba(14, 15, 18, .6);
   --focus-ring: var(--text);
   /* One height per kind of control, on every page of ours and in the menu. */
   --control-h: 30px;
   --chip-h: 26px;
-  --radius: 12px;
-  --radius-sm: 9px;
+  --radius: 6px;
+  --radius-sm: 4px;
   /* Groups and cards; what is in them is cut to it. */
   --radius-surface: 8px;
   --fast: .12s;
@@ -62,7 +62,7 @@
   --accent-text: #1b1c20;
   --accent-ink: #ffffff;
   --accent-dim: rgba(27, 28, 32, .06);
-  --red: #c1352f;
+  --red: #b3261e;
   --overlay: rgba(243, 243, 244, .7);
   --shadow-pop: 0 8px 24px rgba(20, 22, 30, .12);
   --shadow-dialog: 0 16px 48px rgba(20, 22, 30, .12);
@@ -106,7 +106,7 @@ body > main, body > main > section { grid-template-columns: minmax(0, 1fr); }
 .icon { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; transition: background-color var(--fast), color var(--fast); }
 .icon:hover { background: var(--border); color: var(--text); }
 .icon:active { opacity: .6; transition: none; }
-.icon:disabled { opacity: .3; cursor: default; background: none; }
+.icon:disabled { opacity: .4; cursor: default; background: none; }
 .icon svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Switch: 36×20 track, 14px knob, an "on" tick so on reads as on (cyex-app). */
@@ -179,7 +179,7 @@ body > main, body > main > section { grid-template-columns: minmax(0, 1fr); }
 }
 
 .toast { position: fixed; left: 50%; bottom: 20px; translate: -50% 0; z-index: var(--z-toast); display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); }
-.toast:not(:empty) { padding: 8px 8px 8px 12px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-pop); }
+.toast:not(:empty) { padding: 8px 8px 8px 12px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-surface); box-shadow: var(--shadow-pop); }
 @media (prefers-reduced-motion: no-preference) {
   .toast:not(:empty) { animation: toast-in .2s var(--ease) both; }
 }

@@ -447,10 +447,10 @@ describe('line buttons', () => {
     expect(lines[2]!.querySelector('[data-cyextv-mod]')).toBeNull();
     expect(lines[3]!.querySelector('[data-cyextv-mod]')).toBeNull();
     const btn = (act: string) => lines[0]!.querySelector<HTMLButtonElement>(`[data-cyextv-mod-act="${act}"]`)!;
-    expect(btn('timeout').getAttribute('aria-label')).toBe('Timeout 10m');
+    expect(btn('timeout').getAttribute('aria-label')).toBe('Time out 10m');
     // The tooltip sits on the button's face: Kick finds names by `button[title]`.
     expect(btn('timeout').hasAttribute('title')).toBe(false);
-    expect(btn('timeout').firstElementChild!.getAttribute('title')).toBe('Timeout 10m');
+    expect(btn('timeout').firstElementChild!.getAttribute('title')).toBe('Time out 10m');
     btn('timeout').click();
     btn('delete').click();
     btn('ban').click();
@@ -542,7 +542,7 @@ describe('mod slider', () => {
     const grip = msg.querySelector('.cyextv-mod-grip')!;
     pointer('pointerdown', grip, 0);
     pointer('pointermove', grip, 30);
-    expect(msg.querySelector('.cyextv-mod-slide')!.textContent).toBe('Timeout 1m');
+    expect(msg.querySelector('.cyextv-mod-slide')!.textContent).toBe('Time out 1m');
     pointer('pointermove', grip, 310);
     expect(msg.querySelector('.cyextv-mod-slide')!.textContent).toBe('Ban');
     pointer('pointermove', grip, 5);
@@ -577,7 +577,7 @@ describe('mod slider', () => {
     const key = (k: string) => grip.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
     key('ArrowRight');
     key('ArrowRight');
-    expect(grip.getAttribute('aria-valuetext')).toBe('Timeout 10m');
+    expect(grip.getAttribute('aria-valuetext')).toBe('Time out 10m');
     key('End');
     expect(grip.getAttribute('aria-valuetext')).toBe('Ban');
     key('Escape');
@@ -865,7 +865,7 @@ describe('/nuke keeps going', () => {
     box.textContent = '/nuke spam timeout 1m 30s+10s';
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(document.querySelector('.cyextv-mp')!.textContent).toContain('and anyone who says it in the next 10s');
-    [...document.querySelectorAll<HTMLButtonElement>('.cyextv-mp button')].find((b) => b.textContent === 'Timeout 1')!.click();
+    [...document.querySelectorAll<HTMLButtonElement>('.cyextv-mp button')].find((b) => b.textContent === 'Time out 1')!.click();
     expect(sent).toEqual(['/timeout a 60 nuked']);
     const list = twitch.chatList(document)!;
     const say = (login: string, text: string, n: number, badges = '') => {

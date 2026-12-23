@@ -12,11 +12,10 @@ html body [data-cx-scroll-notice],html body .cyextv-paused>button{
  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;
  box-sizing:border-box!important;min-height:28px!important;height:28px!important;width:max-content!important;
  max-width:calc(100% - 8px)!important;padding:0 10px!important;white-space:nowrap!important;
- font:600 12px/16px Inter,system-ui,sans-serif!important;color:#efeff1!important;background:#18181bf5!important;
- border:1px solid #ffffff30!important;border-radius:var(--cx-notice-radius)!important;box-shadow:0 1px 4px #0004!important}
+ font:600 12px/16px Inter,system-ui,sans-serif!important;color:var(--cx-text)!important;background:var(--cx-surface)!important;
+ border:1px solid var(--cx-border)!important;border-radius:var(--cx-r-c)!important;box-shadow:var(--cx-lift)!important}
 html body [data-cx-scroll-notice] :is(div,span,p){box-shadow:none!important;font:inherit!important;color:inherit!important;background:transparent!important;border:0!important;border-radius:inherit!important;padding:0!important;height:auto!important}
-html[data-cyextv-corners="sharp"] body :is([data-cx-scroll-notice],.cyextv-paused>button){border-radius:3px!important}
-html[data-cyextv-corners="rounded"] body :is([data-cx-scroll-notice],.cyextv-paused>button){border-radius:14px!important}
+html body :is([data-cx-scroll-notice],.cyextv-paused>button):hover{background:var(--cx-over)!important}
 html body [data-cx-scroll-notice] svg{width:14px!important;height:14px!important}
 html[data-cyextv-paused] body [data-cx-scroll-notice]{display:none!important}
 
@@ -116,7 +115,7 @@ export function chatLayout(): Feature {
       doc.querySelectorAll('#cyextv-chat-layout,.cyextv-chat-grip').forEach(n => n.remove());
       const style = doc.createElement('style');
       style.id = 'cyextv-chat-layout';
-      style.textContent = CSS.replaceAll('var(--cx-notice-radius)',settings.corners === 'sharp' ? '3px' : '14px');
+      style.textContent = CSS;
       doc.head.append(style);
       const grip = doc.createElement('div');
       grip.className = 'cyextv-chat-grip';

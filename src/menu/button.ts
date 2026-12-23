@@ -56,7 +56,7 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 svg { width: 20px; height: 20px; display: block; }
 .tip { position: absolute; left: 50%; translate: -50% 0; z-index: 10; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; }
 button:hover + .tip, button:focus-visible:not([data-quiet]) + .tip { opacity: 1; visibility: visible; transition: opacity .12s .15s, visibility 0s .15s; }
-@media (prefers-reduced-motion: reduce) { button:hover + .tip, button:focus-visible + .tip { transition: none; } }
+@media (prefers-reduced-motion: reduce) { button:hover + .tip, button:focus-visible:not([data-quiet]) + .tip { transition: none; } }
 `;
 
 /** Focus given back by us (the menu closed), not by the Tab key: the ring shows, the tooltip stays away until focus moves on. */

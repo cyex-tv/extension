@@ -159,7 +159,7 @@ const CSS = `
 [${SECTION}] .cyextv-uc-body{min-width:0;overflow-wrap:anywhere}
 [${SECTION}] .cyextv-uc-name{font-weight:600}
 [${SECTION}] .cyextv-uc-badge{display:inline-block;width:auto;height:15px;max-width:24px;object-fit:contain;vertical-align:middle;margin-right:3px}
-[${SECTION}] .cyextv-uc-tag{display:inline-block;font-size:11px;line-height:15px;border:1px solid #8886;padding:0 3px;margin-right:3px}
+[${SECTION}] .cyextv-uc-tag{display:inline-block;font-size:11px;line-height:15px;border:1px solid ${BORDER};border-radius:var(--cx-r-c);padding:0 3px;margin-right:3px}
 [${SECTION}] .cyextv-uc-row[data-deleted] .cyextv-uc-text{text-decoration:line-through;opacity:.6}
 [${SECTION}] .cyextv-uc-text .cyextv-emote img,[${SECTION}] .cyextv-uc-emote{display:inline-block;height:20px;width:auto;vertical-align:middle;margin:-3px 0}
 [${SECTION}] .cyextv-uc-empty{opacity:.6}

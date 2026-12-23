@@ -52,7 +52,7 @@ export type Item =
   | { kind: 'cosmetics' }
   /** Drawn by the menu: nicknames and notes, from the device's storage. */
   | { kind: 'notes' }
-  /** Drawn by the menu: the emotes hidden with a right-click, with Unhide. */
+  /** Drawn by the menu: the emotes hidden with a right-click, with Show. */
   | { kind: 'hiddenEmotes' }
   /** A link to another extension page, as a row with a button. */
   | { kind: 'link'; label: string; hint?: string; href: string; text: string }
@@ -402,7 +402,7 @@ export const CATEGORIES: Category[] = [
         id: 'providers',
         title: 'Providers',
         sections: [
-          { title: 'Which wins', hint: 'First wins when two have an emote with the same name.', items: [{ kind: 'providers' }] },
+          { title: 'Which wins', hint: 'When two providers use the same name, the higher one wins.', items: [{ kind: 'providers' }] },
           { title: 'Badges and paints', hint: 'Shown with chatters’ names. The tooltip names the provider.', items: [{ kind: 'cosmetics' }] },
           BADGE_SETS_SECTION,
           { title: '7TV', items: [
@@ -603,7 +603,7 @@ export const CATEGORIES: Category[] = [
                 ],
               },
               { kind: 'toggle', key: 'chat.usercardNames', label: 'Earlier names', hint: 'Uses the same browser access to logs.cyex.app. Needs Messages.', needs: { key: 'chat.usercardMessages' } },
-              { kind: 'toggle', key: 'chat.usercardNotes', label: 'Nickname and note', hint: 'Fields on the card to name someone your way and keep a note.' },
+              { kind: 'toggle', key: 'chat.usercardNotes', label: 'Nickname and notes', hint: 'Fields on the card to name someone your way and keep a note.' },
               { kind: 'toggle', key: 'chat.nicknames', label: 'Show nicknames in chat', hint: 'Instead of their display name. Hover the name for the real one and your note.' },
             ],
           },

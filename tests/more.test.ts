@@ -213,7 +213,7 @@ describe('emote clicks', () => {
     expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(1);
     const css = [...document.querySelectorAll('style')].find(s => s.textContent.includes('cyextv-chat-grip'))!.textContent;
     expect(css).toContain('.cyextv-paused>button');
-    expect(css).toContain('border-radius:3px!important');
+    expect(css).toContain('border-radius:var(--cx-r-c)!important');
     notice.insertAdjacentHTML('afterend','<button>Chat paused due to scroll</button>');
     await Promise.resolve();
     expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(2);

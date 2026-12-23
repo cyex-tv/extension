@@ -61,7 +61,7 @@ export function translate(): Feature {
       button.setAttribute('aria-busy', 'true');
       try {
         const t = readTranslation(await c.fetch!(url));
-        if (!t) note.textContent = 'Couldn’t translate this message.';
+        if (!t) note.textContent = 'Couldn’t translate this message. Try again in a moment.';
         else if (t.from && t.from.split('-')[0] === to.split('-')[0]) note.textContent = `Already in ${languageName(to)}.`;
         else {
           note.textContent = t.from ? `From ${languageName(t.from)}, by Google Translate` : 'By Google Translate';

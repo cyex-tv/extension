@@ -23,7 +23,7 @@ header { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 
 header .mark .b { fill: var(--text); } header .mark .l { fill: var(--accent); }
 h2 { margin: 0; flex: 1; font-size: 15px; font-weight: 700; }
 .x { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--muted); cursor: pointer; }
-.x:hover { background: var(--border); color: var(--text); }
+.x:hover { background: var(--hover); color: var(--text); }
 .x svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .top { display: grid; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); flex: none; }
 .sum { margin: 0; color: var(--muted); font-size: 13px; }
@@ -32,6 +32,7 @@ h2 { margin: 0; flex: 1; font-size: 15px; font-weight: 700; }
 .seg button { flex: 1; height: 26px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
 .seg button:hover { background: var(--hover); color: var(--text); }
 .seg button[aria-pressed='true'] { background: var(--cx-pick); color: var(--text); }
+@media (forced-colors: active) { .seg button[aria-pressed='true'] { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 .x:active, .seg button:active, .btn:active { opacity: .6; }
 .list { overflow: auto; overscroll-behavior: contain; flex: 1; min-height: 0; }
 ${slimScroll('.list')}
