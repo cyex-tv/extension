@@ -23,19 +23,21 @@ ${line} ${BUTTON}:focus-visible{outline:2px solid currentColor}
   // fills the width doesn't wrap the button (hidden or not) onto a line of its own. Touch always
   // shows it, so there the line's text stops short of the corner instead.
   const under = twitch ? UNDER.twitchDark : UNDER.kick;
+  // In the middle of a one-line message; on a longer one a fixed step up from the bottom, level with its
+  // last line. Percentages of the line's height, so nothing is measured.
   // The pin button has the top right corner; on touch the text stops short of both.
   const pinned = `${line}[data-cyextv-pinnable]`;
   // Twitch pads the line itself; on Kick the row is the virtualiser's, so its block is padded.
   const text = twitch ? '' : ' > div:not(.cyextv-context)';
   // The button itself is opaque, so the text it sits over never shows through; only the arrow is dimmed.
-  const corner = `${line} ${BUTTON}{position:absolute;inset-inline-end:12px;bottom:2px;width:20px;height:20px;border-radius:4px;background:${under}}
+  const corner = `${line} ${BUTTON}{position:absolute;inset-inline-end:12px;bottom:min(calc(50% - 10px),7px);width:20px;height:20px;border-radius:4px;background:${under}}
 html[data-cyextv-corners="sharp"] ${line} ${BUTTON}{border-radius:3px}
 ${pinned} ${BUTTON}{inset-inline-end:40px}
 ${line} ${BUTTON}:hover{background:color-mix(in srgb,currentColor 14%,${under})}
 ${line} ${BUTTON} > svg{opacity:.8}
 ${line} ${BUTTON}:hover > svg{opacity:1}
 `;
-  const touch = `${line} ${BUTTON}{background:none;opacity:1;width:24px;height:24px}
+  const touch = `${line} ${BUTTON}{background:none;opacity:1;bottom:min(calc(50% - 12px),5px);width:24px;height:24px}
 ${line}[${ANSWERABLE}]${text}{padding-inline-end:40px}
 ${pinned}[${ANSWERABLE}]${text}{padding-inline-end:68px}`;
   if (twitch) {

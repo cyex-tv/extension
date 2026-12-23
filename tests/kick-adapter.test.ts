@@ -2,6 +2,8 @@
 // The Kick adapter and page script against the markup captured on kick.com.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hydrated, kickSelf, tagKickLine, watchKickChat } from '../src/main/react';
+import { cardBody } from '../src/features/people/card-layout';
+import { KICK_CSS, kickParts, kickShape, markKick } from '../src/features/people/kick-card';
 import { kick } from '../src/sites/kick';
 import { KICK_LIVE, KICK_USERCARD, kickLiveList } from './site-fixtures';
 
@@ -133,6 +135,29 @@ describe('the usercard', () => {
     expect(kick.userCard(document)?.login).toBe('viewer1');
     card.querySelector('a[title]')!.remove();
     expect(kick.userCard(document)).toBeNull();
+  });
+});
+
+describe('the usercard on a phone-width page', () => {
+  const sheet = (inner: string) => `<div role="dialog" data-vaul-drawer="" class="bg-surface-bg-default"><div><div class="p-4">${inner}</div></div></div>`;
+  it('is the sheet with a person’s name in it, not another sheet or our own link', () => {
+    document.body.innerHTML = sheet('<h2>Chat rules</h2><div data-cyextv=""><a title="Kick profile" href="https://kick.com/x">K</a></div>');
+    expect(kick.userCard(document)).toBeNull();
+    document.body.insertAdjacentHTML('beforeend', sheet('<div><a title="No_Mac" href="https://kick.com/no-mac">No_Mac</a></div><div class="grid auto-cols-fr grid-flow-col"></div><a href="/no-mac">View channel</a>'));
+    const card = document.querySelectorAll('[data-vaul-drawer]')[1]!;
+    expect(card.matches(kick.userCardSelector!)).toBe(true);
+    expect(kick.userCard(document)).toEqual({ card, login: 'no_mac' });
+    // Our sections go in the part that scrolls, with Kick's own.
+    expect(cardBody(card)).toBe(card.querySelector('.p-4'));
+  });
+  it('is left to Kick to size and drag', () => {
+    document.body.innerHTML = sheet('<div class="relative aspect-[304/107]"><img></div><a title="No_Mac" href="https://kick.com/no-mac">No_Mac</a>');
+    const card = document.querySelector<HTMLElement>('[data-vaul-drawer]')!;
+    const parts = kickParts(card);
+    expect(kickShape(card, parts).layer).toBeNull();
+    markKick(parts, { nativeCells: [] } as never, 0);
+    expect(card.style.getPropertyValue('--cx-room')).toBe('');
+    for (const [, sel] of KICK_CSS.matchAll(/^([^{\n]*)\{(?:max-height:min|cursor:grab)/gm)) expect(sel).toContain(':not([data-vaul-drawer])');
   });
 });
 

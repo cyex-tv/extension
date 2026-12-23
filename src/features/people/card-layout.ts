@@ -1,5 +1,8 @@
-/** Where our sections go in a site's card: Kick's rounded panel inside `#user-identity`, else the card. */
+import { kickParts } from './kick-card';
+
+/** Where our sections go in a site's card: Kick's rounded panel inside `#user-identity`, the part of its phone sheet that scrolls, else the card. */
 export function cardBody(card: Element): Element {
+  if (card.matches('[data-vaul-drawer]')) return kickParts(card).grid?.parentElement ?? card;
   if (!card.matches('#user-identity')) return card;
   return card.querySelector('[data-cyextv-kc="panel"]') ??
     card.querySelector(':scope > div > div[class*="bg-surface-bg"]') ?? card.firstElementChild ?? card;

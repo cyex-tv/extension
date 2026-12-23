@@ -1,4 +1,4 @@
-// Tab completion in the message box: emotes from every provider and the chatters seen, ranked
+// Tab completion in the message box: emotes from every provider, the site's own and the chatters seen, ranked
 // by `rank.ts`. Tab again cycles, Shift+Tab goes back, any other key ends the cycle. With no
 // candidate the key is left to the site's own completion.
 import type { Feature, FeatureContext } from '../types';
@@ -10,10 +10,11 @@ import { localLists } from './lists';
 import { completions } from '../../chat/modifiers';
 import { RoleWatch } from '../moderation/roles';
 import { ownNames } from '../highlights/match';
+import { type OwnEmote, insertOwn, ownEmotes, sawOwnBadges } from './own-emotes';
 
 export const MAX_CHATTERS = 500;
 
-type Item = Cand & { key?: string };
+type Item = Cand & { key?: string; own?: OwnEmote };
 
 type Cycle = {
   field: HTMLElement;
@@ -75,6 +76,8 @@ export function tabComplete(): Feature {
         if (e && a.alias.toLowerCase().startsWith(query.toLowerCase()) && !aliased.some((x) => x.name === e.name)) aliased.push({ name: e.name, kind: 'emote', provider: e.provider, key: emoteKey(e) });
       }
     }
+    // The site's own first: both sites draw their own emote for a name a provider has too.
+    if (!mention) for (const e of ownEmotes(ctx)) if (!e.locked) items.push({ name: e.name, kind: 'emote', key: e.key, own: e });
     if (!mention) for (const e of ctx.index.all()) items.push({ name: e.name, kind: 'emote', provider: e.provider, key: emoteKey(e) });
     for (const name of chatters.values()) items.push({ name, kind: 'chatter' });
     const ranked = complete(query, items, ctx.settings.order);
@@ -83,6 +86,11 @@ export function tabComplete(): Feature {
 
   const apply = (c: Cycle, caret: Caret, length: number): boolean => {
     const pick = c.list[c.i]!;
+    if (pick.own) {
+      const put = insertOwn(ctx!, c.field, caret, length, pick.own);
+      if (put !== null) c.inserted = put;
+      return put !== null;
+    }
     const text = insertion(pick.name, pick.kind, { at: c.at, first: c.first, comma: ctx!.settings.chat.mentionComma });
     if (!replaceBefore(ctx!.doc, c.field, caret, length, text)) return false;
     c.inserted = text;
@@ -93,6 +101,8 @@ export function tabComplete(): Feature {
     if (!ctx || MODIFIER_KEYS.has(e.key)) return;
     if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey || e.isComposing || e.defaultPrevented) {
       if (cycle) endCycle();
+      // Typing: the site's emotes are fetched by the time Tab is pressed.
+      ownEmotes(ctx);
       return;
     }
     const field = ctx.site.chatInput(ctx.doc);
@@ -147,7 +157,11 @@ export function tabComplete(): Feature {
     message(message, info) {
       if (!ctx || !info.login) return;
       roles?.setChannel(ctx.channel()?.login ?? null);
-      if (mine.has(info.login)) roles?.sawOwnLine(ctx.site.badges(message));
+      if (mine.has(info.login)) {
+        const badges = ctx.site.badges(message);
+        roles?.sawOwnLine(badges);
+        sawOwnBadges(ctx, badges);
+      }
       // Another channel: its chatters, not the last one's.
       const id = ctx.channel()?.id ?? null;
       if (id && id !== channelId) {

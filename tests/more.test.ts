@@ -103,6 +103,12 @@ describe('lineCss', () => {
     expect(lineCss('.m', { ...base, font: 'site' })).toBe('');
   });
 
+  it('makes Kick’s lines tighter through its own spacing, never with padding on top of it', () => {
+    const css = lineCss('.m', { ...base, compact: true }, 'kick');
+    expect(css).toBe('.m{--chatroom-message-spacing:1px}');
+    expect(lineCss('.m', { ...base, compact: true }, 'twitch')).toContain('padding-top:1px');
+  });
+
   it('grows emotes above 100% with a height (a max-height alone never grows them), and caps at or below 100% as before', () => {
     expect(lineCss('.m', { ...base, emoteScale: 150 })).toBe(`.m .${EMOTE_CLASS}>img{max-height:none;height:calc(var(--cyextv-h,28px)*1.5);width:auto}`);
     expect(lineCss('.m', { ...base, emoteScale: 100 })).toBe(`.m .${EMOTE_CLASS}>img{max-height:28px}`);

@@ -289,6 +289,9 @@ describe('Kick’s emotes', () => {
       { owner: null, title: 'Emojis', emotes: [{ id: '1730752', name: 'emojiAngel' }] },
     ]);
     expect(readKickEmotes({})).toEqual([]);
+    // The channel asked for: its subscriber emotes are marked. Another one in the list is one you subscribe to.
+    const two = [{ id: 1, slug: 'here', user: { username: 'Here' }, emotes: [{ id: 5, name: 'hereSub', subscribers_only: true }] }, { id: 2, slug: 'other', user: { username: 'Other' }, emotes: [{ id: 6, name: 'otherSub', subscribers_only: true }] }];
+    expect(readKickEmotes(two, 'here').map((s) => s.subscribers)).toEqual([true, undefined]);
     expect(kickEmoteUrl('37')).toBe('https://files.kick.com/emotes/37/fullsize');
     expect(kickEmoteUrl('3/7')).toBe('');
   });
@@ -368,5 +371,23 @@ describe('Kick’s emotes', () => {
     expect(insertKickEmote({ ...editor, _nodes: new Map() }, { id: '37', name: 'KEKW' })).toBe(false);
     expect(readInsert(JSON.stringify({ emote: { id: '37', name: 'KEKW' } }))).toEqual({ text: '', spaced: true, replace: 0, emote: { id: '37', name: 'KEKW' } });
     expect(readInsert(JSON.stringify({ emote: { id: '37', name: 'a]b' } }))).toBeNull();
+    expect(readInsert(JSON.stringify({ emote: { id: '37', name: 'KEKW' }, replace: 3 }))?.replace).toBe(3);
+  });
+
+  it('puts an emote in place of the typed word, and nothing when the word isn’t there', async () => {
+    const { insertKickEmote } = await import('../src/main/insert');
+    const log: string[] = [];
+    const point = (offset: number) => ({ key: 't', type: 'text' as const, offset, set(_k: string, o: number) { this.offset = o; } });
+    const sel = { anchor: point(6), focus: point(6), insertNodes: () => void log.push(`nodes over ${sel.anchor.offset}-${sel.focus.offset}`), insertText: (t: string) => void log.push(`text:${t}`) };
+    const editor = {
+      update: (fn: () => void) => fn(),
+      _nodes: new Map([['custom-emote', { klass: { importJSON: (j: unknown) => j } }]]),
+      _pendingEditorState: { _selection: sel, _nodeMap: new Map([['t', {}]]) },
+    } as unknown as Parameters<typeof insertKickEmote>[0];
+    expect(insertKickEmote(editor, { id: '37', name: 'KEKW' }, 3)).toBe(true);
+    expect(log).toEqual(['nodes over 3-6', 'text: ']);
+    sel.anchor.offset = 6;
+    expect(insertKickEmote(editor, { id: '37', name: 'KEKW' }, 9)).toBe(false);
+    expect(log).toHaveLength(2);
   });
 });

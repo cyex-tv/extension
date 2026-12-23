@@ -107,6 +107,73 @@ describe('the cyex.tv button', () => {
     expect(document.getElementById(BUTTON_ID)).toBeNull();
   });
 
+  describe('without a top bar to see', () => {
+    const ready = (e: Event) => e.preventDefault();
+    beforeEach(() => document.addEventListener(HYDRATED_EVENT, ready));
+    afterEach(() => {
+      document.removeEventListener(HYDRATED_EVENT, ready);
+      vi.useRealTimers();
+    });
+    const TWITCH_ROW = '<div class="chat-input__buttons-container" data-test-selector="chat-input-buttons-container"><div class="points"></div><div class="mid"><div><button data-a-target="chat-settings"></button></div></div><div><button data-a-target="chat-send-button"></button></div></div>';
+    const KICK_BOX = '<div class="composer"><div><div><div data-testid="chat-input" contenteditable="true"></div></div></div><div><div class="left"></div><div class="gears"><button aria-label="Show active chatters"></button><button aria-label="Chat settings"><svg data-ds-icon="Settings"></svg></button></div></div></div>';
+    const host = () => document.getElementById(BUTTON_ID);
+
+    it('sits before the site’s own buttons under the message box in a popout, and opens the same menu', () => {
+      const pressed = vi.fn();
+      document.body.innerHTML = TWITCH_ROW;
+      let s = startMenuButton(twitch, document, pressed);
+      expect(host()!.nextElementSibling).toBe(document.querySelector('.mid'));
+      buttonOf(host())!.click();
+      expect(pressed).toHaveBeenCalledWith(buttonOf(host()));
+      s.stop();
+      // The player's gear has the same icon: not that one.
+      document.body.innerHTML = `<div><button aria-label="Settings"><svg data-ds-icon="Settings"></svg></button></div>${KICK_BOX}`;
+      s = startMenuButton(kick, document, pressed);
+      expect(document.querySelector('.gears')!.firstElementChild).toBe(host());
+      expect(host()!.dataset.place).toBe('chat');
+      // Found by its icon where the label is in another language.
+      document.querySelector('.gears [aria-label="Chat settings"]')!.setAttribute('aria-label', 'Chat-Einstellungen');
+      expect(kick.chatMenuSlot(document)?.parent).toBe(document.querySelector('.gears'));
+      s.stop();
+    });
+
+    it('moves there in Twitch’s theatre mode and back after it: one button at any time', () => {
+      vi.useFakeTimers();
+      document.body.innerHTML = `${TWITCH_TOP_BAR}<div class="right-column">${TWITCH_ROW}</div>`;
+      const s = startMenuButton(twitch, document, () => {});
+      const inBar = () => !!host()!.closest('nav');
+      expect(inBar()).toBe(true);
+      const column = document.querySelector('.right-column')!;
+      for (const [on, how] of [[true, 'keyup'], [false, 'click']] as const) {
+        column.classList.toggle('right-column--theatre', on);
+        document.body.dispatchEvent(new Event(how, { bubbles: true }));
+        vi.advanceTimersByTime(RECHECK_MS);
+        expect(inBar()).toBe(!on);
+        expect(document.querySelectorAll(`#${BUTTON_ID}`)).toHaveLength(1);
+      }
+      s.stop();
+    });
+
+    it('moves there when Kick’s bar goes, also when the chat row comes a moment later', async () => {
+      vi.useFakeTimers();
+      document.body.innerHTML = `${KICK_HEADER}<main></main>`;
+      const s = startMenuButton(kick, document, () => {});
+      expect(host()!.closest('header')).not.toBeNull();
+      document.querySelector('header')!.style.display = 'none';
+      window.dispatchEvent(new Event('resize'));
+      vi.advanceTimersByTime(RECHECK_MS);
+      document.querySelector('main')!.innerHTML = KICK_BOX;
+      await flush();
+      vi.advanceTimersByTime(RECHECK_MS);
+      expect(host()!.parentElement).toBe(document.querySelector('.gears'));
+      // Typing asks for no check.
+      document.querySelector('[data-testid="chat-input"]')!.dispatchEvent(new Event('keyup', { bubbles: true }));
+      await flush();
+      expect(vi.getTimerCount()).toBe(0);
+      s.stop();
+    });
+  });
+
   describe('on Kick', () => {
     const ready = (e: Event) => e.preventDefault();
     const right = () => document.querySelector('header > .justify-end')!;

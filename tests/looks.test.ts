@@ -248,6 +248,54 @@ describe('lineStyles', () => {
     expect(document.querySelector('[data-cyextv-odd]')).toBeNull();
     expect(document.getElementById('cyextv-lineStyles')).toBeNull();
   });
+  it('keeps every stripe through a settings change, and new lines go on alternating', () => {
+    document.body.innerHTML = twitchList(twitchLine(), twitchLine(), twitchLine(), twitchLine());
+    const odd = () => twitch.messages(document).map((m) => m.hasAttribute('data-cyextv-odd'));
+    const first = lineStyles();
+    first.start!(ctxFor(twitch, { alternate: true }));
+    twitch.messages(document).forEach((m) => run(first, m));
+    twitch.messages(document)[0]!.remove();
+    expect(odd()).toEqual([true, false, true]);
+    first.stop!();
+    const f = lineStyles();
+    f.start!(ctxFor(twitch, { alternate: true, fontSize: 16 }));
+    document.querySelector('[data-test-selector]')!.insertAdjacentHTML('beforeend', twitchLine());
+    twitch.messages(document).forEach((m) => run(f, m));
+    expect(odd()).toEqual([true, false, true, false]);
+    f.stop!();
+  });
+  it('on Kick the stripe belongs to the message: rows drawn again, above or renumbered keep alternating', () => {
+    const rows = (from: number, to: number, shift = 0) =>
+      Array.from({ length: to - from }, (_, i) => `<div data-index="${from + i - shift}" data-cyextv-sent="1798064941000 msg-${from + i}"><div><div><button title="nora">nora</button></div><span aria-hidden="true">:</span><span>hi</span></div></div>`).join('');
+    const f = lineStyles();
+    f.start!(ctxFor(kick, { alternate: true }));
+    const draw = (html: string, where: 'replace' | 'afterbegin' | 'beforeend' = 'replace') => {
+      const list = document.querySelector('#chatroom-messages')!;
+      const old = new Set(where === 'replace' ? [] : list.children);
+      if (where === 'replace') list.innerHTML = html;
+      else list.insertAdjacentHTML(where, html);
+      for (const m of [...list.children]) if (!old.has(m)) run(f, m);
+      return new Map([...list.children].map((m) => [m.getAttribute('data-cyextv-sent')!.split(' ')[1]!, m.hasAttribute('data-cyextv-odd')]));
+    };
+    const alternates = (m: Map<string, boolean>) => [...m.values()].every((v, i, all) => !i || v !== all[i - 1]);
+    document.body.innerHTML = '<div id="chatroom-messages"></div>';
+    const first = draw(rows(20, 27));
+    expect(alternates(first)).toBe(true);
+    // Scrolled up by an odd number of rows: the ones above fit on to those on screen.
+    const up = draw(rows(17, 20), 'afterbegin');
+    expect(alternates(up)).toBe(true);
+    for (const [id, odd] of first) expect(up.get(id)).toBe(odd);
+    // Taken out and drawn again, numbered anew by an odd step, starting at another row.
+    const again = draw(rows(21, 30, 5));
+    expect(alternates(again)).toBe(true);
+    for (const [id, odd] of again) if (first.has(id)) expect(odd).toBe(first.get(id));
+    // A hidden line in between doesn't count.
+    const list = document.querySelector('#chatroom-messages')!;
+    list.insertAdjacentHTML('beforeend', '<div data-index="25" data-cyextv-sent="1798064941000 msg-30" data-cyextv-hidden=""></div>');
+    const last = draw(rows(31, 32, 5), 'beforeend');
+    expect(last.get('msg-31')).toBe(!last.get('msg-29'));
+    f.stop!();
+  });
   it('uses the kick selector and is enabled by any option', () => {
     const f = lineStyles();
     // Alternate lines are on by default (cyex deck's); with them off, nothing to draw.

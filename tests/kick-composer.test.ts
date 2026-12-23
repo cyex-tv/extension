@@ -347,6 +347,15 @@ describe('inline reply on Kick', () => {
     expect(ours()).toBeNull();
   });
 
+  it('sits in the middle of a one-line message and a fixed step from the bottom of a longer one', () => {
+    page('');
+    start(inlineReply());
+    const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
+    expect(css).toContain('bottom:min(calc(50% - 10px),7px);width:20px;height:20px');
+    // The larger one on touch screens as well.
+    expect(css).toContain('bottom:min(calc(50% - 12px),5px);width:24px;height:24px');
+  });
+
   it('uses Kick’s own reply button, never ours with the same label', () => {
     page('');
     const f = start(inlineReply());

@@ -18,7 +18,7 @@ export type SiteEmote = { id: string; name: string };
  * One of the site's emote sets; `owner` is the channel it belongs to, null for the site's own,
  * which may carry a `title` (Kick's "Emojis"); without one it is "Global".
  */
-export type SiteEmoteSet = { owner: { id: string; name: string } | null; title?: string; emotes: SiteEmote[] };
+export type SiteEmoteSet = { owner: { id: string; name: string } | null; title?: string; /** Only for subscribers of the channel shown (Kick). */ subscribers?: true; emotes: SiteEmote[] };
 
 // Reuse the menu's session data for native Twitch cards without another request.
 export const visibleSets = new WeakMap<Document,SiteEmoteSet[]>();
@@ -63,9 +63,10 @@ const KICK_SLUG = /^[A-Za-z0-9_-]{1,40}$/;
 /**
  * Kick's emote list for a channel (`/emotes/<slug>`) as sets: the channel's emotes anyone can
  * use, its subscriber emotes under their own title (Kick decides at sending who may use them),
- * then Kick's own groups by name.
+ * then Kick's own groups by name. `slug` is the channel asked for: the list also has the channels you
+ * subscribe to, whose subscriber emotes are yours to use.
  */
-export function readKickEmotes(v: unknown): SiteEmoteSet[] {
+export function readKickEmotes(v: unknown, slug?: string): SiteEmoteSet[] {
   if (!Array.isArray(v)) return [];
   const sets: SiteEmoteSet[] = [];
   const seen = new Set<string>();
@@ -90,7 +91,7 @@ export function readKickEmotes(v: unknown): SiteEmoteSet[] {
       const free = take(g.emotes, (e) => e.subscribers_only !== true);
       if (free.length) sets.push({ owner: { id: String(g.id), name: user }, emotes: free });
       const subs = take(g.emotes, (e) => e.subscribers_only === true);
-      if (subs.length) sets.push({ owner: null, title: `${user} subscribers`, emotes: subs });
+      if (subs.length) sets.push({ owner: null, title: `${user} subscribers`, ...(slug && typeof g.slug === 'string' && g.slug.toLowerCase() === slug.toLowerCase() ? { subscribers: true as const } : {}), emotes: subs });
     } else {
       const title = typeof g.name === 'string' ? cleanText(g.name).trim().slice(0, 30) : '';
       const emotes = take(g.emotes, () => true);
@@ -105,7 +106,7 @@ export async function fetchKickEmotes(slug: string, get: typeof fetch = fetch): 
   if (!KICK_SLUG.test(slug)) return null;
   try {
     const res = await get(`/emotes/${encodeURIComponent(slug)}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
-    return res.ok ? readKickEmotes(await res.json()) : null;
+    return res.ok ? readKickEmotes(await res.json(), slug) : null;
   } catch {
     return null;
   }
