@@ -26,9 +26,9 @@ export function readInsert(detail: unknown): InsertRequest | null {
   }
 }
 
-/** True when the page's editor took the text. */
+/** True when the page's editor took the text. Kick's takes typing well, so it is only asked to replace the whole box. */
 export function askInsert(doc: Document, field: HTMLElement, text: string, spaced: boolean, replace: number | 'all' = 0): boolean {
-  if (!field.hasAttribute('data-slate-editor')) return false;
+  if (!field.hasAttribute('data-slate-editor') && !(replace === 'all' && field.hasAttribute('data-lexical-editor'))) return false;
   const Ev = (doc.defaultView?.CustomEvent ?? CustomEvent) as typeof CustomEvent;
   return !doc.dispatchEvent(new Ev(INSERT_EVENT, { detail: JSON.stringify({ text, spaced, replace }), cancelable: true }));
 }

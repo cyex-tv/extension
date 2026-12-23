@@ -124,6 +124,9 @@ export function chatBox(deps: BoxDeps = {}): Feature {
   let watched: Element | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let channel: string | null = null;
+  /** The box last looked at and what it held, so a change without an input event is saved as well. */
+  let known: HTMLElement | null = null;
+  let seen = '';
   /** Slow mode's seconds here, as Twitch last said (0: off or unknown). */
   let slow = 0;
   /** Until when you can't send (ms). */
@@ -323,7 +326,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     const box = inBox(e);
     if (!c || !box) return;
     closeAsk();
-    if (c.settings.box.drafts && channel) putDraft(channel, boxText(box));
+    if (c.settings.box.drafts && channel) putDraft(channel, (seen = boxText(box)));
     draw();
   };
 
@@ -336,6 +339,31 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     watched = list;
     read = new WeakSet();
     if (list) observer.observe(list, { childList: true, subtree: true });
+  }
+
+  /**
+   * Puts the draft back in a box that just appeared, else saves what changed. Kick's editor clears
+   * the box (a delete, the send button) without an input event, or before its text is up to date.
+   */
+  function keepDraft(c: FeatureContext, box: HTMLElement | null) {
+    if (!box || !channel) return;
+    if (box !== known) {
+      known = box;
+      const kept = boxText(box).trim() ? '' : getDraft(channel);
+      if (kept) {
+        const focused = c.doc.activeElement as HTMLElement | null;
+        setBox(c.doc, box, kept);
+        // The page keeps its keys (space pauses the player): the draft only waits in the box.
+        if (focused !== box) {
+          box.blur();
+          if (focused && focused !== c.doc.body) focused.focus?.();
+        }
+      }
+      seen = boxText(box);
+      return;
+    }
+    const text = boxText(box);
+    if (text !== seen) putDraft(channel, (seen = text));
   }
 
   /** Each second: the channel (to swap drafts), the countdown and the chip's place. */
@@ -354,11 +382,9 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       slow = 0;
       waitUntil = 0;
       exempt = false;
-      if (c.settings.box.drafts && now && box && !boxText(box).trim()) {
-        const draft = getDraft(now);
-        if (draft) setBox(c.doc, box, draft);
-      }
+      known = null;
     }
+    if (c.settings.box.drafts) keepDraft(c, box);
     draw();
   }
 

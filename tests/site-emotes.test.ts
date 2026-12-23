@@ -301,6 +301,22 @@ describe('Kick’s emotes', () => {
     expect(urls).toEqual(['/emotes/some_channel']);
   });
 
+  it('replaces all of Kick’s message box through its editor, once', async () => {
+    const { setKickText } = await import('../src/main/insert');
+    const log: string[] = [];
+    const sel = { insertNodes: () => undefined, insertText: (t: string) => void log.push(`text:${t}`) };
+    const state = { _selection: null as typeof sel | null, _nodeMap: new Map<string, object>() };
+    const line = { clear: () => void log.push('clear'), select: () => void (state._selection = sel) };
+    state._nodeMap.set('root', { getChildren: () => [line, { remove: () => void log.push('remove') }] });
+    const editor = { update: (fn: () => void) => fn(), _nodes: new Map(), _pendingEditorState: state } as unknown as Parameters<typeof setKickText>[0];
+    expect(setKickText(editor, 'hi')).toBe(true);
+    expect(log).toEqual(['remove', 'clear', 'text:hi']);
+    expect(setKickText(editor, '')).toBe(true);
+    expect(log.at(-1)).toBe('clear');
+    state._nodeMap.set('root', { getChildren: () => [] });
+    expect(setKickText(editor, 'hi')).toBe(false);
+  });
+
   it('puts an emote into Kick’s editor as its own emote node, at the end without a caret', async () => {
     const { insertKickEmote } = await import('../src/main/insert');
     const made: unknown[] = [];

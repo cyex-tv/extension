@@ -673,6 +673,32 @@ describe('message box helpers', () => {
     }
   });
 
+  it('forgets a draft that was cleared or sent without an input event, and never takes the focus', () => {
+    document.body.innerHTML = PAGE('');
+    const s = store();
+    s.map.set('cyextv-draft:chan', 'half a thought');
+    running = chatBox({ storage: s });
+    vi.useFakeTimers();
+    try {
+      const box = document.querySelector<HTMLElement>('[data-a-target="chat-input"]')!;
+      const parent = box.parentElement!;
+      box.remove();
+      running.start!({ ...ctx(DEFAULTS), channel: () => ({ platform: 'twitch', id: '1', login: 'chan' }) });
+      // The box appears after the channel is known.
+      parent.append(box);
+      vi.advanceTimersByTime(1000);
+      expect(box.textContent).toBe('half a thought');
+      expect(document.activeElement).not.toBe(box);
+      vi.advanceTimersByTime(3000);
+      expect(s.map.get('cyextv-draft:chan')).toBe('half a thought');
+      box.textContent = '';
+      vi.advanceTimersByTime(1000);
+      expect(s.map.has('cyextv-draft:chan')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('counts characters near the limit, and counts down slow mode after you send', () => {
     document.body.innerHTML = PAGE('');
     running = chatBox({ storage: store(), later: (fn) => fn() });
