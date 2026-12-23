@@ -28,6 +28,15 @@
 .rail-top .icon svg { width: 16px; height: 16px; }
 .search-btn { display: none !important; }
 .rail-nav { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: hidden auto; overscroll-behavior: contain; margin: 0 -4px; padding: 2px 4px; }
+/* The scroll bar has the 4px beside the items for itself, so they stay in line with the buttons above, with or without it. */
+@supports selector(::-webkit-scrollbar) {
+  .rail-nav { padding-right: 0; scrollbar-gutter: stable; scrollbar-width: auto; scrollbar-color: auto; }
+  .rail-nav::-webkit-scrollbar { width: 4px; }
+  .rail-nav::-webkit-scrollbar-thumb, .rail-nav::-webkit-scrollbar-thumb:hover { border: 0; }
+}
+@supports not selector(::-webkit-scrollbar) {
+  .menu[data-collapsed] .rail-nav { scrollbar-width: none; }
+}
 .nav-group { display: grid; gap: 1px; }
 .nav-label { margin: 0; padding: 0 10px 4px; }
 /* The open category: bold text and a brighter icon on a quiet grey step. */
@@ -68,7 +77,8 @@
 .content > * { max-width: 820px; }
 .view-head { padding: 18px 0 14px; }
 .view-head h1 { margin: 0 0 2px; font-size: 1.05rem; font-weight: 700; letter-spacing: 0; }
-.view-head h1:focus:not(:focus-visible) { outline: none; }
+/* Focus only comes here by script (a view opened): a title isn't something to press. */
+.view-head h1:focus { outline: none; }
 .view-head .hint:empty { display: none; }
 
 /* One sub-page: a sticky head that folds it shut and open again, then its sections. */
@@ -200,6 +210,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
   .sub-head { margin: 0 -16px; padding: 6px 16px; }
   .row.static > .select { flex: 1 1 100%; width: 100%; max-width: 100%; }
   .row { flex-wrap: wrap; }
+  /* No room for words beside a button: it goes below them. */
+  .row.static > .text:has(+ .btn) { flex-basis: 160px; }
   .row.static > .seg { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
   .row.static > .seg button { flex: 1 1 auto; min-width: 0; padding: 0 6px; }
   .keys { grid-template-columns: 1fr; gap: 2px; }

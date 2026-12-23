@@ -98,6 +98,8 @@ export class Menu {
   private route: Route = { view: 'home' };
   private query = '';
   private collapsed: boolean;
+  /** The rail was collapsed by hand in a wide window: a narrow window collapses it too, but only until there is room again. */
+  private railShut = false;
   private ruleError: RuleError | null = null;
   private permissionNote: PermissionNote | null = null;
   private ready = false;
@@ -147,7 +149,7 @@ export class Menu {
     searchButton.setAttribute('aria-label', 'Search settings');
     searchButton.addEventListener('click', () => this.focusSearch());
     this.collapseButton = el('button', { type: 'button', className: 'icon collapse' });
-    this.collapseButton.addEventListener('click', () => this.setCollapsed(!this.collapsed));
+    this.collapseButton.addEventListener('click', () => this.pickCollapsed(!this.collapsed));
     this.nav = el('nav', { id: 'nav', className: 'rail-nav' });
     this.nav.setAttribute('aria-label', 'Settings');
     this.nav.addEventListener('keydown', (e) => this.railKeys(e));
@@ -166,6 +168,11 @@ export class Menu {
         const moveFocus = rail.contains(this.env.root.activeElement);
         this.setCollapsed(true);
         if (moveFocus) this.collapseButton.focus();
+      } else if (!e.matches && this.collapsed !== this.railShut) {
+        const onSearch = this.env.root.activeElement === searchButton;
+        this.setCollapsed(this.railShut);
+        // That button is only there on a collapsed rail; the field takes its place.
+        if (onSearch) this.search.focus();
       }
     });
     this.element.addEventListener('keydown', (e) => {
@@ -240,7 +247,7 @@ export class Menu {
   }
 
   focusSearch(): void {
-    if (this.collapsed) this.setCollapsed(false);
+    if (this.collapsed) this.pickCollapsed(false);
     this.search.focus();
     this.search.select();
   }
@@ -297,6 +304,12 @@ export class Menu {
   }
 
   // --- Rail ----------------------------------------------------------------------------------
+
+  /** Collapsed or expanded by hand; in a wide window that choice is kept. */
+  private pickCollapsed(on: boolean): void {
+    if (!isNarrow(this.env.doc)) this.railShut = on;
+    this.setCollapsed(on);
+  }
 
   private setCollapsed(on: boolean): void {
     this.collapsed = on;
