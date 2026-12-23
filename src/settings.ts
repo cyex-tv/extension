@@ -669,9 +669,11 @@ export function highlightRule(o: Obj): HighlightRule | null {
 }
 
 export function personRule(o: Obj): PersonRule | null {
-  // A regex rule keeps its pattern as typed (RE2, any case); a plain one is a login.
+  // A regex rule keeps its pattern as typed (RE2, any case); a plain one is a login. So does a
+  // pattern whose Regex switch is off (an import), to be the same once it's switched on.
   const regex = o.regex === true;
-  const name = regex ? str(o.name)?.trim() : names([o.name])[0];
+  const typed = str(o.name)?.trim();
+  const name = regex || (typed && /[\\^$.*+?()[\]{}|]/.test(typed)) ? typed : names([o.name])[0];
   return name ? { name, color: color(o.color), sound: bool(o.sound, false), ...(regex ? { regex: true } : {}), ...ruleExtras(o) } : null;
 }
 
