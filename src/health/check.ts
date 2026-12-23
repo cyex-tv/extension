@@ -96,6 +96,7 @@ export const PAGE_HOOKS: Record<PagePart, { label: string; hint: string }> = {
   dropClaim: { label: 'Drop claim button', hint: 'Only while a finished drop waits to be claimed.' },
   whispers: { label: 'Whispers', hint: 'The whisper button (signed in) and open whisper windows.' },
   avatars: { label: 'Avatars', hint: 'In the side bar, and on an open user card.' },
+  offlinePicture: { label: 'Offline picture', hint: 'Only on an offline channel that has set one.' },
   replayList: { label: 'Chat replay', hint: 'Only beside a past broadcast or a clip.' },
 };
 

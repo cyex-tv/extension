@@ -13,6 +13,7 @@
 // - Twitch notice rows: `data-cyextv-notice` (sub, raid, announcement or streak);
 // - <html>: `data-cyextv-channel` (Twitch's channel ID), `data-cyextv-others` (other emote
 //   extensions found: 7tv, bttv, ffz), `data-cyextv-role` (Twitch: broadcaster, mod or none in this chat);
+// - Twitch's offline picture: `data-cyextv-offline` (its channel, `login:id`), for offline screens;
 // - chat replay lines (past broadcasts, clips): `data-cyextv-uid`, and on <html> the video owner's
 //   `data-cyextv-channel` and `data-cyextv-channel-login`;
 // - Kick: <html> `data-cyextv-self` (the signed-in name, from Kick's own user endpoint);
@@ -32,6 +33,7 @@ import {
   twitchMessage,
   twitchLine,
   twitchNotice,
+  twitchOffline,
   twitchPlayerStats,
   twitchReplayChannel,
   twitchReplaySender,
@@ -45,6 +47,7 @@ import { listenProfiles } from './card-profile';
 import { listen } from './modlogs';
 import { listenInsert, listenKickInsert } from './insert';
 import { listen as listenEmotes } from './site-emotes';
+import { OFFLINE_TAG, TWITCH_OFFLINE_PICTURE } from '../sites/twitch-offline';
 import { noticeFromMarkup, TWITCH_NOTICE } from '../sites/twitch-notices';
 
 const TWITCH_MESSAGE = '[data-a-target="chat-line-message"]';
@@ -128,6 +131,25 @@ function tagReplay(el: Element) {
   if (id) el.setAttribute('data-cyextv-uid', id);
 }
 
+/** Looks left for an offline picture whose channel the props don't name yet. */
+const OFFLINE_TRIES = 20;
+let offlineTries = OFFLINE_TRIES;
+function tagOffline(chat: Element | null) {
+  const picture = document.querySelector(TWITCH_OFFLINE_PICTURE.join(', '));
+  if (!picture) {
+    offlineTries = OFFLINE_TRIES;
+    return;
+  }
+  const channel = chat ? twitchOffline(picture, chat) : null;
+  if (channel) {
+    offlineTries = OFFLINE_TRIES;
+    if (picture.getAttribute(OFFLINE_TAG) !== channel) picture.setAttribute(OFFLINE_TAG, channel);
+    return;
+  }
+  picture.removeAttribute(OFFLINE_TAG);
+  if (offlineTries-- > 0) setTimeout(soonMeta, 500);
+}
+
 /** The channel, your role and a replay's owner, read from the page's props above the lists. */
 function meta() {
   for (const el of [...retry]) {
@@ -136,6 +158,7 @@ function meta() {
   }
   if (!kick) {
     const container = document.querySelector('[data-test-selector="chat-scrollable-area__message-container"]');
+    tagOffline(container);
     const channel = container ? twitchChannelId(container) : null;
     if (channel && html.dataset.cyextvChannel !== channel) html.dataset.cyextvChannel = channel;
     const role = container ? twitchViewerRole(container) : null;

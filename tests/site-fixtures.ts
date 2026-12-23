@@ -58,7 +58,7 @@ export const TWITCH_PAGE_FIXTURE =
   '<a class="side-nav-card__link" href="/nora"><div class="side-nav-card__avatar"></div><div data-a-target="side-nav-live-status">1.2K</div></a>' +
   '<a class="side-nav-card__link" href="/olga"><div class="side-nav-card__avatar side-nav-card__avatar--offline"></div><div data-a-target="side-nav-live-status">Offline</div></a></div>' +
   '<nav><button data-a-target="whisper-box-button" aria-label="Whispers"></button></nav><div class="whispers-open-threads"></div>' +
-  '<div class="video-player"><video></video><div data-a-target="player-overlay-click-handler"></div>' +
+  '<div class="video-player"><video></video><div class="video-player__overlay"><div style="background-image: url(https://static-cdn.jtvnw.net/jtv_user_pictures/x-channel_offline_image-1920x1080.png)"></div></div><div data-a-target="player-overlay-click-handler"></div>' +
   '<div class="player-controls"><button data-a-target="player-play-pause-button"></button><button data-a-target="player-mute-unmute-button"></button></div>' +
   '<button data-a-target="content-classification-gate-overlay-start-watching-button">Start watching</button></div>' +
   '<div class="channel-info-content"><span class="live-time">1:02:03</span></div>' +
