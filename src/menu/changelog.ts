@@ -16,6 +16,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       'The emote menu opens on your channel’s emotes and shows the one you point at large.',
       'Chat width works in theatre mode, and its grip is easier to grab.',
       'Usercards keep their size while details load.',
+      'Tab and the list after “:” know Twitch’s and Kick’s own emotes too.',
+      'The settings button is there in chat popouts, theatre mode and narrow windows.',
       'Long streams no longer make the tab use more and more memory.',
       'Setup asks about recent chat history, and Home links to help, privacy and source.',
       'Zero-width emotes now sit on top of emoji, Twitch emotes and other extensions’ emotes too.',
