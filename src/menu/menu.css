@@ -5,7 +5,8 @@
 
 .menu { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); color: var(--text); font: 13px/1.45 var(--font-ui); -webkit-font-smoothing: antialiased; text-align: left; }
 .menu *, .menu *::before, .menu *::after { box-sizing: border-box; }
-.menu button, .menu input { font: inherit; color: inherit; }
+/* No weight of its own, so a button's or field's class always wins. */
+:where(.menu) :where(button, input) { font: inherit; color: inherit; }
 .menu :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .menu a { color: var(--text); text-underline-offset: 2px; }
 
@@ -67,7 +68,7 @@
 .content > * { max-width: 820px; }
 .view-head { padding: 18px 0 14px; }
 .view-head h1 { margin: 0 0 2px; font-size: 1.05rem; font-weight: 700; letter-spacing: 0; }
-.view-head h1:focus { outline: none; }
+.view-head h1:focus:not(:focus-visible) { outline: none; }
 .view-head .hint:empty { display: none; }
 
 /* One sub-page: a sticky head that folds it shut and open again, then its sections. */
@@ -107,7 +108,7 @@
 .row.static { cursor: default; }
 .row.static:hover { background: none; }
 .block { display: grid; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); }
-.input { height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; min-width: 0; }
+.input { height: var(--control-h); padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; min-width: 0; }
 .input::placeholder { color: var(--dim); }
 .input.accent-picker { width: 48px; padding: 2px 4px; cursor: pointer; }
 .input:hover { border-color: var(--dim); }
@@ -117,7 +118,7 @@
 .unit { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chips:empty { display: none; }
-.chip { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding-left: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: .8rem; overflow-wrap: anywhere; }
+.chip { display: inline-flex; align-items: center; gap: 2px; height: var(--chip-h); padding-left: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: .8rem; overflow-wrap: anywhere; }
 .chip .icon { width: 22px; height: 22px; }
 .rules { display: grid; background: var(--surface); border: 1px solid var(--border); }
 .rule { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
@@ -130,18 +131,17 @@
 .rule-group > summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .rule-group-body { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 6px; }
 .rule-group-body > .input { flex: 1 1 180px; }
-.select { height: 26px; padding: 0 4px; }
+.select { padding: 0 4px; }
 /* A choice of many: a list to pick from, so the row never grows wider than the page. */
-.row.static > .select { flex: none; width: 220px; height: 30px; max-width: 55%; padding: 0 6px; }
+.row.static > .select { flex: none; width: 220px; max-width: 55%; padding: 0 6px; }
 .row.static > .seg { flex: none; max-width: 100%; }
 .flags { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; }
 .check { display: inline-flex; align-items: center; gap: 5px; font-size: .8rem; color: var(--muted); cursor: pointer; }
-.check input { accent-color: var(--accent); margin: 0; }
 .colour { display: inline-flex; align-items: center; gap: 2px; }
-.swatch { width: 30px; height: 26px; padding: 0 2px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); cursor: pointer; }
+.swatch { width: 30px; height: var(--control-h); padding: 0 2px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); cursor: pointer; }
 .swatch.unset { opacity: .45; }
 
-.btn { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: none; color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.btn { display: inline-flex; align-items: center; height: var(--control-h); padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: none; color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .btn:hover { background: var(--surface-hover); }
 .btn:active { opacity: .6; transition: none; }
 .btn.danger { color: var(--red); }
@@ -163,8 +163,11 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
 .perm { border-bottom: 1px solid var(--border); }
 .perm:last-child { border-bottom: 0; }
 .perm > .row { border-bottom: 0; }
-.perm-note iframe { display: block; border: 0; width: 106px; height: 28px; border-radius: var(--radius); }
+/* The frame's page is clear: matching its color scheme (normal) keeps the browser from painting behind it. */
+.perm-note iframe { display: block; border: 0; width: 112px; height: var(--control-h); color-scheme: normal; }
 .perm-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 0 12px 8px; color: var(--muted); font-size: .78rem; }
+/* The note is set small; its button stays the size of every other. */
+.perm-note .btn { font-size: 13px; }
 .content > .fine { padding: 16px 0 0; border-top: 0; }
 
 /* The dialog on Twitch and Kick: fixed in the middle of the window, shrinking to fit it. */
@@ -178,6 +181,11 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
 }
 @keyframes menu-fade { from { opacity: 0; } }
 @keyframes menu-in { from { opacity: 0; transform: scale(.97); } }
+
+@media (forced-colors: active) {
+  .nav-item[aria-current='page'], .nav-item[aria-current='page'] svg, .nav-sub[aria-current='location'] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .nav-item[aria-current='page'] svg { background: none; }
+}
 
 @media (max-width: 640px) {
   /* Phone width: the dialog is the whole window; the rail shows icons and opens over the content. */

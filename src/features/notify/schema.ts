@@ -12,7 +12,7 @@ export const NOTIFY_SECTIONS: Section[] = [
         kind: 'toggle',
         key: 'notify.mentions',
         label: 'When you’re mentioned',
-        hint: 'A message that mentions you, Twitch or Kick, at most one every 10 seconds per chat. Needs mention highlights on. Click it to go to the chat.',
+        hint: 'A message that mentions you, Twitch or Kick, at most one every 10s per chat. Needs mention highlights on. Click it to go to the chat.',
       },
       { kind: 'toggle', key: 'notify.onlyUnfocused', label: 'Only when chat isn’t in view', hint: 'No notification while the chat’s tab is open in front of you.' },
       {

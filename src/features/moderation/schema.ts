@@ -12,7 +12,7 @@ const COLORS: [string, string][] = [
 
 const flagItems = (key: string, label: string, hint: string): Item[] => [
   { kind: 'toggle', key: `mod.flags.${key}`, label, hint },
-  { kind: 'choice', key: `mod.flagColors.${key}`, label: `${label} colour`, options: COLORS },
+  { kind: 'choice', key: `mod.flagColors.${key}`, label: `${label} color`, options: COLORS },
 ];
 
 export const MODERATION_SECTIONS: Section[] = [
@@ -34,9 +34,10 @@ export const MODERATION_SECTIONS: Section[] = [
         kind: 'names',
         key: 'mod.timeouts',
         label: 'Timeout lengths',
-        hint: 'In seconds, or like 10m, 1h, 1d. Up to 8; the first is the line button’s.',
+        hint: 'Like 30s, 10m, 1h or 1d; a bare number is seconds. Up to 8; the first is the line button’s.',
         placeholder: 'Add a length, like 10m',
         raw: true,
+        durations: 's',
       },
       { kind: 'toggle', key: 'mod.reasonLines', label: 'Note what you did', hint: 'Adds “(timed out 10m)” or “(banned)” to their lines after you act from here.' },
       {
@@ -49,9 +50,9 @@ export const MODERATION_SECTIONS: Section[] = [
     ],
   },
   {
-    title: 'User card',
+    title: 'Usercard',
     items: [
-      { kind: 'toggle', key: 'mod.usercardBar', label: 'Mod bar on the user card', hint: 'Timeouts, ban, unban, warn with a reason, and delete their last message.' },
+      { kind: 'toggle', key: 'mod.usercardBar', label: 'Mod bar on the usercard', hint: 'Timeouts, ban, unban, warn with a reason, and delete their last message.' },
       { kind: 'toggle', key: 'mod.cardHighlight', label: 'Highlight their lines', hint: 'Tints the lines of whoever’s card is open.' },
       { kind: 'toggle', key: 'modPlus.roleButtons', label: 'Mod and VIP buttons', hint: 'Mod, unmod, VIP and un-VIP on the mod bar. For the broadcaster and lead mods.' },
     ],
@@ -60,10 +61,10 @@ export const MODERATION_SECTIONS: Section[] = [
     title: 'Chat modes',
     items: [
       { kind: 'toggle', key: 'mod.modesMenu', label: 'Chat mode menu', hint: 'A button by the message box: slow, followers-only, subscribers-only, emote-only, unique chat, clear.' },
-      { kind: 'names', key: 'mod.slowPresets', label: 'Slow mode lengths', hint: 'In seconds, or like 2m.', placeholder: 'Add a length, like 30', raw: true },
+      { kind: 'names', key: 'mod.slowPresets', label: 'Slow mode lengths', hint: 'Like 30s or 2m; a bare number is seconds. 1s to 30m.', placeholder: 'Add a length, like 30s', raw: true, durations: 's' },
       { kind: 'toggle', key: 'modPlus.commercial', label: 'Ad breaks', hint: 'Ad break buttons in the chat mode menu, sent as /commercial. For the broadcaster.' },
-      { kind: 'names', key: 'modPlus.adPresets', label: 'Ad break lengths', hint: 'In seconds: 30, 60, 90, 120, 150 or 180.', placeholder: 'Add a length, like 90', raw: true },
-      { kind: 'names', key: 'mod.followerPresets', label: 'Followers-only lengths', hint: 'How long they must have followed, in minutes (0 is any follower), or like 1d.', placeholder: 'Add minutes, like 30', raw: true },
+      { kind: 'names', key: 'modPlus.adPresets', label: 'Ad break lengths', hint: '30s, 1m, 1m 30s, 2m, 2m 30s or 3m.', placeholder: 'Add a length, like 1m', raw: true, durations: 's' },
+      { kind: 'names', key: 'mod.followerPresets', label: 'Followers-only lengths', hint: 'How long they must have followed, like 10m, 1h or 1d; a bare number is minutes, and 0 is any follower.', placeholder: 'Add a length, like 1d', raw: true, durations: 'min' },
     ],
   },
   {

@@ -30,7 +30,7 @@ describe('categories', () => {
       for (const p of c.pages) expect(p.sections.length, `${c.id}/${p.id}`).toBeGreaterThan(0);
     }
     expect(CATEGORIES.filter((c) => c.group === 'Chat').map((c) => c.id)).toEqual(['chat', 'emotes', 'highlights', 'filters', 'users', 'moderation', 'notifications', 'writing']);
-    expect(findCategory('twitch')!.pages.map((p) => p.title)).toEqual(['Navigation', 'Sidebar', 'Channel and chat', 'Player']);
+    expect(findCategory('twitch')!.pages.map((p) => p.title)).toEqual(['Navigation', 'Side bar', 'Channel and chat', 'Player']);
   });
 
   it('every item key points at a real setting', () => {
@@ -85,7 +85,7 @@ describe('search', () => {
 
   it('groups hits by category, in menu order', () => {
     const groups = groupHits(search(CATEGORIES, 'sidebar'));
-    expect(groups.map((g) => g.category.id)).toEqual(['twitch', 'kick']);
+    expect(groups.map((g) => g.category.id)).toEqual(['notifications', 'twitch', 'kick', 'streamer']);
     expect(groups.every((g) => g.hits.every((h) => h.category === g.category))).toBe(true);
   });
 });
@@ -179,9 +179,9 @@ describe('the options page', () => {
     const open = document.querySelector('.nav-item[aria-current="page"]')!;
     expect(open.textContent).toBe('Twitch');
     expect(open.getAttribute('aria-expanded')).toBe('true');
-    expect([...document.querySelectorAll('.nav-sub')].map((b) => b.textContent)).toEqual(['Navigation', 'Sidebar', 'Channel and chat', 'Player']);
+    expect([...document.querySelectorAll('.nav-sub')].map((b) => b.textContent)).toEqual(['Navigation', 'Side bar', 'Channel and chat', 'Player']);
     expect(document.querySelector('#page h1')!.textContent).toBe('Twitch');
-    expect([...document.querySelectorAll('#page .sub-page .sub-head h2')].map((h) => h.textContent)).toEqual(['Navigation', 'Sidebar', 'Channel and chat', 'Player']);
+    expect([...document.querySelectorAll('#page .sub-page .sub-head h2')].map((h) => h.textContent)).toEqual(['Navigation', 'Side bar', 'Channel and chat', 'Player']);
     // No dialog chrome on the page.
     expect(document.querySelector('.menu .close')).toBeNull();
   });

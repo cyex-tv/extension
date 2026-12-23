@@ -4,7 +4,7 @@ import type { Section } from '../options/schema';
 import { ALERT_FIELDS, WHEN_FIELDS } from './highlights/schema';
 
 const CLICKS: [string, string][] = [
-  ['card', 'User card'],
+  ['card', 'Usercard'],
   ['reply', 'Reply'],
   ['mention', 'Mention'],
   ['copy', 'Copy name'],
@@ -61,7 +61,7 @@ const similar: Section = {
       ],
     },
     { kind: 'number', key: 'similar.threshold', label: 'How alike', hint: 'In percent of the letters.', min: 50, max: 100, unit: '%' },
-    { kind: 'number', key: 'similar.maxAge', label: 'Within', hint: 'Up to 10 minutes.', min: 1, max: 600, unit: 's' },
+    { kind: 'number', key: 'similar.maxAge', label: 'Within', min: 1, max: 600, unit: 's' },
     { kind: 'number', key: 'similar.depth', label: 'Compared with', hint: 'How many of the latest messages.', min: 1, max: 20, unit: 'messages' },
     { kind: 'toggle', key: 'similar.sameUser', label: 'Same chatter only', hint: 'Only someone repeating themself.' },
     { kind: 'toggle', key: 'similar.own', label: 'Check your own messages', hint: 'Your lines count too. Ctrl+H hides or shows near-duplicates in this tab.' },
@@ -88,7 +88,7 @@ const names: Section[] = [
   },
   {
     title: 'Clicking a name',
-    hint: 'User card is the site’s own. Logs opens the card at their logs.',
+    hint: 'Usercard is the site’s own. Logs opens the card at their logs.',
     items: [
       { kind: 'choice', key: 'names.click.plain', label: 'Click', options: CLICKS },
       { kind: 'choice', key: 'names.click.ctrl', label: 'Ctrl or Cmd click', options: CLICKS },
@@ -110,7 +110,7 @@ const badges: Section = {
         { key: 'badge', label: 'Badge', kind: 'text', placeholder: 'Badge, like vip' },
         { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays the chime.' },
         ...ALERT_FIELDS,
-        { key: 'color', label: 'Color', kind: 'color', hint: 'Tints the message. Empty goes back to amber.' },
+        { key: 'color', label: 'Color', kind: 'color', hint: 'Tints the message. Empty goes back to amber.', fallback: '#d9822b' },
         ...WHEN_FIELDS,
       ],
       blank: { badge: '', color: '', sound: false },
@@ -173,7 +173,7 @@ const composer: Section[] = [
         kind: 'toggle',
         key: 'composer.bypassDuplicate',
         label: 'Send the same message again',
-        hint: 'Twitch refuses a repeat within 30 s. This adds an invisible character so it goes through.',
+        hint: 'Twitch refuses a repeat within 30s. This adds an invisible character so it goes through.',
       },
     ],
   },
@@ -194,7 +194,7 @@ const commands: Section = {
 const emoteLooks: Section = {
   title: 'Effects and unlisted',
   items: [
-    { kind: 'toggle', key: 'emoteFx.effects', label: 'Emote effects', hint: 'BTTV’s w! h! v! z! before an emote, and FFZ’s flip, rotate and grow emotes.' },
+    { kind: 'toggle', key: 'emoteFx.effects', label: 'Emote effects', hint: 'BetterTTV’s w! h! v! z! before an emote, and FrankerFaceZ’s flip, rotate and grow emotes.' },
     { kind: 'toggle', key: 'emoteFx.modifiers', label: 'Emote modifiers', hint: 'cyex.tv’s KEKW+w, catJAM+f+rb: flip, stretch, spin and more, when the channel allows them.' },
     {
       kind: 'choice',

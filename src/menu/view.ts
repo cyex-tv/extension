@@ -9,7 +9,7 @@
 import { HIDDEN_EMOTES_KEY, HiddenEmotesStore } from '../features/cleanup/hide-emote';
 import { listsChanged, loadLists, makeLists } from '../features/composer/lists';
 import { NOTES_KEY, NotesStore } from '../features/people/notes';
-import { groupHits, isDefault, resetSection, restoreSection, search } from '../options/model';
+import { groupHits, isDefault, resetSection, restoreSection, search, wantsChangelog } from '../options/model';
 import { CATEGORIES, type Category, GROUPS, type Item, type Section, type SubPage, findCategory } from '../options/schema';
 import { setChannel } from '../popup/model';
 import { MAX_CHANNELS, STORAGE_KEY, type Settings, type Theme, load, merge } from '../settings';
@@ -305,7 +305,7 @@ export class Menu {
 
   private applyCollapsed(): void {
     this.element.toggleAttribute('data-collapsed', this.collapsed);
-    const label = this.collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    const label = this.collapsed ? 'Expand side bar' : 'Collapse side bar';
     this.collapseButton.replaceChildren(icon(this.collapsed ? RAIL_ICON.expand : RAIL_ICON.collapse));
     this.collapseButton.title = label;
     this.collapseButton.setAttribute('aria-label', label);
@@ -524,6 +524,8 @@ export class Menu {
     let panel: HTMLElement | null = null;
     items.forEach((item, i) => {
       const node = itemNode(ctx, item);
+      // A list named like its section needs no name of its own.
+      if (item.kind === 'names' && item.label === s.title) node.querySelector('.name')?.remove();
       if ('key' in item) node.dataset.setting = item.key;
       this.nameControls(node, `${c.id}:${s.title}:${'key' in item ? item.key : `${item.kind}${i}`}`);
       if (item.kind === 'toggle' || item.kind === 'choice' || item.kind === 'color' || item.kind === 'number' || item.kind === 'link') {
@@ -537,11 +539,13 @@ export class Menu {
     return stack;
   }
 
-  private sectionNode(c: Category, s: Section, items: Item[], title: string): HTMLElement {
-    const head = el('div', { className: 'section-head' }, el('h3', { className: 'label' }, title));
+  /** `under` is the sticky head of a section with the same name: no second heading, Reset goes up there. */
+  private sectionNode(c: Category, s: Section, items: Item[], title: string, under?: HTMLElement): HTMLElement {
+    const sec = el('section', { className: 'section' });
+    const head = under ?? el('div', { className: 'section-head' }, el('h3', { className: 'label' }, title));
     const reset = this.resetButton(c, s);
     if (reset) head.append(reset);
-    const sec = el('section', { className: 'section' }, head);
+    if (!under) sec.append(head);
     if (s.hint) sec.append(el('p', { className: 'hint' }, s.hint));
     sec.append(this.stack(c, s, items));
     return sec;
@@ -585,7 +589,7 @@ export class Menu {
       if (only.hint) body.append(el('p', { className: 'hint' }, only.hint));
       body.append(this.stack(c, only, only.items));
     } else {
-      for (const s of p.sections) body.append(this.sectionNode(c, s, s.items, s.title));
+      for (const s of p.sections) body.append(this.sectionNode(c, s, s.items, s.title, s.title === p.title ? head : undefined));
     }
     return node;
   }
@@ -612,9 +616,14 @@ export class Menu {
   private searchView(): HTMLElement[] {
     const q = this.query.trim();
     const groups = groupHits(search(CATEGORIES, q));
-    if (!groups.length) return [this.viewHead('Search', ''), el('p', { className: 'empty' }, `Nothing matches “${q}”. Try a shorter word.`)];
+    const news = wantsChangelog(q)
+      ? [el('div', { className: 'panel' }, field('Changelog', 'What changed, newest first.', button('Open changelog', 'btn', () => this.go({ view: 'changelog' }, true))))]
+      : [];
+    if (news.length) this.nameControls(news[0]!, 'search:changelog');
+    if (!groups.length && !news.length) return [this.viewHead('Search', ''), el('p', { className: 'empty' }, `Nothing matches “${q}”. Try a shorter word.`)];
     return [
       this.viewHead('Search', `Settings matching “${q}”.`),
+      ...news,
       ...groups.map(({ category, hits }) => {
         const h2 = el('h2', {}, category.title);
         const node = el('section', { className: 'sub-page' }, el('div', { className: 'sub-head' }, h2));
@@ -677,7 +686,7 @@ export class Menu {
     const setup = el('div', { className: 'panel' }, field('Run setup again', 'The short steps from the first install: your roles and the switches that matter most for them.', pageLink(ctx, 'onboarding.html', 'Run setup')));
 
     const part = (title: string, hint: string | null, ...body: HTMLElement[]) => {
-      const sec = el('section', { className: 'section' }, el('div', { className: 'section-head' }, el('h3', { className: 'label' }, title)));
+      const sec = el('section', { className: 'section' }, el('div', { className: 'section-head' }, el('h2', { className: 'label' }, title)));
       if (hint) sec.append(el('p', { className: 'hint' }, hint));
       sec.append(el('div', { className: 'stack' }, ...body));
       return sec;
@@ -694,7 +703,7 @@ export class Menu {
     return [
       this.viewHead('Home', `Version ${this.env.version}`),
       el('section', { className: 'sub-page home' }, ...parts),
-      el('p', { className: 'fine' }, 'Saved as you change them, in your browser’s synced storage. Not affiliated with Twitch, Kick, 7TV, BetterTTV or FrankerFaceZ.'),
+      el('p', { className: 'fine' }, 'Saved as you change them, in your browser, and synced by it if you have sync on. Not affiliated with Twitch, Kick, 7TV, BetterTTV or FrankerFaceZ.'),
     ];
   }
 

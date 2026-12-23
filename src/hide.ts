@@ -73,8 +73,8 @@ const kInput = opt('By the message box');
 
 export const KICK_HIDE = [
   kSide('sidebar', 'Whole side bar', 'The channel list on the left, on every page.'),
-  kSide('sidebarFollowing', 'Following', 'Your followed list in the side bar.'),
-  kSide('sidebarRecommended', 'Recommended', 'Channels Kick suggests, in the side bar.'),
+  kSide('sidebarFollowing', 'Followed channels', 'Your followed list in the side bar.'),
+  kSide('sidebarRecommended', 'Recommended channels', 'Channels Kick suggests, in the side bar.'),
   kOver('pinned', 'Pinned message', 'The message a mod pinned over chat.'),
   kOver('predictions', 'Predictions and polls', 'Their cards over chat.'),
   kOver('giftBanners', 'Gift banners', 'Sub gift banners over chat.'),

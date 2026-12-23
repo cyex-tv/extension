@@ -4,6 +4,7 @@
 // script doesn't carry every feature's code; a test checks it against them.
 import type { Other } from '../features/types';
 import { type Settings, merge } from '../settings';
+import { DRAW_ANYWAY_HINT } from '../popup/model';
 import { el, toggle } from '../ui/dom';
 import type { ItemCtx } from './items';
 
@@ -42,7 +43,7 @@ export function leftTo(other: Other, s: Settings): string[] {
 
 /** One line for Home: what was found, in a few words. */
 export function compatSummary(found: readonly Other[] | null, s: Settings): string {
-  if (found === null) return 'Open this menu on a Twitch or Kick page to check it.';
+  if (found === null) return 'To check a page, open this menu on Twitch or Kick.';
   if (!found.length) return 'No other emote extension on this page. Everything is drawn by cyex.tv.';
   const names = found.map((o) => OTHER_LABEL[o]).join(', ');
   return s.overrideOthers ? `${names} found. Draw anyway is on: cyex.tv draws everything too.` : `${names} found. What they do already is left to them.`;
@@ -69,7 +70,7 @@ export function compatItem(ctx: ItemCtx): HTMLElement {
       'Draw anyway',
       s.overrideOthers,
       (on) => void ctx.update(merge({ ...ctx.settings(), overrideOthers: on })),
-      'Also show their emotes, and run the features they have, while they are installed.',
+      DRAW_ANYWAY_HINT,
     ),
   );
   return panel;

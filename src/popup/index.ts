@@ -10,7 +10,7 @@ import { type Saver, createSaver } from '../ui/saver';
 import { ICON, el, icon, toggle } from '../ui/dom';
 import { useTheme } from '../ui/theme';
 import { toast } from '../ui/toast';
-import { COSMETIC_LABEL, PROVIDER_LABEL, channelKey, channelUrl, mentionTime, onSupportedSite, siteAccess, move, setAnimations, setChannel, setCosmetics, setEmotes } from './model';
+import { COSMETIC_LABEL, DRAW_ANYWAY_HINT, PROVIDER_LABEL, channelKey, channelUrl, mentionTime, onSupportedSite, siteAccess, move, setAnimations, setChannel, setCosmetics, setEmotes } from './model';
 
 const $ = <T extends Element>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -87,7 +87,7 @@ function render() {
   const more = $('#more');
   more.replaceChildren(
     toggle('Tooltips', settings.tooltips, (on) => update({ ...settings, tooltips: on }), 'Name, provider and author on hover.'),
-    toggle('Draw anyway', settings.overrideOthers, (on) => update({ ...settings, overrideOthers: on }), 'Also show a provider’s emotes when its own extension is installed.'),
+    toggle('Draw anyway', settings.overrideOthers, (on) => update({ ...settings, overrideOthers: on }), DRAW_ANYWAY_HINT),
   );
   const all = el('button', { type: 'button', className: 'wide' }, 'Open settings');
   all.addEventListener('click', () => {
@@ -95,7 +95,7 @@ function render() {
   });
   more.append(all);
   if (onSite && tabId !== undefined) {
-    const check = el('button', { type: 'button', className: 'wide' }, 'Check this page’s selectors');
+    const check = el('button', { type: 'button', className: 'wide' }, 'Check what works on this page');
     check.addEventListener('click', () => {
       void ext().tabs.sendMessage(tabId!, { type: HEALTH_MESSAGE }).catch(() => {});
       window.close();

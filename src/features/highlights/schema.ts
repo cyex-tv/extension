@@ -2,6 +2,7 @@
 // points, subs, announcements, watch streaks), silent chats, rule conditions and per-rule alerts,
 // look-alike letters, and people hidden in one chat. src/options/schema.ts places them.
 import type { RuleField, Section } from '../../options/schema';
+import { BUILTIN_COLORS, type BuiltinKey } from '../chat-settings';
 
 const CONDITIONS = 'Only when';
 
@@ -43,7 +44,7 @@ export const ALERT_FIELDS: RuleField[] = [
   { key: 'notify', label: 'Notify', kind: 'bool', hint: 'A desktop notification too, while Notifications → When you’re mentioned is on.' },
 ];
 
-const builtin = (key: string, label: string, hint: string): { kind: 'flags'; key: string; label: string; hint: string; fields: RuleField[] } => ({
+const builtin = (key: BuiltinKey, label: string, hint: string): { kind: 'flags'; key: string; label: string; hint: string; fields: RuleField[] } => ({
   kind: 'flags',
   key: `highlight.builtins.${key}`,
   label,
@@ -52,13 +53,13 @@ const builtin = (key: string, label: string, hint: string): { kind: 'flags'; key
     { key: 'on', label: 'On', kind: 'bool' },
     { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays the chime.' },
     ...ALERT_FIELDS,
-    { key: 'color', label: 'Color', kind: 'color', hint: 'Tints the line. Empty goes back to the default.' },
+    { key: 'color', label: 'Color', kind: 'color', hint: 'Tints the line. Empty goes back to the default.', fallback: BUILTIN_COLORS[key] },
   ],
 });
 
 export const BUILTIN_SECTION: Section = {
   title: 'More built in',
-  hint: 'From cyex deck. Twitch marks these in its own data; each needs a live check now and then.',
+  hint: 'Messages Twitch marks as special.',
   items: [
     builtin('replies', 'Replies to you', 'Replies to your messages. In the mentions list by default.'),
     builtin('redeemed', 'Highlighted with points', 'Messages someone highlighted with channel points.'),

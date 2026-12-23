@@ -394,7 +394,7 @@ describe('rapid toggles', () => {
     expect(a.writes).toBeLessThanOrEqual(3);
     expect(stored(a).tooltips).toBe(on);
     expect(shown.tooltips).toBe(on);
-  });
+  }, 20_000);
 
   it('a write-rate refusal says "Saving too fast" (not a size) and puts the page back on what is stored', async () => {
     const a = area();

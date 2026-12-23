@@ -36,16 +36,14 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 
 .hero-mark { display: grid; place-items: start; color: var(--text); padding-top: 12px; }
 
-/* Role cards: a checkbox each; a picked card gets an accent border and a filled box with a tick. */
+/* Role cards: a checkbox each; a picked card is filled. */
 .roles { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .role { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
-.role:hover { background: var(--surface-hover); border-color: var(--border-strong); }
-.role.on { border-color: var(--accent); }
+.role:hover { background: var(--surface-hover); }
+.role.on { background: color-mix(in srgb, var(--text) 12%, var(--surface)); }
 .role:has(.box:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.box { flex: none; appearance: none; position: relative; width: 16px; height: 16px; margin: 2px 0 0; border: 1.5px solid var(--dim); border-radius: var(--radius-sm); cursor: pointer; }
-.box:focus-visible { outline: none; }
-.box:checked { border-color: var(--accent); background: var(--accent); }
-.box:checked::after { content: ''; position: absolute; left: 4px; top: 0; width: 4px; height: 9px; border: solid var(--accent-ink); border-width: 0 2px 2px 0; rotate: 45deg; }
+.role .box { margin-top: 2px; }
+.role .box:focus-visible { outline: none; }
 .need { margin-top: -4px; }
 
 /* Rows: a choice sits under its label when space is short. */
@@ -54,7 +52,7 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 .row.pick { flex-wrap: wrap; }
 .row.pick > .seg, .row.pick > .chips { flex: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.chip { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: .78rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.chip { display: inline-flex; align-items: center; height: var(--chip-h); padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: .78rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 .warn { display: block; font-size: .78rem; color: var(--red); }
 .value { flex: none; color: var(--muted); font-size: .85rem; }
 .later { margin-top: 2px; }
@@ -65,7 +63,7 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px -20px -20px; padding: 12px 20px; border-top: 1px solid var(--border); }
 .actions .grow { flex: 1; }
-.btn { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+.btn { display: inline-flex; align-items: center; justify-content: center; height: var(--control-h); padding: 0 14px; border: 1px solid var(--border-strong); border-radius: var(--radius);
   background: none; color: var(--text); font: 600 .87rem/1 var(--font-ui); text-decoration: none; cursor: pointer; transition: background-color var(--fast), border-color var(--fast); }
 .btn:hover { background: var(--surface-hover); }
 .btn:active { opacity: .6; transition: none; }
@@ -80,6 +78,14 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
   .step > :not(.strip-wrap, .progress) { animation: step-in var(--base) ease-out both; }
 }
 @keyframes step-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (forced-colors: active) {
+  .role.on, .role.on .text > *, .strip li[aria-current='step'], .strip li[aria-current='step'] .num, .progress span { forced-color-adjust: none; }
+  .role.on, .strip li[aria-current='step'] { background: Highlight; color: HighlightText; }
+  .role.on .text > *, .strip li[aria-current='step'] .num { color: HighlightText; border-color: HighlightText; }
+  .role.on .box { border-color: HighlightText; }
+  .progress span { background: Highlight; }
+}
 
 @media (max-width: 520px) {
   body.welcome { padding: 0; align-items: start; }

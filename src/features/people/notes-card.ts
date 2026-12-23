@@ -68,7 +68,7 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
   const color = doc.createElement('input');
   color.type = 'color';
   color.value = entry.color || '#a970ff';
-  color.setAttribute('aria-label', 'Name colour');
+  color.setAttribute('aria-label', 'Name color');
   color.dataset.set = entry.color ? '1' : '';
   const clear = doc.createElement('button');
   clear.type = 'button';
@@ -117,7 +117,7 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
   colorRow.append(color, clear);
   const fields = doc.createElement('div');
   fields.className = 'cyextv-nc-fields';
-  fields.append(field('Nickname', nick), field('Note', note), fieldFor('Name colour', colorRow), hint);
+  fields.append(field('Nickname', nick), field('Note', note), fieldFor('Name color', colorRow), hint);
   wrap.append(head, fields);
   return wrap;
 }

@@ -81,7 +81,7 @@ function statusText(r: { found: boolean; count: number; of?: number; unused?: bo
 
 function viaText(r: HideResult): string {
   const i = r.selectors.findIndex((s) => s.matches > 0);
-  return `via selector ${i + 1} of ${r.selectors.length}`;
+  return `match ${i + 1} of ${r.selectors.length}`;
 }
 
 export class HealthPanel {
@@ -171,15 +171,15 @@ export class HealthPanel {
     xp.setAttribute('d', 'M18 6 6 18M6 6l12 12');
     xs.append(xp);
     const close = h(doc, 'button', { type: 'button', className: 'x', title: 'Close' }, xs);
-    close.setAttribute('aria-label', 'Close selector check');
+    close.setAttribute('aria-label', 'Close page check');
     close.addEventListener('click', () => this.close());
 
     const sum = h(doc, 'p', { className: 'sum' });
     sum.append(
       h(doc, 'b', {}, `${r.summary.hideFound} of ${r.summary.hideTotal}`),
-      ' hide parts found, ',
+      ' parts to hide found, ',
       h(doc, 'b', {}, `${r.summary.hooksFound} of ${r.summary.hooksTotal}`),
-      ' chat hooks found. Some parts only exist at times, like a hype train.',
+      ' chat parts found. Some parts only exist at times, like a hype train.',
     );
 
     const seg = h(doc, 'div', { className: 'seg' });
@@ -205,7 +205,7 @@ export class HealthPanel {
       const status = h(doc, 'span', { className: `st${x.found ? ' ok' : ''}` }, statusText(x));
       return h(doc, 'li', {}, h(doc, 'span', { className: 't' }, h(doc, 'span', { className: 'n' }, name), h(doc, 'span', { className: 's' }, sub)), status);
     };
-    section('Chat hooks', r.hooks.filter(keep).map((x: HookResult) => row(x.label, x.hint, x)));
+    section('Chat parts', r.hooks.filter(keep).map((x: HookResult) => row(x.label, x.hint, x)));
     const groups = new Map<string, HideResult[]>();
     for (const x of r.hide.filter(keep)) groups.set(x.group, [...(groups.get(x.group) ?? []), x]);
     for (const [group, items] of groups) {
@@ -214,7 +214,7 @@ export class HealthPanel {
         items.map((x) => {
           const sub = h(doc, 'span', {}, h(doc, 'code', {}, x.key), x.found ? ` · ${viaText(x)}` : '');
           const bad = x.selectors.filter((s) => s.invalid).length;
-          if (bad) sub.append(` · ${bad} selector${bad === 1 ? '' : 's'} the browser can’t parse`);
+          if (bad) sub.append(` · ${bad} ${bad === 1 ? 'rule' : 'rules'} the browser can’t read`);
           return row(x.label, sub, x);
         }),
       );
@@ -228,12 +228,12 @@ export class HealthPanel {
     const copy = h(doc, 'button', { type: 'button', className: 'btn go' }, 'Copy report');
     copy.addEventListener('click', () => void this.copyReport());
 
-    const head = h(doc, 'header', {}, mark, h(doc, 'h2', {}, `Selector check · ${site}`), close);
+    const head = h(doc, 'header', {}, mark, h(doc, 'h2', {}, `Page check · ${site}`), close);
     const top = h(doc, 'div', { className: 'top' }, sum, seg);
     const foot = h(doc, 'footer', {}, copy, refresh, this.note);
     const panel = h(doc, 'div', { className: 'panel', tabIndex: -1 }, head, top, list, foot);
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Selector check');
+    panel.setAttribute('aria-label', 'Page check');
     panel.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();

@@ -156,7 +156,7 @@ describe('the panel', () => {
     expect(bits.textContent).toContain('found · 1');
     const hype = [...rows].find((r) => r.textContent!.includes('Hype Train'))!;
     expect(hype.textContent).toContain('not found on this page');
-    expect(shadow().querySelector('.sum')!.textContent).toContain(`1 of ${TWITCH_HIDE_KEYS.length} hide parts found`);
+    expect(shadow().querySelector('.sum')!.textContent).toContain(`1 of ${TWITCH_HIDE_KEYS.length} parts to hide found`);
     p.close();
   });
 

@@ -4,6 +4,7 @@ import { type Animations, MAX_CHANNELS, type Settings } from '../settings';
 import { loginFromPath } from '../sites/index';
 
 export const PROVIDER_LABEL: Record<ProviderId, string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BetterTTV', ffz: 'FrankerFaceZ' };
+export const DRAW_ANYWAY_HINT = 'Also show a provider’s emotes, and run the features it has, while its own extension (7TV, BetterTTV, FrankerFaceZ) is installed.';
 export const COSMETIC_LABEL: Record<keyof Settings['cosmetics'], string> = {
   cyextv: 'cyex.tv',
   cyexdeck: 'cyex deck',
@@ -40,6 +41,14 @@ export function channelKey(url: string | undefined): string | null {
   const platform = parsed.hostname === 'www.twitch.tv' || parsed.hostname === 'twitch.tv' ? 'twitch' : parsed.hostname === 'kick.com' ? 'kick' : null;
   const login = platform ? loginFromPath(parsed.pathname) : null;
   return platform && login ? `${platform}:${login}` : null;
+}
+
+/** A typed channel (a name, `twitch:name`, `kick:name` or its address) as stored, or null. A name alone is Twitch's. */
+export function channelEntry(typed: string): string | null {
+  const t = typed.trim().toLowerCase();
+  if (t.includes('/')) return channelKey(t.includes('://') ? t : `https://${t}`);
+  const m = /^(?:(twitch|kick):)?@?([a-z0-9_-]{1,25})$/.exec(t);
+  return m && (m[1] === 'kick' || !m[2]!.includes('-')) ? `${m[1] ?? 'twitch'}:${m[2]}` : null;
 }
 
 export function setEmotes(s: Settings, id: ProviderId, on: boolean): Settings {
