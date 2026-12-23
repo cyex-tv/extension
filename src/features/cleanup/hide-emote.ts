@@ -12,7 +12,7 @@ import type { Feature, FeatureContext } from '../types';
 import { ALIAS_LENGTH, localLists } from '../composer/lists';
 import { setAlias } from '../emotes/aliases';
 import { Stored, listChange } from '../stored';
-import { siteToast } from '../../ui/site-toast';
+import { orToast } from '../../ui/not-saved';
 
 export const HIDDEN_EMOTES_KEY = 'hiddenEmotes';
 export const HIDDEN_EMOTES_MAX = 200;
@@ -259,7 +259,7 @@ export function hideEmotes(store: HiddenEmotesStore = hiddenEmotes): Feature {
       } else if (ev.key === 'Tab') done();
     };
     item.addEventListener('click', () => {
-      void (hidden ? store.remove(emote) : store.add(emote)).catch(() => siteToast(doc, 'cyextv-hide-toast', 'Could not save emote preference', { ms: 3000 }));
+      void orToast(doc, hidden ? store.remove(emote) : store.add(emote));
       done();
     });
     doc.addEventListener('pointerdown', outside, true);

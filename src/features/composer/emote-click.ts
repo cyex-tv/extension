@@ -7,6 +7,7 @@ import type { Feature, FeatureContext } from '../types';
 import { EMOTE_CLASS } from '../../chat/render';
 import { insertAtCaret } from './editor';
 import { svg } from '../moderation/style';
+import { orToast } from '../../ui/not-saved';
 import { closeToast, siteToast } from '../../ui/site-toast';
 import { slimScroll } from '../../ui/scrollbar';
 import { askEmote } from './insert-event';
@@ -150,7 +151,7 @@ export function emoteClick(): Feature {
       const hidden = hiddenEmotes.has(emote);
       footer.append(action(hidden ? 'Show' : 'Hide', () => {
         close();
-        void (hidden ? hiddenEmotes.remove(emote) : hiddenEmotes.add(emote)).catch(() => toast('Could not save emote preference'));
+        void orToast(doc, hidden ? hiddenEmotes.remove(emote) : hiddenEmotes.add(emote));
       }));
     }
     anchor = target;

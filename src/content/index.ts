@@ -160,7 +160,7 @@ async function migrateIds(attempt = 1): Promise<void> {
   if ((!r || r.pending > 0) && attempt < MIGRATE_TRIES) setTimeout(() => void migrateIds(attempt + 1), MIGRATE_RETRY_MS * attempt);
 }
 void migrateIds();
-startHealth(location.hostname.endsWith('kick.com') ? kick : twitch, () => theme);
+startHealth(site, () => theme);
 
 // The settings menu: its button is placed now, the menu itself (menu.js) loads on the first press.
 listenForMenu();
@@ -170,7 +170,7 @@ function openMenu(button: HTMLElement, usercard: boolean | string = false) {
     siteToast(document, 'cyextv-reload-note', 'Refresh this page or open settings from the cyex.tv toolbar icon.', { ms: 6000, role: 'alert' });
   });
 }
-startMenuButton(location.hostname.endsWith('kick.com') ? kick : twitch, document, openMenu);
+startMenuButton(site, document, openMenu);
 
 start().catch((e) => console.warn('[cyex.tv]', e));
 
