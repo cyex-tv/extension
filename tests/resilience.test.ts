@@ -390,7 +390,7 @@ describe('settings', () => {
     vi.resetModules();
     vi.useFakeTimers();
     const started: { local: ExtStorageArea; send: (m: unknown) => Promise<unknown> }[] = [];
-    vi.doMock('../src/content/app', () => ({ App: class { constructor(deps: never) { started.push(deps); } start() {} stop() {} } }));
+    vi.doMock('../src/content/app', () => ({ App: class { constructor(deps: never) { started.push(deps); } start() {} stop() {} async loadGlobals() {} async loadBadges() {} } }));
     let reads = 0;
     let dead = false;
     const gone = () => { if (dead) throw new Error('Extension context invalidated.'); };
@@ -407,7 +407,11 @@ describe('settings', () => {
     expect(started).toHaveLength(1);
     dead = true;
     const { local, send } = started[0]!;
-    for (const call of [() => local.get('a'), () => local.set({ a: 1 }), () => send({})]) await expect((async () => { let p; expect(() => (p = call())).not.toThrow(); await p; })()).rejects.toThrow('invalidated');
+    for (const call of [() => local.get('a'), () => local.set({ a: 1 }), () => send({})]) {
+      let answer: Promise<unknown> | undefined;
+      expect(() => void (answer = call())).not.toThrow();
+      await expect(answer).rejects.toThrow('invalidated');
+    }
     vi.doUnmock('../src/content/app');
   });
 
