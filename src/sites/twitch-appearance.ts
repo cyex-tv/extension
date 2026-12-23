@@ -50,8 +50,8 @@ html body .channel-info-content :is(button,[role="button"]) :is(span,div),
 html body :is([data-a-target*="notification" i],[data-a-target*="bits" i],[data-test-selector*="bits" i]):is(button,div,a,span),
 html body .channel-info-content :is(button,[role="button"]) { border-radius:3px!important; }
 /* The channel Follow animation clips the button at two separate ancestors. */
-html body div:has(> :is([data-a-target="follow-button"], [data-a-target="unfollow-button"])),
-html body div:has(> div > div > div > div > :is([data-a-target="follow-button"], [data-a-target="unfollow-button"])),
+html body .channel-info-content div:has(> :is([data-a-target="follow-button"], [data-a-target="unfollow-button"])),
+html body .channel-info-content div:has(> div > div > div > div > :is([data-a-target="follow-button"], [data-a-target="unfollow-button"])),
 html body :is([data-a-target="follow-button"], [data-test-selector="follow-button"],
   [data-a-target="unfollow-button"], [data-test-selector="unfollow-button"],
   .follow-btn, .follow-btn__follow-button, .follow-btn__unfollow-button,

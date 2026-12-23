@@ -599,12 +599,14 @@ export class App {
   }
 
   /** The colour a painted name had before, to give back. */
-  private readonly ownColor = new WeakMap<HTMLElement, string>();
+  private readonly ownColor = new WeakMap<HTMLElement, { shown: string; readable?: string }>();
 
   private clearPaint(name: HTMLElement) {
     if (name.dataset.cyextvPaint === undefined) return;
     for (const p of PAINT_PROPS) name.style.removeProperty(p);
-    name.style.color = this.ownColor.get(name) ?? '';
+    const own = this.ownColor.get(name);
+    name.style.color = own?.shown ?? '';
+    if (own?.readable !== undefined) name.dataset.cyextvReadable = own.readable;
     delete name.dataset.cyextvPaint;
     delete name.dataset.cyextvPaintName;
     // The tooltip we gave the name, and only ours.
@@ -622,7 +624,7 @@ export class App {
     if ((name.dataset.cyextvPaint ?? '') === (paint?.id ?? '')) return;
     this.clearPaint(name);
     if (!paint) return;
-    this.ownColor.set(name, name.dataset.cyextvReadable ?? name.style.color);
+    this.ownColor.set(name, { shown: name.style.color, readable: name.dataset.cyextvReadable });
     // The paint owns the colour now; the readable-colours feature must not put an old one back.
     delete name.dataset.cyextvReadable;
     name.dataset.cyextvPaint = paint.id;
@@ -1428,6 +1430,8 @@ export class App {
     this.cyexLive?.stop();
     this.cyexLive = null;
     this.cyexLooks = null;
+    // Paints first: what a feature did to a name's colour is under them.
+    this.doc.querySelectorAll<HTMLElement>('[data-cyextv-paint]').forEach((n) => this.clearPaint(n));
     for (const f of this.running) f.stop?.();
     this.running = [];
     // Restore the exact token, including overlay names and modifiers. A new
@@ -1437,11 +1441,10 @@ export class App {
         unswap(el, el.dataset.text!);
       });
     }
-    // Our badges and paints go too, so a new App places them again under its settings.
+    // Our badges go too, so a new App places them again under its settings.
     this.doc.querySelectorAll('.cyextv-badges').forEach((n) => n.remove());
     // The badge rows Kick's adapter made for lines without Kick badges.
     this.doc.querySelectorAll('[data-cyextv="badge-slot"]').forEach((n) => n.remove());
-    this.doc.querySelectorAll<HTMLElement>('[data-cyextv-paint]').forEach((n) => this.clearPaint(n));
     this.presence?.stop();
     this.presence = null;
     this.live?.stop();

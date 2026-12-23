@@ -12,7 +12,7 @@ import { holdChat } from './pause';
 
 const ATTR = 'data-cyextv-selected';
 const STYLE_ID = 'cyextv-line-select';
-const CSS = `[${ATTR}]{outline:2px solid currentColor;outline-offset:-2px;border-radius:var(--cx-r-c)}`;
+const CSS = `[${ATTR}]{background:color-mix(in srgb,currentColor 16%,transparent)!important;border-radius:var(--cx-r-c)}@media(forced-colors:active){[${ATTR}],[${ATTR}] *{forced-color-adjust:none;background:Highlight!important;color:HighlightText!important}}`;
 /** The site's "more options" button on a line and its menu's Pin entry (Twitch; live check). */
 const MORE = ['button[data-test-selector*="more-options" i]', 'button[data-a-target*="more-options" i]', 'button[aria-label*="more options" i]', 'button[aria-label*="more actions" i]'];
 const MENU_ITEMS = '[role="menu"] [role="menuitem"], [role="menu"] button, [role="dialog"] button, .tw-balloon button';

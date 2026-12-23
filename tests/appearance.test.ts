@@ -12,7 +12,7 @@ it.each([twitch, kick])('scopes Sharp to Twitch even before channel detection on
   const settings = merge({ corners: 'sharp' });
   const app = new App({ site, settings, features: [], fetch: async () => null, sockets: null });
   const fixture = document.createElement('div');
-  fixture.innerHTML = `<nav><input type="search"><div class="outer"><div><div><div><div class="inner"><button data-a-target="follow-button"><div><span>Follow</span></div></button></div></div></div></div></div></nav>
+  fixture.innerHTML = `<nav class="channel-info-content"><input type="search"><div class="outer"><div><div><div><div class="inner"><button data-a-target="follow-button"><div><span>Follow</span></div></button></div></div></div></div></div></nav>
     <div class="analytics-highlights-no-data-card"></div><span class="tw-pill"></span><div class="vertical-selector__wrapper"></div>
     <figure class="tw-avatar"><img></figure><a data-a-target="preview-card-image-link"><img></a>
     <div role="dialog"></div><div class="chat-input__textarea"></div>

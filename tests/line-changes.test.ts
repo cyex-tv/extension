@@ -7,6 +7,7 @@ import { Store } from '../src/features/composer/store';
 import type { Emote } from '../src/providers/types';
 import { DEFAULTS, merge } from '../src/settings';
 import { twitch } from '../src/sites/twitch';
+import { siteToast } from '../src/ui/site-toast';
 
 const HYDRA = { id: '1', name: 'Hydra', provider: '7tv', animated: false, zeroWidth: false, images: [{ url: 'https://cdn.7tv.app/emote/1/1x.webp', scale: 1, width: 28, height: 28 }] } as unknown as Emote;
 
@@ -73,6 +74,33 @@ it('gives a name its own colour back when its paint goes', () => {
   app.applyPaint(line, '5');
   expect(name.style.color).toBe('rgb(200, 100, 50)');
   expect(name.style.backgroundImage).toBe('');
+});
+
+it('gives a name back the readable colour it was shown in', async () => {
+  const { app, line, name } = chat();
+  document.body.style.backgroundColor = 'rgb(24, 24, 27)';
+  name.style.color = 'rgb(0, 0, 120)';
+  app.start();
+  await vi.waitFor(() => expect(name.dataset.cyextvReadable).toBe('rgb(0, 0, 120)'));
+  const shown = name.style.color;
+  let paint: unknown = { id: 'p', name: 'P', source: '7TV', css: { backgroundImage: 'linear-gradient(red, blue), linear-gradient(currentColor, currentColor)', backgroundSize: 'cover', backgroundRepeat: '', filter: '' } };
+  app.paintFor = () => paint;
+  app.applyPaint(line, '5');
+  expect(name.style.color).toBe(shown);
+  paint = null;
+  app.applyPaint(line, '5');
+  expect(name.style.color).toBe(shown);
+  paint = { id: 'q', name: 'Q', source: '7TV', css: { backgroundImage: '', color: 'rgb(1, 2, 3)', filter: '' } };
+  app.applyPaint(line, '5');
+  app.stop({ restoreText: true });
+  expect(name.style.color).toBe('rgb(0, 0, 120)');
+});
+
+it('shows what Undo did in the toast it was pressed in', () => {
+  document.body.innerHTML = '';
+  siteToast(document, 'mod', 'Banned x', { ms: 5000, action: { label: 'Undo', run: () => siteToast(document, 'mod', 'Unbanned x', { ms: 5000 }) } });
+  document.querySelector<HTMLButtonElement>('.cyextv-toast button')!.click();
+  expect(document.querySelector('.cyextv-toast')?.textContent).toBe('Unbanned x');
 });
 
 it('asks again soon for the next channel after a long outage', async () => {

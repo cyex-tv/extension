@@ -56,8 +56,9 @@ export function siteToast(doc: Document, id: string, text: string, { ms, role = 
     button.type = 'button';
     button.textContent = action.label;
     button.addEventListener('click', () => {
-      action.run();
+      // Closed first: what it does may answer in the same toast.
       closeToast(doc, id);
+      action.run();
     });
     toast.append(button);
   }
