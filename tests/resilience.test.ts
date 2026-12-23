@@ -142,7 +142,7 @@ describe('live connections', () => {
     let down = false;
     const impl = async (u: unknown) => (down ? new Response('', { status: 503 }) : String(u) in answers ? new Response(JSON.stringify(answers[String(u)])) : new Response('', { status: 404 }));
     const handle = createFetcher(impl as typeof fetch);
-    vi.stubGlobal('chrome', { runtime: { id: 'x', getURL: (p: string) => p, getManifest: () => ({ version: '0' }), onMessage: { addListener() {} }, sendMessage: (m: { request: never }) => handle(m.request) }, storage: { sync: area({ settings: { disabledChannels: ['twitch:x'] } }), local: area({}), onChanged: { addListener() {} } } });
+    vi.stubGlobal('chrome', { runtime: { id: 'x', getURL: (p: string) => p, getManifest: () => ({ version: '0' }), onMessage: { addListener() {} }, sendMessage: (m: { request: never }) => handle(m.request) }, storage: { sync: area({}, { get: () => new Promise(() => {}) }), local: area({}), onChanged: { addListener() {} } } });
     vi.stubGlobal('WebSocket', Socket);
     const { fetchJson } = await import('../src/content/index');
     const site = { ...twitch, channel: async () => ({ platform: 'twitch' as const, id: '141981764', login: 'lumen_fox' }) };
@@ -386,19 +386,29 @@ describe('settings', () => {
     expect(readBackup(JSON.stringify({ app: BACKUP_APP, version: 3, settings: [] })).ok).toBe(false);
   });
 
-  it('one failed read at page load is tried again', async () => {
+  it('one failed read at page load is tried again, and the page goes quiet once the extension is updated', async () => {
     vi.resetModules();
     vi.useFakeTimers();
+    const started: { local: ExtStorageArea; send: (m: unknown) => Promise<unknown> }[] = [];
+    vi.doMock('../src/content/app', () => ({ App: class { constructor(deps: never) { started.push(deps); } start() {} stop() {} } }));
     let reads = 0;
+    let dead = false;
+    const gone = () => { if (dead) throw new Error('Extension context invalidated.'); };
     const sync = area({}, { get: async () => { if (!reads++) throw new Error('IO error'); return {}; } });
-    vi.stubGlobal('chrome', { runtime: { id: 'x', getURL: (p: string) => p, getManifest: () => ({ version: '0' }), sendMessage: async () => ({ ok: true, data: null }), onMessage: { addListener() {} } }, storage: { sync, local: area({}), onChanged: { addListener() {} } } });
-    vi.stubGlobal('WebSocket', Socket);
+    vi.stubGlobal('chrome', {
+      runtime: { id: 'x', getURL: (p: string) => p, getManifest: () => ({ version: '0' }), sendMessage: () => (gone(), Promise.resolve(null)), onMessage: { addListener() {} } },
+      storage: { sync, local: area({}, { get: () => (gone(), Promise.resolve({})), set: () => (gone(), Promise.resolve()) }), onChanged: { addListener() {} } },
+    });
     await import('../src/content/index');
     await vi.advanceTimersByTimeAsync(500);
-    expect(document.getElementById('cyextv-styles')).toBeNull();
+    expect(started).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1000);
     expect(reads).toBe(2);
-    expect(document.getElementById('cyextv-styles')).not.toBeNull();
+    expect(started).toHaveLength(1);
+    dead = true;
+    const { local, send } = started[0]!;
+    for (const call of [() => local.get('a'), () => local.set({ a: 1 }), () => send({})]) await expect((async () => { let p; expect(() => (p = call())).not.toThrow(); await p; })()).rejects.toThrow('invalidated');
+    vi.doUnmock('../src/content/app');
   });
 
   it('an import says when the notes or lists did not fit', async () => {
