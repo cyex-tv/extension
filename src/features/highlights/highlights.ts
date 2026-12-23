@@ -5,7 +5,7 @@ import { textNodes, textOf } from '../../chat/render';
 import { swap, unswap } from '../../chat/text';
 import type { Feature, FeatureContext } from '../types';
 import { CHIME_WARMUP_MS, Chime } from './chime';
-import { Inbox } from './inbox';
+import { Inbox, inboxed } from './inbox';
 import { MentionNotifier } from '../notify/mentions';
 import { type Matcher, type Rules, compileRules, ownNames, ranges } from './match';
 import { WhenSense, isSilent } from './when';
@@ -27,12 +27,6 @@ const CSS = `
   .cyextv-word { outline: 1px solid Highlight; }
 }
 `;
-
-/**
- * Messages already sent to the inbox. A settings change starts the app over and every line on the
- * page is judged again; a mention that was listed once stays listed once.
- */
-const inboxed = new WeakSet<Element>();
 
 /** One text node that was split into plain and marked pieces: the original goes back on stop. */
 
@@ -96,16 +90,17 @@ export function highlights(): Feature {
       }
       // Silent chats (deck's): no sound and no notification there.
       const silent = isSilent(ctx.settings.highlight.muted, channel?.login ?? null);
-      // History lines and the backlog (at 0) never chime.
-      if (v.sound && !silent && info.at > 0 && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
+      // Lines that arrived before this start and are judged again (a settings change, Kick learning
+      // who you are) had their chance: no second alert. Nor history lines and the backlog (at 0).
+      const live = info.at > 0 && info.at >= startedAt;
+      if (v.sound && !silent && live && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
       // Only live ones, not the backlog already on the page at load. Your name always goes to the
       // list; other rules when they say so.
       if (v.show && inbox && info.at > 0 && info.login && channel && !inboxed.has(message)) {
         inboxed.add(message);
         inbox.add({ platform: channel.platform, channel: channel.login, login: info.login, text: info.text, at: info.at });
       }
-      // Lines that arrived before this start and are judged again (Kick learning who you are) had their chance: no second alert.
-      if (!silent && notifier && info.login && channel && info.at >= startedAt) {
+      if (!silent && notifier && info.login && channel && live) {
         if (v.kind === 'mention') notifier.mention(channel, info, info.login === ctx.site.self(ctx.doc));
         else if (v.notify) notifier.highlight(channel, info, mine.has(info.login));
       }

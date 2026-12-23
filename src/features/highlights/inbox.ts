@@ -5,6 +5,12 @@ export const INBOX_KEY = 'mentions';
 export const INBOX_MAX = 50;
 export const INBOX_FLUSH_MS = 1000;
 
+/**
+ * Messages already sent to the inbox. A settings change starts the app over and every line on the
+ * page is judged again; a mention that was listed once stays listed once.
+ */
+export const inboxed = new WeakSet<Element>();
+
 export type Mention = { platform: 'twitch' | 'kick'; channel: string; login: string; text: string; at: number };
 
 const isMention = (m: unknown): m is Mention => {
