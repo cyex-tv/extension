@@ -9,6 +9,7 @@ import { watchCard } from './card-watch';
 import type { Find } from '../../chat/tokenize';
 import { LOGS_GRANTED } from '../../permissions';
 import { loginFromPath } from '../../sites/index';
+import { Handover } from '../handover';
 import { LOGS_EVENT } from '../names/clicks';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
 import {
@@ -334,9 +335,15 @@ type Lookup = {
   next: string | null;
 };
 
+/** What a settings change hands on: the lines seen here, which rows they came from, and their channel. */
+type Seen = { log: MessageLog; logged: WeakMap<Element, string>; channelKey: string | null; channelId: string | null };
+const handover = new Handover<Seen>();
+
 export function usercardMessages(): Feature {
   let ctx: FeatureContext | null = null;
-  const log = new MessageLog(1000);
+  let log = new MessageLog(1000);
+  /** The words each row was logged with: after a settings change the rows on screen come by again. */
+  let logged: Seen['logged'] = new WeakMap();
   let localLimit = SHOWN;
   /** The channel the log's lines are from: its login, and its id once looked up. */
   let channelKey: string | null = null;
@@ -563,8 +570,7 @@ export function usercardMessages(): Feature {
     enabled: (s) => s.chat.usercardMessages,
     start(c) {
       ctx = c;
-      log.clear();
-      channelKey = channelId = null;
+      ({ log, logged, channelKey, channelId } = handover.take() ?? { log: new MessageLog(1000), logged: new WeakMap(), channelKey: null, channelId: null });
       lookup = null;
       wanted = null;
       onLogs = (e) => {
@@ -612,7 +618,9 @@ export function usercardMessages(): Feature {
       // Kick prints a time on each line; those it loads with the chat are older than now.
       const row = ctx.site.platform === 'kick' ? _m.getAttribute('data-index') : null;
       const at = sentAt(ctx.site.siteTime?.(_m)?.textContent ?? '', ctx.now());
-      log.add(info.login, info.text, at, { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}), ...(parts ? {parts} : {}), ...(row === null ? {} : {row: Number(row)}) }, !!ctx.site.redrawn?.(_m));
+      const said = `${messageId ?? ''} ${info.login} ${info.text}`;
+      if (logged.get(_m) !== said) log.add(info.login, info.text, at, { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}), ...(parts ? {parts} : {}), ...(row === null ? {} : {row: Number(row)}) }, !!ctx.site.redrawn?.(_m));
+      logged.set(_m, said);
       if (info.sender && /^\d{1,20}$/.test(info.sender)) log.setId(info.login, info.sender);
       // While a card is open: its count, or the person it shows, may have changed.
       if (shown?.login === info.login) {
@@ -640,7 +648,7 @@ export function usercardMessages(): Feature {
       shown = null;
       lookup = null;
       ctx = null;
-      log.clear();
+      handover.leave({ log, logged, channelKey, channelId });
     },
   };
 }

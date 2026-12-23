@@ -15,6 +15,7 @@ import { deleted } from '../src/features/looks/deleted';
 import { lastRead } from '../src/features/looks/lastread';
 import { repeats } from '../src/features/looks/repeats';
 import { keepOnClear } from '../src/features/moderation/keep';
+import { usercardMessages } from '../src/features/people/usercard';
 import { merge } from '../src/settings';
 import { twitch } from '../src/sites/twitch';
 
@@ -270,5 +271,30 @@ describe('changed words', () => {
     expect(words(m)).toBe('zero\u200Bwidth z\u0300\u0301\u0302');
     await restart({ chat: { cleanInvisible: false, cleanZalgo: false } });
     expect(words(m)).toBe(sent);
+  });
+});
+
+describe('the usercard’s messages', () => {
+  const openCard = async (login: string) => {
+    document.querySelector('.viewer-card')?.remove();
+    document.body.insertAdjacentHTML('beforeend', `<div class="viewer-card" data-a-target="viewer-card"><h4 class="viewer-card-header__display-name"><a href="/${login}">${login}</a></h4></div>`);
+    await settle();
+    return [...document.querySelectorAll('.viewer-card .cyextv-uc-text')].map((e) => e.textContent);
+  };
+
+  it('keeps every line across a settings change, once each, and drops them when switched off', async () => {
+    const o = { chat: { usercardMessages: true, usercardLogs: 'off', usercardNames: false } };
+    await run(usercardMessages, o);
+    await say('one');
+    await say('two');
+    // Twitch dropped the oldest line from the page.
+    list().firstElementChild!.remove();
+    await restart({ ...o, theme: 'dark' });
+    await restart({ ...o, theme: 'light' });
+    await say('two');
+    expect(await openCard('nora')).toEqual(['one', 'two', 'two']);
+    await restart({ chat: { ...o.chat, usercardMessages: false } });
+    await restart(o);
+    expect(await openCard('nora')).toEqual(['two', 'two']);
   });
 });
