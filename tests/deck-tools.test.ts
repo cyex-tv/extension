@@ -796,6 +796,30 @@ describe('live alerts and the bell', () => {
   });
 });
 
+it('keeps the sent messages over a settings change, each once', () => {
+  document.body.innerHTML = '<textarea data-a-target="chat-input"></textarea>';
+  const box = document.querySelector('textarea')!;
+  let time = 100;
+  const c = { ...ctx(DEFAULTS, {}, { ...twitch, self: () => 'nora' }), now: () => time };
+  const say = (text: string, at: number) => running!.message!(document.createElement('div'), { login: 'nora', sender: '1', text, at });
+  running = chatBox({ storage: null });
+  running.start!(c);
+  say('one', 12);
+  say('two', 13);
+  time = 200;
+  running.stop!();
+  running = chatBox({ storage: null });
+  running.start!(c);
+  // The new start goes over the line still on screen; 'one' has scrolled away.
+  say('two', 13);
+  say('three', 210);
+  const up = () => {
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+    return box.value;
+  };
+  expect([up(), up(), up()]).toEqual(['three', 'two', 'one']);
+});
+
 it('cycles through confirmed own messages and restores a draft without sending', () => {
   document.body.innerHTML = '<textarea data-a-target="chat-input">draft</textarea>';
   const box = document.querySelector('textarea')!;

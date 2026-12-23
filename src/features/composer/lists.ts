@@ -4,7 +4,7 @@
 // per list: the content script and the settings page each load their own and follow changes.
 import { DEFAULT_ORDER } from '../../providers';
 import type { ProviderId } from '../../providers/types';
-import { Stored, listChange } from '../stored';
+import { Stored, entryChange, listChange } from '../stored';
 
 export const QUICK_REPLIES_KEY = 'quickReplies';
 export const COMMANDS_KEY = 'customCommands';
@@ -98,6 +98,11 @@ export class LocalList<T> {
   /** Saves the list as edited here; what another tab changed meanwhile stays. False when it couldn't be saved. */
   set(items: T[]): Promise<boolean> {
     return this.stored.update(listChange(this.stored.value, items));
+  }
+
+  /** Changes entry `i` of the list as it was drawn (`from`), in the list as it is now; null removes it. */
+  edit(from: readonly T[], i: number, change: (entry: T) => T | null): Promise<boolean> {
+    return this.stored.update(entryChange(from, i, change));
   }
 
   /** Replaces the whole list, whatever is stored (an imported backup). */

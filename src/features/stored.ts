@@ -94,3 +94,19 @@ export function listChange<T>(before: readonly T[], after: readonly T[]): (now: 
     return [...after.filter((x) => there.has(id(x)) || !had.has(id(x))), ...now.filter((x) => !had.has(id(x)) && !have.has(id(x)))];
   };
 }
+
+/**
+ * The change of one entry: `i` in `before`, the list as it was drawn. It is looked for in the list as
+ * it is now, so an entry added or removed elsewhere meanwhile doesn't shift it; null removes it.
+ */
+export function entryChange<T>(before: readonly T[], i: number, change: (entry: T) => T | null): (now: T[]) => T[] {
+  const id = JSON.stringify(before[i]);
+  return (now) => {
+    let at = now.findIndex((x) => JSON.stringify(x) === id);
+    // Another field of the same entry was saved first: it is still in its place.
+    if (at < 0 && now.length === before.length) at = i;
+    const next = change(at < 0 ? before[i]! : now[at]!);
+    if (at < 0) return next === null ? now : [...now, next];
+    return next === null ? now.filter((_, j) => j !== at) : now.map((x, j) => (j === at ? next : x));
+  };
+}

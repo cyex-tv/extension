@@ -1444,12 +1444,19 @@ export class App {
   private rejudged = new WeakSet<Element>();
 
   private restarting = false;
+  /** It changed again while restarting: once more after that. */
+  private restartAgain = false;
   /** The channel or the other extensions changed: reload what depends on them. */
   private restart() {
-    if (this.restarting || this.stopped) return;
+    if (this.stopped) return;
+    if (this.restarting) {
+      this.restartAgain = true;
+      return;
+    }
     this.restarting = true;
     queueMicrotask(async () => {
       if (this.stopped) return;
+      this.restartAgain = false;
       this.usage?.stop();
       this.channel = null;
       this.channelRequest++;
@@ -1468,6 +1475,7 @@ export class App {
       void this.loadGlobals();
       if (!this.stopped) await this.syncChannel().catch((e) => console.warn('[cyex.tv]', e));
       this.restarting = false;
+      if (this.restartAgain) return this.restart();
       if (this.selfAfterRestart) {
         this.selfAfterRestart = false;
         this.selfChanged();

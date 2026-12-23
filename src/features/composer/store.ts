@@ -23,6 +23,8 @@ export class Store {
   private marks = new Map<string, boolean>();
   private uses = new Map<string, number>();
   private writing = false;
+  /** The write under way. */
+  private busy: Promise<void> = Promise.resolve();
 
   constructor(private local: ExtStorageArea | null) {
     this.ready = local
@@ -89,6 +91,17 @@ export class Store {
    */
   async remapIds(map: ReadonlyMap<string, string>): Promise<void> {
     if (map.size === 0) return;
+    // Not across a save under way, and a save asked for meanwhile comes after.
+    while (this.writing) await this.busy;
+    this.writing = true;
+    this.busy = this.remap(map).finally(() => {
+      this.writing = false;
+    });
+    await this.busy;
+    void this.save();
+  }
+
+  private async remap(map: ReadonlyMap<string, string>): Promise<void> {
     if (this.local) {
       try {
         const v = await this.local.get([FAVORITES_KEY, USAGE_KEY]);
@@ -118,18 +131,22 @@ export class Store {
   }
 
   /** Writes this tab's changes onto what is stored now, so two open tabs keep each other's. */
-  private async save(): Promise<void> {
+  private save(): void {
     if (!this.local || this.writing) return;
     this.writing = true;
+    this.busy = this.write(this.local);
+  }
+
+  private async write(local: ExtStorageArea): Promise<void> {
     try {
       while (this.marks.size || this.uses.size) {
-        const stored = await this.local.get([FAVORITES_KEY, USAGE_KEY]);
+        const stored = await local.get([FAVORITES_KEY, USAGE_KEY]);
         this.changed({ [FAVORITES_KEY]: { newValue: stored[FAVORITES_KEY] }, [USAGE_KEY]: { newValue: stored[USAGE_KEY] } });
         const [marks, uses] = [new Map(this.marks), new Map(this.uses)];
         this.marks.clear();
         this.uses.clear();
         try {
-          await this.local.set({ [FAVORITES_KEY]: this.favorites, [USAGE_KEY]: this.usage });
+          await local.set({ [FAVORITES_KEY]: this.favorites, [USAGE_KEY]: this.usage });
         } catch (e) {
           // Still to be written, under what changed meanwhile.
           for (const [key, on] of this.marks) marks.set(key, on);

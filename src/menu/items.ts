@@ -6,6 +6,7 @@ import { formatDuration } from '../features/moderation/commands';
 import { regexProblem } from '../features/highlights/match';
 import { COMMAND_BODY_MAX, COMMANDS_MAX, type LocalLists, QUICK_LENGTH, QUICK_MAX } from '../features/composer/lists';
 import { NICK_MAX, NOTE_MAX, type NotesStore, splitNoteKey } from '../features/people/notes';
+import { entryChange } from '../features/stored';
 import { type Imported, backupFile, readBackup, regexNotice } from '../options/model';
 import { type Item, type RuleField, getPath, setPath, unmet } from '../options/schema';
 import { ext } from '../ext';
@@ -59,6 +60,10 @@ export type ItemCtx = {
 };
 
 const set = (ctx: ItemCtx, key: string, value: unknown) => ctx.update(setPath(ctx.settings(), key, value));
+
+/** Changes entry `i` of a list setting as it was drawn (`from`), in the list as it is now; null removes it. */
+const editEntry = <T>(ctx: ItemCtx, key: string, from: T[], i: number, change: (entry: T) => T | null) =>
+  set(ctx, key, entryChange(from, i, change)((getPath(ctx.settings(), key) as T[]) ?? []));
 
 /** Waits for a save on this device (notes, hidden emotes, the lists); says so when it failed. */
 const saved = (ctx: ItemCtx, saving: Promise<unknown>) => orSay(saving, (text) => ctx.toast(text));
@@ -207,6 +212,8 @@ function withPermissionNote(ctx: ItemCtx, key: string, node: HTMLElement): HTMLE
 
 /** Adds an entry to a list setting; says why when it can't. */
 function addTo(ctx: ItemCtx, key: string, current: unknown[], entry: unknown, typed: string) {
+  // The field may have been drawn before another tab added to the list.
+  current = (getPath(ctx.settings(), key) as unknown[]) ?? current;
   const kept = (list: unknown[]) => getPath(merge(setPath(ctx.settings(), key, list)), key) as unknown[];
   if (kept([...current, entry]).length > current.length) return void set(ctx, key, [...current, entry]);
   const have = new Set(current.map((x) => JSON.stringify(x)));
@@ -256,12 +263,12 @@ function namesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'names' }>): HTMLEl
   if (item.hint) head.append(el('span', { className: 'hint' }, item.hint));
   wrap.append(head);
   const chips = el('div', { className: 'chips' });
-  for (const n of list) {
+  for (const [i, n] of list.entries()) {
     const shown = item.durations ? lengthText(Number(n), item.durations) : n;
     chips.append(el('span', { className: 'chip' }, shown, removeButton(`Remove ${shown}`, () => {
       // The features need one length to offer: an empty list would quietly become the defaults.
       if (item.durations && list.length === 1) return ctx.toast('Keep at least one length.');
-      void set(ctx, item.key, list.filter((x) => x !== n));
+      void editEntry(ctx, item.key, list, i, () => null);
     })));
   }
   const add = textInput(
@@ -365,7 +372,7 @@ function rulesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'rules' }>): HTMLEl
         const pattern = typeof changed.pattern === 'string' ? changed.pattern : typeof changed.name === 'string' ? changed.name : null;
         const problem = changed.regex === true && pattern !== null ? regexProblem(pattern) : null;
         if (problem) return ctx.refuse({ key: item.key, index: i, text: problem });
-        void set(ctx, item.key, rules.map((r, j) => (j === i ? changed : r)));
+        void editEntry(ctx, item.key, rules, i, (r) => setPath(r, f.key, v));
       }, `${item.label} rule ${i + 1}`);
       if (!f.group) {
         row.append(control);
@@ -388,7 +395,7 @@ function rulesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'rules' }>): HTMLEl
       box.append(control);
     }
     const what = String(rule[item.fields[0]!.key] ?? '');
-    row.append(removeButton(`Remove ${item.label} rule ${i + 1}${what ? `: ${what}` : ''}`, () => set(ctx, item.key, rules.filter((_, j) => j !== i))));
+    row.append(removeButton(`Remove ${item.label} rule ${i + 1}${what ? `: ${what}` : ''}`, () => editEntry(ctx, item.key, rules, i, () => null)));
     wrap.append(row);
     const stored = rule.regex === true && typeof rule.pattern === 'string' ? regexProblem(rule.pattern) : null;
     const shown = ctx.ruleError?.key === item.key && ctx.ruleError.index === i ? ctx.ruleError.text : stored ? `Not used: ${stored}` : null;
@@ -501,12 +508,12 @@ function localListItem(ctx: ItemCtx, item: Extract<Item, { kind: 'localList' }>)
   if (item.list === 'quickReplies') {
     const all = lists.quickReplies.list();
     all.forEach((text, i) => {
-      const input = textInput(text, 'Phrase', (v) => void saved(ctx, lists.quickReplies.set(all.map((t, j) => (j === i ? v : t)))), `Quick reply ${i + 1}`);
+      const input = textInput(text, 'Phrase', (v) => void saved(ctx, lists.quickReplies.edit(all, i, () => v)), `Quick reply ${i + 1}`);
       input.maxLength = QUICK_LENGTH;
-      wrap.append(el('div', { className: 'rule' }, input, removeButton('Remove this reply', () => void saved(ctx, lists.quickReplies.set(all.filter((_, j) => j !== i))))));
+      wrap.append(el('div', { className: 'rule' }, input, removeButton('Remove this reply', () => void saved(ctx, lists.quickReplies.edit(all, i, () => null)))));
     });
     if (all.length < QUICK_MAX) {
-      const add = textInput('', 'Add: a phrase', (v) => v.trim() && void saved(ctx, lists.quickReplies.set([...all, v])), 'Add a quick reply');
+      const add = textInput('', 'Add: a phrase', (v) => v.trim() && void saved(ctx, lists.quickReplies.set([...lists.quickReplies.list(), v])), 'Add a quick reply');
       add.maxLength = QUICK_LENGTH;
       wrap.append(el('div', { className: 'rule new' }, add));
     }
@@ -515,33 +522,39 @@ function localListItem(ctx: ItemCtx, item: Extract<Item, { kind: 'localList' }>)
   if (item.list === 'commands') {
     const all = lists.commands.list();
     all.forEach((c, i) => {
-      const name = textInput(`/${c.name}`, '/name', (v) => void saved(ctx, lists.commands.set(all.map((x, j) => (j === i ? { ...x, name: v } : x)))), `Name of /${c.name}`);
-      const body = textInput(c.body, 'What it sends', (v) => void saved(ctx, lists.commands.set(all.map((x, j) => (j === i ? { ...x, body: v } : x)))), `What /${c.name} sends`);
+      const name = textInput(`/${c.name}`, '/name', (v) => void saved(ctx, lists.commands.edit(all, i, (x) => ({ ...x, name: v }))), `Name of /${c.name}`);
+      const body = textInput(c.body, 'What it sends', (v) => void saved(ctx, lists.commands.edit(all, i, (x) => ({ ...x, body: v }))), `What /${c.name} sends`);
       body.maxLength = COMMAND_BODY_MAX;
-      wrap.append(el('div', { className: 'rule' }, name, body, removeButton(`Remove /${c.name}`, () => void saved(ctx, lists.commands.set(all.filter((_, j) => j !== i))))));
+      wrap.append(el('div', { className: 'rule' }, name, body, removeButton(`Remove /${c.name}`, () => void saved(ctx, lists.commands.edit(all, i, () => null)))));
     });
     if (all.length < COMMANDS_MAX) {
       const name = textInput('', 'Add: /name', () => {}, 'New command name');
       const body = textInput('', 'What it sends, like: hi {1}, welcome to {channel}', () => {}, 'What the new command sends');
       body.maxLength = COMMAND_BODY_MAX;
+      const row = el('div', { className: 'rule new' }, name, body);
       const save = () => {
-        if (!name.value.trim() || !body.value.trim()) return;
+        const typed = { name: name.value, body: body.value };
+        if (!typed.name.trim() || !typed.body.trim()) return;
         const before = lists.commands.list().length;
-        void saved(ctx, lists.commands.set([...all, { name: name.value, body: body.value }])).then((ok) => {
-          if (ok && lists.commands.list().length === before) ctx.toast('Command names are letters, digits, _ and -, up to 25, and each once.');
+        // Empty again before the list is drawn with it, or the row would be kept as not saved yet.
+        name.value = body.value = '';
+        void saved(ctx, lists.commands.set([...lists.commands.list(), typed])).then((ok) => {
+          if (ok && lists.commands.list().length > before) return;
+          if (!name.value && !body.value) [name.value, body.value] = [typed.name, typed.body];
+          if (ok) ctx.toast('Command names are letters, digits, _ and -, up to 25, and each once.');
         });
       };
       name.addEventListener('change', save);
       body.addEventListener('change', save);
-      wrap.append(el('div', { className: 'rule new' }, name, body));
+      wrap.append(row);
     }
     return wrap;
   }
   const all = lists.aliases.list();
   if (!all.length) return el('p', { className: 'hint block' }, 'None yet. Right-click an emote in chat and pick Rename for me.');
   all.forEach((a, i) => {
-    const input = textInput(a.alias, a.name, (v) => void saved(ctx, lists.aliases.set(v.trim() ? all.map((x, j) => (j === i ? { ...x, alias: v } : x)) : all.filter((_, j) => j !== i))), `Your name for ${a.name}`);
-    wrap.append(el('div', { className: 'rule' }, el('span', { className: 'login' }, a.name, el('span', { className: 'hint' }, PROVIDER_LABEL[a.provider])), input, removeButton(`Remove your name for ${a.name}`, () => void saved(ctx, lists.aliases.set(all.filter((_, j) => j !== i))))));
+    const input = textInput(a.alias, a.name, (v) => void saved(ctx, lists.aliases.edit(all, i, (x) => (v.trim() ? { ...x, alias: v } : null))), `Your name for ${a.name}`);
+    wrap.append(el('div', { className: 'rule' }, el('span', { className: 'login' }, a.name, el('span', { className: 'hint' }, PROVIDER_LABEL[a.provider])), input, removeButton(`Remove your name for ${a.name}`, () => void saved(ctx, lists.aliases.edit(all, i, () => null)))));
   });
   return wrap;
 }
@@ -554,7 +567,6 @@ function shortcutsItem(item: Extract<Item, { kind: 'shortcuts' }>): HTMLElement 
 
 const BACKED_UP = 'your settings, nicknames, notes, hidden emotes, quick replies, custom commands and names for emotes';
 
-let resetArmed: ReturnType<typeof setTimeout> | null = null;
 function backupItem(ctx: ItemCtx): HTMLElement {
   const { notes, hidden, doc } = ctx;
   const exportButton = button('Export', 'btn', () => {
@@ -629,6 +641,8 @@ function backupItem(ctx: ItemCtx): HTMLElement {
     disarm();
     void applyImport(go);
   });
+  // Of this button only: drawn anew it asks again, as its label says.
+  let resetArmed: ReturnType<typeof setTimeout> | null = null;
   const reset = button('Reset everything', 'btn danger', () => {
     if (!resetArmed) {
       reset.textContent = 'Click again to reset';

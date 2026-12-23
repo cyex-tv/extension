@@ -90,7 +90,7 @@ export class Menu {
   private readonly toastBox: HTMLElement;
   private readonly collapseButton: HTMLButtonElement;
   private settings!: Settings;
-  private saver!: Saver;
+  private saver?: Saver;
   private readonly notes = new NotesStore();
   private readonly hidden = new HiddenEmotesStore();
   /** Quick replies, custom commands, emote aliases (this device). */
@@ -221,11 +221,11 @@ export class Menu {
 
   /** Another tab, the popup or the content script changed what is stored: show it. */
   storageChanged(changes: Record<string, ExtStorageChange>, area: string): void {
-    if (!this.ready) return;
+    // Also while the menu is still loading: a change heard then is newer than what was read.
     if (area === 'local' && NOTES_KEY in changes) this.notes.replace(changes[NOTES_KEY]?.newValue);
     if (area === 'local' && HIDDEN_EMOTES_KEY in changes) this.hidden.replace(changes[HIDDEN_EMOTES_KEY]?.newValue);
     listsChanged(this.lists, changes, area);
-    if (area === 'sync' && STORAGE_KEY in changes) this.saver.stored(changes[STORAGE_KEY]?.newValue);
+    if (area === 'sync' && STORAGE_KEY in changes) this.saver?.stored(changes[STORAGE_KEY]?.newValue);
   }
 
   get current(): Route {
@@ -267,7 +267,7 @@ export class Menu {
         this.ruleError = null;
         this.permissionNote = null;
         // Through `merge`, so the menu can only ever store what the content scripts accept.
-        return (await this.saver.update(merge(next))).ok;
+        return (await this.saver!.update(merge(next))).ok;
       },
       apply: (patch: Patch) => this.applyPatch(patch),
       toast: (text, undo) => this.toast(text, undo),
@@ -296,7 +296,7 @@ export class Menu {
   private async applyPatch(patch: Patch): Promise<boolean> {
     this.ruleError = null;
     this.permissionNote = null;
-    return (await this.saver.apply(patch)).ok;
+    return (await this.saver!.apply(patch)).ok;
   }
 
   private toast(text: string, undo?: () => void): void {
@@ -743,7 +743,11 @@ export class Menu {
     const focused = active?.dataset?.fk;
     // A text field with typing that isn't saved yet (it saves when it loses focus) is kept as it is:
     // the rest is redrawn around it, so a change from elsewhere never wipes what is typed.
-    const typing = active instanceof HTMLInputElement && active.type === 'text' && this.content.contains(active) && active.dataset.base !== undefined && active.value !== active.dataset.base ? active : null;
+    const unsaved = (i: HTMLInputElement) => i.dataset.base !== undefined && i.value !== i.dataset.base;
+    const field = active instanceof HTMLInputElement && active.type === 'text' && this.content.contains(active) ? active : null;
+    // A new entry of several fields is saved once all are filled in: its row stays whole.
+    const newRow = field?.closest('.rule.new') ?? null;
+    const typing = field && (unsaved(field) || (newRow && [...newRow.querySelectorAll('input')].some(unsaved))) ? field : null;
     const caret = typing ? [typing.selectionStart, typing.selectionEnd] : null;
     const key = this.viewKey();
     const same = key === this.drawnView;
@@ -763,7 +767,9 @@ export class Menu {
     if (typing) {
       const fresh = [...this.content.querySelectorAll<HTMLInputElement>('[data-fk]')].find((e) => e.dataset.fk === typing.dataset.fk && e.getAttribute('aria-label') === typing.getAttribute('aria-label'));
       if (fresh) {
-        fresh.replaceWith(typing);
+        const freshRow = newRow && fresh.closest('.rule.new');
+        if (freshRow) freshRow.replaceWith(newRow);
+        else fresh.replaceWith(typing);
         typing.focus();
         if (caret?.[0] != null && caret[1] != null) typing.setSelectionRange(caret[0], caret[1]);
       }

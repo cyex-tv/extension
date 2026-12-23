@@ -226,6 +226,19 @@ describe('access on the options page', () => {
     expect(givenBack(api!)).toContain(TRANSLATE_ORIGIN);
   });
 
+  it('Reset everything asks again after a redraw, as its label says', async () => {
+    sync = { [STORAGE_KEY]: { translate: { enabled: true } } };
+    stubChrome(sync, { granted: true });
+    await show('translate.enabled');
+    menu.go({ view: 'category', id: 'extension', page: 'backup' });
+    const reset = () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Reset everything')!;
+    reset().click();
+    menu.render();
+    reset().click();
+    await settle();
+    expect(saved().translate.enabled).toBe(true);
+  });
+
   it('an import gives back what it no longer uses, and says when something needs access', async () => {
     sync = { [STORAGE_KEY]: { translate: { enabled: true } } };
     const { api } = stubChrome(sync, { granted: false });

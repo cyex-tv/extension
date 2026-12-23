@@ -7,6 +7,7 @@ import { ownNames } from '../highlights/match';
 import { count } from '../people/card-data';
 import { loginFromPath } from '../../sites/index';
 import { boxText, setBox, submit } from '../moderation/send';
+import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
 
 export const LIMIT = 500;
@@ -100,6 +101,9 @@ const CSS = `
 type Later = (fn: () => void, ms: number) => void;
 
 export type BoxDeps = { storage?: Storage | null; later?: Later };
+
+/** What the message box keeps over a settings change: the messages sent here and the countdown. */
+const handover = new Handover<{ channel: string | null; sent: string[]; since: number; slow: number; waitUntil: number; waitWhy: 'slow' | 'timeout'; exempt: boolean }>();
 
 export function chatBox(deps: BoxDeps = {}): Feature {
   let ctx: FeatureContext | null = null;
@@ -278,7 +282,9 @@ export function chatBox(deps: BoxDeps = {}): Feature {
   };
 
   // Session only. A local echo confirms the message was actually sent. Never retain commands.
-  const sent: string[] = [];
+  let sent: string[] = [];
+  /** Lines up to here are in `sent` already: a new start goes over the lines on screen again. */
+  let since = 0;
   let cursor = -1;
   let draft = '';
   let recalled = '';
@@ -440,7 +446,9 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     enabled: () => true,
     start(c) {
       ctx = c;
+      const was = handover.take();
       channel = null;
+      if (was) ({ channel, sent, since, slow, waitUntil, waitWhy, exempt } = was);
       known = null;
       held = new WeakMap();
       style = c.doc.createElement('style');
@@ -492,7 +500,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       // Where the site doesn't tell who is signed in, "Your other names" does.
       const self = c.site.self(c.doc);
       if (!ownNames(self, self ? [] : c.settings.chat.myNames).has(info.login)) return;
-      if (!m.hasAttribute('data-cyextv-history') && info.at && info.text && info.text.length <= 2000 &&
+      if (!m.hasAttribute('data-cyextv-history') && info.at > since && info.text && info.text.length <= 2000 &&
           !info.text.startsWith('/') && info.text !== sent[0] && channel === c.channel()?.login) {
         sent.unshift(info.text);
         if (sent.length > 100) sent.pop();
@@ -501,7 +509,10 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       exempt = c.site.badges(m).some((b) => EXEMPT.has(b));
     },
     stop() {
-      sent.length = 0;
+      // The same channel's sent messages and countdown go on after a settings change.
+      if (ctx) handover.leave({ channel, sent, since: ctx.now(), slow, waitUntil, waitWhy, exempt });
+      sent = [];
+      since = 0;
       draft = recalled = '';
       cursor = -1;
       ctx?.doc.removeEventListener('keydown', onKey, true);

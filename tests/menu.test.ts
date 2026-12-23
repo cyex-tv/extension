@@ -341,6 +341,55 @@ describe('the dialog', () => {
     expect(shadow().querySelector<HTMLInputElement>('[aria-label="Quick reply 1"]')!.value).toBe('hello');
   });
 
+  /** Opens Writing → `query` with these lists; `other` is another tab saving a list. */
+  const withLists = async (local: Data, query: string) => {
+    stubChrome({}, local);
+    const heard: ((c: Record<string, { newValue?: unknown }>, area: string) => void)[] = [];
+    chrome!.storage.onChanged = { addListener: (fn: (typeof heard)[number]) => void heard.push(fn) } as never;
+    await openMenu({ opener });
+    const box = shadow().querySelector<HTMLInputElement>('#search')!;
+    box.value = query;
+    box.dispatchEvent(new Event('input'));
+    return {
+      input: (label: string) => shadow().querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!,
+      other: (key: string, newValue: unknown) => {
+        local[key] = newValue;
+        heard.forEach((fn) => fn({ [key]: { newValue } }, 'local'));
+      },
+    };
+  };
+
+  it('keeps what another tab saved while a field is typed in', async () => {
+    const local: Data = { quickReplies: ['a', 'b'] };
+    const m = await withLists(local, 'quick replies');
+    const b = m.input('Quick reply 2');
+    b.focus();
+    b.value = 'typed';
+    m.other('quickReplies', ['new', 'a', 'b', 'c']);
+    m.input('Quick reply 2').dispatchEvent(new Event('change'));
+    b.dispatchEvent(new Event('change'));
+    await flush();
+    expect(local.quickReplies).toEqual(['new', 'a', 'typed', 'c']);
+  });
+
+  it('keeps a half typed command whole when something else changes, and saves it once', async () => {
+    const local: Data = { customCommands: [] };
+    const m = await withLists(local, 'custom commands');
+    const name = m.input('New command name');
+    name.value = '/so';
+    name.dispatchEvent(new Event('change'));
+    const body = m.input('What the new command sends');
+    body.focus();
+    m.other('quickReplies', ['x']);
+    expect(m.input('New command name').value).toBe('/so');
+    expect(shadow().activeElement).toBe(m.input('What the new command sends'));
+    m.input('What the new command sends').value = 'follow {1}';
+    m.input('What the new command sends').dispatchEvent(new Event('change'));
+    await flush();
+    expect(local.customCommands).toEqual([{ name: 'so', body: 'follow {1}' }]);
+    expect(m.input('New command name').value).toBe('');
+  });
+
   it('Escape in a search with text clears it first', async () => {
     stubChrome();
     await openMenu({ opener });

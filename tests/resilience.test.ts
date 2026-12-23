@@ -349,6 +349,23 @@ describe('what is kept on this device', () => {
     expect(d.hiddenEmotes).toHaveLength(151);
   });
 
+  it('an edit finds its entry where it is now, and two quick ones change the same entry', async () => {
+    const d: Data = {};
+    const list = new LocalList<{ n: string; b: string }>('x', (v) => (Array.isArray(v) ? v : []));
+    await list.load(area(d));
+    const drawn = [{ n: 'a', b: '1' }, { n: 'b', b: '2' }];
+    await list.setAll(drawn);
+    await list.setAll([{ n: 'new', b: '0' }, ...drawn]);
+    await list.edit(drawn, 1, (e) => ({ ...e, b: '3' }));
+    expect(d.x).toEqual([{ n: 'new', b: '0' }, { n: 'a', b: '1' }, { n: 'b', b: '3' }]);
+    const now = list.list();
+    void list.edit(now, 1, (e) => ({ ...e, n: 'A' }));
+    await list.edit(now, 1, (e) => ({ ...e, b: '9' }));
+    expect(d.x).toEqual([{ n: 'new', b: '0' }, { n: 'A', b: '9' }, { n: 'b', b: '3' }]);
+    await list.edit(list.list(), 0, () => null);
+    expect(d.x).toHaveLength(2);
+  });
+
   it('two tabs keep each other’s additions, edits and removals; an import replaces the lot', async () => {
     const d: Data = { quickReplies: ['a', 'b', 'c'] };
     const [one, two] = [new LocalList(QUICK_REPLIES_KEY, readQuickReplies), new LocalList(QUICK_REPLIES_KEY, readQuickReplies)];
