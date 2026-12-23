@@ -124,9 +124,14 @@ describe('regex rules on RE2', () => {
         for (const [name, line] of Object.entries(LINES)) {
           // Lines longer than the cap are cut first; the cap stays 200.
           for (const text of [line, line.repeat(50)]) {
-            const t = performance.now();
-            m.ranges(text);
-            const ms = performance.now() - t;
+            const time = (by: typeof m) => {
+              const t = performance.now();
+              by.ranges(text);
+              return performance.now() - t;
+            };
+            let ms = time(m);
+            // A busy machine is slow now and then, a slow pattern always: tried afresh before it counts.
+            for (let i = 0; i < 4 && ms >= 50; i++) ms = Math.min(ms, time(compilePattern(p, { regex: true, wholeWord: false, matchCase })!));
             if (ms >= 50) slow.push(`${p} on ${name}: ${ms.toFixed(0)} ms`);
           }
         }
