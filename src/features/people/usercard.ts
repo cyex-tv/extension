@@ -143,6 +143,8 @@ const CSS = `
 [${SECTION}] .cyextv-uc-head{display:flex;align-items:center;gap:6px;font-weight:600;margin-bottom:6px}
 [${SECTION}] .cyextv-uc-count{font-weight:400;padding:0 6px;border:1px solid ${BORDER};border-radius:var(--cx-r-c);font-variant-numeric:tabular-nums}
 [${SECTION}] .cyextv-uc-list{max-height:clamp(84px,17dvh,158px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:3px}${slimScroll(`[${SECTION}] .cyextv-uc-list`)}
+[${SECTION}] .cyextv-uc-list[data-room]{height:clamp(84px,17dvh,158px)}
+[${SECTION}] .cyextv-uc-list > .cyextv-uc-more{flex:none;align-self:center}
 [${SECTION}] .cyextv-uc-row{flex:none;display:flex;gap:7px;line-height:1.4;padding:2px 0}
 [${SECTION}] .cyextv-uc-row + .cyextv-uc-row{border-top:1px solid color-mix(in srgb,currentColor 6%, transparent)}
 [${SECTION}] .cyextv-uc-time{flex:none;opacity:.7;font-size:12px;font-variant-numeric:tabular-nums}
@@ -167,6 +169,8 @@ const CSS = `
 
 /** What the card shows besides the messages seen in this tab. */
 export type CardView = {
+  /** Lines from a source are on their way or here: the list has its full height from the start. */
+  room?: boolean;
   /** Still asking the first source. */
   loading: boolean;
   /** Lines from a source (newest first), once one had some. */
@@ -293,9 +297,10 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
       list.append(row);
     }
   }
+  list.toggleAttribute('data-room', !!view?.room);
   el.replaceChildren(head, list);
   if (localMore && hooks?.loadMore) {
-    list.before(btn(doc, 'cyextv-uc-btn cyextv-uc-more', 'Load more', hooks.loadMore));
+    list.prepend(btn(doc, 'cyextv-uc-btn cyextv-uc-more', 'Load more', hooks.loadMore));
     list.addEventListener('scroll', () => {
       if (list.scrollTop <= 16 && list.scrollHeight > list.clientHeight) hooks.loadMore?.();
     }, { passive: true });
@@ -312,7 +317,8 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
   if (fetched && view.more && hooks?.loadMore) {
     const more = btn(doc, 'cyextv-uc-btn cyextv-uc-more', view.busy ? 'Loading…' : 'Load more', hooks.loadMore);
     more.disabled = view.busy;
-    list.before(more);
+    // Above the oldest line, inside the list: it takes no room of its own on the card.
+    list.prepend(more);
     if (!view.busy && !view.note) list.addEventListener('scroll', () => {
       if (list.scrollTop <= 16 && list.scrollHeight > list.clientHeight) hooks.loadMore?.();
     }, { passive: true });
@@ -379,7 +385,11 @@ export function usercardMessages(): Feature {
     if (id !== null) channelId = id;
   }
 
+  /** The last lookup had no permission: the next card keeps no room for lines that won't come. */
+  let refused = false;
+
   const retryLogs = () => {
+    refused = false;
     if (!lookup?.view.note?.settings || !ctx) return;
     lookup = null;
     schedule();
@@ -433,7 +443,7 @@ export function usercardMessages(): Feature {
       else if (fetch && id === 'recent') sources.push(recentSource(fetch, ch.login, login, idNow()));
       else if (fetch) sources.push(logsSource(fetch, ch.login, { login, id: idNow }, c.now));
     }
-    const l: Lookup = { key, login, source: null, next: null, view: { loading: sources.length > 0, lines: null, from: null, more: false, busy: false, note: null, names: null } };
+    const l: Lookup = { key, login, source: null, next: null, view: { room: sources.length > 0 && !refused, loading: sources.length > 0, lines: null, from: null, more: false, busy: false, note: null, names: null } };
     lookup = l;
     const current = () => lookup === l && ctx === c;
     void (async () => {
@@ -449,6 +459,8 @@ export function usercardMessages(): Feature {
           l.view.from = got.source.id;
           l.view.more = got.next !== null;
         } else l.view.note = emptyText(got.why);
+        refused = !got.source && got.why.some((w) => w.result.kind === 'error' && w.result.reason === 'permission');
+        if (refused) l.view.room = false;
         schedule();
       }
       if (!s.usercardNames || !fetch) return;

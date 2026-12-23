@@ -97,6 +97,8 @@ export type Facts = {
   badges: CardBadge[];
   paint: string | null;
   followMissing: boolean;
+  /** Twitch's own answer about the account: true while on its way, false once here (or given up on), unset when not asked. */
+  waiting?: boolean;
   seventv: Ask<string>;
   ivr: Ask<IvrUser>;
   sub: Ask<SubStatus>;
@@ -216,31 +218,60 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
   };
   const copy = (what: string, value: string) => btn(doc, 'Copy', (b) => hooks.copy(value, b), 'cyextv-cf-btn cyextv-cf-mini', `Copy ${what}`);
 
+  // Rows on their way have their place from the start, so nothing moves when the answer comes;
+  // one that never comes says so there.
+  const asking = !!f.waiting || f.ivr.state === 'loading';
+  const reserved = f.waiting !== undefined || f.ivr.state !== 'off';
+  // Asking api.ivr.fi can help only where Twitch's own answer left something open.
+  let offer = !!f.toolbar && !!hooks.openSettings && !c.ivr && !asking;
+  const blank = (key: string, waits = asking) => {
+    if (waits) return fact(key, el(doc, 'span', 'cyextv-cf-note', '…'));
+    if (!offer) return fact(key, el(doc, 'span', 'cyextv-cf-note', '–'));
+    offer = false;
+    return fact(key, btn(doc, 'Enable account details', () => hooks.openSettings?.('card.ivr'), 'cyextv-cf-btn cyextv-cf-mini',
+      'Turn on “Look people up on api.ivr.fi” for creation date, followers and last stream'));
+  };
+
   if (s.paint && f.paint && !f.toolbar) fact('Paint', f.paint);
   if (s.userId && f.id) fact('User ID', f.id, copy('user ID', f.id));
+  else if (s.userId && asking) blank('User ID');
   const color = f.color ?? user?.chatColor ?? null;
   if (s.chatColor && color) {
     const sw = el(doc, 'span', 'cyextv-cf-swatch');
     sw.style.background = color;
     fact('Chat color', sw, color, copy('chat color', color));
+  } else if (s.chatColor && reserved) {
+    if (asking) blank('Chat color');
+    else fact('Chat color', el(doc, 'span', 'cyextv-cf-note', user ? 'Not set' : '–'));
   }
-  if (user) {
+  if (user || reserved) {
     const when = (ms: number) => `${day(ms)} ${hm(ms)}`;
-    if (s.created && user.createdAt !== null)
-      fact('Created', day(user.createdAt)).title = when(user.createdAt) + ' · ' + ago(user.createdAt, hooks.now) + ' ago';
-    if (s.followers && user.followers !== null)
-      fact('Followers', count(user.followers)).title = count(user.followers) + ' followers on Twitch';
-    if (s.lastLive && user.lastLive !== null) {
+    if (s.created) {
+      if (user && user.createdAt !== null) fact('Created', day(user.createdAt)).title = when(user.createdAt) + ' · ' + ago(user.createdAt, hooks.now) + ' ago';
+      else blank('Created');
+    }
+    if (s.followers) {
+      if (user && user.followers !== null) fact('Followers', count(user.followers)).title = count(user.followers) + ' followers on Twitch';
+      else blank('Followers');
+    }
+    if (s.lastLive && user && user.lastLive !== null) {
       const at = user.lastLive;
       fact(user.live ? 'Live since' : 'Last live', day(at) + ', ' + hm(at)).title =
         [user.lastTitle, when(at), ago(at,hooks.now) + ' ago'].filter(Boolean).join('\n');
-    } else if (s.lastLive && c.ivr) fact('Last live', 'No recent stream found');
+    } else if (s.lastLive) {
+      if (user && !asking) fact('Last live', 'No recent stream found');
+      else blank('Last live');
+    }
   }
+  const blankRow = (key: string, state: Ask<unknown>['state']) => fact(key, el(doc, 'span', 'cyextv-cf-note', state === 'loading' ? '…' : '–'));
   const sub = f.sub.state === 'ok' ? f.sub.value : null;
   if (sub && !f.self) {
     if (s.sub) fact('Sub', subText(sub, s.gifter));
     else if (s.gifter && sub.gift) fact('Gift from', sub.gifter ?? 'someone anonymous');
     if (s.followAge) fact('Follows', sub.followedAt !== null ? `since ${day(sub.followedAt)} (${ago(sub.followedAt, hooks.now)})` : 'not following');
+  } else if (!f.self && f.sub.state !== 'off') {
+    if (s.sub) blankRow('Sub', f.sub.state);
+    if (s.followAge) blankRow('Follows', f.sub.state);
   }
   if (f.roles.state === 'ok') {
     const counts = f.roles.value;
@@ -257,7 +288,8 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
           return b;
         }),
       );
-  }
+    else fact('Elsewhere', el(doc, 'span', 'cyextv-cf-note', 'No roles found'));
+  } else if (f.roles.state !== 'off') blankRow('Elsewhere', f.roles.state);
   if (grid.childNodes.length) parts.push(grid);
 
   const open = f.rolesOpen;
@@ -281,10 +313,10 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
     parts.push(list);
   }
 
-  // Lookups still on their way, or that couldn't be made.
+  root.setAttribute('aria-busy', String(asking || [f.sub, f.roles].some((a) => a.state === 'loading')));
+
+  // Lookups that couldn't be made.
   const notes: string[] = [];
-  const pending = [f.ivr, f.sub, f.roles].some((a) => a.state === 'loading');
-  if (pending) notes.push('Looking them up…');
   let permission = false;
   for (const [ask, host] of [
     [f.ivr, 'api.ivr.fi'],
@@ -305,10 +337,6 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
 
   const buttons = el(doc, 'div', 'cyextv-cf-buttons');
   if (s.userId && !f.toolbar) buttons.append(btn(doc, 'Copy name', (b) => hooks.copy(f.login, b)));
-  if (f.toolbar && hooks.openSettings && !c.ivr && ((s.created && user?.createdAt == null) || (s.followers && user?.followers == null) || (s.lastLive && user?.lastLive == null))) {
-    buttons.append(btn(doc,'Enable account details',() => hooks.openSettings?.('card.ivr'),'cyextv-cf-btn cyextv-cf-mini',
-      'Turn on “Look people up on api.ivr.fi” for creation date, followers and last stream'));
-  }
   if (!f.toolbar && hooks.openSettings && (!c.ivr || !c.roles) && !permission) {
     buttons.append(btn(doc, c.roles ? 'Account details…' : 'Enable roles…', () => hooks.openSettings?.(c.roles ? 'card.ivr' : 'card.roles'), 'cyextv-cf-btn', 'Choose account details and roles in usercard settings'));
   }
@@ -368,6 +396,9 @@ export function fromLine(ctx: Pick<FeatureContext, 'doc' | 'site'>, login: strin
   }
   return none;
 }
+
+/** How long Twitch's own answer about the account may take. */
+export const PROFILE_WAIT_MS = 3000;
 
 const FOLLOW_BUTTONS = '[data-a-target="follow-button"], [data-a-target="unfollow-button"], [data-test-selector="follow-button"], [data-test-selector="unfollow-button"], button[aria-label^="Follow" i], button[aria-label^="Unfollow" i]';
 
@@ -443,7 +474,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
 
   const cardOf = (el: Element) => el.closest('#user-identity') ?? el.parentElement ?? el;
 
-  const signature = (f: Facts) => JSON.stringify([f.id, f.native, f.color, f.badges, f.earned, f.localRoles, f.toolbar, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state, f.kick?.state, f.nativeCells]);
+  const signature = (f: Facts) => JSON.stringify([f.id, f.waiting, f.native, f.color, f.badges, f.earned, f.localRoles, f.toolbar, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state, f.kick?.state, f.nativeCells]);
 
   /** Kick: our header layer on its card, its parts marked, its own cells given ages. */
   function decorateKick(c: FeatureContext, card: Element, f: Facts) {
@@ -597,10 +628,17 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
           const data = JSON.parse(e.detail);
           if (data?.login !== login || (f.id && data.id !== f.id)) return;
           f.native = readIvrUser([data]);
+          f.waiting = false;
           f.id ??= f.native?.id ?? null;
           schedule();
         } catch { /* Ignore malformed responses. */ }
       }, {once:true});
+      f.waiting = true;
+      c.doc.defaultView?.setTimeout(() => {
+        if (!f.waiting) return;
+        f.waiting = false;
+        if (shown?.facts === f && ctx === c) schedule();
+      }, PROFILE_WAIT_MS);
       link.dispatchEvent(new Event('cyextv-profile-request',{bubbles:true}));
     }
     if (!fetch) return f;

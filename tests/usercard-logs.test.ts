@@ -439,6 +439,34 @@ describe('the feature on Twitch', () => {
     } finally { f.stop?.(); }
   });
 
+  it('gives the list its full height while lines are on their way, but not again after a missing permission', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const fetch = vi.fn(() => new Promise((ok, no) => { answer = (v) => (v instanceof Error ? no(v) : ok(v)); }));
+    const f = usercardMessages();
+    const list = () => document.querySelector('.cyextv-uc-list');
+    const open = async () => {
+      document.querySelector('.viewer-card, [data-a-target="viewer-card"]')?.remove();
+      await new Promise((r) => setTimeout(r, 40));
+      const asked = fetch.mock.calls.length;
+      document.body.insertAdjacentHTML('beforeend', card);
+      await vi.waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(asked));
+      await vi.waitFor(() => expect(list()).not.toBeNull());
+    };
+    try {
+      f.start?.(ctx(merge({chat:{usercardLogs:'twitch-logs'}}), fetch as never));
+      await open();
+      expect(list()!.hasAttribute('data-room')).toBe(true);
+      answer({ messages: [] });
+      await vi.waitFor(() => expect(document.querySelector('.cyextv-uc-from')?.textContent).not.toContain('Looking'));
+      expect(list()!.hasAttribute('data-room')).toBe(true);
+      await open();
+      answer(new Error('no_permission'));
+      await vi.waitFor(() => expect(list()!.hasAttribute('data-room')).toBe(false));
+      await open();
+      expect(list()!.hasAttribute('data-room')).toBe(false);
+    } finally { f.stop?.(); }
+  });
+
   it('loads the next archive page on scroll and preserves position', async () => {
     const fetch = vi.fn(async (url: string) => {
       const offset = Number(new URL(url).searchParams.get('offset'));
