@@ -31,17 +31,22 @@ html[data-cyextv-paused] body [data-cx-scroll-notice]{display:none!important}
 .chat-room__content,.chat-room,.stream-chat,.chat-shell__expanded{min-height:0!important}
 .chat-room__content > .chat-room__viewer-card{position:absolute!important;inset:0!important;z-index:20!important;pointer-events:none}
 .chat-room__viewer-card .viewer-card-layer__draggable,.chat-room__viewer-card .viewer-card{pointer-events:auto}
-.channel-root__right-column--expanded:has(.viewer-card) > .cyextv-chat-grip{visibility:hidden}
+.channel-root__right-column:has(.viewer-card) > .cyextv-chat-grip{visibility:hidden}
 .cyextv-chat-grip{display:none}
 @media(min-width:800px){
-.right-column--beside .channel-root__right-column--expanded > .cyextv-chat-grip{
- display:block;position:absolute;inset:54px auto 0 -4px;width:8px;touch-action:none;cursor:ew-resize;z-index:2}
+.right-column--beside .channel-root__right-column--expanded > .cyextv-chat-grip,
+.right-column--theatre.right-column--beside:not(.right-column--collapsed) .channel-root__right-column > .cyextv-chat-grip{
+ display:block;position:absolute;inset:54px auto 0 -4px;width:8px;touch-action:none;cursor:ew-resize;z-index:11}
 .cyextv-chat-grip:is(:hover,:focus-visible,[data-moving]){background:linear-gradient(90deg,transparent 3px,#999 3px 5px,transparent 5px)}
-html[data-cx-width]:has(.right-column--beside .channel-root__right-column--expanded){
- --cx-chat:min(var(--cx-preferred),45vw)}
+html[data-cx-width]{--cx-chat:min(var(--cx-preferred),45vw)}
 html[data-cx-width] .right-column--beside .channel-root__right-column--expanded{
  width:var(--cx-chat)!important;right:calc(-1 * var(--cx-chat))!important;transform:translateX(-100%)!important;transition:none!important}
-html[data-cx-width] .right-column--beside .channel-root__right-column--expanded :is(.chat-shell__expanded,.stream-chat,.chat-room,.chat-room__content){width:100%!important;min-width:0!important}
+html[data-cx-width] .right-column--beside:not(.right-column--theatre) .toggle-visibility__right-column--expanded{
+ transform:translateX(calc(-1 * var(--cx-chat)))!important;transition:none!important}
+html[data-cx-width] .right-column--theatre.right-column--beside:not(.right-column--collapsed){width:var(--cx-chat)!important}
+html[data-cx-width] .right-column--theatre.right-column--beside:not(.right-column--collapsed) .channel-root__right-column{width:100%!important}
+html[data-cx-width]:has(.right-column--theatre.right-column--beside:not(.right-column--collapsed)) .persistent-player--theatre{width:calc(100% - var(--cx-chat))!important}
+html[data-cx-width] .right-column--beside :is(.channel-root__right-column--expanded,.right-column--theatre .channel-root__right-column) :is(.chat-shell__expanded,.stream-chat,.chat-room,.chat-room__content){width:100%!important;min-width:0!important}
 html[data-cx-width]:has(.right-column--beside .channel-root__right-column--expanded) .channel-root__player--with-chat{left:0!important;width:auto!important;right:var(--cx-chat)!important;transition:none!important}
 html[data-cx-width]:has(.right-column--beside .channel-root__right-column--expanded) .root-scrollable__wrapper:has(.channel-root__player--with-chat) > .persistent-player[style*="position: absolute"][style*="top: 0px"]:not([class*="mini"]){
  left:0!important;right:var(--cx-chat)!important;width:auto!important;transform:none!important;transition:none!important}
@@ -79,7 +84,8 @@ function startKick(doc: Document, site: Site): () => void {
     resized.disconnect();
     viewport = site.chatScroller?.(doc) ?? null;
     if (viewport) {
-      height = viewport.clientHeight;
+      // Taken from the observer's first report: reading it here would lay the whole page out.
+      height = 0;
       resized.observe(viewport);
     }
   };
@@ -120,6 +126,7 @@ export function chatLayout(): Feature {
       grip.setAttribute('aria-label','Chat width');
       grip.setAttribute('aria-orientation','vertical');
       grip.setAttribute('aria-valuemin','300');
+      grip.setAttribute('aria-valuemax','800');
       let width = 0, frame = 0, changed = false, stopped = false;
       const max = () => Math.min(800, Math.floor(win.innerWidth * .45));
       const apply = () => {
@@ -127,9 +134,14 @@ export function chatLayout(): Feature {
         root.toggleAttribute('data-cx-width', !!width);
         if (width) root.style.setProperty('--cx-preferred', width + 'px');
         else root.style.removeProperty('--cx-preferred');
+        grip.setAttribute('aria-valuenow',String(width || 340));
+      };
+      // The window's width costs a layout of the page: asked for once the grip is used, not at the start.
+      const measure = () => {
         grip.setAttribute('aria-valuemax',String(max()));
         grip.setAttribute('aria-valuenow',String(Math.min(width || 340,max())));
       };
+      grip.onfocus = measure;
       const set = (value: number, save = false) => {
         changed = true;
         width = value === 0 ? 0 : Math.max(300, Math.min(max(), Math.round(value)));
@@ -211,7 +223,8 @@ export function chatLayout(): Feature {
           resized.disconnect();
           viewport = site.chatScroller?.(doc) ?? null;
           if (viewport) {
-            height = viewport.clientHeight;
+            // As on Kick: the observer's first report brings the height.
+            height = 0;
             resized.observe(viewport);
           }
         }

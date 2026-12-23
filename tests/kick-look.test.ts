@@ -191,6 +191,8 @@ describe('chat layout on Kick', () => {
     f.start!(fctx(DEFAULTS, site));
     expect(document.querySelector('.cyextv-chat-grip')).toBeNull();
     expect(observed).toEqual([box]);
+    // The observer reports the size it starts from; nothing asks the page for it before.
+    callback();
     // The composer grows a line: the list is 20px shorter, and still shows the newest line.
     height = 280;
     callback();
