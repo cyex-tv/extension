@@ -49,10 +49,11 @@ const SHORT: [number, string][] = [
   [1, 's'],
 ];
 
-/** 600 → "10m", 5400 → "1h 30m", 45 → "45s": at most two parts. */
+/** 600 → "10m", 5400 → "1h 30m", 45 → "45s": at most two parts. Whole days that aren't whole weeks stay days ("30d"). */
 export function formatDuration(seconds: number): string {
   let left = Math.max(0, Math.round(seconds));
   if (left === 0) return '0s';
+  if (left % 86400 === 0 && left % 604800) return `${left / 86400}d`;
   const parts: string[] = [];
   for (const [size, unit] of SHORT) {
     if (left >= size && parts.length < 2) {
