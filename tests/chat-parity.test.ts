@@ -284,6 +284,9 @@ describe('similar messages', () => {
     expect(distance('kitten', 'sitting')).toBe(3);
     expect(distance('abc', 'abc')).toBe(0);
     expect(distance('aaaa', 'bbbbbbbbbb', 2)).toBe(3);
+    // A limit only cuts the work short: within it the answer is the same.
+    const words = ['', 'a', 'kitten', 'sitting', 'mitten', 'kittens on a mat', 'a kitten on the mat', 'xxxxxxx'];
+    for (const a of words) for (const b of words) for (const limit of [0, 1, 2, 3, 5, 8, 30]) expect(distance(a, b, limit)).toBe(Math.min(distance(a, b), limit + 1));
     expect(similarity('hello world', 'hello world!')).toBeGreaterThan(90);
     expect(alike('buy cheap followers now', 'buy cheap followers now!', 90)).toBe(true);
     expect(alike('what a play', 'what a pass', 90)).toBe(false);

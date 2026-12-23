@@ -3,6 +3,7 @@
 // label, so a mod (or anyone) can still see what was said. The copies are ours; the site's own
 // list is never touched. Told apart from the site pruning old lines (one or two at a time from
 // the top) by every line going at once, and from a channel change by the address staying the same.
+import { loginFromPath } from '../../sites/index';
 import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
 
@@ -10,8 +11,8 @@ const KEPT = 'data-cyextv-cleared';
 /** At least this many lines must vanish at once for it to count as a clear. */
 export const CLEAR_MIN = 3;
 export const KEEP_MAX = 150;
-/** The block with the kept lines, and the address it belongs to. */
-const handover = new Handover<{ box: Element | null; path: string }>();
+/** The block with the kept lines, and the channel it belongs to. */
+const handover = new Handover<{ box: Element | null; channel: string }>();
 
 const CSS = `[${KEPT}]{opacity:.55;border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent);padding-bottom:4px;margin-bottom:4px}
 [${KEPT}] .cyextv-cleared-label{padding:4px 10px;font-size:.68rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
@@ -24,8 +25,11 @@ export function keepOnClear(): Feature {
   let style: HTMLStyleElement | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let path = '';
+  /** The channel the kept lines are of. */
+  let channel = '';
 
   const here = () => ctx?.doc.defaultView?.location.pathname ?? '';
+  const channelHere = () => loginFromPath(here()) ?? here();
 
   function cleared(records: MutationRecord[]) {
     if (!ctx || !watched) return;
@@ -47,9 +51,23 @@ export function keepOnClear(): Feature {
       label.textContent = 'Chat was cleared. Kept here, only for you';
       box.append(label);
       watched.before(box);
+      channel = channelHere();
     }
     for (const msg of gone) {
-      const copy = msg.cloneNode(true) as Element;
+      const copy = msg.cloneNode(true) as HTMLElement;
+      // Kick's name is a button, and its rows are placed by hand: here they follow each other.
+      const name = ctx.site.nameElement(copy);
+      if (name?.matches('button')) {
+        const plain = d.createElement('span');
+        plain.className = name.className;
+        plain.style.cssText = name.style.cssText;
+        plain.textContent = name.textContent;
+        name.replaceWith(plain);
+      }
+      if (copy.hasAttribute('data-index')) {
+        copy.style.position = 'static';
+        copy.style.transform = 'none';
+      }
       // A copy is only to read: no ids that could clash, no buttons.
       copy.removeAttribute('id');
       // Nor anything that makes it look like a live chat line to us or the site.
@@ -67,6 +85,10 @@ export function keepOnClear(): Feature {
 
   function watch() {
     if (!ctx) return;
+    if (channel && channel !== channelHere()) {
+      ctx.doc.querySelectorAll(`[${KEPT}]`).forEach((n) => n.remove());
+      channel = '';
+    }
     const list = ctx.site.chatList(ctx.doc);
     if (list === watched) return;
     observer?.disconnect();
@@ -88,7 +110,10 @@ export function keepOnClear(): Feature {
       watch();
       const left = handover.take();
       // Kept over a settings change, not into another channel.
-      if (left?.box && left.path === path) watched?.before(left.box);
+      if (left?.box && watched && left.channel === channelHere()) {
+        watched.before(left.box);
+        channel = left.channel;
+      }
       timer = setInterval(watch, 2000);
     },
     message() {
@@ -97,7 +122,8 @@ export function keepOnClear(): Feature {
     stop() {
       if (!ctx) return;
       // Off the page while the rest stops, so nothing is tidied out of the copies.
-      handover.leave({ box: ctx.doc.querySelector(`[${KEPT}]`), path });
+      handover.leave({ box: ctx.doc.querySelector(`[${KEPT}]`), channel });
+      channel = '';
       ctx.doc.querySelectorAll(`[${KEPT}]`).forEach((n) => n.remove());
       observer?.disconnect();
       observer = null;

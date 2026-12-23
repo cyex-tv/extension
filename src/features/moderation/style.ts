@@ -57,7 +57,8 @@ ${KICK_LINE}[data-cyextv-pinnable] :is(${KICK_PIN}):not([data-cyextv]){display:n
 .cyextv-mod-grip{all:unset;box-sizing:border-box;width:24px;height:24px;margin-block:-3px;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--cx-r-c);cursor:ew-resize;color:inherit;opacity:.55;touch-action:none}
 .cyextv-mod-grip:hover{opacity:1;background:${HAIR}}
 .cyextv-mod-grip svg{stroke-width:3}
-[data-cyextv-sliding]{position:relative}
+/* Kick's rows are placed (absolutely) already. */
+[data-cyextv-sliding]:not([data-index]){position:relative}
 .cyextv-mod-slide{position:absolute;inset:0 auto 0 0;z-index:2;box-sizing:border-box;max-width:100%;border-radius:0 var(--cx-r-c) var(--cx-r-c) 0;background:color-mix(in srgb,currentColor 22%,transparent);pointer-events:none}
 /* The words sit on their own chip: over the message alone neither could be read. One width for every length. */
 .cyextv-mod-slide>span{position:absolute;top:2px;left:max(4px,calc(100% - 112px));box-sizing:border-box;width:108px;height:24px;border:1px solid ${STRONG};border-radius:var(--cx-r-c);background:var(--cx-surface);color:${TEXT};font:600 12px/22px ${FONT};text-align:center;white-space:nowrap}

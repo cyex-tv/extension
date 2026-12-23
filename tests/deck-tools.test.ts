@@ -626,6 +626,20 @@ describe('more mod tools', () => {
     [...document.querySelectorAll<HTMLButtonElement>('.cyextv-ban-ask button')].find((b) => b.textContent === 'Ban')!.click();
     expect(document.querySelector('[data-a-target="chat-input"]')!.textContent).toBe('/ban nora');
   });
+
+  it('bans nobody when you are in another channel by the time you confirm', () => {
+    history.replaceState(null, '', '/chan');
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    running = nameClicks();
+    running.start!(ctx(merge({ names: { click: { plain: 'ban' } } })));
+    document.querySelector<HTMLElement>('.chat-author__display-name')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    history.replaceState(null, '', '/other');
+    [...document.querySelectorAll<HTMLButtonElement>('.cyextv-ban-ask button')].find((b) => b.textContent === 'Ban')!.click();
+    expect(document.querySelector('.cyextv-ban-ask')).toBeNull();
+    expect(document.querySelector('[data-a-target="chat-input"]')!.textContent).toBe('');
+    history.replaceState(null, '', '/');
+  });
 });
 
 // --- Message box ---------------------------------------------------------------------------------------

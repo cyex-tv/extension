@@ -128,6 +128,9 @@ export async function kickSelf(html: HTMLElement, get: typeof fetch = fetch): Pr
   }
 }
 
+/** What we add to a line: no reason to read it again. */
+const OURS = ['cyextv-emote', 'cyextv-badges', 'cyextv-time', 'cyextv-word'];
+
 /**
  * Watches Kick's chat lists only, not the whole page. Kick swaps the list when you change channel,
  * so it is looked up by id every `every` ms. `seen` gets what was added, and the row around any
@@ -144,7 +147,7 @@ export function watchKickChat(doc: Document, seen: (nodes: Element[]) => void, e
         continue;
       }
       for (const n of r.addedNodes) {
-        if (!(n instanceof Element) || n.hasAttribute('data-cyextv') || n.classList.contains('cyextv-emote') || n.classList.contains('cyextv-badges')) continue;
+        if (!(n instanceof Element) || n.hasAttribute('data-cyextv') || OURS.some((c) => n.classList.contains(c))) continue;
         nodes.add(n);
         if (row) nodes.add(row);
       }

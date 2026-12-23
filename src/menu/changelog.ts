@@ -18,6 +18,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'The emote menu opens on your channel’s emotes and shows the one you point at large.',
       'Chat width works in theatre mode, and its grip is easier to grab.',
       'Usercards keep their size while details load.',
+      'Mod tools say so when a ban or timeout could not be sent, and streamer mode also hides your private notes.',
       'The question before cheering Bits also comes for your own commands and the Send button.',
       'Tab and the list after “:” know Twitch’s and Kick’s own emotes too.',
       'The settings button is there in chat popouts, theatre mode and narrow windows.',

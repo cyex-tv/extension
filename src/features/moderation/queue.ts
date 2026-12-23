@@ -21,7 +21,7 @@ export const QUEUE_GAP_MS = 350;
 /** How a group of commands (one nuke, one undo) is getting on. */
 export type Progress = { group: string; done: number; failed: number; total: number; waiting: number };
 
-type Job = { text: string; group: string };
+type Job = { text: string; group: string; done?: (ok: boolean) => void };
 
 export class CommandQueue {
   private jobs: Job[] = [];
@@ -40,14 +40,14 @@ export class CommandQueue {
     private gapMs = QUEUE_GAP_MS,
   ) {}
 
-  /** Adds commands to the end; they go out as soon as the limit allows. */
-  push(texts: string[], group = 'single'): void {
+  /** Adds commands to the end; they go out as soon as the limit allows. `done`: for each, whether it went. */
+  push(texts: string[], group = 'single', done?: (ok: boolean) => void): void {
     if (!texts.length) return;
     const p = this.groups.get(group) ?? { group, done: 0, failed: 0, total: 0, waiting: 0 };
     p.total += texts.length;
     p.waiting += texts.length;
     this.groups.set(group, p);
-    for (const text of texts) this.jobs.push({ text, group });
+    for (const text of texts) this.jobs.push({ text, group, done });
     this.onProgress({ ...p });
     this.pump();
   }
@@ -106,6 +106,7 @@ export class CommandQueue {
       this.onProgress({ ...p });
       if (p.waiting === 0) this.groups.delete(job.group);
     }
+    job.done?.(ok);
     this.pump();
   }
 

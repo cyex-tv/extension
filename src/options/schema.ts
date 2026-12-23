@@ -178,7 +178,7 @@ const STREAMER_SECTIONS: Section[] = [
     items: [
       { kind: 'toggle', key: 'streamer.links', label: 'Hide link previews', hint: 'Ours, and Twitch’s cards under links.' },
       { kind: 'toggle', key: 'streamer.avatars', label: 'Hide avatars', hint: 'In the side bar and on usercards.' },
-      { kind: 'toggle', key: 'streamer.modNotes', label: 'Hide mod notes', hint: 'The “(timed out 10m)” notes after you act.' },
+      { kind: 'toggle', key: 'streamer.modNotes', label: 'Hide notes', hint: 'The “(timed out 10m)” notes after you act, and your private notes about people.' },
       { kind: 'toggle', key: 'streamer.whispers', label: 'Hide whispers', hint: 'The whisper button and windows on Twitch.' },
       { kind: 'toggle', key: 'streamer.sounds', label: 'Mute our sounds', hint: 'Mention and highlight sounds.' },
       { kind: 'toggle', key: 'streamer.notifications', label: 'No desktop notifications', hint: 'Mentions and channels going live.' },

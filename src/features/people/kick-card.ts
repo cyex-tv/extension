@@ -185,7 +185,12 @@ export function markKick(parts: KickParts, f: Facts, now: number): void {
     if (!value) return;
     // Kick's own date ("Apr 18, 2023") when its answer isn't here.
     const when = at ?? Date.parse(value.textContent?.trim() ?? '');
-    if (!Number.isFinite(when) || when > now + 86_400_000) return;
+    if (!Number.isFinite(when) || when > now + 86_400_000) {
+      // The card may have shown someone else before.
+      if (value.hasAttribute(AGE)) value.removeAttribute('title');
+      value.removeAttribute(AGE);
+      return;
+    }
     const text = ago(when, now);
     if (value.getAttribute(AGE) !== text) value.setAttribute(AGE, text);
     const title = `${day(when)} ${hm(when)} · ${text} ago`;

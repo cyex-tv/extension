@@ -17,6 +17,7 @@ import { DEFAULTS, MOD_DEFAULTS, type Settings, merge, mergeMod, parseDuration }
 import { kick } from '../src/sites/kick';
 import { twitch } from '../src/sites/twitch';
 import type { Site } from '../src/sites/index';
+import { kickChatList } from './site-fixtures';
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
@@ -526,6 +527,34 @@ describe('line buttons', () => {
   });
 });
 
+describe('what a mod action says', () => {
+  it('never says someone was banned when nothing was sent', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    feature = moderation({ sender: () => () => false });
+    feature.start!(ctx(settingsWith({ buttons: ['ban'] })));
+    feed(feature);
+    document.querySelector<HTMLElement>('[data-cyextv-mod-act="ban"]')!.click();
+    expect(document.querySelector('.cyextv-mod-note')).toBeNull();
+    expect(document.body.textContent + (document.getElementById('cyextv-mod-toast')?.shadowRoot?.textContent ?? '')).toContain('Not sent: Ban: nora');
+  });
+  it('still sends on another page of the same channel', () => {
+    history.replaceState(null, '', '/chan');
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    const f = start(settingsWith({ buttons: ['ban'] }));
+    feed(f);
+    const ban = () => document.querySelector<HTMLElement>('[data-cyextv-mod-act="ban"]')!.click();
+    history.replaceState(null, '', '/chan/videos');
+    ban();
+    expect(sent).toEqual(['/ban nora']);
+    history.replaceState(null, '', '/other');
+    ban();
+    expect(sent).toEqual(['/ban nora']);
+    history.replaceState(null, '', '/');
+  });
+});
+
 describe('mod slider', () => {
   function pointer(type: string, target: Element, x: number) {
     const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, button: 0 }) as MouseEvent & { pointerId: number };
@@ -554,6 +583,27 @@ describe('mod slider', () => {
     pointer('pointermove', grip, 170);
     pointer('pointerup', grip, 170);
     expect(sent).toEqual(['/timeout nora 3600']);
+  });
+  it('does nothing when the line is someone else’s by the time it is let go', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    const f = start();
+    feed(f);
+    const msg = twitch.messages(document)[0]!;
+    const grip = msg.querySelector('.cyextv-mod-grip')!;
+    const other = () => [msg, ...msg.querySelectorAll('[data-a-user]')].forEach((n) => n.setAttribute('data-a-user', 'pixelmoth'));
+    pointer('pointerdown', grip, 0);
+    pointer('pointermove', grip, 900);
+    other();
+    pointer('pointerup', grip, 900);
+    expect(sent).toEqual([]);
+    msg.querySelectorAll('[data-a-user]').forEach((n) => n.setAttribute('data-a-user', 'nora'));
+    msg.setAttribute('data-a-user', 'nora');
+    const key = (k: string) => grip.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    key('End');
+    other();
+    key('Enter');
+    expect(sent).toEqual([]);
   });
   it('Escape cancels a drag', () => {
     document.documentElement.dataset.cyextvRole = 'mod';
@@ -838,6 +888,37 @@ describe('keep messages on clear chat', () => {
     expect(kept.textContent).toContain('four');
     // The copies don't count as chat lines.
     expect(twitch.messages(document)).toHaveLength(0);
+  });
+  it('are not shown in another channel, also when a restart follows', async () => {
+    history.replaceState(null, '', '/one');
+    document.body.innerHTML = PAGE(line('a', 'one', 1) + line('b', 'two', 2) + line('c', 'three', 3));
+    const f = keepOnClear();
+    feature = f;
+    f.start!(ctx(settingsWith()));
+    twitch.chatList(document)!.replaceChildren();
+    await Promise.resolve();
+    expect(document.querySelector('[data-cyextv-cleared]')).not.toBeNull();
+    f.stop!();
+    f.start!(ctx(settingsWith()));
+    expect(document.querySelector('[data-cyextv-cleared]')).not.toBeNull();
+    history.replaceState(null, '', '/two');
+    f.stop!();
+    f.start!(ctx(settingsWith()));
+    expect(document.querySelector('[data-cyextv-cleared]')).toBeNull();
+    history.replaceState(null, '', '/');
+  });
+  it('keeps the names on Kick, and the lines one below the other', async () => {
+    document.body.innerHTML = kickChatList(['one', 'two', 'three']);
+    const f = keepOnClear();
+    feature = f;
+    f.start!(ctx(settingsWith(), kick));
+    for (const m of kick.messages(document)) m.remove();
+    await Promise.resolve();
+    const kept = document.querySelector('[data-cyextv-cleared]')!;
+    expect(kept.textContent).toContain('nora');
+    expect(kept.querySelector('button')).toBeNull();
+    const row = kept.children[1] as HTMLElement;
+    expect([row.style.position, row.style.transform]).toEqual(['static', 'none']);
   });
   it('is on by default', () => {
     expect(keepOnClear().enabled(DEFAULTS)).toBe(true);

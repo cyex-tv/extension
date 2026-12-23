@@ -10,6 +10,8 @@ import { ownNames } from '../highlights/match';
 
 /** A group lives this long after its last repeat. */
 export const REPEAT_WINDOW_MS = 20_000;
+/** With many groups open, all of them are looked through this often at most. */
+const PRUNE_MS = 1000;
 const ATTR = 'data-cyextv-repeat';
 const STYLE_ID = 'cyextv-repeats';
 const COUNTER = 'cyextv-repeat-count';
@@ -110,7 +112,10 @@ export function repeats(): Feature {
     if (list) observer?.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-cyextv-hidden'] });
   };
 
+  let pruned = 0;
   const prune = (now: number) => {
+    if (now - pruned < PRUNE_MS && now >= pruned) return;
+    pruned = now;
     for (const g of [...groups.values()]) {
       if (!g.anchor.isConnected) release(g);
       else if (now - g.last > REPEAT_WINDOW_MS) forget(g);

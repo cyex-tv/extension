@@ -7,6 +7,7 @@ import { insertAtCaret } from '../composer/editor';
 import { command, validLogin } from '../moderation/commands';
 import { RoleWatch, isProtected } from '../moderation/roles';
 import { chatSender } from '../moderation/send';
+import { loginFromPath } from '../../sites/index';
 import { ownNames } from '../highlights/match';
 import type { ClickKey, NameClick } from '../chat-settings';
 import type { Feature, FeatureContext } from '../types';
@@ -124,6 +125,8 @@ export function nameClicks(): Feature {
     if (!ctx) return;
     const { doc, site } = ctx;
     closeConfirm();
+    const where = () => loginFromPath(doc.location?.pathname ?? '');
+    const asked = where();
     const card = doc.createElement('div');
     card.className = 'cyextv-ban-ask';
     card.setAttribute('data-cyextv', '');
@@ -145,6 +148,8 @@ export function nameClicks(): Feature {
     };
     const yes = mk('Ban', () => {
       closeConfirm();
+      // Asked in another channel (a raid, the back button): not here.
+      if (where() !== asked) return;
       const text = command(site.platform, { kind: 'ban', login });
       if (text) chatSender(doc, site)(text);
     }, true);

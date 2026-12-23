@@ -13,6 +13,8 @@ const CSS = `:is([data-a-target="chat-line-message"],[data-index]) ::highlight($
 export const PEOPLE_MAX = 2000;
 /** Ranges kept for the underline, at most (the oldest go). */
 const RANGES_MAX = 600;
+/** The browser keeps every range up to date on each change of the page: those of lines gone go this often (ms). */
+const SWEEP_MS = 1000;
 /** Twitch logins are 4 to 25 characters; shorter words are never names here. */
 const WORD = /[A-Za-z0-9_]{3,25}/g;
 
@@ -54,6 +56,7 @@ export function plainNameLinks(): Feature {
   /** Where names sit in each text node we looked at. */
   let found = new WeakMap<Node, [number, number, string][]>();
   let ranges: Range[] = [];
+  let swept = 0;
   let highlight: InstanceType<HighlightCtor> | null = null;
 
   const deref = (r: WeakRef<Element> | Element | undefined) => (r && 'deref' in r ? r.deref() : r);
@@ -138,6 +141,14 @@ export function plainNameLinks(): Feature {
           highlight.add(r);
           ranges.push(r);
         }
+      }
+      if (highlight && ranges.length && ctx.now() - swept >= SWEEP_MS) {
+        swept = ctx.now();
+        ranges = ranges.filter((r) => {
+          if (!r.collapsed && r.startContainer.isConnected) return true;
+          highlight!.delete(r);
+          return false;
+        });
       }
       if (highlight && ranges.length > RANGES_MAX) for (const r of ranges.splice(0, ranges.length - RANGES_MAX)) highlight.delete(r);
     },

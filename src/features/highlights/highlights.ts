@@ -88,7 +88,8 @@ export function highlights(): Feature {
       const channel = ctx.channel();
       if (info.login && mine.has(info.login)) sense.sawOwn(ctx.site.badges(message));
       const first = ctx.site.isFirst(message);
-      const who = { ...info, replyTo: ctx.site.replyTo?.(message) ?? null, redeemed: ctx.site.isRedeemed?.(message) ?? false };
+      const b = ctx.settings.highlight.builtins;
+      const who = { ...info, replyTo: (b.replies.on && mine.size && ctx.site.replyTo?.(message)) || null, redeemed: (b.redeemed.on && ctx.site.isRedeemed?.(message)) || false };
       const v = rules.classify(who, first, sense.env(channel?.login ?? null, first));
       if (!v) return;
       const el = message as HTMLElement;

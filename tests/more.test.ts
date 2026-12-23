@@ -2,6 +2,7 @@
 // The second feature group: clean text, line looks, emote clicks, sounds, the mentions list,
 // nicknames and notes, and their settings.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { streamer } from '../src/features/streamer/state';
 import { EmoteIndex } from '../src/chat/index';
 import { EMOTE_CLASS, renderEmotes } from '../src/chat/render';
 import { chatLayout } from '../src/features/scroll/chat-layout';
@@ -403,6 +404,22 @@ describe('nicknames and notes', () => {
     f.stop!();
     expect(name.hasAttribute('data-cyextv-nick')).toBe(false);
     expect(name.hasAttribute('title')).toBe(false);
+  });
+
+  it('keeps the note out of the tooltip in streamer mode', async () => {
+    document.body.innerHTML = twitchLine('lumen_fox', 'hi');
+    const store = new NotesStore();
+    const f = nicknames(store);
+    f.start!(ctx());
+    await store.set('twitch', 'lumen_fox', { nick: 'Fox', note: 'a note' });
+    const name = document.querySelector<HTMLElement>('.chat-author__display-name')!;
+    streamer.toggle();
+    expect(name.title).not.toContain('a note');
+    expect(name.getAttribute('data-cyextv-nick')).toBe('Fox');
+    streamer.toggle();
+    expect(name.title).toContain('a note');
+    f.stop!();
+    streamer.reset();
   });
 
   it('never changes a title the site uses (Kick reads the login from it)', () => {

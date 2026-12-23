@@ -4,6 +4,7 @@
 // card or on the settings page.
 import { BIDI_CONTROLS } from '../looks/clean';
 import { Stored } from '../stored';
+import { streamer } from '../streamer/state';
 import type { Feature, FeatureContext } from '../types';
 
 export const NOTES_KEY = 'userNotes';
@@ -191,7 +192,9 @@ export function nicknames(store: NotesStore = notes): Feature {
   };
   const apply = (message: Element, login: string) => {
     const name = ctx?.site.nameElement(message);
-    const entry = ctx ? store.get(ctx.site.platform, login) : null;
+    const saved = ctx ? store.get(ctx.site.platform, login) : null;
+    // Private notes stay off stream; the nickname is what you chose to show.
+    const entry = saved && streamer.hides('modNotes') ? { ...saved, note: '' } : saved;
     if (name && (entry || name.hasAttribute(NICK_ATTR) || name.hasAttribute(TITLED))) applyNick(name, entry);
   };
 
@@ -205,7 +208,8 @@ export function nicknames(store: NotesStore = notes): Feature {
       style.textContent = CSS;
       c.doc.head.append(style);
       // Notes load after the first messages are drawn, and change from the user card.
-      off = store.subscribe(() => each(apply));
+      const offs = [store.subscribe(() => each(apply)), streamer.onChange(() => each(apply))];
+      off = () => offs.forEach((fn) => fn());
       each(apply);
     },
     message(message, info) {

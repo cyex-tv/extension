@@ -4,6 +4,7 @@ import { arrangeCard, cardBody } from '../people/card-layout';
 // chat command typed into the site's own message box (commands.ts, send.ts); there is no token
 // and no API call. Nothing shows until the viewer is known to moderate this chat (roles.ts).
 import type { ModButton, ModSettings } from '../../settings';
+import { loginFromPath } from '../../sites/index';
 import { ownNames } from '../highlights/match';
 import { watchCard } from '../people/card-watch';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
@@ -32,6 +33,8 @@ const NOTE = 'cyextv-mod-note';
 const TOAST = 'cyextv-mod-toast';
 const CHECK_MS = 1000;
 const TOAST_MS = 5000;
+/** An action that has to wait longer than this for the site's send limit says so. */
+const WAIT_NOTE_MS = 1000;
 const CLEAR_AGAIN = 'Click again to clear';
 
 const BUTTON_LABEL: Record<ModButton, string> = { delete: 'Delete message', timeout: 'Time out', ban: 'Ban', warn: 'Warn', unban: 'Unban', pin: 'Pin message' };
@@ -82,7 +85,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   let panel: { el: HTMLElement; close: () => void; from: Element | null } | null = null;
   let lastNuke: { logins: string[]; action: 'delete' | 'timeout' | 'ban' } | null = null;
   let live: { match: Matcher; until: number; hit: Set<string>; action: ModAction['kind']; seconds: number; group: string } | null = null;
-  let drag: { message: Element; grip: HTMLElement; x: number; width: number; pick: SliderPick; overlay: HTMLElement; id: number } | null = null;
+  let drag: { message: Element; login: string | null; grip: HTMLElement; x: number; width: number; pick: SliderPick; overlay: HTMLElement; id: number } | null = null;
 
   const platform = () => ctx!.site.platform;
   const doc = () => ctx!.doc;
@@ -179,7 +182,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     }
   }
 
-  /** Sends one action now (through the queue); says so, with an undo for timeouts and bans. */
+  /** Sends one action now (through the queue); once it went, says so, with an undo for timeouts and bans. */
   function run(action: ModAction, quiet = false): boolean {
     if (!ctx || !on) return false;
     const text = command(platform(), action);
@@ -187,8 +190,17 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       toast(`${describe(action)} isn’t possible here.`);
       return false;
     }
-    queue.push([text]);
-    if (quiet) return true;
+    const what = 'login' in action ? `${describe(action)}: ${action.login}` : describe(action);
+    const wait = queue.waiting ? Infinity : queue.delay();
+    queue.push([text], 'single', (ok) => {
+      if (!ok) toast(`Not sent: ${what}`);
+      else if (!quiet) said(action);
+    });
+    if (wait > WAIT_NOTE_MS && queue.waiting) toast(`Waiting to send: ${what}`);
+    return true;
+  }
+
+  function said(action: ModAction) {
     if (action.kind === 'timeout' || action.kind === 'ban') {
       const login = action.login;
       noteLines(login, action.kind === 'ban' ? 'banned' : `timed out ${formatDuration(action.seconds)}`);
@@ -196,7 +208,6 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       toast(`${describe(action)}: ${login}`, { label: 'Undo', run: () => run(undo) });
     } else if (action.kind === 'warn' || action.kind === 'unban' || action.kind === 'untimeout') toast(`${describe(action)}: ${action.login}`);
     else toast(`Sent: ${describe(action)}`);
-    return true;
   }
 
   // --- Line buttons and slider ----------------------------------------------------------------
@@ -273,9 +284,11 @@ export function moderation(deps: ModerationDeps = {}): Feature {
         return;
       }
       case 'timeout':
+        if (protectedLogin(login, ctx.site.badges(msg))) return;
         run({ kind: 'timeout', login, seconds: m.timeouts[0] ?? 600 });
         return;
       case 'ban':
+        if (protectedLogin(login, ctx.site.badges(msg))) return;
         run({ kind: 'ban', login });
         return;
       case 'unban':
@@ -297,9 +310,10 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     }
   }
 
-  function slidePick(p: SliderPick, msg: Element) {
+  /** `from`: whose line it was when the slider was taken; a line that is someone else's by now is left alone. */
+  function slidePick(p: SliderPick, msg: Element, from: string | null) {
     const login = ctx?.site.login(msg);
-    if (!login || p.kind === 'none') return;
+    if (!ctx || !login || login !== from || p.kind === 'none' || protectedLogin(login, ctx.site.badges(msg))) return;
     if (p.kind === 'ban') run({ kind: 'ban', login });
     else run({ kind: 'timeout', login, seconds: p.seconds });
   }
@@ -332,7 +346,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     if (!grip || !msg) return;
     e.preventDefault();
     const width = msg.getBoundingClientRect().width || 300;
-    drag = { message: msg, grip, x: e.clientX, width, pick: { kind: 'none' }, overlay: showSlide(msg, 0, { kind: 'none' }), id: e.pointerId };
+    drag = { message: msg, login: ctx.site.login(msg), grip, x: e.clientX, width, pick: { kind: 'none' }, overlay: showSlide(msg, 0, { kind: 'none' }), id: e.pointerId };
     grip.setPointerCapture?.(e.pointerId);
   };
 
@@ -350,7 +364,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     drag = null;
     hideSlide(d.message);
     d.grip.setAttribute('aria-valuetext', 'Nothing');
-    if (send) slidePick(d.pick, d.message);
+    if (send) slidePick(d.pick, d.message, d.login);
   };
 
   const onPointerUp = (e: PointerEvent) => {
@@ -359,12 +373,14 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   const onPointerCancel = () => endDrag(false);
 
   /** Keyboard use of a focused handle: arrows step, Enter sends, Escape cancels. */
-  const keySteps = new WeakMap<Element, number>();
+  const keySteps = new WeakMap<Element, { step: number; login: string | null }>();
   function gripKey(e: KeyboardEvent, grip: HTMLElement) {
     const msg = grip.closest(ctx!.site.messageSelector);
     if (!msg) return;
     const steps = sliderSteps(m.timeouts);
-    let i = keySteps.get(grip) ?? 0;
+    const held = keySteps.get(grip);
+    const login = held ? held.login : ctx!.site.login(msg);
+    let i = held?.step ?? 0;
     if (e.key === 'ArrowRight' || e.key === 'ArrowUp') i = Math.min(steps.length - 1, i + 1);
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') i = Math.max(0, i - 1);
     else if (e.key === 'Home') i = 0;
@@ -375,7 +391,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       keySteps.delete(grip);
       hideSlide(msg);
       grip.setAttribute('aria-valuetext', 'Nothing');
-      slidePick(steps[i]!, msg);
+      slidePick(steps[i]!, msg, login);
       return;
     } else if (e.key === 'Escape') {
       keySteps.delete(grip);
@@ -386,7 +402,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     } else return;
     e.preventDefault();
     e.stopPropagation();
-    keySteps.set(grip, i);
+    keySteps.set(grip, { step: i, login });
     const pick = steps[i]!;
     grip.setAttribute('aria-valuetext', pickLabel(pick));
     if (i === 0) hideSlide(msg);
@@ -939,7 +955,12 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       own = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
       roles = new RoleWatch(c.doc, () => own);
       // A command can outlive the chat it was queued in, even before the next role check.
-      const current = () => ctx === c && on && c.doc.location?.pathname === channelPath && (c.channel()?.login ?? null) === channelLogin;
+      // Another page of the same channel (/name/videos) keeps its chat.
+      const here = () => {
+        const path = c.doc.location?.pathname ?? '';
+        return path === channelPath || (channelLogin !== null && loginFromPath(path) === channelLogin);
+      };
+      const current = () => ctx === c && on && here() && (c.channel()?.login ?? null) === channelLogin;
       const send = deps.sender?.(c);
       queue = new CommandQueue((text) => {
         if (!current()) return false;

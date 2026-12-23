@@ -31,26 +31,33 @@ export const SIMILAR_TEXT_MAX = 200;
 /** Recent messages kept, at most (depth is at most 20, and "same chatter only" picks from these). */
 const KEEP = 200;
 
+/** The two rows of the table, used again each time. */
+const rows: [number[], number[]] = [[], []];
+
 /** Levenshtein distance, giving up (returning `limit + 1`) once it can't stay within `limit`. */
 export function distance(a: string, b: string, limit = Infinity): number {
   if (a === b) return 0;
   if (Math.abs(a.length - b.length) > limit) return limit + 1;
   if (!a.length) return b.length;
   if (!b.length) return a.length;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  let cur = new Array<number>(b.length + 1);
+  let [prev, cur] = rows;
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
   for (let i = 1; i <= a.length; i++) {
-    cur[0] = i;
-    let best = i;
-    for (let j = 1; j <= b.length; j++) {
+    // Only what can still end within `limit`: further from the diagonal is already past it.
+    const from = Math.max(1, i - limit);
+    const to = Math.min(b.length, i + limit);
+    cur[from - 1] = from === 1 ? i : limit + 1;
+    let best = cur[from - 1]!;
+    for (let j = from; j <= to; j++) {
       const cost = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
       cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + cost);
       if (cur[j]! < best) best = cur[j]!;
     }
     if (best > limit) return limit + 1;
+    if (to < b.length) cur[to + 1] = limit + 1;
     [prev, cur] = [cur, prev];
   }
-  return prev[b.length]!;
+  return Math.min(prev[b.length]!, limit + 1);
 }
 
 /** How alike two cleaned texts are, in percent (100: the same). */

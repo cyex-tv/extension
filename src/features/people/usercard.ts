@@ -18,6 +18,7 @@ import {
   type LineSource,
   type NameChange,
   type SourceId,
+  type LineBadge,
   type LineIdentity,
   FROM_TEXT,
   day,
@@ -56,6 +57,18 @@ export const SHOWN = PER_USER;
 export function messageCount(n: number, more: boolean) {
   if (n > 999) return '999+';
   return more && n >= 100 ? Math.floor(n / 100) * 100 + '+' : String(n);
+}
+
+/** One object per badge: thousands of kept messages share a few dozen of them. */
+const badgesKnown = new Map<string, LineBadge>();
+function sameBadge(src: string, label: string): LineBadge {
+  const key = `${src} ${label}`;
+  let badge = badgesKnown.get(key);
+  if (!badge) {
+    if (badgesKnown.size >= 500) badgesKnown.clear();
+    badgesKnown.set(key, (badge = { src, label }));
+  }
+  return badge;
 }
 
 /** Latest messages per login; the least recently active logins are dropped past the cap. */
@@ -647,7 +660,7 @@ export function usercardMessages(): Feature {
       const badges: NonNullable<LineIdentity['badges']> = ctx.site.platform === 'kick' ? kickLineBadges(_m) : [];
       if (ctx.site.platform !== 'kick') for (const img of _m.querySelectorAll<HTMLImageElement>('img.chat-badge,[data-a-target="chat-badge"] img,.cyextv-badges img')) {
         const src = img.currentSrc || img.src;
-        if (src.length <= 2048 && /^https:\/\//.test(src)) badges.push({ src, label: (img.alt || img.title).slice(0, 100) });
+        if (src.length <= 2048 && /^https:\/\//.test(src)) badges.push(sameBadge(src, (img.alt || img.title).slice(0, 100)));
         if (badges.length >= 12) break;
       }
       const author = ctx.site.nameElement(_m);

@@ -163,6 +163,8 @@ export function chatBox(deps: BoxDeps = {}): Feature {
   let waitUntil = 0;
   let waitWhy: 'slow' | 'timeout' = 'slow';
   let exempt = false;
+  /** Your names here, looked up each second. */
+  let mine = new Set<string>();
   const later: Later = deps.later ?? ((fn, ms) => void setTimeout(fn, ms));
 
   const store = (): Storage | null => {
@@ -478,6 +480,9 @@ export function chatBox(deps: BoxDeps = {}): Feature {
   function tick() {
     const c = ctx;
     if (!c) return;
+    // Where the site doesn't tell who is signed in, "Your other names" does. Not per message: it reads cookies.
+    const self = c.site.self(c.doc);
+    mine = ownNames(self, self ? [] : c.settings.chat.myNames);
     watch();
     follow(c);
     if (c.settings.box.drafts) keepDraft(c, c.site.chatInput(c.doc));
@@ -540,10 +545,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     },
     message(m, info) {
       const c = ctx;
-      if (!c || !info.login) return;
-      // Where the site doesn't tell who is signed in, "Your other names" does.
-      const self = c.site.self(c.doc);
-      if (!ownNames(self, self ? [] : c.settings.chat.myNames).has(info.login)) return;
+      if (!c || !info.login || !mine.has(info.login)) return;
       if (!m.hasAttribute('data-cyextv-history') && info.at > since && info.text && info.text.length <= 2000 &&
           !info.text.startsWith('/') && info.text !== sent[0] && channel === c.channel()?.login) {
         sent.unshift(info.text);
