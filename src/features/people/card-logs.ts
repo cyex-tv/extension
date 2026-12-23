@@ -11,7 +11,8 @@
 // Twitch's from Twitch's CDN by checked id.
 import type { Find } from '../../chat/tokenize';
 import { tokenize } from '../../chat/tokenize';
-import { type RenderOptions, emoteElement } from '../../chat/render';
+import { EMOTE_CLASS, type RenderOptions, emoteElement } from '../../chat/render';
+import type { Site } from '../../sites/index';
 import { type ModLogsReply, type Part, DIGITS, LOGIN, askPage, cleanText, isoMs } from '../../modlogs';
 import type { FetchJson } from '../../providers/types';
 import type { UsercardLogs } from '../../settings';
@@ -21,7 +22,9 @@ import { fragments, parseIrc, toLine, readHistory, type HistoryLine } from '../h
 
 export type LineBadge = { label: string; src?: string; key?: string };
 export type LineIdentity = { color?: string; name?: string; badges?: LineBadge[] };
-export type CardLine = LineIdentity & { id: string; at: number; parts: Part[]; deleted: boolean };
+/** A piece of a line; `kick` marks one of Kick's own emotes (its id), drawn from Kick's CDN. */
+export type CardPart = Part & { kick?: true };
+export type CardLine = LineIdentity & { id: string; at: number; parts: CardPart[]; deleted: boolean };
 export type SourceId = 'recent' | 'twitch' | 'logs';
 export type Failure = 'permission' | 'opted-out' | 'failed';
 export type PageResult = { kind: 'lines'; lines: CardLine[]; next: string | null } | { kind: 'none' } | { kind: 'error'; reason: Failure };
@@ -220,6 +223,40 @@ export function stamp(ms: number, now: number): { text: string; title: string } 
 
 /** A Twitch emote id that may go into a CDN address. */
 const TWITCH_EMOTE = /^[A-Za-z0-9_-]{1,64}$/;
+/** A Kick emote id. */
+const KICK_EMOTE = /^\d{1,20}$/;
+
+/**
+ * A message body as parts, with the site's own emotes (Kick's) kept as emotes, so the card can
+ * draw them later; null when it has none (the plain text does). Our emotes go back to their words.
+ */
+export function nativeParts(body: Element, site: Pick<Site, 'nativeEmote'>): CardPart[] | null {
+  const out: CardPart[] = [];
+  let text = '';
+  let found = false;
+  const walk = (n: Node) => {
+    if (n instanceof Element) {
+      const own = n.hasAttribute('data-emote-id') ? site.nativeEmote?.(n) : null;
+      if (own) {
+        if (text) out.push({ text });
+        text = '';
+        out.push({ text: own.name, emote: own.id, kick: true });
+        found = true;
+      } else if (n.classList.contains(EMOTE_CLASS) || n.classList.contains('cyextv-zw')) text += (n as HTMLElement).dataset.text ?? '';
+      else if (n instanceof HTMLImageElement) text += n.alt;
+      else n.childNodes.forEach(walk);
+    } else if (n.nodeType === 3) text += n.nodeValue ?? '';
+  };
+  walk(body);
+  if (!found) return null;
+  if (text) out.push({ text });
+  // Spaces as the plain text has them: runs made one, none at the ends.
+  for (const p of out) if (!p.kick) p.text = p.text.replace(/\s+/g, ' ');
+  const first = out[0]!, last = out[out.length - 1]!;
+  if (!first.kick) first.text = first.text.trimStart();
+  if (!last.kick) last.text = last.text.trimEnd();
+  return out.filter((p) => p.kick || p.text);
+}
 
 /** One fetched line: time, then the message with our emotes and Twitch's. Text only through textContent. */
 export function lineRow(doc: Document, l: CardLine, find: Find, opts: RenderOptions, now: number): HTMLElement {
@@ -234,10 +271,10 @@ export function lineRow(doc: Document, l: CardLine, find: Find, opts: RenderOpti
   const x = doc.createElement('span');
   x.className = 'cyextv-uc-text';
   for (const p of l.parts) {
-    if (p.emote && TWITCH_EMOTE.test(p.emote)) {
+    if (p.emote && (p.kick ? KICK_EMOTE : TWITCH_EMOTE).test(p.emote)) {
       const img = doc.createElement('img');
       img.className = 'cyextv-uc-emote';
-      img.src = `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(p.emote)}/default/dark/1.0`;
+      img.src = p.kick ? `https://files.kick.com/emotes/${p.emote}/fullsize` : `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(p.emote)}/default/dark/1.0`;
       img.alt = p.text;
       img.title = p.text;
       img.loading = 'lazy';

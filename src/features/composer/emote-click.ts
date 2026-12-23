@@ -12,6 +12,8 @@ const TOAST_ID = 'cyextv-toast';
 /** On the page while our card is open, so the site's own emote tooltip stays out of the way. */
 const OPEN = 'cyextvEmoteCard';
 const TOAST_MS = 1400;
+/** How often an open card checks it is still on the channel it opened on. */
+const CHANNEL_CHECK_MS = 500;
 /** On an emote we made focusable for the keyboard. */
 const KEY = 'data-cyextv-key';
 const KEY_ATTRS = [KEY, 'tabindex', 'role', 'aria-label'];
@@ -53,7 +55,13 @@ export function emoteClick(): Feature {
   let returnTo: HTMLElement | null = null;
   /** Focus at the last mouse press: the browser blurs the message box before the click lands. */
   let pressedFrom: { from: HTMLElement; target: Node } | null = null;
+  /** While a card is open: the check that closes it once the channel changes. */
+  let channelTimer: ReturnType<typeof setInterval> | null = null;
+  /** The page a card opened on (its path names the channel). Kick changes channel without restarting features. */
+  const where = (c: FeatureContext) => c.doc.location?.pathname ?? '';
   function close() {
+    if (channelTimer) clearInterval(channelTimer);
+    channelTimer = null;
     // Only when focus is still ours: a click elsewhere has put it where it belongs already.
     const active = card?.ownerDocument.activeElement;
     const ours = !!card && (!active || active === card.ownerDocument.body || card.contains(active));
@@ -162,6 +170,10 @@ export function emoteClick(): Feature {
     const position = () => { if (panel === card && target.isConnected) beside(panel, target, site.messageSelector); };
     panel.addEventListener('load', position, true);
     if (site.platform === 'kick') doc.documentElement.dataset[OPEN] = '';
+    if (!channelTimer) {
+      const opened = where(c);
+      channelTimer = setInterval(() => { if (ctx !== c || where(c) !== opened) close(); }, CHANNEL_CHECK_MS);
+    }
     doc.body.append(panel);
     position();
     dismiss.focus({preventScroll:true});

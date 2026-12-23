@@ -6,6 +6,10 @@ import type { Feature, FeatureContext } from '../types';
 const NATIVE = ':is(button[data-a-target="chat-reply-button"],button[data-test-selector="chat-reply-button"],button[aria-label^="Click to reply" i])';
 const BUTTON = 'button[data-cyextv-reply-action]';
 
+// The row's hover colour under the button, opaque so text doesn't show through: Kick's, and
+// Twitch's translucent hover over its dark and light chat.
+const UNDER = { kick: 'rgb(35,39,43)', twitchDark: 'rgb(52,52,60)', twitchLight: 'rgb(228,228,229)' };
+
 function css(line: string, twitch: boolean): string {
   const look = `
 ${line} ${BUTTON}{all:unset;box-sizing:border-box;display:inline-grid;place-items:center;vertical-align:middle;width:16px;height:16px;visibility:hidden;color:inherit;cursor:pointer;border-radius:50%}
@@ -13,24 +17,44 @@ ${line} ${BUTTON} svg{width:12px;height:12px;fill:none;stroke:currentColor;strok
 ${line} ${BUTTON}:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
 ${line} ${BUTTON}:focus-visible{outline:2px solid currentColor}
 `;
-  if (twitch)
-    return `${look}${line}:has(${BUTTON}) ${NATIVE}{display:none!important}
-${line}:has(${NATIVE}:enabled:not([aria-disabled="true"])) ${BUTTON}{visibility:visible;opacity:0;pointer-events:none}
-${line}:is(:hover,:focus-within):has(${NATIVE}:enabled:not([aria-disabled="true"])) ${BUTTON}{opacity:.8;pointer-events:auto}
-@media(hover:none){${line}:has(${NATIVE}:enabled:not([aria-disabled="true"])) ${BUTTON}{opacity:1;pointer-events:auto;width:24px;height:24px}}
-`;
-  // Elsewhere every message can be answered (by name at least), and the site's own button may
-  // only exist while the line is hovered. It sits over the line's bottom right corner rather than
-  // after the text, so a line that nearly fills the width doesn't wrap the button onto a line of
-  // its own; on the row's hover colour, so text under it doesn't show through. Touch keeps it
-  // after the text, where it always shows.
-  return `${look}${line} ${BUTTON}{visibility:visible;opacity:0;pointer-events:none;position:absolute;inset-inline-end:12px;bottom:2px;width:20px;height:20px;border-radius:4px;background:rgb(35,39,43)}
+  // It sits over the line's bottom right corner rather than after the text, so a line that nearly
+  // fills the width doesn't wrap the button (hidden or not) onto a line of its own. Touch always
+  // shows it, so there the line's text stops short of the corner instead.
+  const under = twitch ? UNDER.twitchDark : UNDER.kick;
+  // The pin button has the top right corner; on touch the text stops short of both.
+  const pinned = `${line}:has(> [data-cyextv-pin])`;
+  // Twitch pads the line itself; on Kick the row is the virtualiser's, so its block is padded.
+  const text = twitch ? '' : ' > div:not(.cyextv-context)';
+  const corner = `${line} ${BUTTON}{position:absolute;inset-inline-end:12px;bottom:2px;width:20px;height:20px;border-radius:4px;background:${under}}
 html[data-cyextv-corners="sharp"] ${line} ${BUTTON}{border-radius:3px}
-${line}:has(> [data-cyextv-pin]) ${BUTTON}{inset-inline-end:40px}
+${pinned} ${BUTTON}{inset-inline-end:40px}
+${line} ${BUTTON}:hover{background:color-mix(in srgb,currentColor 14%,${under})}
+`;
+  const touch = `${line} ${BUTTON}{background:none;opacity:1;width:24px;height:24px}
+${line}:has(${BUTTON})${text}{padding-inline-end:40px}
+${pinned}:has(${BUTTON})${text}{padding-inline-end:68px}`;
+  if (twitch) {
+    const can = `:has(${NATIVE}:enabled:not([aria-disabled="true"]))`;
+    // Layered, so a position the site gives its line wins.
+    return `${look}@layer base{:where(${line}:has(${BUTTON})){position:relative}}
+${corner}.tw-root--theme-light ${line} ${BUTTON}{background:${UNDER.twitchLight}}
+.tw-root--theme-light ${line} ${BUTTON}:hover{background:color-mix(in srgb,currentColor 14%,${UNDER.twitchLight})}
+${line}:has(${BUTTON}) ${NATIVE}{display:none!important}
+${line}${can} ${BUTTON}{visibility:visible;opacity:0;pointer-events:none}
+${line}:is(:hover,:focus-within)${can} ${BUTTON}{opacity:.8;pointer-events:auto}
+@media(hover:none){${touch}
+.tw-root--theme-light ${line} ${BUTTON}{background:none}
+${line}${can} ${BUTTON}{opacity:1;pointer-events:auto}}
+`;
+  }
+  // Elsewhere every message can be answered (by name at least), and the site's own button may
+  // only exist while the line is hovered.
+  return `${look}${corner}${line} ${BUTTON}{visibility:visible;opacity:0;pointer-events:none}
 ${line}:is(:hover,:focus-within) ${BUTTON}{opacity:.8;pointer-events:auto}
-${line} ${BUTTON}:hover{opacity:1;background:color-mix(in srgb,currentColor 14%,rgb(35,39,43))}
+${line} ${BUTTON}:hover{opacity:1}
 ${line}:has(${BUTTON}) button:is([aria-label="Reply" i],[title="Reply" i]):not([data-cyextv],[data-prevent-expand]){display:none!important}
-@media(hover:none){${line} ${BUTTON}{position:static;margin-left:4px;background:none;opacity:1;pointer-events:auto;width:24px;height:24px}}
+@media(hover:none){${touch}
+${line} ${BUTTON}{pointer-events:auto}}
 `;
 }
 

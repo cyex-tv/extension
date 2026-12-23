@@ -81,6 +81,8 @@ function picture(doc: Document, emote: Emote, opts: RenderOptions, overlay: bool
   img.alt = emote.name;
   img.width = one.width;
   img.height = one.height;
+  // Its drawn 1x height (capped like the styles below), for an emote size above 100% (lines.ts).
+  img.style.setProperty('--cyextv-h', `${Math.min(28, one.height)}px`);
   img.loading = 'lazy';
   img.decoding = 'async';
   if (overlay) {

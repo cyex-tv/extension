@@ -95,6 +95,21 @@ describe('the card of Kick’s own emotes', () => {
     visibleSets.delete(document);
   });
 
+  it('closes on a channel switch (Kick keeps features running) and gives Kick its tooltips back', () => {
+    vi.useFakeTimers();
+    history.replaceState(null, '', '/chan-a');
+    page(message(0, 'viewer1'));
+    start(emoteClick(), context(site));
+    click();
+    vi.advanceTimersByTime(1000);
+    expect(card()).not.toBeNull();
+    history.pushState(null, '', '/chan-b');
+    vi.advanceTimersByTime(1000);
+    expect(card()).toBeNull();
+    expect('cyextvEmoteCard' in document.documentElement.dataset).toBe(false);
+    history.replaceState(null, '', '/');
+  });
+
   it('gives focus back to the message box when it closes', () => {
     page(message(0, 'viewer1'));
     start(emoteClick(), context(site));

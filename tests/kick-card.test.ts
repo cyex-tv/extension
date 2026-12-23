@@ -377,6 +377,69 @@ describe('Kick card history and the channel lookup', () => {
   });
 });
 
+describe('Kick card history fixes', () => {
+  const KEKW = '<span class="relative mx-px inline-block h-[1.2em] align-middle" data-emote-id="5747996" data-emote-name="goldKEKW"><div class="absolute" data-state="closed"><img class="h-full w-full" alt="goldKEKW" draggable="false" src="https://files.kick.com/emotes/5747996/fullsize"></div></span>';
+  afterEach(() => history.replaceState(null, '', '/'));
+
+  it('keeps badges on the name’s line under Kick’s preflight (every img a block)', async () => {
+    document.head.innerHTML = '<style>img{display:block}</style>';
+    document.body.innerHTML = CHAT(row('Viewer_1', 'hello', 0));
+    const messages = usercardMessages();
+    running.push(messages);
+    messages.start!(ctx(merge({ chat: { usercardMessages: true } })));
+    messages.message!(document.querySelector('[data-index]')!, { sender: '4242', login: 'viewer_1', text: 'hello', at: 0 });
+    document.body.insertAdjacentHTML('beforeend', CARD());
+    await tick(4);
+    const badge = document.querySelector('[data-cyextv-usercard] .cyextv-uc-badge')!;
+    expect(getComputedStyle(badge).display).toBe('inline-block');
+    expect(getComputedStyle(badge).verticalAlign).toBe('middle');
+  });
+
+  it('drops the last channel’s lines on a switch in a quiet chat, before Kick’s lookup, and keeps the new one’s', async () => {
+    history.replaceState(null, '', '/chan-a');
+    document.body.innerHTML = CHAT(row('Viewer_1', 'from a', 0));
+    const messages = usercardMessages();
+    running.push(messages);
+    let channel: { platform: 'kick'; id: string; login: string } | null = null;
+    messages.start!(ctx(merge({ chat: { usercardMessages: true } }), { channel: () => channel }));
+    messages.message!(document.querySelector('[data-index]')!, { sender: '4242', login: 'viewer_1', text: 'from a', at: 0 });
+    channel = { platform: 'kick', id: '1', login: 'chan-a' };
+    // Switched: no line comes, and the lookup still answers the last channel.
+    history.pushState(null, '', '/chan-b');
+    document.body.insertAdjacentHTML('beforeend', CARD());
+    await tick(4);
+    const section = () => document.querySelector('[data-cyextv-usercard]')!.textContent!;
+    expect(section()).not.toContain('from a');
+    document.querySelector('#user-identity')!.remove();
+    document.body.innerHTML = CHAT(row('Viewer_1', 'from b', 0) + row('Viewer_1', 'b again', 1));
+    const [first, second] = [...document.querySelectorAll('[data-index]')];
+    messages.message!(first!, { sender: '4242', login: 'viewer_1', text: 'from b', at: 0 });
+    channel = { platform: 'kick', id: '2', login: 'chan-b' };
+    messages.message!(second!, { sender: '4242', login: 'viewer_1', text: 'b again', at: 0 });
+    document.body.insertAdjacentHTML('beforeend', CARD());
+    await tick(4);
+    expect(section()).toContain('from b');
+    expect(section()).toContain('b again');
+    expect(section()).not.toContain('from a');
+  });
+
+  it('draws Kick’s own emotes in the history as pictures, by checked id', async () => {
+    document.body.innerHTML = CHAT(row('Viewer_1', `hi ${KEKW}  there ${KEKW.replace(/5747996/g, '12x')}`, 0));
+    const messages = usercardMessages();
+    running.push(messages);
+    messages.start!(ctx(merge({ chat: { usercardMessages: true } })));
+    messages.message!(document.querySelector('[data-index]')!, { sender: '4242', login: 'viewer_1', text: 'hi goldKEKW there goldKEKW', at: 0 });
+    document.body.insertAdjacentHTML('beforeend', CARD());
+    await tick(4);
+    const text = document.querySelector('[data-cyextv-usercard] .cyextv-uc-text')!;
+    const pics = [...text.querySelectorAll<HTMLImageElement>('img.cyextv-uc-emote')];
+    expect(pics.map((p) => p.src)).toEqual(['https://files.kick.com/emotes/5747996/fullsize']);
+    expect(pics[0]!.alt).toBe('goldKEKW');
+    // The one with a bad id stays a word.
+    expect([...text.childNodes].map((n) => (n.nodeName === 'IMG' ? '[img]' : n.textContent)).join('')).toBe('hi [img] there goldKEKW');
+  });
+});
+
 describe('copy buttons', () => {
   it('say Copied for a moment, then go back', () => {
     vi.useFakeTimers();

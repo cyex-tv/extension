@@ -175,6 +175,32 @@ describe('readableColors', () => {
   });
 });
 
+describe('readableColors on a theme switch', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    document.documentElement.className = '';
+  });
+
+  it('colours the names on screen again for the new background, without a new line', async () => {
+    document.head.innerHTML = '<style>[data-test-selector]{background-color:rgb(24,24,27)} .tw-root--theme-light [data-test-selector]{background-color:rgb(255,255,255)}</style>';
+    document.body.innerHTML = twitchList(twitchLine('a', '#0000ff'), twitchLine('b', '#ffff00'), twitchLine('c', '#0000ff'));
+    const f = readableColors();
+    f.start!(ctxFor(twitch, {}));
+    const names = twitch.messages(document).map((m) => (run(f, m), twitch.nameElement(m)!));
+    // The third name's colour is changed by the site itself.
+    names[2]!.style.color = 'rgb(0, 255, 0)';
+    vi.useFakeTimers();
+    document.documentElement.className = 'tw-root--theme-light';
+    await vi.advanceTimersByTimeAsync(200);
+    // Blue reads on white: its own colour is back. Yellow now needs darkening.
+    expect(names[0]!.style.color).toBe('rgb(0, 0, 255)');
+    for (const n of names) expect(contrast(parseColor(n.style.color)!, [255, 255, 255])).toBeGreaterThanOrEqual(4.5);
+    f.stop!();
+    expect(names[1]!.style.color).toBe('rgb(255, 255, 0)');
+    expect(names[2]!.style.color).toBe('rgb(0, 255, 0)');
+  });
+});
+
 describe('lineStyles', () => {
   it('builds css only for what is on', () => {
     expect(lineCss('.m', { alternate: false, separators: false, fontSize: 0 })).toBe('');
@@ -209,7 +235,7 @@ describe('lineStyles', () => {
     expect(f.enabled({ ...DEFAULTS, chat: { ...CHAT_DEFAULTS, alternate: false } })).toBe(false);
     expect(f.enabled({ ...DEFAULTS, chat: { ...CHAT_DEFAULTS, fontSize: 18 } })).toBe(true);
     f.start!(ctxFor(kick, { fontSize: 18 }));
-    expect(document.getElementById('cyextv-lineStyles')!.textContent).toContain('#chatroom-messages [data-index]{font-size:18px}');
+    expect(document.getElementById('cyextv-lineStyles')!.textContent).toContain('#chatroom-messages [data-index]{font-size:18px;--chatroom-font-size:18px}');
     f.stop!();
   });
 });

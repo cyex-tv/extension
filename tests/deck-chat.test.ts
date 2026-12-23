@@ -330,6 +330,23 @@ describe('pause chat', () => {
     f.stop!();
   });
 
+  it('does not hold chat for the mouse events a tap makes, and still does for a mouse', () => {
+    const f = chatPause();
+    f.start!(fctx());
+    const name = chatList().firstElementChild!;
+    const pointer = (type: string, pointerType: string) =>
+      name.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true }), { pointerType }));
+    pointer('pointerover', 'touch');
+    pointer('pointerdown', 'touch');
+    over(name);
+    name.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
+    pointer('pointermove', 'mouse');
+    over(name);
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(true);
+    f.stop!();
+  });
+
   it('words the pill', () => {
     expect(pausedText(0)).toBe('Chat paused');
     expect(pausedText(1)).toBe('1 new message');

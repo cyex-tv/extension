@@ -624,6 +624,33 @@ describe('line looks', () => {
     expect(native.isConnected).toBe(true);
   });
 
+  it('takes the reply button out of the line’s flow, so it never wraps onto a line of its own', () => {
+    for (const site of [twitch, kick]) {
+      document.head.innerHTML = '';
+      const f = inlineReply();
+      f.start!(ctx(site));
+      const sheet = document.head.querySelector('style')!.textContent!;
+      const button = `${site.messageSelector} button[data-cyextv-reply-action]`;
+      const [pointer, touch] = sheet.split('@media(hover:none){') as [string, string];
+      expect(pointer).toContain(`${button}{position:absolute;inset-inline-end:12px`);
+      expect(touch).not.toContain('position:static');
+      const text = site === kick ? ' > div:not(.cyextv-context)' : '';
+      expect(touch).toContain(`${site.messageSelector}:has(button[data-cyextv-reply-action])${text}{padding-inline-end:40px}`);
+      f.stop!();
+    }
+  });
+
+  it('positions the Twitch line only when the site has not, on an opaque ground for each theme', () => {
+    const f = inlineReply();
+    f.start!(ctx(twitch));
+    const sheet = document.head.querySelector('style')!.textContent!;
+    expect(sheet).toContain(`@layer base{:where(${twitch.messageSelector}:has(button[data-cyextv-reply-action])){position:relative}}`);
+    expect(sheet).toContain('background:rgb(52,52,60)');
+    expect(sheet).toContain(`.tw-root--theme-light ${twitch.messageSelector} button[data-cyextv-reply-action]{background:rgb(228,228,229)}`);
+    expect(sheet).toContain('button[data-cyextv-reply-action]:hover{background:color-mix(in srgb,currentColor 14%,rgb(52,52,60))}');
+    f.stop!();
+  });
+
   it('reads emotes as typed without including line controls', () => {
     const body = document.createElement('span');
     body.innerHTML = `hi <span class="${EMOTE_CLASS}" data-text="KEKW"><img alt="x"></span><span data-cyextv>tag</span>`;

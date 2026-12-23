@@ -98,6 +98,8 @@ export function chatPause(): Feature {
   let stillTimer: ReturnType<typeof setTimeout> | null = null;
   /** The pill was clicked: hover doesn't pause again until the pointer leaves chat. */
   let hoverOff = false;
+  /** The last pointer was a finger or pen: its stand-in mouse events aren't hovering. */
+  let touch = false;
   let style: HTMLStyleElement | null = null;
 
   const now = () => ctx?.now() ?? Date.now();
@@ -317,6 +319,8 @@ export function chatPause(): Feature {
   const onOver = (e: Event) => {
     if (!ctx?.settings.chat.pauseOnHover) return;
     const over = inChat(e.target);
+    // A tap on a name must not hold chat until the next tap elsewhere.
+    if (over && touch) return;
     if (!over) {
       hoverOff = false;
       if (stillTimer) clearTimeout(stillTimer);
@@ -341,6 +345,12 @@ export function chatPause(): Feature {
     if (!e.relatedTarget) onOver({ target: null } as unknown as Event);
   };
 
+  const onPointer = (e: Event) => {
+    // A pen that hovers reports moves too, but a lifted one never leaves: treated as touch.
+    const type = (e as PointerEvent).pointerType;
+    if (type) touch = type !== 'mouse';
+  };
+
   // Holding a key.
   const keyName = () => (ctx && ctx.settings.chat.pauseKey !== 'none' ? KEY_NAMES[ctx.settings.chat.pauseKey] : null);
   const onKey = (e: KeyboardEvent) => {
@@ -356,6 +366,9 @@ export function chatPause(): Feature {
       ctx = c;
       current = { set };
       hoverOff = false;
+      touch = false;
+      // Capture: the pointer's kind is known before the mouse events that follow it.
+      for (const t of ['pointerover', 'pointerdown', 'pointermove']) c.doc.addEventListener(t, onPointer, { capture: true, passive: true });
       c.doc.addEventListener('click', nativeClick, true);
       c.doc.addEventListener('wheel', cancelResume, {capture:true, passive:true});
       style = c.doc.createElement('style');
@@ -393,6 +406,7 @@ export function chatPause(): Feature {
       if (stillTimer) clearTimeout(stillTimer);
       stillTimer = null;
       if (c) {
+        for (const t of ['pointerover', 'pointerdown', 'pointermove']) c.doc.removeEventListener(t, onPointer, true);
         c.doc.removeEventListener('mousemove', onOver);
         c.doc.removeEventListener('mouseover', onOver);
         c.doc.removeEventListener('mouseout', onLeave);
