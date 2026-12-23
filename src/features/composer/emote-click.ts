@@ -51,6 +51,8 @@ export function emoteClick(): Feature {
   let anchor: HTMLElement | null = null;
   /** Where focus was when the card opened (the message box, say): it goes back there on close. */
   let returnTo: HTMLElement | null = null;
+  /** Focus at the last mouse press: the browser blurs the message box before the click lands. */
+  let pressedFrom: { from: HTMLElement; target: Node } | null = null;
   function close() {
     // Only when focus is still ours: a click elsewhere has put it where it belongs already.
     const active = card?.ownerDocument.activeElement;
@@ -75,7 +77,7 @@ export function emoteClick(): Feature {
     if (!clip) return toast('Clipboard unavailable');
     void clip.writeText(name).then(() => toast('Copied ' + label), () => toast('Copy failed'));
   }
-  function show(c: FeatureContext, target: HTMLElement, name: string, own?: Own) {
+  function show(c: FeatureContext, target: HTMLElement, name: string, own?: Own, from?: HTMLElement | null) {
     const { doc, site } = c;
     doc.querySelector('.cyextv-tip[role="tooltip"]')?.remove();
     const panel = doc.createElement('div');
@@ -152,7 +154,8 @@ export function emoteClick(): Feature {
     }
     anchor = target;
     if (!card) {
-      const active = doc.activeElement;
+      // A mouse open: where focus was before the press (gone if it was in a card just closed).
+      const active = from?.isConnected ? from : doc.activeElement;
       returnTo = active instanceof HTMLElement && active !== doc.body ? active : null;
     }
     card = panel;
@@ -167,6 +170,9 @@ export function emoteClick(): Feature {
     if (card && e.key === 'Escape') { e.stopPropagation(); close(); }
   }
   const onClick = (e: MouseEvent) => {
+    // Only the press that led to this click counts (the click lands on it or an ancestor).
+    const pressed = pressedFrom && e.target instanceof Node && e.target.contains(pressedFrom.target) ? pressedFrom.from : null;
+    pressedFrom = null;
     if (!ctx || e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey) return;
 
     if (card?.contains(e.target as Node)) return;
@@ -207,7 +213,7 @@ export function emoteClick(): Feature {
     const mode = ctx.settings.chat.emoteClick;
     if (mode === 'insert') insert(name);
     else if (mode === 'copy') copy(name);
-    else if (mode === 'card') show(ctx, target, name, own);
+    else if (mode === 'card') show(ctx, target, name, own, pressed);
   };
 
   // Keyboard: emotes are never Tab stops (a busy chat has hundreds). Only the line that has focus
@@ -244,10 +250,15 @@ export function emoteClick(): Feature {
   };
   // A mouse press never focuses an emote: clicking stays as it was.
   const onPress = (e: MouseEvent) => {
+    // Capture phase, before the press moves focus.
+    const active = ctx?.doc.activeElement;
+    pressedFrom = active instanceof HTMLElement && active !== ctx?.doc.body && e.target instanceof Node ? { from: active, target: e.target } : null;
     const el = e.target instanceof Element ? e.target.closest(`[${KEY}]`) : null;
     if (el) unmark(el);
   };
   const onKey = (e: KeyboardEvent) => {
+    // A key's click (Enter on an emote) is not the mouse's.
+    pressedFrom = null;
     const at = e.target;
     if (!ctx || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !(at instanceof HTMLElement)) return;
     const press = e.key === 'Enter' || e.key === ' ';
@@ -325,6 +336,7 @@ ${c.site.nativeEmote && c.settings.chat.emoteClick === 'card' ? `${c.site.messag
       ctx?.doc.removeEventListener('mousedown', onPress, true);
       ctx?.doc.querySelectorAll(`[${KEY}]`).forEach(unmark);
       walkedFrom = null;
+      pressedFrom = null;
       ctx?.doc.getElementById(TOAST_ID)?.remove();
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = null;

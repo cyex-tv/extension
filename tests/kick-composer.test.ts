@@ -99,6 +99,11 @@ describe('the card of Kick’s own emotes', () => {
     page(message(0, 'viewer1'));
     start(emoteClick(), context(site));
     input().focus();
+    // As in a browser: pressing a non-focusable emote blurs the message box before the click.
+    const img = q('#chatroom-messages img');
+    img.addEventListener('mousedown', () => input().blur(), { once: true });
+    img.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(document.body);
     click();
     expect(card()!.contains(document.activeElement)).toBe(true);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
