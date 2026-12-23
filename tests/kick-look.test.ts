@@ -4,7 +4,7 @@ import { readSiteTime } from '../src/features/looks/timestamps';
 // layout, corners and accent, 7TV badges and presence, highlights and mentions, the pin, and the
 // lighter observers. Fixtures are Kick's markup as captured live (tests/site-fixtures.ts).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { App } from '../src/content/app';
+import { App, later } from '../src/content/app';
 import { EmoteIndex } from '../src/chat/index';
 import { DEFAULT_ORDER } from '../src/providers';
 import { DEFAULTS, type Settings, compact, merge } from '../src/settings';
@@ -308,7 +308,8 @@ describe('badges in Kick’s badge row', () => {
 
 describe('the app on Kick’s chat', () => {
   const flush = async () => {
-    for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
+    // The app's own frames, queued after its work, so this can't end before the app has drawn.
+    for (let i = 0; i < 3; i++) await new Promise<void>((r) => later(document, r));
   };
 
   it('makes no badge row on a Kick line unless there is a badge of ours for it, and removes made rows on stop', async () => {
