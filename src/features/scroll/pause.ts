@@ -174,7 +174,11 @@ export function chatPause(): Feature {
       b.title = 'Back to live chat';
       b.addEventListener('click', (e) => {
         e.preventDefault();
+        // A keyboard press (Enter, Space) has no click count. The pill goes away with the resume,
+        // so its focus is handed on; a mouse click leaves focus to the browser.
+        const byKey = e.detail === 0 && ctx?.doc.activeElement === b;
         resume(true);
+        if (byKey) handFocus();
       });
       pill.append(b);
     }
@@ -289,6 +293,23 @@ export function chatPause(): Feature {
       resumeFrame = 0;
       if (!pinned && target.isConnected) target.scrollTop = target.scrollHeight;
     }) ?? 0;
+  };
+  /** The message box, else the chat's scroller, so focus doesn't fall to the page's body. */
+  const handFocus = () => {
+    if (!ctx) return;
+    const doc = ctx.doc;
+    const input = ctx.site.chatInput(doc);
+    input?.focus({ preventScroll: true });
+    // No box, or one that won't take focus (hidden, disabled).
+    if (input && doc.activeElement === input) return;
+    const scroller = ctx.site.chatScroller?.(doc);
+    if (!scroller) return;
+    if (!scroller.hasAttribute('tabindex')) {
+      // Focusable only while it holds focus: the site's element is left as it was.
+      scroller.setAttribute('tabindex', '-1');
+      scroller.addEventListener('blur', () => scroller.removeAttribute('tabindex'), { once: true });
+    }
+    scroller.focus({ preventScroll: true });
   };
   const nativeClick = (e: Event) => {
     if (e.isTrusted && e.target instanceof Element && e.target.closest('[data-cx-scroll-notice],[data-a-target="chat-paused-footer"],.chat-paused-footer')) resume(false);

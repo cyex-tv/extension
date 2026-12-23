@@ -229,6 +229,31 @@ describe('pause chat', () => {
     f.stop!();
   });
 
+  it('hands focus on after a keyboard resume: the message box, else the scroller; not after a mouse click', () => {
+    const input = document.createElement('textarea');
+    input.dataset.aTarget = 'chat-input';
+    document.body.append(input);
+    const f = chatPause();
+    f.start!(fctx());
+    const press = (detail: number) => {
+      leave();
+      over(chatList().firstElementChild!);
+      const pill = document.querySelector<HTMLButtonElement>('.cyextv-paused button')!;
+      pill.focus();
+      pill.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    };
+    press(1);
+    expect(document.activeElement).toBe(document.body);
+    press(0);
+    expect(document.activeElement).toBe(input);
+    input.remove();
+    press(0);
+    expect(document.activeElement).toBe(box);
+    box.blur();
+    expect(box.hasAttribute('tabindex')).toBe(false);
+    f.stop!();
+  });
+
   it('leaves your own scrolling alone, and doesn’t jump back after it', () => {
     clock = 1_000_000;
     const f = chatPause();
@@ -942,5 +967,32 @@ describe('defaults as cyex deck', () => {
     expect(kick.siteTime!(m)!.textContent).toBe('02:06 AM');
     m.querySelector('span')!.textContent = 'not a time';
     expect(kick.siteTime!(m)).toBeNull();
+  });
+});
+
+describe('Esc in the card’s note fields', () => {
+  it('saves what was typed and lets the card’s own Esc handling see it', async () => {
+    const store = new NotesStore();
+    const card = buildNotes(document, 'twitch', 'nora', store);
+    document.body.append(card);
+    const seen = vi.fn();
+    document.body.addEventListener('keydown', seen);
+    const press = (el: Element, key: string, isComposing = false) =>
+      el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, isComposing }));
+    for (const [selector, field] of [['textarea', 'note'], ['input[type="text"]', 'nick']] as const) {
+      const el = card.querySelector<HTMLInputElement>(selector)!;
+      el.value = `typed ${field}`;
+      el.dispatchEvent(new Event('input'));
+      press(el, 'a');
+      press(el, 'Escape', true);
+      expect(seen).not.toHaveBeenCalled();
+      press(el, 'Escape');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(seen).toHaveBeenCalledTimes(1);
+      expect(store.get('twitch', 'nora')?.[field]).toBe(`typed ${field}`);
+      seen.mockClear();
+    }
+    document.body.removeEventListener('keydown', seen);
+    card.remove();
   });
 });
