@@ -78,7 +78,7 @@ const HOOKS: HookDef[] = [
   { key: 'sendButton', label: 'Send button', hint: 'The mod tools send their commands through the message box; this is the fallback.', run: (s, d) => ({ count: one(s.sendButton(d)) }) },
   { key: 'deletedNotice', label: 'Deleted message notice', hint: 'Only on a message a mod removed.', run: (s, d, m) => perMessage((x) => s.deletedNotice(x))(s, d, m) },
   { key: 'claimButton', label: 'Bonus points claim button', hint: 'Only while a bonus is ready to claim.', run: (s, d) => (s.platform === 'kick' ? { count: 0, unused: true } : { count: one(s.claimButton(d)) }) },
-  { key: 'userCard', label: 'User card', hint: 'Only while a chatter’s card is open.', run: (s, d) => ({ count: one(s.userCard(d)) }) },
+  { key: 'userCard', label: 'Usercard', hint: 'Only while a chatter’s card is open.', run: (s, d) => ({ count: one(s.userCard(d)) }) },
 ];
 
 /** The page features' parts (player, side bar, drops, streamer mode, chat replay): label and why it can be missing. */
@@ -95,7 +95,7 @@ export const PAGE_HOOKS: Record<PagePart, { label: string; hint: string }> = {
   liveNow: { label: 'Live indicator', hint: 'Only on a channel that is live.' },
   dropClaim: { label: 'Drop claim button', hint: 'Only while a finished drop waits to be claimed.' },
   whispers: { label: 'Whispers', hint: 'The whisper button (signed in) and open whisper windows.' },
-  avatars: { label: 'Avatars', hint: 'In the side bar, and on an open user card.' },
+  avatars: { label: 'Avatars', hint: 'In the side bar, and on an open usercard.' },
   replayList: { label: 'Chat replay', hint: 'Only beside a past broadcast or a clip.' },
 };
 

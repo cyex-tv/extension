@@ -299,7 +299,7 @@ describe('the dialog', () => {
     const box = shadow().querySelector<HTMLInputElement>('#search')!;
     box.value = 'sidebar';
     box.dispatchEvent(new Event('input'));
-    expect([...shadow().querySelectorAll('#page .sub-head h2')].map((h) => h.textContent)).toEqual(['Twitch', 'Kick']);
+    expect([...shadow().querySelectorAll('#page .sub-head h2')].map((h) => h.textContent)).toEqual(['Notifications', 'Twitch', 'Kick', 'Streamer mode']);
     expect(shadow().querySelectorAll('#page .switch').length).toBeGreaterThan(3);
     closeMenu();
   });
@@ -364,7 +364,7 @@ describe('scroll-spy', () => {
     expect(marked()).toBe('Channel and chat');
     menu.content.scrollTop = 395;
     menu.spy();
-    expect(marked()).toBe('Sidebar');
+    expect(marked()).toBe('Side bar');
     // A click in the rail scrolls there (at once, with reduced motion) and marks it.
     menu.element.querySelector<HTMLButtonElement>('[data-fk="nav:twitch/player"]')!.click();
     expect(menu.content.scrollTop).toBe(2000);

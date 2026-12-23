@@ -103,7 +103,7 @@ export const KNOBS: Record<string, Knob> = Object.fromEntries(
       {
         id: 'repeats',
         label: 'Repeated messages',
-        hint: 'One message from several chatters within 20 seconds. Count folds them into the first with a “×3”.',
+        hint: 'One message from several chatters within 20s. Count folds them into the first with a “×3”.',
         options: [
           ['off', 'Off'],
           ['count', 'Count'],

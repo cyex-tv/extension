@@ -2,6 +2,7 @@
 // menu in the page's dialog (a shadow root) and the options page, so nothing here reaches for
 // `document.querySelector`; what an item needs comes in through `ItemCtx`.
 import type { HiddenEmotesStore } from '../features/cleanup/hide-emote';
+import { formatDuration } from '../features/moderation/commands';
 import { regexProblem } from '../features/highlights/match';
 import { COMMAND_BODY_MAX, COMMANDS_MAX, type LocalLists, QUICK_LENGTH, QUICK_MAX } from '../features/composer/lists';
 import { NICK_MAX, NOTE_MAX, type NotesStore, splitNoteKey } from '../features/people/notes';
@@ -10,9 +11,9 @@ import { type Item, type RuleField, getPath, setPath } from '../options/schema';
 import { ext } from '../ext';
 import type { PermissionAnswer } from '../permissions';
 import { type PermissionKey, LOGS_GRANTED, addedFor, hasFor, needsPermission, releaseUnused, requestFor } from '../permissions';
-import { COSMETIC_LABEL, PROVIDER_LABEL, move, setCosmetics, setEmotes } from '../popup/model';
+import { COSMETIC_LABEL, PROVIDER_LABEL, channelEntry, move, setCosmetics, setEmotes } from '../popup/model';
 import type { ProviderId } from '../providers/types';
-import { DEFAULTS, type Settings, merge } from '../settings';
+import { DEFAULTS, type Settings, merge, parseDuration } from '../settings';
 import type { Patch } from '../ui/saver';
 import { ICON, el, icon, input as inputEl, segmented, toggle } from '../ui/dom';
 import { compatItem } from './compat';
@@ -148,19 +149,24 @@ function withPermissionNote(ctx: ItemCtx, key: string, node: HTMLElement): HTMLE
         port1.close();
         if (frame.isConnected) finish(event.data === true);
       };
-      const dark = frame.closest('.cx')?.getAttribute('data-theme') !== 'light';
-      frame.contentWindow.postMessage({ token, dark }, ext().runtime.getURL(''), [port2]);
+      const cx = frame.closest('.cx');
+      const dark = cx?.getAttribute('data-theme') !== 'light';
+      const sharp = cx?.getAttribute('data-corners') === 'sharp';
+      frame.contentWindow.postMessage({ token, dark, sharp }, ext().runtime.getURL(''), [port2]);
     };
     note.append(frame);
   }
   return el('div', { className: 'perm' }, node, note);
 }
 
-/** Adds an entry to a list setting; says so when the list is full or already has it. */
-function addTo(ctx: ItemCtx, key: string, current: unknown[], entry: unknown, what: string) {
-  const grown = getPath(merge(setPath(ctx.settings(), key, [...current, entry])), key) as unknown[];
-  if (grown.length <= current.length) return void ctx.toast(`Not added: the list of ${what} is full, or already has it.`);
-  void set(ctx, key, [...current, entry]);
+/** Adds an entry to a list setting; says why when it can't. */
+function addTo(ctx: ItemCtx, key: string, current: unknown[], entry: unknown, typed: string) {
+  const kept = (list: unknown[]) => getPath(merge(setPath(ctx.settings(), key, list)), key) as unknown[];
+  if (kept([...current, entry]).length > current.length) return void set(ctx, key, [...current, entry]);
+  const have = new Set(current.map((x) => JSON.stringify(x)));
+  if (kept([entry, ...current]).some((x) => !have.has(JSON.stringify(x)))) return void ctx.toast('The list is full. Remove one first.');
+  const alone = kept([entry]);
+  ctx.toast(alone.length === 1 && have.has(JSON.stringify(alone[0])) ? `“${typed}” is already in the list.` : `Not added: “${typed}” doesn’t fit this list.`);
 }
 
 // --- Small parts -------------------------------------------------------------------------------
@@ -204,13 +210,23 @@ function namesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'names' }>): HTMLEl
   if (item.hint) head.append(el('span', { className: 'hint' }, item.hint));
   wrap.append(head);
   const chips = el('div', { className: 'chips' });
-  for (const n of list) chips.append(el('span', { className: 'chip' }, n, removeButton(`Remove ${n}`, () => set(ctx, item.key, list.filter((x) => x !== n)))));
+  for (const n of list) {
+    const shown = item.durations ? lengthText(Number(n), item.durations) : n;
+    chips.append(el('span', { className: 'chip' }, shown, removeButton(`Remove ${shown}`, () => set(ctx, item.key, list.filter((x) => x !== n)))));
+  }
   const add = textInput(
     '',
     item.placeholder,
     (v) => {
-      const value = item.raw ? v.trim().toLowerCase() : v;
-      if (value) addTo(ctx, item.key, list, value, item.label.toLowerCase());
+      const typed = v.trim();
+      let value: unknown = item.raw ? typed.toLowerCase() : v;
+      if (!typed) return;
+      if (item.channels) {
+        value = channelEntry(typed);
+        if (!value) return ctx.toast('Type a channel name, twitch:name, kick:name or its address.');
+      }
+      if (item.durations === 's') value = parseDuration(typed.replace(/\s+/g, '')) ?? value;
+      addTo(ctx, item.key, list, value, typed);
     },
     `Add to ${item.label}`,
   );
@@ -218,8 +234,10 @@ function namesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'names' }>): HTMLEl
   return wrap;
 }
 
-function ruleControl(f: RuleField, rule: Record<string, unknown>, onchange: (v: unknown) => void): HTMLElement {
+/** `where` tells one row's controls from the next row's, for screen readers. */
+function ruleControl(f: RuleField, rule: Record<string, unknown>, onchange: (v: unknown) => void, where?: string): HTMLElement {
   const current = getPath(rule, f.key);
+  const name = where ? `${f.label}, ${where}` : f.label;
   if (f.kind === 'choice') {
     const select = document.createElement('select');
     select.className = 'input select';
@@ -230,18 +248,19 @@ function ruleControl(f: RuleField, rule: Record<string, unknown>, onchange: (v: 
       select.append(o);
     }
     select.value = typeof current === 'string' ? current : '';
-    select.setAttribute('aria-label', f.label);
+    select.setAttribute('aria-label', name);
     if (f.hint) select.title = f.hint;
     select.addEventListener('change', () => onchange(select.value));
     return el('label', { className: 'check' }, f.label, select);
   }
   if (f.kind === 'list') {
-    const t = textInput(Array.isArray(current) ? current.join(', ') : '', f.placeholder ?? '', (v) => onchange(v.split(/[\s,]+/).filter(Boolean)), f.label);
+    const t = textInput(Array.isArray(current) ? current.join(', ') : '', f.placeholder ?? '', (v) => onchange(v.split(/[\s,]+/).filter(Boolean)), name);
     if (f.hint) t.title = f.hint;
     return t;
   }
   if (f.kind === 'bool') {
-    const input = inputEl({ type: 'checkbox', checked: current === true });
+    const input = inputEl({ type: 'checkbox', className: 'box', checked: current === true });
+    input.setAttribute('aria-label', name);
     input.addEventListener('change', () => onchange(input.checked));
     const l = el('label', { className: 'check' }, input, f.label);
     if (f.hint) l.title = f.hint;
@@ -249,16 +268,16 @@ function ruleControl(f: RuleField, rule: Record<string, unknown>, onchange: (v: 
   }
   if (f.kind === 'color') {
     const value = typeof current === 'string' ? current : '';
-    // An unset swatch needs some colour to show; it is drawn faded and isn't stored.
-    const input = inputEl({ type: 'color', value: value || '#ff6b6b', className: value ? 'swatch' : 'swatch unset' });
-    input.setAttribute('aria-label', f.label);
+    // An unset swatch shows the default color, faded; it isn't stored.
+    const input = inputEl({ type: 'color', value: value || (f.fallback ?? '#ff6b6b'), className: value ? 'swatch' : 'swatch unset' });
+    input.setAttribute('aria-label', name);
     input.title = f.hint ?? f.label;
     input.addEventListener('change', () => onchange(input.value));
     const parts: Node[] = [input];
-    if (value) parts.push(removeButton('Default color', () => onchange('')));
+    if (value) parts.push(removeButton(where ? `Default color, ${where}` : 'Default color', () => onchange('')));
     return el('span', { className: 'colour' }, ...parts);
   }
-  const t = textInput(String(current ?? ''), f.placeholder ?? '', (v) => onchange(v), f.label);
+  const t = textInput(String(current ?? ''), f.placeholder ?? '', (v) => onchange(v), name);
   if (f.hint) t.title = f.hint;
   return t;
 }
@@ -277,7 +296,7 @@ const setCount = (fields: RuleField[], rule: Record<string, unknown>) =>
 function flagsItem(ctx: ItemCtx, item: Extract<Item, { kind: 'flags' }>): HTMLElement {
   const obj = (getPath(ctx.settings(), item.key) as Record<string, unknown>) ?? {};
   const row = el('span', { className: 'flags' });
-  for (const f of item.fields) row.append(ruleControl(f, obj, (v) => void set(ctx, `${item.key}.${f.key}`, v)));
+  for (const f of item.fields) row.append(ruleControl(f, obj, (v) => void set(ctx, `${item.key}.${f.key}`, v), item.label));
   return field(item.label, item.hint, row);
 }
 
@@ -295,7 +314,7 @@ function rulesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'rules' }>): HTMLEl
         const problem = changed.regex === true && pattern !== null ? regexProblem(pattern) : null;
         if (problem) return ctx.refuse({ key: item.key, index: i, text: problem });
         void set(ctx, item.key, rules.map((r, j) => (j === i ? changed : r)));
-      });
+      }, `${item.label} rule ${i + 1}`);
       if (!f.group) {
         row.append(control);
         continue;
@@ -316,7 +335,8 @@ function rulesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'rules' }>): HTMLEl
       }
       box.append(control);
     }
-    row.append(removeButton('Remove rule', () => set(ctx, item.key, rules.filter((_, j) => j !== i))));
+    const what = String(rule[item.fields[0]!.key] ?? '');
+    row.append(removeButton(`Remove ${item.label} rule ${i + 1}${what ? `: ${what}` : ''}`, () => set(ctx, item.key, rules.filter((_, j) => j !== i))));
     wrap.append(row);
     const stored = rule.regex === true && typeof rule.pattern === 'string' ? regexProblem(rule.pattern) : null;
     const shown = ctx.ruleError?.key === item.key && ctx.ruleError.index === i ? ctx.ruleError.text : stored ? `Not used: ${stored}` : null;
@@ -325,7 +345,7 @@ function rulesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'rules' }>): HTMLEl
   // A new rule needs its pattern first: the field adds it once something is typed.
   const first = item.fields[0]!;
   const add = el('div', { className: 'rule new' });
-  add.append(textInput('', `Add: ${first.placeholder ?? first.label}`, (v) => v.trim() && addTo(ctx, item.key, rules, { ...item.blank, [first.key]: v.trim() }, item.label.toLowerCase()), `Add ${item.label}`));
+  add.append(textInput('', `Add: ${first.placeholder ?? first.label}`, (v) => v.trim() && addTo(ctx, item.key, rules, { ...item.blank, [first.key]: v.trim() }, v.trim()), `Add ${item.label}`));
   wrap.append(add);
   return wrap;
 }
@@ -363,7 +383,7 @@ const PLATFORM_NAME = { twitch: 'Twitch', kick: 'Kick' } as const;
 function notesItem(ctx: ItemCtx): HTMLElement {
   const { notes } = ctx;
   const all = Object.entries(notes.all()).sort(([a], [b]) => a.localeCompare(b));
-  if (!all.length) return el('p', { className: 'hint block' }, 'None yet. Open someone’s user card in chat to add a nickname or a note.');
+  if (!all.length) return el('p', { className: 'hint block' }, 'None yet. Open someone’s usercard in chat to add a nickname or a note.');
   const wrap = el('div', { className: 'rules' });
   for (const [key, entry] of all) {
     const who = splitNoteKey(key);
@@ -377,7 +397,7 @@ function notesItem(ctx: ItemCtx): HTMLElement {
     nick.maxLength = NICK_MAX;
     const note = textInput(entry.note, 'Note', (v) => void notes.set(platform, login, { ...now(), note: v }), `Note for ${name}`);
     note.maxLength = NOTE_MAX;
-    const color = ruleControl({ key: 'color', label: `Name colour for ${name}`, kind: 'color', hint: 'Your colour for their name. Empty: theirs.' }, { color: entry.color ?? '' }, (v) => void notes.set(platform, login, { ...now(), color: String(v) }));
+    const color = ruleControl({ key: 'color', label: `Name color for ${name}`, kind: 'color', hint: 'Your color for their name. Empty: theirs.' }, { color: entry.color ?? '' }, (v) => void notes.set(platform, login, { ...now(), color: String(v) }));
     row.append(
       el('span', { className: 'login' }, login, el('span', { className: 'hint' }, PLATFORM_NAME[platform])),
       nick,
@@ -482,11 +502,14 @@ function shortcutsItem(item: Extract<Item, { kind: 'shortcuts' }>): HTMLElement 
   return dl;
 }
 
+const BACKED_UP = 'your settings, nicknames, notes, hidden emotes, quick replies, custom commands and names for emotes';
+
 let resetArmed: ReturnType<typeof setTimeout> | null = null;
 function backupItem(ctx: ItemCtx): HTMLElement {
   const { notes, hidden, doc } = ctx;
   const exportButton = button('Export', 'btn', () => {
-    const file = backupFile(ctx.settings(), notes.all(), new Date(), hidden.list());
+    const lists = ctx.lists && { quickReplies: ctx.lists.quickReplies.list(), commands: ctx.lists.commands.list(), aliases: ctx.lists.aliases.list() };
+    const file = backupFile(ctx.settings(), notes.all(), new Date(), hidden.list(), lists);
     const url = URL.createObjectURL(new Blob([file.text], { type: 'application/json' }));
     const a = el('a', { href: url, download: file.name });
     (doc.body ?? doc.documentElement).append(a);
@@ -511,27 +534,38 @@ function backupItem(ctx: ItemCtx): HTMLElement {
     const before = ctx.settings();
     const beforeNotes = notes.all();
     const beforeHidden = hidden.list();
+    const lists = ctx.lists;
+    const listsBefore = lists && { quickReplies: lists.quickReplies.list(), commands: lists.commands.list(), aliases: lists.aliases.list() };
+    const setLists = async (next: Extract<Imported, { ok: true }>['lists']) => {
+      if (!lists) return;
+      if (next.quickReplies) await lists.quickReplies.set(next.quickReplies);
+      if (next.commands) await lists.commands.set(next.commands);
+      if (next.aliases) await lists.aliases.set(next.aliases);
+    };
     // Settings first: when they don't save, nothing else is touched (no half import).
     if (!(await ctx.apply(() => merge(result.settings)))) return;
     if (result.notes) await notes.setAll(result.notes);
     if (result.hidden) await hidden.set(result.hidden);
+    void setLists(result.lists);
     ctx.toast(result.regexOff ? `Imported. ${regexNotice(result.regexOff)}` : 'Imported.', () => {
       void notes.setAll(beforeNotes);
       void hidden.set(beforeHidden);
+      if (listsBefore) void setLists(listsBefore);
       void ctx.apply(() => before);
     });
   }
   picker.addEventListener('change', async () => {
     const f = picker.files?.[0];
     if (!f) return;
+    // A file that can't be read leaves nothing armed.
+    disarm();
     const result = readBackup(await f.text());
     picker.value = '';
     if (!result.ok) return ctx.toast(result.error);
-    disarm();
     pending = result;
     importButton.textContent = 'Click again to replace';
     importArmed = setTimeout(disarm, 8000);
-    ctx.toast('Ready to import. This replaces your settings, nicknames, notes and hidden emotes with the file’s. Click Import again to go on.');
+    ctx.toast(`Ready to import. This replaces ${BACKED_UP} with the file’s. Click Import again to go on.`);
   });
   const importButton = button('Import', 'btn', () => {
     if (!pending) return picker.click();
@@ -558,8 +592,8 @@ function backupItem(ctx: ItemCtx): HTMLElement {
     'div',
     { className: 'panel' },
     field('Export', 'Downloads a .json file.', exportButton),
-    field('Import', 'Replaces your settings, nicknames, notes and hidden emotes with the file’s.', el('span', {}, importButton, picker)),
-    field('Reset everything', 'Every setting back to its default. Nicknames and notes stay.', reset),
+    field('Import', `Replaces ${BACKED_UP} with the file’s.`, el('span', {}, importButton, picker)),
+    field('Reset everything', 'Every setting back to its default. Nicknames, notes and your lists stay.', reset),
   );
 }
 
@@ -567,6 +601,18 @@ function backupItem(ctx: ItemCtx): HTMLElement {
 export function pageLink(ctx: ItemCtx, href: string, text: string, className = 'btn'): HTMLElement {
   if (ctx.openPage) return button(text, className, () => ctx.openPage!(href));
   return el('a', { className, href, target: '_blank', rel: 'noreferrer' }, text);
+}
+
+/** A stored length as people read it; followers-only counts in minutes, where 0 is anyone. */
+const lengthText = (n: number, unit: 's' | 'min') => (unit === 's' ? formatDuration(n) : n ? formatDuration(n * 60) : 'Any follower');
+
+/** What a number field takes, said under its hint. */
+function rangeText(item: Extract<Item, { kind: 'number' }>): string {
+  // Where empty stands for 0, the range starts at 1.
+  const min = item.zero && item.min === 0 ? 1 : item.min;
+  if (item.unit === 's') return `${formatDuration(min)} to ${formatDuration(item.max)}.`;
+  const n = (x: number) => x.toLocaleString('de-DE');
+  return `${n(min)} to ${n(item.max)}${item.unit === '%' ? '' : ' '}${item.unit}.`;
 }
 
 /** Past this many options, or this many letters in them, a choice is a list to pick from: a row of buttons would be wider than the page. */
@@ -605,10 +651,23 @@ export function itemNode(ctx: ItemCtx, item: Item): HTMLElement {
       return withPermissionNote(ctx, item.key, field(item.label, item.hint, choiceControl(item.label, item.options, String(getPath(s, item.key)), (v) => setGuarded(ctx, item.key, v))));
     case 'number': {
       const value = Number(getPath(s, item.key)) || 0;
+      const hint = [item.hint, rangeText(item)].filter(Boolean).join(' ');
+      if (item.unit === 's') {
+        const shown = value || !item.zero ? formatDuration(value) : '';
+        const t = textInput(shown, item.zero ?? '', (v) => {
+          const typed = v.replace(/\s+/g, '');
+          const next = typed ? parseDuration(typed) : item.zero ? 0 : null;
+          if (next !== null) return void set(ctx, item.key, next);
+          t.value = shown;
+          ctx.toast('Type a length like 10s, 5m, 1h or 1d.');
+        }, item.label);
+        t.className = 'input num';
+        return field(item.label, hint, t);
+      }
       const input = inputEl({ type: 'number', min: String(item.min), max: String(item.max), value: value || !item.zero ? String(value) : '', placeholder: item.zero ?? '', className: 'input num' });
       input.setAttribute('aria-label', item.label);
       input.addEventListener('change', () => set(ctx, item.key, input.value === '' ? 0 : Number(input.value)));
-      return field(item.label, item.hint, el('span', { className: 'unit' }, input, item.unit));
+      return field(item.label, hint, el('span', { className: 'unit' }, input, item.unit));
     }
     case 'names':
       return namesItem(ctx, item);

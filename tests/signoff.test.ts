@@ -284,13 +284,13 @@ describe('notes', () => {
     expect(readNotes({ lumen_fox: { nick: 'old', note: '' }, 'twitch:lumen_fox': { nick: 'new', note: '' } })['twitch:lumen_fox']!.nick).toBe('new');
   });
 
-  it('backups write platform keys (version 2) and read version 1 files as Twitch', () => {
+  it('backups write platform keys (version 3) and read version 1 files as Twitch', () => {
     const out = JSON.parse(backupFile(DEFAULTS, readNotes({ 'kick:a': { nick: 'A', note: '' } }), new Date()).text);
-    expect(out.version).toBe(2);
+    expect(out.version).toBe(3);
     expect(Object.keys(out.userNotes)).toEqual(['kick:a']);
     const old = readBackup(JSON.stringify({ app: BACKUP_APP, version: 1, settings: {}, userNotes: { lumen_fox: { nick: 'Fox', note: '' } } }));
     expect(old.ok && Object.keys(old.notes!)).toEqual(['twitch:lumen_fox']);
-    expect(readBackup(JSON.stringify({ app: BACKUP_APP, version: 3, settings: {} })).ok).toBe(false);
+    expect(readBackup(JSON.stringify({ app: BACKUP_APP, version: 4, settings: {} })).ok).toBe(false);
   });
 });
 

@@ -256,7 +256,7 @@ const months = (n: number) => `${n} month${n === 1 ? '' : 's'}`;
 
 /**
  * (Re)draws our facts on Kick's card: what Kick's own grid doesn't show (their id with copy,
- * chat colour, sub months, and account or follow age when Kick has no cell for them), our
+ * chat color, sub months, and account or follow age when Kick has no cell for them), our
  * providers' badges and the user's own buttons. Roles go to the header.
  */
 export function fillKickFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: FactsHooks, nativeBadges: string[]): void {
@@ -304,7 +304,7 @@ export function fillKickFacts(root: HTMLElement, f: Facts, c: CardSettings, hook
   if (s.chatColor && f.color) {
     const sw = el(doc, 'span', 'cyextv-cf-swatch');
     sw.style.background = f.color;
-    fact('Chat colour', sw, f.color, copy('chat colour', f.color));
+    fact('Chat color', sw, f.color, copy('chat color', f.color));
   }
   if (user) {
     const when = (ms: number) => `${new Date(ms).toLocaleString()} · ${ago(ms, hooks.now)} ago`;

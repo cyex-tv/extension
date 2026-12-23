@@ -677,7 +677,7 @@ describe('settings page rows for rules and built-ins', () => {
     role.value = 'mod';
     role.dispatchEvent(new Event('change'));
     expect(merge(saved).chat.highlights[0]!.when).toEqual({ channels: ['chan'], role: 'mod' });
-    const channels = document.querySelector<HTMLInputElement>('.rule-group input[aria-label="Channels"]')!;
+    const channels = document.querySelector<HTMLInputElement>('.rule-group input[aria-label="Channels, Words rule 1"]')!;
     expect(channels.value).toBe('chan');
     channels.value = 'a_b, c_d';
     channels.dispatchEvent(new Event('change'));

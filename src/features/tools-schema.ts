@@ -12,7 +12,7 @@ const CARD_LABEL: Record<CardItem, [string, string]> = {
   paint: ['Paint name', 'The name of their cyex.tv or 7TV paint, as seen on their lines.'],
   badges: ['Badges', 'Every badge on their latest line here: Twitch’s and the providers’.'],
   userId: ['User ID', 'Their Twitch ID, with a copy button.'],
-  chatColor: ['Chat colour', 'Their name colour as a hex code, with a copy button.'],
+  chatColor: ['Chat color', 'Their name color as a hex code, with a copy button.'],
   seventvProfile: ['7TV profile button', 'Opens their 7TV page, when they have one.'],
   avatars: ['Profile pictures', 'Show cyex.tv or 7TV pictures when available. Use the icon on the picture to switch back to Twitch.'],
   follow: ['Follow button', 'Where Twitch’s card has none: opens their channel page, which has it.'],

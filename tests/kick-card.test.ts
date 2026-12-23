@@ -266,7 +266,7 @@ describe('Kick card header and facts', () => {
     // Inside Kick's panel, right under its grid.
     expect(facts.previousElementSibling?.getAttribute('data-cyextv-kc')).toBe('grid');
     expect(facts.textContent).toContain('User ID4242');
-    expect(facts.textContent).toContain('Chat colour#31d6c2');
+    expect(facts.textContent).toContain('Chat color#31d6c2');
     expect(facts.textContent).toContain('Sub14 months');
     expect(facts.textContent).toContain('Gifted50 subs');
     expect(facts.textContent).not.toContain('Created');

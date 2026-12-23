@@ -159,7 +159,7 @@ describe('the page and the quota', () => {
     picker.dispatchEvent(new Event('change'));
     await flush();
     const importButton = [...document.querySelectorAll<HTMLButtonElement>('#page button')].find((b) => /Click again to replace/.test(b.textContent!))!;
-    expect(document.querySelector('#toast')!.textContent).toMatch(/replaces your settings, nicknames, notes and hidden emotes/);
+    expect(document.querySelector('#toast')!.textContent).toMatch(/replaces your settings, nicknames, notes, hidden emotes, quick replies, custom commands and names for emotes/);
     // Nothing is written until the second click.
     expect(data.sync[STORAGE_KEY]).toBeUndefined();
     expect(data.local[NOTES_KEY]).toBeUndefined();
@@ -171,7 +171,7 @@ describe('the page and the quota', () => {
     expect(regexNotice(2)).toBe('2 regex rules were imported switched off. Switch them on under Highlights or Filters once you’ve checked them.');
     expect(Object.keys(data.local[NOTES_KEY] as object)).toEqual(['twitch:lumen_fox']);
     expect(data.local.hiddenEmotes).toHaveLength(1);
-    expect(document.querySelector('#page')!.textContent).toContain('Replaces your settings, nicknames, notes and hidden emotes');
+    expect(document.querySelector('#page')!.textContent).toContain('Replaces your settings, nicknames, notes, hidden emotes, quick replies');
   });
 
   it('import: when the settings do not save, notes and hidden emotes stay as they were (no half import)', async () => {
@@ -203,7 +203,7 @@ describe('the page and the quota', () => {
     const menu = document.querySelector<HTMLElement>('.menu')!;
     const collapse = document.querySelector<HTMLButtonElement>('.rail .collapse')!;
     expect(menu.hasAttribute('data-collapsed')).toBe(false);
-    expect(collapse.getAttribute('aria-label')).toBe('Collapse sidebar');
+    expect(collapse.getAttribute('aria-label')).toBe('Collapse side bar');
     collapse.click();
     expect(menu.hasAttribute('data-collapsed')).toBe(true);
     expect(collapse.getAttribute('aria-expanded')).toBe('false');

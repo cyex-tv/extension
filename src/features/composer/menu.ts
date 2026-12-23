@@ -26,7 +26,7 @@ const SITE_ATTR = 'cyextvSiteEmotes';
 /** On the site's own emote button, so the rule below finds it. */
 const PICKER_ATTR = 'data-cyextv-site-picker';
 const SITE_LABEL = { twitch: 'Twitch', kick: 'Kick' } as const;
-const SHORT_LABEL: Record<ProviderId, string> = { cyextv: 'cyexTV', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
+const SHORT_LABEL: Record<ProviderId, string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 
 /** One pick in the menu: a provider's emote, or one of the site's own (`site` is its id). */
 type Item = { key: string; name: string; emote?: Emote; site?: string };

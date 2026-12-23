@@ -2,7 +2,7 @@ import { slimScroll } from '../../ui/scrollbar';
 import { arrangeCard, cardBody } from './card-layout';
 // More on the site's user card (Twitch), as cyex deck's usercard shows it, each item with its own
 // switch (Settings > Users > Usercard): Staff / Partner / Affiliate and Verified bot chips, the
-// 7TV or cyex.tv paint's name, every badge on their latest line, their user id and chat colour
+// 7TV or cyex.tv paint's name, every badge on their latest line, their user id and chat color
 // with copy buttons, the 7TV profile, a way to follow where Twitch's card has no button, account
 // age, followers, last live, sub status with who gifted it, follow age, roles in other channels,
 // and buttons of your own. What the page already shows (their latest line) is read from it; the
@@ -222,7 +222,7 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
   if (s.chatColor && color) {
     const sw = el(doc, 'span', 'cyextv-cf-swatch');
     sw.style.background = color;
-    fact('Chat colour', sw, color, copy('chat colour', color));
+    fact('Chat color', sw, color, copy('chat color', color));
   }
   if (user) {
     const when = (ms: number) => new Date(ms).toLocaleString();
