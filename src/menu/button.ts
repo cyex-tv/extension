@@ -98,6 +98,8 @@ export const buttonOf = (host: Element | null): HTMLButtonElement | null => host
  * top bar for narrow windows and hide one by width (Kick): a resize checks again too.
  */
 export function startMenuButton(site: Site, doc: Document, onpress: (button: HTMLElement) => void): { place(): boolean; stop(): void } {
+  // One an older copy of this script left (Firefox runs the new one in open tabs on an update) does nothing any more.
+  doc.querySelectorAll(`#${BUTTON_ID}`).forEach((n) => n.remove());
   let host: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   /** The element the narrow watch is on (the bar), or null while the whole page is watched. */
