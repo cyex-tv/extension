@@ -4,6 +4,7 @@
 // the broadcaster's user ID.
 import type { HideSelectors, KickHide } from '../hide';
 import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, firstOf, loginFromPath, type Site, scrollerOf, shown, shownOf, taggedBadges } from './index';
+import { TAG_EVENT } from './kick-feed';
 
 // Every Kick selector the extension uses is in this file.
 
@@ -304,6 +305,9 @@ export const kick: Site = {
     return removed || (body!.matches('span.text-neutral') && own[0]!.matches('.font-semibold')) ? own[0]! : null;
   },
   sent: sentOf,
+  tagNow(message) {
+    message.dispatchEvent(new Event(TAG_EVENT, { bubbles: true }));
+  },
   replay(message) {
     return message.hasAttribute('data-cyextv-replay') || this.replayPage!(message.ownerDocument);
   },

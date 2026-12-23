@@ -660,7 +660,7 @@ export function usercardMessages(): Feature {
       // Kick prints a time on each line; those it loads with the chat are older than now.
       const row = ctx.site.platform === 'kick' ? _m.getAttribute('data-index') : null;
       // A message known by its ID is there once, however often its line is drawn.
-      if (info.id && info.sent) put(info, { name, color, ...(badges.length ? { badges } : {}), ...(parts && !info.deleted ? { parts } : {}) });
+      if (info.id && info.sent) put(info, { name, ...(color ? { color } : {}), ...(badges.length ? { badges } : {}), ...(parts && !info.deleted ? { parts } : {}) });
       else {
         const at = sentAt(ctx.site.siteTime?.(_m)?.textContent ?? '', ctx.now());
         const said = `${messageId ?? ''} ${info.login} ${info.text}`;

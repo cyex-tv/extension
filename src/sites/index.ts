@@ -100,6 +100,8 @@ export interface Site {
   replayPage?(doc: Document): boolean;
   /** The message's ID and when it was sent (ms), on a site whose page script also hands over the messages not drawn (Kick). */
   sent?(message: Element): { id: string; at: number } | null;
+  /** Has the page script tag a line now, if it hasn't yet. */
+  tagNow?(message: Element): void;
   // Lighter chat and deck parity (optional: a site without them falls back or skips the feature).
   /**
    * The parts of the page that hold chat lines (the live list with what sits around it, a replay

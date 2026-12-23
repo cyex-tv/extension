@@ -71,13 +71,14 @@ export function kickSent(el: Element): string | null {
  * React keeps two versions of a component and a removal is never taken back, so either one counts.
  */
 export function kickNotes(el: Element): { replay: boolean; deleted: boolean } {
-  const notes = (props: unknown): Props | null => {
-    const m = isProps(props) && isProps(props.message) ? props.message : null;
-    return m?.sender ? (isProps(m.ui_metadata) ? m.ui_metadata : {}) : null;
-  };
+  const messageOf = (props: unknown): Props | null => (isProps(props) && isProps(props.message) && props.message.sender ? props.message : null);
+  const notes = (m: Props): Props => (isProps(m.ui_metadata) ? m.ui_metadata : {});
   const found = climb(el.querySelector('button[title]') ?? el, 12, (p, fiber) => {
-    const now = notes(p);
-    return now ? [now, notes(fiber.alternate?.memoizedProps) ?? {}] : null;
+    const now = messageOf(p);
+    if (!now) return null;
+    // The other version can still be of the message this row showed before.
+    const other = messageOf(fiber.alternate?.memoizedProps);
+    return other && other.id === now.id ? [notes(now), notes(other)] : [notes(now)];
   });
   return { replay: !!found?.some((n) => typeof n.adjusted_timestamp === 'number'), deleted: !!found?.some((n) => !!n.deleted) };
 }

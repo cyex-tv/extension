@@ -13,11 +13,13 @@ import { deleted } from '../src/features/looks/deleted';
 import { timestamps } from '../src/features/looks/timestamps';
 import { usercardMessages } from '../src/features/people/usercard';
 import { chatPause, holdChat } from '../src/features/scroll/pause';
-import { KickFeed, listenKickFeed } from '../src/main/kick-feed';
-import { tagKickLine } from '../src/main/react';
+import { IDS_MAX, KickFeed, kickEntries, listenKickFeed } from '../src/main/kick-feed';
+import { kickNotes, tagKickLine } from '../src/main/react';
+import { readNotifyRequest } from '../src/features/notify/rules';
+import { readWhen } from '../src/features/highlights/when';
 import { merge } from '../src/settings';
 import { kick } from '../src/sites/kick';
-import { FEED_EVENT, feedParts, readFeed } from '../src/sites/kick-feed';
+import { FEED_EVENT, FEED_MAX, feedParts, readFeed } from '../src/sites/kick-feed';
 import { KICK_LIVE, KICK_USERCARD, kickLiveList } from './site-fixtures';
 
 type Entry = { type: string; id: string; data: Record<string, unknown> | null };
@@ -45,14 +47,14 @@ function commit(messages: unknown, channelSlug = 'chan') {
 }
 const say = (...entries: Entry[]) => commit([...(props().messages as Entry[]), ...entries]);
 
-/** Kick draws the row of an entry, tagged by the page script as on the site. */
-function draw(e: Entry): HTMLElement {
+/** Kick draws the row of an entry, tagged by the page script as on the site (unless `tagged` is false). */
+function draw(e: Entry, tagged = true): HTMLElement {
   const name = (e.data!.sender as { username: string }).username;
   list().firstElementChild!.insertAdjacentHTML('beforeend', KICK_LIVE.plain.replaceAll('viewer2', name).replace('no badges here', String(e.data!.content)));
   const row = list().firstElementChild!.lastElementChild as HTMLElement;
   Object.assign(row.querySelector('button[title]')!, { __reactFiber$t: { memoizedProps: { message: e.data }, return: null } });
   if ((e.data!.ui_metadata as { deleted?: string } | undefined)?.deleted) kick.body(row)!.outerHTML = '<span class="text-neutral leading-[1.55]"><span class="font-semibold">Von einem Moderator gelöscht</span></span>';
-  tagKickLine(row);
+  if (tagged) tagKickLine(row);
   return row;
 }
 
@@ -98,6 +100,38 @@ describe('the page script', () => {
     expect(ids(feed.look('chan', [divider, without, mine]))).toEqual(['ref-1']);
     const confirmed = { ...mine, data: { ...mine.data, id: 'real', metadata: { message_ref: 'ref-1' } } };
     expect(feed.look('chan', [divider, without, confirmed])).toMatchObject([{ id: 'real', was: 'ref-1' }]);
+  });
+
+  it('leaves the entries of a past broadcast or clip out', () => {
+    const feed = new KickFeed();
+    feed.look('chan', []);
+    expect(feed.look('chan', [divider, msg('then', 'Nora', { ui_metadata: { adjusted_timestamp: 1000 } }), msg('now')]).map((i) => i.text)).toEqual(['now']);
+  });
+
+  it('names the channel by the address when React’s two versions differ', () => {
+    document.body.innerHTML = kickLiveList([]);
+    const version = (channelSlug: string) => ({ memoizedProps: { messages: [], channelSlug } });
+    Object.assign(list(), { __reactFiber$t: { ...version('old'), return: null, alternate: version('new') } });
+    expect(kickEntries(list())!.channel).toBe('old');
+    window.history.replaceState(null, '', '/new');
+    expect(kickEntries(list())!.channel).toBe('new');
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('takes the notes of a row’s other version only for the same message', () => {
+    document.body.innerHTML = '<div><button title="Nora"></button></div>';
+    const at = (id: string, ui_metadata?: object) => ({ memoizedProps: { message: { id, sender: { id: 7 }, ui_metadata } } });
+    const row = document.body.firstElementChild!;
+    const show = (other: object) => Object.assign(row.firstElementChild!, { __reactFiber$t: { ...at('a'), return: null, alternate: other } });
+    show(at('b', { deleted: 'user_deleted', adjusted_timestamp: 5 }));
+    expect(kickNotes(row)).toEqual({ replay: false, deleted: false });
+    show(at('a', { deleted: 'user_deleted' }));
+    expect(kickNotes(row).deleted).toBe(true);
+  });
+
+  it('still knows what the content script knows no more, and all of Kick’s list', () => {
+    expect(IDS_MAX).toBeLessThan(HEARD_MAX);
+    expect(IDS_MAX).toBeGreaterThan(FEED_MAX);
   });
 
   it('sends nothing unasked, nor for shapes it does not know, and reads both of React’s versions', () => {
@@ -157,7 +191,8 @@ describe('in the app', () => {
   const beeps = vi.fn();
   let stored: Record<string, unknown> = {};
   const local = { get: async () => ({ ...stored }), set: async (v: object) => void Object.assign(stored, v) };
-  const site = { ...kick, channel: async () => ({ platform: 'kick' as const, id: '1', login: 'chan' }) };
+  let here = { platform: 'kick' as const, id: '1', login: 'chan' };
+  const site = { ...kick, channel: async () => here };
   const settle = (ms = 60) => new Promise((r) => setTimeout(r, ms));
   const seen = async (row: Element) => {
     await vi.waitFor(() => expect((app as unknown as { seen: WeakSet<Element> }).seen.has(row)).toBe(true), { timeout: 5000 });
@@ -187,6 +222,7 @@ describe('in the app', () => {
 
   beforeEach(() => {
     clock += 100_000;
+    here = { platform: 'kick', id: '1', login: 'chan' };
     sends.length = 0;
     stored = {};
     beeps.mockClear();
@@ -197,6 +233,7 @@ describe('in the app', () => {
   });
   afterEach(() => {
     app?.stop({ restoreText: true });
+    window.history.replaceState(null, '', '/');
     stopFeed?.();
     delete (window as unknown as { AudioContext?: unknown }).AudioContext;
     vi.unstubAllGlobals();
@@ -311,6 +348,100 @@ describe('in the app', () => {
     expect(row.querySelector('.cyextv-time')!.textContent).toBe([d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':'));
   });
 
+  it('hears nothing on the page of a past broadcast', async () => {
+    window.history.replaceState(null, '', '/chan/videos/01a2');
+    await open(ALERTS, highlights);
+    say(msg('hey me'));
+    await settle(INBOX_FLUSH_MS + 200);
+    expect([sends.length, mentions().length]).toEqual([0, 0]);
+  });
+
+  it('alerts once for a row it handles before the page script tagged it', async () => {
+    await open(ALERTS, highlights, usercardMessages);
+    const m = msg('hey me');
+    // In the list and drawn, and nothing told the page script to look yet.
+    (props().messages as Entry[]).push(m);
+    props().messages = [...(props().messages as Entry[])];
+    const row = draw(m, false);
+    await seen(row);
+    expect(row.dataset.cyextvSent).toContain(idOf(m));
+    say(msg('next'));
+    await settle(INBOX_FLUSH_MS + 200);
+    expect([sends.length, mentions().length]).toEqual([1, 1]);
+    expect([...document.querySelectorAll('.cyextv-uc-text')].filter((t) => t.textContent === 'hey me')).toHaveLength(1);
+  });
+
+  it('keeps what a new channel said before we knew it, and the log of one we come back to', async () => {
+    await open({ ...ALERTS, chat: { ...ALERTS.chat, usercardMessages: true } }, highlights, usercardMessages);
+    const texts = () => [...document.querySelectorAll('.cyextv-uc-text')].map((t) => t.textContent);
+    say(msg('one'));
+    await vi.waitFor(() => expect(texts()).toEqual(['me: old news', 'one']));
+    // Kick shows the next channel; its ID isn't known yet.
+    window.history.replaceState(null, '', '/other');
+    commit([divider, msg('hey me')], 'other');
+    await settle();
+    expect(sends).toHaveLength(0);
+    here = { platform: 'kick', id: '2', login: 'other' };
+    commit([...(props().messages as Entry[]), msg('two')], 'other');
+    await vi.waitFor(() => expect(texts()).toEqual(['hey me', 'two']));
+    expect(sends).toHaveLength(1);
+    window.history.replaceState(null, '', '/chan');
+    here = { platform: 'kick', id: '1', login: 'chan' };
+    commit([msg('three')], 'chan');
+    await vi.waitFor(() => expect(texts()).toEqual(['me: old news', 'one', 'three']));
+    expect(sends).toHaveLength(1);
+  });
+
+  it('still alerts when the settings change between a message and its turn', async () => {
+    await open(ALERTS, highlights);
+    say(msg('hey me'));
+    await Promise.resolve();
+    clock += 50;
+    apply({ ...ALERTS, theme: 'light' });
+    await settle();
+    expect(sends).toHaveLength(1);
+  });
+
+  it('is no news to a rule switched on later', async () => {
+    await open({}, highlights);
+    say(msg('hey me'));
+    await settle();
+    clock += 1000;
+    apply(ALERTS);
+    await settle();
+    expect(sends).toHaveLength(0);
+  });
+
+  it('counts the emotes of messages without a row, and not again with it', async () => {
+    await open({}, highlights);
+    const wave = { id: '12', name: 'Wave', provider: 'cyextv', images: [], animated: false, zeroWidth: false };
+    const set = { provider: 'cyextv', scope: 'channel', emotes: [wave] };
+    const inside = app as unknown as { channelSets: Map<string, unknown>; rebuild(): void; usage: { enabled: boolean; count: unknown; observe: unknown } };
+    inside.channelSets.set('cyextv', set);
+    inside.rebuild();
+    const count = vi.fn();
+    const observe = vi.fn();
+    inside.usage = { enabled: true, count, observe, stop() {}, watch() {} } as never;
+    const m = msg('Wave and Wave [emote:37:Wave]');
+    say(m);
+    await vi.waitFor(() => expect(count).toHaveBeenCalledTimes(1));
+    expect([...count.mock.calls[0]![0]].map((e: { id: string }) => e.id)).toEqual(['12', '12']);
+    await seen(draw(m));
+    expect(count).toHaveBeenCalledTimes(1);
+    expect(observe).not.toHaveBeenCalled();
+  });
+
+  it('keeps the name’s colour in the usercard when a paint covers it on the row', async () => {
+    await open({ chat: { usercardMessages: true } }, usercardMessages);
+    const m = msg('hi');
+    say(m);
+    const row = draw(m);
+    kick.nameElement(row)!.dataset.cyextvPaint = 'x';
+    kick.nameElement(row)!.style.color = '';
+    await seen(row);
+    await vi.waitFor(() => expect([...document.querySelectorAll<HTMLElement>('.cyextv-uc-name')].at(-1)!.style.color).toBe('rgb(255, 44, 86)'));
+  });
+
   it('leaves the chat of a past broadcast or clip its video time, and alerts for none of it', async () => {
     await open({ ...ALERTS, chat: { ...ALERTS.chat, timestamps: true } }, highlights, timestamps);
     const row = draw(msg('hey me', 'Nora', { ui_metadata: { adjusted_timestamp: 1000 } }));
@@ -319,6 +450,14 @@ describe('in the app', () => {
     expect(row.querySelector('.cyextv-time')).toBeNull();
     expect([sends.length, row.dataset.cyextvHl]).toEqual([0, undefined]);
   });
+});
+
+it('takes a Kick channel with a hyphen in its address', () => {
+  const ask = (platform: string) => readNotifyRequest({ kind: 'mention', platform, channel: 'some-one', login: 'nora', text: 'hi' });
+  expect(ask('kick')?.kind).toBe('mention');
+  expect(ask('twitch')).toBeNull();
+  expect(readWhen({ channels: ['some-one'] })?.channels).toEqual(['some-one']);
+  expect(merge({ highlight: { muted: ['some-one'] } } as never).highlight.muted).toEqual(['some-one']);
 });
 
 it('knows a replay by its page too', () => {

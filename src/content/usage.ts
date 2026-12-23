@@ -55,23 +55,31 @@ export class UsageCounter {
 
   observe(body: Element, set: EmoteSet | undefined, messageId: string | null) {
     if (!this.enabled || !set) return;
-    const reporter = this.reporter?.counting ? this.reporter : undefined;
     if (messageId && this.recent.has(messageId)) return;
+    const drawn = [...body.querySelectorAll<HTMLElement>('.cyextv-emote[data-provider="cyextv"], .cyextv-over[data-provider="cyextv"]')];
+    if (this.count(drawn.map((n) => n.dataset), set) && messageId) this.recent.add(messageId);
+    if (this.recent.size > 1500) this.recent.delete(this.recent.values().next().value!);
+  }
+
+  /** Counts the emotes of one message that are in the channel's set; whether there were any. */
+  count(emotes: Iterable<{ id?: string; name?: string }>, set: EmoteSet | undefined): boolean {
+    if (!this.enabled || !set) return false;
+    const reporter = this.reporter?.counting ? this.reporter : undefined;
+    let any = false;
     if (this.source !== set) {
       this.source = set;
       this.allowed = new Map(set.emotes.map((e) => [e.name, e.id]));
     }
-    for (const node of body.querySelectorAll<HTMLElement>('.cyextv-emote[data-provider="cyextv"], .cyextv-over[data-provider="cyextv"]')) {
-      const { id, name } = node.dataset;
+    for (const { id, name } of emotes) {
       if (!id || !name || this.allowed.get(name) !== id) continue;
-      if (messageId) this.recent.add(messageId);
+      any = true;
       reporter?.add(id);
       if (!this.since) continue;
       const hit = this.counts.get(id);
       if (hit) hit.count++;
       else this.counts.set(id, { id, name, count: 1 });
     }
-    if (this.recent.size > 1500) this.recent.delete(this.recent.values().next().value!);
+    return any;
   }
 
   flush() {

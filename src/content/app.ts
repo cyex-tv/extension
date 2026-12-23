@@ -15,7 +15,8 @@ import { BADGE_SETS } from '../features/tools-settings';
 import { CyexCosmetics, type PaintCss, USERS_MAX, loadCatalog, lookupUsers, paintCss } from '../cosmetics/cyextv';
 import { CosmeticsLive } from '../live/cosmetics';
 import { isActive, placeMotion, setPaused } from '../chat/motion';
-import type { ModifierMode } from '../chat/modifiers';
+import { type ModifierMode, newBudget } from '../chat/modifiers';
+import { tokenize } from '../chat/tokenize';
 import { type Heard, type HeardLog, heardInfo, heardOn, listenHeard } from './heard';
 import { UsageCounter } from './usage';
 import { EMOTE_CLASS, STYLES, type RenderOptions, renderEmotes, textOf } from '../chat/render';
@@ -40,6 +41,8 @@ const FIRST_BATCH_MS = 250;
 const NEXT_BATCH_MS = 1500;
 /** Messages waiting for the next flush, at most (a hidden tab can go long without one). */
 export const PENDING_MAX = 500;
+/** A message that waited longer than this for the features (its channel was unknown) is no news any more. */
+const HEARD_LATE_MS = 60_000;
 /** Messages heard of that a new App goes through again, for the features' logs. */
 const HEARD_AGAIN = 500;
 /** Chatters remembered as recently asked about (personal emotes, cyex.tv looks), at most; the oldest go. */
@@ -516,6 +519,8 @@ export class App {
     this.clearPersonal();
     this.rebuild();
     this.enterChannel(ch);
+    // What came while the channel was still the last one, and for the logs what was heard here before.
+    if (this.heard) this.hear(this.heard.of(ch.login), 'old');
     return true;
   }
 
@@ -892,9 +897,11 @@ export class App {
   }
 
   /** A line Kick loaded with the chat: it was sent before we saw it (see BACKLOG_MS). */
-  private fromBacklog(message: Element): boolean {
+  private fromBacklog(message: Element, sent?: number): boolean {
     const now = this.now();
     if (this.deps.site.platform !== 'kick' || now - this.listSince > BACKLOG_MS) return false;
+    // Kick's times are whole seconds.
+    if (sent) return sent + 1000 <= this.listSince;
     return printedEarlier(this.deps.site.siteTime?.(message)?.textContent ?? '', new Date(now));
   }
 
@@ -907,16 +914,33 @@ export class App {
     return m.channel === (this.channel?.login ?? loginFromPath(this.doc.location?.pathname ?? ''));
   }
 
-  /** Each message once through the features that want them all; a hidden one stops there, as its line does. */
-  private hear(messages: Iterable<Heard>) {
-    if (this.stopped || this.disabledHere()) return;
+  /**
+   * Each message once through the features that want them all; a hidden one stops there, as its line
+   * does. `again`: what they had before goes through too, with its own time, or as `old`.
+   */
+  private hear(messages: Iterable<Heard>, again?: 'same' | 'old') {
+    // A past broadcast or a clip: nothing there is live, whatever its list looks like.
+    if (this.stopped || this.replayPage()) return;
+    const off = this.disabledHere();
     const wants = this.running.filter((f) => f.heard || f.words);
-    if (!wants.length) return;
+    const counting = !!this.usage?.enabled;
+    const now = this.now();
     for (const m of messages) {
-      if (!this.ofThisChat(m)) continue;
+      if (!this.ofThisChat(m) || (m.passed && !again)) continue;
+      const first = !m.passed;
+      // Also when nobody wants it now: it isn't news to a feature switched on later.
+      m.passed = true;
+      if (off || (!wants.length && !counting)) continue;
       const info = heardInfo(m);
+      // News counts from the moment the features get it: they may have started since it came.
+      if (first) info.at = m.at && now - m.at <= HEARD_LATE_MS ? now : 0;
+      else if (again === 'old') info.at = 0;
+      let hidden = false;
       for (const f of wants) {
-        if (f.heard && guard(f, () => f.heard!(info)) === false) break;
+        if (f.heard && guard(f, () => f.heard!(info)) === false) {
+          hidden = true;
+          break;
+        }
         if (!f.words) continue;
         const said = (text: string) => guard(f, () => f.words!(text, info)) ?? text;
         const text = said(info.text);
@@ -924,12 +948,23 @@ export class App {
         info.text = text;
         info.parts = info.parts?.map((p) => (p.emote ? p : { ...p, text: said(p.text) }));
       }
+      if (first && !hidden && info.at && counting) this.usage!.count(this.emotesIn(info), this.channelSets.get('cyextv'));
     }
+  }
+
+  /** The cyex.tv emotes a message's words would be drawn as. */
+  private emotesIn(info: MessageInfo) {
+    const { effects, modifiers } = this.renderOptions();
+    const on = modifiers && modifiers !== 'off' ? { modifiers: { mode: modifiers, budget: newBudget() } } : {};
+    return (info.parts ?? [])
+      .flatMap((p) => (p.emote ? [] : tokenize(p.text, (w) => this.index.find(w, info.sender ?? undefined), { effects, ...on })))
+      .flatMap((t) => (t.kind === 'text' ? [] : t.kind === 'emote' ? [t.emote, ...t.overlays] : t.overlays))
+      .filter((e) => e.provider === 'cyextv');
   }
 
   /** The features started over: their logs are filled again. What was news then is not news now (`at`). */
   private hearAgain() {
-    if (this.heard) this.hear(this.heard.latest(HEARD_AGAIN));
+    if (this.heard) this.hear(this.heard.latest(HEARD_AGAIN), 'same');
   }
 
   /** The words a deleted line had, as `prepare` would have left them. */
@@ -942,6 +977,9 @@ export class App {
   /** Rewrites one message's emotes and adds its sender's badges; queues the sender for a personal-set lookup. */
   process(message: Element) {
     if (this.stopped || this.disabledHere()) return;
+    // Handled before the page script got to it (a list that just appeared): without its ID it would
+    // alert and count by itself, and again when its message is heard.
+    if (this.deps.site.sent && !this.seen.has(message) && !this.deps.site.sent(message)) this.deps.site.tagNow?.(message);
     // Chat replay (past broadcasts, clips): our emotes, badges and paints only, and only when
     // switched on. Chat features (highlights, sounds, notifications, mod tools) are for live chat.
     const replay = this.deps.site.replay?.(message) ?? false;
@@ -962,7 +1000,7 @@ export class App {
     const heard = tag ? this.heard?.get(tag.id) : undefined;
     if (!arrived.has(message)) {
       const old = message.hasAttribute('data-cyextv-history') || this.deps.site.redrawn?.(message);
-      arrived.set(message, old ? 0 : (heard?.at ?? (this.fromBacklog(message) ? 0 : this.now())));
+      arrived.set(message, old ? 0 : (heard?.at ?? (this.fromBacklog(message, tag?.at) ? 0 : this.now())));
     }
     const info: MessageInfo = { sender: sender ?? null, login: fresh || again || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? featureText(body) : '', at: arrived.get(message)! };
     if (tag) Object.assign(info, { id: heard?.id ?? tag.id, sent: tag.at });
@@ -998,7 +1036,7 @@ export class App {
       this.applyPaint(message, sender);
     }
     if (body) renderEmotes(body, (w) => this.index.find(w, sender), this.deps.site.skip, this.renderOptions());
-    if (fresh && !replay && !this.rejudged.has(message) && info.at && info.at >= this.startedAt && body && this.usage?.enabled) this.usage.observe(body, this.channelSets.get('cyextv'), this.deps.site.messageId(message));
+    if (fresh && !replay && !info.told && !this.rejudged.has(message) && info.at && info.at >= this.startedAt && body && this.usage?.enabled) this.usage.observe(body, this.channelSets.get('cyextv'), this.deps.site.messageId(message));
     if (fresh) for (const f of this.running) if (replay ? f.replay : f.message) guard(f, () => (replay ? f.replay!(message) : f.message!(message, info)));
     if (again) for (const f of this.running) if (f.rewritten) guard(f, () => f.rewritten!(message, info));
     if (sender && this.allowPersonal) this.wantPersonal(sender);
@@ -1306,7 +1344,7 @@ export class App {
         // As for the lines: the channel first.
         void this.syncChannel().then(() => {
           this.hear(heard);
-          if (this.stopped || this.disabledHere()) return;
+          if (this.stopped || this.disabledHere() || this.replayPage()) return;
           for (const m of deleted) for (const f of this.running) if (f.unsaid) guard(f, () => f.unsaid!(heardInfo(m)));
         });
       });

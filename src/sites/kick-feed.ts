@@ -6,6 +6,8 @@ import { CHANNEL_ID } from './index';
 
 export const FEED_EVENT = 'cyextv:kick-feed';
 export const WANT_FEED = 'data-cyextv-want-feed';
+/** Sent on a row the page script hasn't tagged yet: it does so at once, and looks at the list. */
+export const TAG_EVENT = 'cyextv:kick-tag';
 /** Messages in one event, at most (Kick keeps 300, and 1500 while its chat is paused). */
 export const FEED_MAX = 1500;
 export const FEED_TEXT_MAX = 2000;
