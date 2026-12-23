@@ -11,6 +11,8 @@ import { siteLook } from '../../ui/site-tokens';
 import type { Feature, FeatureContext } from '../types';
 import { ALIAS_LENGTH, localLists } from '../composer/lists';
 import { setAlias } from '../emotes/aliases';
+import { Stored, listChange } from '../stored';
+import { siteToast } from '../../ui/site-toast';
 
 export const HIDDEN_EMOTES_KEY = 'hiddenEmotes';
 export const HIDDEN_EMOTES_MAX = 200;
@@ -44,53 +46,50 @@ export function readHidden(stored: unknown): HiddenEmote[] {
 
 /** The hidden emotes for this content script or page: loaded once, saved on change, listeners told. */
 export class HiddenEmotesStore {
-  private items: HiddenEmote[] = [];
-  private listeners = new Set<() => void>();
-  private local: ExtStorageArea | null = null;
+  private stored = new Stored<HiddenEmote[]>(HIDDEN_EMOTES_KEY, readHidden);
 
-  async load(local: ExtStorageArea | null): Promise<void> {
-    this.local = local;
-    if (!local) return;
-    try {
-      this.replace((await local.get(HIDDEN_EMOTES_KEY))[HIDDEN_EMOTES_KEY]);
-    } catch {
-      /* no storage: nothing hidden */
-    }
+  load(local: ExtStorageArea | null): Promise<void> {
+    return this.stored.load(local);
   }
 
   /** Takes a new stored value (another tab or the settings page changed it). */
   replace(stored: unknown): void {
-    this.items = readHidden(stored);
-    for (const l of this.listeners) l();
+    this.stored.replace(stored);
   }
 
   list(): HiddenEmote[] {
-    return [...this.items];
+    return [...this.stored.value];
   }
 
   has(e: Pick<HiddenEmote, 'provider' | 'id'>): boolean {
-    return this.items.some((x) => emoteKey(x) === emoteKey(e));
+    return this.stored.value.some((x) => emoteKey(x) === emoteKey(e));
   }
 
+  /** Hides or shows one emote; rejects when it couldn't be saved (and was taken back). */
   async add(e: HiddenEmote): Promise<void> {
-    if (this.has(e)) return;
-    await this.set(readHidden([...this.items, e]));
+    if (!this.has(e)) await this.change((list) => [...list, e]);
   }
 
-  async remove(e: Pick<HiddenEmote, 'provider' | 'id'>): Promise<void> {
-    await this.set(this.items.filter((x) => emoteKey(x) !== emoteKey(e)));
+  remove(e: Pick<HiddenEmote, 'provider' | 'id'>): Promise<void> {
+    return this.change((list) => list.filter((x) => emoteKey(x) !== emoteKey(e)));
   }
 
-  /** Replaces the whole list (unhide all, or undoing that). */
-  async set(items: HiddenEmote[]): Promise<void> {
-    this.items = readHidden(items);
-    for (const l of this.listeners) l();
-    await this.local?.set({ [HIDDEN_EMOTES_KEY]: this.items }).catch(() => {});
+  private async change(fn: (list: HiddenEmote[]) => HiddenEmote[]) {
+    if (!(await this.stored.update(fn))) throw new Error('hidden emotes not saved');
+  }
+
+  /** Saves the list as edited here; what another tab changed meanwhile stays. False when it couldn't be saved. */
+  set(items: HiddenEmote[]): Promise<boolean> {
+    return this.stored.update(listChange(this.stored.value, readHidden(items)));
+  }
+
+  /** Replaces the whole list, whatever is stored (an imported backup). */
+  setAll(items: HiddenEmote[]): Promise<boolean> {
+    return this.stored.update(() => items);
   }
 
   subscribe(fn: () => void): () => void {
-    this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
+    return this.stored.subscribe(fn);
   }
 }
 
@@ -261,7 +260,7 @@ export function hideEmotes(store: HiddenEmotesStore = hiddenEmotes): Feature {
       } else if (ev.key === 'Tab') done();
     };
     item.addEventListener('click', () => {
-      void (hidden ? store.remove(emote) : store.add(emote));
+      void (hidden ? store.remove(emote) : store.add(emote)).catch(() => siteToast(doc, 'cyextv-hide-toast', 'Could not save emote preference', { ms: 3000 }));
       done();
     });
     doc.addEventListener('pointerdown', outside, true);

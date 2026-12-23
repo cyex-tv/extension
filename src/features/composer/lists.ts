@@ -4,6 +4,7 @@
 // per list: the content script and the settings page each load their own and follow changes.
 import { DEFAULT_ORDER } from '../../providers';
 import type { ProviderId } from '../../providers/types';
+import { Stored, listChange } from '../stored';
 
 export const QUICK_REPLIES_KEY = 'quickReplies';
 export const COMMANDS_KEY = 'customCommands';
@@ -72,44 +73,40 @@ export function readAliases(v: unknown): EmoteAlias[] {
 
 /** One list on this device: loaded once, saved on change, listeners told. */
 export class LocalList<T> {
-  private items: T[] = [];
-  private listeners = new Set<() => void>();
-  private local: ExtStorageArea | null = null;
+  private stored: Stored<T[]>;
 
   constructor(
     readonly key: string,
-    private read: (v: unknown) => T[],
-  ) {}
+    read: (v: unknown) => T[],
+  ) {
+    this.stored = new Stored(key, read);
+  }
 
-  async load(local: ExtStorageArea | null): Promise<void> {
-    this.local = local;
-    if (!local) return;
-    try {
-      this.replace((await local.get(this.key))[this.key]);
-    } catch {
-      /* no storage: an empty list */
-    }
+  load(local: ExtStorageArea | null): Promise<void> {
+    return this.stored.load(local);
   }
 
   /** Takes a new stored value (another tab or the settings page changed it). */
   replace(stored: unknown): void {
-    this.items = this.read(stored);
-    for (const l of this.listeners) l();
+    this.stored.replace(stored);
   }
 
   list(): T[] {
-    return [...this.items];
+    return [...this.stored.value];
   }
 
-  async set(items: T[]): Promise<void> {
-    this.items = this.read(items);
-    for (const l of this.listeners) l();
-    await this.local?.set({ [this.key]: this.items }).catch(() => {});
+  /** Saves the list as edited here; what another tab changed meanwhile stays. False when it couldn't be saved. */
+  set(items: T[]): Promise<boolean> {
+    return this.stored.update(listChange(this.stored.value, items));
+  }
+
+  /** Replaces the whole list, whatever is stored (an imported backup). */
+  setAll(items: T[]): Promise<boolean> {
+    return this.stored.update(() => items);
   }
 
   subscribe(fn: () => void): () => void {
-    this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
+    return this.stored.subscribe(fn);
   }
 }
 
