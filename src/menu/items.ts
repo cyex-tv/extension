@@ -7,10 +7,10 @@ import { regexProblem } from '../features/highlights/match';
 import { COMMAND_BODY_MAX, COMMANDS_MAX, type LocalLists, QUICK_LENGTH, QUICK_MAX } from '../features/composer/lists';
 import { NICK_MAX, NOTE_MAX, type NotesStore, splitNoteKey } from '../features/people/notes';
 import { type Imported, backupFile, readBackup, regexNotice } from '../options/model';
-import { type Item, type RuleField, getPath, setPath } from '../options/schema';
+import { type Item, type RuleField, getPath, setPath, unmet } from '../options/schema';
 import { ext } from '../ext';
 import type { PermissionAnswer } from '../permissions';
-import { type PermissionKey, LOGS_GRANTED, addedFor, hasFor, needsPermission, releaseUnused, requestFor } from '../permissions';
+import { type PermissionKey, LOGS_GRANTED, PERMISSION_KEYS, addedFor, hasFor, needsFor, needsPermission, only, permissionSpec, releaseUnused, requestFor, wantsAccess } from '../permissions';
 import { COSMETIC_LABEL, PROVIDER_LABEL, providerHint, channelEntry, move, setCosmetics, setEmotes } from '../popup/model';
 import type { ProviderId } from '../providers/types';
 import { DEFAULTS, type Settings, merge, parseDuration } from '../settings';
@@ -76,63 +76,105 @@ function setGuarded(ctx: ItemCtx, key: string, value: unknown): void {
   // host, so turning logs back on may not add a host to the settings diff.
   const logs = (key === 'history.enabled' && value === true) || (next.chat.usercardMessages &&
     ((key === 'chat.usercardLogs' && (value === 'recent' || value === 'twitch-logs')) || (key === 'chat.usercardNames' && value === true)));
+  const sends = (key === 'shareEmoteCounts' || key === 'sevenPresence') && next[key];
+  const needs = needsFor(key, next);
+  const added = addedFor(key, before, next);
+  // A change that only takes away (off, or a source that needs no more) never asks.
+  const asks = value !== false && (logs || sends || added.permissions.length + added.origins.length > 0 || (value === true && needs.permissions.length + needs.origins.length > 0));
   const save = async () => {
     if (logs && getPath(before, key) === value) {
       ctx.notePermission({key, text: 'Browser access granted.'});
       ctx.doc.dispatchEvent(new Event(LOGS_GRANTED));
       return;
     }
-    if (await set(ctx, key, value)) {
-      if (ctx.permissions === 'elsewhere') ctx.releaseUnused?.();
-      else await releaseUnused(ctx.settings());
-    }
+    if (await set(ctx, key, value)) await giveBack(ctx);
   };
+  if (!asks) return void save();
+  const denied = () => ctx.notePermission({ key, text: PERMISSION_DENIED });
   if (ctx.permissions === 'elsewhere') {
-    const added = addedFor(key, before, next);
-    const denied = () => ctx.notePermission({ key, text: PERMISSION_DENIED });
-    if (!logs && !((key === 'shareEmoteCounts' || key === 'sevenPresence') && next[key]) && !added.permissions.length && !added.origins.length) return void save();
     const check = ctx.hasPermission;
     if (!check) return denied();
-    void check(key, next, true).then((answer) => {
+    void check(key, only(key, next), true).then((answer) => {
       if (answer === true) return save();
       if (!answer) return denied();
       ctx.notePermission({ key, text: PERMISSION_ELSEWHERE, inline: {
         token: answer.token,
         finish: (granted) => {
           if (!granted) return denied();
-          void check(key, setPath(ctx.settings(), key, value), false)
+          void check(key, only(key, setPath(ctx.settings(), key, value)), false)
             .then((ok) => ok === true ? save() : denied(), denied);
         },
       } });
     }, denied);
     return;
   }
-  const asked = requestFor(key, next);
-  void asked.then(async (granted) => {
-    if (!granted) return ctx.notePermission({ key, text: PERMISSION_DENIED });
-    await save();
-  });
+  void requestFor(key, only(key, next)).then((granted) => (granted ? save() : denied()));
 }
+
+/** Gives back the browser access the saved settings no longer use. The change is saved whether or not that works. */
+async function giveBack(ctx: ItemCtx): Promise<void> {
+  try {
+    if (ctx.permissions === 'elsewhere') ctx.releaseUnused?.();
+    else await releaseUnused(ctx.settings());
+  } catch {
+    /* the browser keeps the access; the next change tries again */
+  }
+}
+
+/** Saves a patch (a reset, an import, an undo), then gives back the access it left unused. */
+export async function applyAndGiveBack(ctx: ItemCtx, patch: Patch): Promise<boolean> {
+  if (!(await ctx.apply(patch))) return false;
+  await giveBack(ctx);
+  return true;
+}
+
+/** Whether what a key needs was granted when last asked, so a redraw doesn't blink. */
+const lastAnswer = new Map<string, boolean>();
+const answerKey = (key: PermissionKey, s: Settings) => `${key} ${JSON.stringify(permissionSpec(key, only(key, s)))}`;
+
+async function hasAccess(ctx: ItemCtx, key: PermissionKey): Promise<boolean> {
+  const s = only(key, ctx.settings());
+  const answer = ctx.permissions === 'elsewhere' ? ctx.hasPermission?.(key, s, false) : hasFor(key, s);
+  const ok = await Promise.resolve(answer).then((r) => r === true, () => false);
+  lastAnswer.set(answerKey(key, s), ok);
+  return ok;
+}
+
+/** Whether something is on that the browser hasn't allowed (settings can come by import or sync). */
+async function lacksAccess(ctx: ItemCtx): Promise<boolean> {
+  const all = await Promise.all(PERMISSION_KEYS.filter((k) => wantsAccess(k, ctx.settings())).map((k) => hasAccess(ctx, k)));
+  return all.includes(false);
+}
+
+/** What `key` needs, by name: its hosts, or "notifications". Empty for Firefox's data consent alone. */
+function needsText(key: PermissionKey, s: Settings): string {
+  const { origins, permissions } = needsFor(key, only(key, s));
+  return [...origins.map((o) => new URL(o.replace('*', '')).hostname), ...permissions].join(' and ');
+}
+
+/** The rows that always say how their access stands; the others only speak up when it is missing. */
+const TELLS_ALWAYS: readonly string[] = ['history.enabled', 'chat.usercardLogs', 'chat.usercardNames'];
 
 /** Keep the confirmation in the row, including on browsers requiring a second click. */
 function withPermissionNote(ctx: ItemCtx, key: string, node: HTMLElement): HTMLElement {
   const n = ctx.permissionNote;
   const s = ctx.settings();
-  const logsRow = ['recent','twitch-logs'].includes(s.chat.usercardLogs) ? 'chat.usercardLogs' : s.chat.usercardNames ? 'chat.usercardNames' : null;
-  if (((s.chat.usercardMessages && key === logsRow) || (key === 'history.enabled' && s.history.enabled)) && needsPermission(key) && !n?.inline) {
-    const host = key === 'history.enabled' ? (s.history.fromLogs ? 'recent-messages.zneix.eu and logs.cyex.app' : 'recent-messages.zneix.eu') :
-      s.chat.usercardLogs === 'recent' ? (s.chat.usercardNames ? 'recent-messages.zneix.eu and logs.cyex.app' : 'recent-messages.zneix.eu') : 'logs.cyex.app';
+  if (needsPermission(key) && wantsAccess(key, s) && !(n?.key === key && n.inline)) {
+    const always = TELLS_ALWAYS.includes(key);
+    const what = needsText(key, s);
     const status = el('span', {}, 'Checking browser access…');
     const note = el('div', {className:'perm-note', role:'status'}, status);
-    const check = ctx.permissions === 'elsewhere' ? ctx.hasPermission?.(key, s, false) : hasFor(key, s);
-    void Promise.resolve(check).then(ok => ok === true, () => false).then(granted => {
-      status.textContent = granted ? 'Browser access granted for ' + host + '.' :
-        n?.key === key && n.text === PERMISSION_DENIED ? PERMISSION_DENIED : 'Browser access required for ' + host + '.';
-      if (granted) return;
-      const button = el('button', {className:'btn', type:'button'}, 'Allow access');
-      button.addEventListener('click', () => setGuarded(ctx, key, getPath(ctx.settings(), key)));
-      note.append(button);
-    });
+    const show = (ok: boolean) => {
+      note.hidden = ok && !always;
+      status.textContent = ok ? `Browser access granted${what && ` for ${what}`}.` :
+        n?.key === key && n.text === PERMISSION_DENIED ? PERMISSION_DENIED : `Browser access required${what && ` for ${what}`}.`;
+      note.querySelector('button')?.remove();
+      if (!ok) note.append(button('Allow access', 'btn', () => setGuarded(ctx, key, getPath(ctx.settings(), key))));
+    };
+    const last = lastAnswer.get(answerKey(key, s));
+    if (last === undefined) note.hidden = !always;
+    else show(last);
+    void hasAccess(ctx, key).then((ok) => { if (ok !== last) show(ok); });
     return el('div', {className:'perm'}, node, note);
   }
   if (n?.key !== key) return node;
@@ -212,7 +254,11 @@ function namesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'names' }>): HTMLEl
   const chips = el('div', { className: 'chips' });
   for (const n of list) {
     const shown = item.durations ? lengthText(Number(n), item.durations) : n;
-    chips.append(el('span', { className: 'chip' }, shown, removeButton(`Remove ${shown}`, () => set(ctx, item.key, list.filter((x) => x !== n)))));
+    chips.append(el('span', { className: 'chip' }, shown, removeButton(`Remove ${shown}`, () => {
+      // The features need one length to offer: an empty list would quietly become the defaults.
+      if (item.durations && list.length === 1) return ctx.toast('Keep at least one length.');
+      void set(ctx, item.key, list.filter((x) => x !== n));
+    })));
   }
   const add = textInput(
     '',
@@ -225,7 +271,9 @@ function namesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'names' }>): HTMLEl
         value = channelEntry(typed);
         if (!value) return ctx.toast('Type a channel name, twitch:name, kick:name or its address.');
       }
-      if (item.durations === 's') value = parseDuration(typed.replace(/\s+/g, '')) ?? value;
+      const packed = typed.replace(/\s+/g, '');
+      if (item.durations === 's') value = parseDuration(packed) ?? value;
+      if (item.durations === 'min') value = packed.toLowerCase();
       addTo(ctx, item.key, list, value, typed);
     },
     `Add to ${item.label}`,
@@ -547,12 +595,16 @@ function backupItem(ctx: ItemCtx): HTMLElement {
     if (result.notes) await notes.setAll(result.notes);
     if (result.hidden) await hidden.set(result.hidden);
     void setLists(result.lists);
-    ctx.toast(result.regexOff ? `Imported. ${regexNotice(result.regexOff)}` : 'Imported.', () => {
+    const undo = () => {
       void notes.setAll(beforeNotes);
       void hidden.set(beforeHidden);
       if (listsBefore) void setLists(listsBefore);
-      void ctx.apply(() => before);
-    });
+      void applyAndGiveBack(ctx, () => before);
+    };
+    const said = result.regexOff ? `Imported. ${regexNotice(result.regexOff)}` : 'Imported.';
+    ctx.toast(said, undo);
+    await giveBack(ctx);
+    if (await lacksAccess(ctx)) ctx.toast(`${said} Some of it needs browser access: search for “browser access” to allow it.`, undo);
   }
   picker.addEventListener('change', async () => {
     const f = picker.files?.[0];
@@ -585,8 +637,8 @@ function backupItem(ctx: ItemCtx): HTMLElement {
     clearTimeout(resetArmed);
     resetArmed = null;
     const before = ctx.settings();
-    void ctx.apply(() => DEFAULTS);
-    ctx.toast('Every setting is back to its default.', () => void ctx.apply(() => before));
+    void applyAndGiveBack(ctx, () => DEFAULTS);
+    ctx.toast('Every setting is back to its default.', () => void applyAndGiveBack(ctx, () => before));
   });
   return el(
     'div',
@@ -605,6 +657,9 @@ export function pageLink(ctx: ItemCtx, href: string, text: string, className = '
 
 /** A stored length as people read it; followers-only counts in minutes, where 0 is anyone. */
 const lengthText = (n: number, unit: 's' | 'min') => (unit === 's' ? formatDuration(n) : n ? formatDuration(n * 60) : 'Any follower');
+
+/** What an emptied number field stands for: 0 where that is a choice ("Like the site"), else the default. */
+const cleared = (item: Extract<Item, { kind: 'number' }>): number => (item.zero ? 0 : Number(getPath(DEFAULTS, item.key)));
 
 /** What a number field takes, said under its hint. */
 function rangeText(item: Extract<Item, { kind: 'number' }>): string {
@@ -636,7 +691,16 @@ function choiceControl(label: string, options: [string, string][], value: string
   return select;
 }
 
+/** An item, greyed out while the setting it depends on is off (its hint names that setting). */
 export function itemNode(ctx: ItemCtx, item: Item): HTMLElement {
+  const node = drawItem(ctx, item);
+  if (!unmet(ctx.settings(), item)) return node;
+  (node.matches('.row') ? node : node.querySelector('.row'))?.classList.add('off');
+  for (const c of node.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('button, input, select')) c.disabled = true;
+  return node;
+}
+
+function drawItem(ctx: ItemCtx, item: Item): HTMLElement {
   const s = ctx.settings();
   switch (item.kind) {
     case 'color': {
@@ -656,8 +720,12 @@ export function itemNode(ctx: ItemCtx, item: Item): HTMLElement {
         const shown = value || !item.zero ? formatDuration(value) : '';
         const t = textInput(shown, item.zero ?? '', (v) => {
           const typed = v.replace(/\s+/g, '');
-          const next = typed ? parseDuration(typed) : item.zero ? 0 : null;
-          if (next !== null) return void set(ctx, item.key, next);
+          const zero = item.min === 0 && /^0+[smhdw]?$/i.test(typed);
+          const next = !typed ? cleared(item) : zero ? 0 : parseDuration(typed);
+          if (next !== null) {
+            if (!typed && next) t.value = formatDuration(next);
+            return void set(ctx, item.key, next);
+          }
           t.value = shown;
           ctx.toast('Type a length like 10s, 5m, 1h or 1d.');
         }, item.label);
@@ -666,7 +734,11 @@ export function itemNode(ctx: ItemCtx, item: Item): HTMLElement {
       }
       const input = inputEl({ type: 'number', min: String(item.min), max: String(item.max), value: value || !item.zero ? String(value) : '', placeholder: item.zero ?? '', className: 'input num' });
       input.setAttribute('aria-label', item.label);
-      input.addEventListener('change', () => set(ctx, item.key, input.value === '' ? 0 : Number(input.value)));
+      input.addEventListener('change', () => {
+        const next = input.value === '' ? cleared(item) : Number(input.value);
+        if (input.value === '' && next) input.value = String(next);
+        void set(ctx, item.key, next);
+      });
       return field(item.label, hint, el('span', { className: 'unit' }, input, item.unit));
     }
     case 'names':

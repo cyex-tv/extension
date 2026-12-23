@@ -5,8 +5,8 @@ import manifest from '../scripts/manifest.mjs?raw';
 import { type ItemCtx, itemNode } from '../src/menu/items';
 import permissionPage from '../src/menu/permission.html?raw';
 import { Menu } from '../src/menu/view';
-import { BACKUP_APP, BACKUP_VERSION, backupFile, readBackup, search, wantsChangelog } from '../src/options/model';
-import { CATEGORIES, type Item, findSection } from '../src/options/schema';
+import { ALSO, BACKUP_APP, BACKUP_VERSION, backupFile, readBackup, search, wantsChangelog } from '../src/options/model';
+import { CATEGORIES, type Item, findSection, getPath, setPath, unmet } from '../src/options/schema';
 import { channelEntry } from '../src/popup/model';
 import { makeLists } from '../src/features/composer/lists';
 import { BADGE_COLOR } from '../src/features/highlights/badges';
@@ -67,6 +67,15 @@ describe('the backup file', () => {
     const old = readBackup(JSON.stringify({ app: BACKUP_APP, version: 2, settings: {} }));
     expect(old.ok && old.lists).toEqual({ quickReplies: null, commands: null, aliases: null });
     expect(readBackup(JSON.stringify({ app: BACKUP_APP, version: BACKUP_VERSION + 1, settings: {} }))).toMatchObject({ ok: false, error: expect.stringContaining('newer version') });
+  });
+
+  it('switches every regex rule off, people too, with the pattern as it was', () => {
+    const chat = { people: [{ name: '^\\S+Bot$', regex: true }, { name: 'nora' }], highlights: [{ pattern: 'a+', regex: true }], ignores: [{ pattern: 'b+', regex: true }] };
+    const read = readBackup(JSON.stringify({ app: BACKUP_APP, version: BACKUP_VERSION, settings: { chat } }));
+    if (!read.ok) throw new Error(read.error);
+    expect(read.regexOff).toBe(3);
+    const stored = merge(JSON.parse(JSON.stringify(read.settings))).chat.people;
+    expect(stored.map((p) => [p.name, p.regex ?? false])).toEqual([['^\\S+Bot$', false], ['nora', false]]);
   });
 
   it('does not call a file without a version newer', () => {
@@ -130,6 +139,23 @@ describe('search', () => {
     expect(wantsChangelog('changelog')).toBe(true);
     expect(wantsChangelog('Version')).toBe(true);
     expect(wantsChangelog('emote')).toBe(false);
+  });
+});
+
+describe('everyday words', () => {
+  const found = (q: string) => search(CATEGORIES, q).flatMap((h) => h.items.map((i) => ('key' in i ? i.key : i.kind)));
+  it.each([
+    ['dark mode', 'theme'], ['block', 'chat.hiddenPeople'], ['spam', 'chat.repeats'], ['copypasta', 'similar.mode'], ['r9k', 'mod.modesMenu'], ['zoom', 'chat.fontSize'], ['hotkey', 'chat.shortcuts'],
+    ['autocomplete', 'chat.tabComplete'], ['tab complete', 'chat.tabComplete'], ['quick reply', 'composer.quickReplies'], ['keyword', 'chat.highlights'], ['unread', 'chat.lastRead'],
+    ['scrollback', 'chat.scrollback'], ['messages limit', 'chat.scrollback'], ['freeze', 'chat.pauseOnHover'], ['fullscreen', 'page.whispers'], ['vod', 'page.replay'], ['replace', 'chat.ignores'],
+    ['opacity', 'highlight.opacity'], ['contrast', 'chat.readableColors'], ['zebra', 'chat.alternate'], ['line spacing', 'chat.lineHeight'], ['resize', 'shortcuts'], ['chat width', 'shortcuts'],
+    ['roundness', 'corners'], ['picker', 'chat.emoteMenu'], ['macro', 'composer.commands'], ['obs', 'streamer.when'], ['privacy', 'sevenPresence'], ['sync', 'backup'], ['permissions', 'links.enabled'],
+    ['onboarding', 'link'], ['disable', 'disabledChannels'], ['performance', 'animations'], ['mute', 'highlight.muted'], ['mute', 'chat.hiddenPeople'], ['browser access', 'badgeSets.ffzap'],
+  ])('“%s” finds %s', (q, key) => expect(found(q)).toContain(key));
+
+  it('are only kept for settings that exist', () => {
+    const items = CATEGORIES.flatMap((c) => c.pages).flatMap((p) => p.sections).flatMap((s) => s.items).map((i) => ('key' in i ? i.key : i.kind));
+    for (const key of Object.keys(ALSO)) expect(items).toContain(key);
   });
 });
 
@@ -204,6 +230,65 @@ describe('lengths and ranges', () => {
     expect(draw('box.cheerConfirm').textContent).toContain('1 to 1.000.000 Bits.');
     expect(draw('history.lines').textContent).toContain('50 to 2.000 lines.');
     expect(draw('chat.emoteScale').textContent).toContain('50 to 300%.');
+  });
+});
+
+describe('lists of lengths and emptied fields', () => {
+  it.each(['mod.timeouts', 'mod.slowPresets', 'mod.followerPresets', 'modPlus.adPresets'])('%s keeps its last length', (key) => {
+    const node = draw(key, merge(setPath({}, key, [30])));
+    node.querySelector<HTMLButtonElement>('.chip button')!.click();
+    expect(saved).toBeNull();
+    expect(toasts).toEqual(['Keep at least one length.']);
+  });
+
+  it('still removes one of several', () => {
+    draw('mod.timeouts', merge({ mod: { timeouts: [60, 600] } })).querySelector<HTMLButtonElement>('.chip button')!.click();
+    expect(saved!.mod.timeouts).toEqual([600]);
+  });
+
+  it('followers-only takes a length with a space in it', () => {
+    add(draw('mod.followerPresets', merge({ mod: { followerPresets: [10] } })), '1d 12h');
+    expect(saved!.mod.followerPresets).toEqual([10, 2160]);
+  });
+
+  it.each(['chat.volume', 'history.lines', 'chat.scrollback', 'similar.threshold', 'similar.maxAge', 'mod.nukeDuration', 'mod.nukeLookback'])('%s goes back to its default when emptied', (key) => {
+    const input = draw(key, merge(setPath({}, key, 77))).querySelector('input')!;
+    type(input, '');
+    expect(getPath(saved, key)).toBe(getPath(DEFAULTS, key));
+    expect(input.value).not.toBe('');
+  });
+
+  it('an emptied field that stands for “like the site” still does', () => {
+    type(draw('chat.fontSize', merge({ chat: { fontSize: 20 } })).querySelector('input')!, '');
+    expect(saved!.chat.fontSize).toBe(0);
+  });
+
+  it.each([['chat.pauseStill', { chat: { pauseStill: 5 } }], ['mod.nukeForward', { mod: { nuke: true, nukeForward: 5 } }]])('%s takes 0', (key, stored) => {
+    for (const zero of ['0', '0s']) {
+      saved = null;
+      type(draw(key, merge(stored)).querySelector('input')!, zero);
+      expect(getPath(saved, key)).toBe(0);
+    }
+    expect(toasts).toEqual([]);
+  });
+});
+
+describe('settings that need another', () => {
+  it.each([
+    ['chat.richTooltips', { tooltips: false }], ['chat.seconds', { chat: { timestamps: false } }], ['chat.clock', { chat: { timestamps: false } }], ['highlight.opacity', { highlight: { style: 'none' } }],
+    ['animateOnlyFocused', { animations: 'off' }], ['chat.usercardNames', { chat: { usercardMessages: false } }], ['mod.nukeAction', {}], ['mod.nukeDuration', {}], ['mod.nukeLookback', {}], ['mod.nukeForward', {}],
+  ])('%s is greyed out without it, and says what it needs', (key, off) => {
+    const item = itemOf(key);
+    const node = draw(key, merge(off));
+    expect(node.matches('.off') || !!node.querySelector('.off')).toBe(true);
+    const controls = [...node.querySelectorAll<HTMLInputElement>('button, input, select')];
+    expect(controls.length).toBeGreaterThan(0);
+    expect(controls.every((c) => c.disabled)).toBe(true);
+    // The reason is there either way, so nothing moves when the other one is switched.
+    expect('hint' in item && item.hint).toContain('Needs ');
+    const on = merge({ mod: { nuke: true } });
+    expect(unmet(on, item)).toBe(false);
+    expect(draw(key, on).querySelector(':disabled')).toBeNull();
   });
 });
 
