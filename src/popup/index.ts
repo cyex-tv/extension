@@ -10,7 +10,7 @@ import { type Saver, createSaver } from '../ui/saver';
 import { ICON, el, icon, toggle } from '../ui/dom';
 import { useTheme } from '../ui/theme';
 import { toast } from '../ui/toast';
-import { COSMETIC_LABEL, PROVIDER_LABEL, channelKey, channelUrl, mentionTime, onSupportedSite, move, setAnimations, setChannel, setCosmetics, setEmotes } from './model';
+import { COSMETIC_LABEL, PROVIDER_LABEL, channelKey, channelUrl, mentionTime, onSupportedSite, siteAccess, move, setAnimations, setChannel, setCosmetics, setEmotes } from './model';
 
 const $ = <T extends Element>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -20,6 +20,8 @@ let here: string | null = null;
 let tabId: number | undefined;
 let onSite = false;
 let mentions: Mention[] = [];
+/** The open tab's site when the browser is keeping the extension off it (the user took access back). */
+let blocked: { name: string; origin: string; allowed: boolean } | null = null;
 /** How many mentions the popup lists; the rest stay stored. */
 const SHOWN_MENTIONS = 5;
 
@@ -44,6 +46,8 @@ function render() {
   } else {
     channel.append(el('p', { className: 'hint pad' }, 'Open a Twitch or Kick channel to switch it on or off there.'));
   }
+
+  if (blocked) channel.prepend(...accessRow(blocked));
 
   const emotes = $('#emotes');
   emotes.replaceChildren(
@@ -100,6 +104,19 @@ function render() {
   }
 }
 
+function accessRow(site: NonNullable<typeof blocked>): HTMLElement[] {
+  const note = el('p', { className: 'hint pad', role: 'status' }, site.allowed ? `Allowed. Reload the ${site.name} tab.` : `cyex.tv has no access to ${site.name}, so nothing shows there.`);
+  const allow = el('button', { type: 'button', className: 'wide', disabled: site.allowed }, site.allowed ? 'Allowed' : `Allow on ${site.name}`);
+  allow.addEventListener('click', () => {
+    // No await before the request: browsers only prompt straight from the click.
+    void ext().permissions?.request({ origins: [site.origin] }).then((ok) => {
+      site.allowed = ok;
+      render();
+    }, () => toast('The browser didn’t allow it. Allow it in the browser’s extension settings.'));
+  });
+  return [note, allow];
+}
+
 async function main() {
   settings = await load(ext().storage.sync);
   saver = createSaver({
@@ -122,6 +139,8 @@ async function main() {
     here = channelKey(tab?.url);
     tabId = tab?.id;
     onSite = onSupportedSite(tab?.url);
+    const site = siteAccess(tab?.url);
+    if (site && (await ext().permissions?.contains({ origins: [site.origin] })) === false) blocked = { ...site, allowed: false };
   } catch {
     here = null;
   }

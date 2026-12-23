@@ -53,6 +53,7 @@ export const OPTIONAL_PERMISSIONS = ['notifications'] as const;
 /** The settings whose change can need a permission (the settings UI calls `requestFor` on these). */
 export const PERMISSION_KEYS = [
   'shareEmoteCounts',
+  'sevenPresence',
   'history.enabled',
   'history.fromLogs',
   'links.enabled',
@@ -82,7 +83,7 @@ export const INLINE_PERMISSION_MESSAGE = 'inline-permission';
 export type PermissionAnswer = boolean | { token: string };
 export const RELEASE_UNUSED_MESSAGE = 'release-unused';
 
-export type Group = 'shareEmoteCounts' | 'history' | 'links' | 'notify' | 'translate' | 'usercard' | 'card' | 'badgeSets';
+export type Group = 'shareEmoteCounts' | 'sevenPresence' | 'history' | 'links' | 'notify' | 'translate' | 'usercard' | 'card' | 'badgeSets';
 const groupOf = (key: PermissionKey): Group => {
   if (key.startsWith('chat.usercard')) return 'usercard';
   // The bell's pop-ups are desktop notifications like the others.
@@ -97,7 +98,9 @@ type Needs = { permissions: string[]; origins: string[] };
 export function groupNeeds(group: Group, s: Settings): Needs {
   const none = { permissions: [], origins: [] };
   switch (group) {
-    case 'shareEmoteCounts': return none;
+    case 'shareEmoteCounts':
+    case 'sevenPresence':
+      return none;
     case 'history':
       return s.history.enabled ? { permissions: [], origins: s.history.fromLogs ? [HISTORY_ORIGIN, LOGS_ORIGIN] : [HISTORY_ORIGIN] } : none;
     case 'links':
@@ -121,14 +124,15 @@ export function groupNeeds(group: Group, s: Settings): Needs {
   }
 }
 
-/** The features that send what's on the page (a link, a message, a name) to another service. */
-const CONTENT_GROUPS: readonly Group[] = ['shareEmoteCounts', 'links', 'translate', 'usercard', 'card'];
+/** The features that send what's on the page (a link, a message, a name, who you are) to another service. */
+const CONTENT_GROUPS: readonly Group[] = ['shareEmoteCounts', 'sevenPresence', 'links', 'translate', 'usercard', 'card'];
 /** Firefox's optional data category for that (scripts/manifest.mjs declares it). */
 export const CONTENT_DATA = 'websiteContent';
 
 /** Firefox's data consent a feature needs under `s`: website content while a content feature is on. */
 export function dataNeeds(group: Group, s: Settings): string[] {
-  if (group === 'shareEmoteCounts') return s.shareEmoteCounts ? [CONTENT_DATA] : [];
+  // These two need no host of their own.
+  if (group === 'shareEmoteCounts' || group === 'sevenPresence') return s[group] ? [CONTENT_DATA] : [];
   return CONTENT_GROUPS.includes(group) && groupNeeds(group, s).origins.length ? [CONTENT_DATA] : [];
 }
 
