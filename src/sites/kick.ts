@@ -101,6 +101,9 @@ const TOP_RIGHT = [
   '[data-testid="signup"]',
 ];
 
+// Kick's chat settings, under the message box (its label is translated, its icon isn't).
+const CHAT_SETTINGS = ['button[aria-label="Chat settings" i]', 'button svg[data-ds-icon="Settings"]'];
+
 let cached: { login: string; request: Promise<Channel | null>; retryAt: number } | null = null;
 
 async function lookup(login: string): Promise<Channel | null> {
@@ -336,6 +339,16 @@ export const kick: Site = {
   },
   sendButton(doc) {
     return memo(doc, 'send', () => shownOf(doc, ['#send-message-button, [data-testid="send-message-button"], button[aria-label="Send message" i]']) as HTMLElement | null);
+  },
+  chatMenuSlot(doc) {
+    // The gear nearest to the message box: the player has one with the same icon.
+    let scope = this.chatInput(doc)?.parentElement;
+    for (let i = 0; scope && i < 7 && scope !== doc.body; i++, scope = scope.parentElement) {
+      const gear = shownOf(scope, CHAT_SETTINGS)?.closest('button');
+      const row = gear?.parentElement;
+      if (row) return { parent: row, before: [...row.children].find((c) => !c.hasAttribute('data-cyextv')) ?? null };
+    }
+    return null;
   },
   menuSlot(doc) {
     const bars = [...doc.querySelectorAll(TOP_BAR)].filter((b) => shown(b));

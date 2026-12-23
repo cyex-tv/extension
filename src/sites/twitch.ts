@@ -4,7 +4,7 @@
 // extension uses live in this adapter and its related appearance and notice helpers.
 import type { HideSelectors, TwitchHide } from '../hide';
 import { noticeFromMarkup, TWITCH_NOTICE as NOTICE } from './twitch-notices';
-import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type PagePart, type Site, scrollerOf, taggedBadges, taggedFlags, taggedNotice } from './index';
+import { allOf, barSlot, childOf, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type PagePart, type Site, scrollerOf, shownOf, taggedBadges, taggedFlags, taggedNotice } from './index';
 
 // What "Hide on Twitch" hides. Several selectors per part, most stable first (data attributes,
 // then aria labels, then class names; `[class*=]` for Twitch's hashed CSS-module names). Hiding is
@@ -341,6 +341,14 @@ export const twitch: Site = {
   lineButton(message, action) {
     const list = action === 'reply' ? REPLY_BUTTONS : PIN_BUTTONS;
     return list.flatMap((s) => [...message.querySelectorAll<HTMLElement>(s)]).find((b) => !b.closest('[data-cyextv]')) ?? null;
+  },
+  chatMenuSlot(doc) {
+    const gear = shownOf(doc, ['[data-a-target="chat-settings"]']);
+    const row = gear?.closest('[data-test-selector="chat-input-buttons-container"], .chat-input__buttons-container');
+    return gear && row ? { parent: row, before: childOf(row, gear) } : null;
+  },
+  barCovered(doc) {
+    return !!doc.querySelector('.right-column--theatre, .persistent-player--theatre');
   },
   menuSlot(doc) {
     const bar = firstOf(doc, TOP_BAR);

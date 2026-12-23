@@ -76,6 +76,10 @@ export interface Site {
   sendButton(doc: Document): HTMLElement | null;
   /** Where the cyex.tv menu button goes in the site's top bar: into `parent`, before `before`. */
   menuSlot(doc: Document): Slot | null;
+  /** Where it goes while that bar isn't there (popout, theatre mode, narrow window): in the row under the message box, before the site's own buttons. */
+  chatMenuSlot(doc: Document): Slot | null;
+  /** Whether something lies over the top bar though it is still drawn (Twitch's theatre mode). */
+  barCovered?(doc: Document): boolean;
   // Chat parity (optional: a site without them just doesn't get those looks).
   /** Whether the line is a /me message. */
   isAction?(message: Element): boolean;
@@ -147,7 +151,7 @@ export type PagePart = (typeof PAGE_PARTS)[number];
 export type Slot = { parent: Element; before: Node | null };
 
 /** The child of `ancestor` that holds `node` (or `node` itself). */
-function childOf(ancestor: Element, node: Element): Element {
+export function childOf(ancestor: Element, node: Element): Element {
   let n = node;
   while (n.parentElement && n.parentElement !== ancestor) n = n.parentElement;
   return n;

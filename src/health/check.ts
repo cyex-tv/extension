@@ -66,11 +66,11 @@ const HOOKS: HookDef[] = [
   },
   {
     key: 'menuSlot',
-    label: 'Top bar button slot',
-    hint: 'Where the cyex.tv button goes: in the top bar that is drawn (Kick keeps a hidden second one).',
+    label: 'Settings button slot',
+    hint: 'Where the cyex.tv button goes: in the top bar that is drawn (Kick keeps a hidden second one), else under the message box.',
     run: (s, d) => {
       const slot = s.menuSlot(d);
-      return { count: slot && shown(slot.parent) ? 1 : 0 };
+      return { count: (slot && shown(slot.parent)) || s.chatMenuSlot(d) ? 1 : 0 };
     },
   },
   { key: 'chatInput', label: 'Message box', hint: 'Needs the chat box on the page (signed in).', run: (s, d) => ({ count: one(s.chatInput(d)) }) },

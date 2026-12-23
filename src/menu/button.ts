@@ -1,5 +1,6 @@
 // The cyex.tv button in the site's top bar (Twitch: between Get Bits and Get Ad-Free; Kick: first
-// in the group on the right). It opens the settings menu. The button sits in its own
+// in the group on the right), or in the row under the message box while there is no bar to see (popout
+// chat, theatre mode, a narrow Kick window). It opens the settings menu. The button sits in its own
 // shadow root, so the site's styles can't change it, but it takes the site's own colours through
 // their CSS variables (those reach into a shadow root), so it looks like the icon buttons next to it.
 // Kept small on purpose: the content script loads it at start; the menu itself loads on first press.
@@ -40,6 +41,13 @@ button { --hover: var(--edge-color-state-hovered, color-mix(in srgb, currentColo
 @media (max-width: 1023px) { button { width: 40px; height: 40px; } }
 `;
 
+// Under the message box: the size and corners of the site's own icon buttons there, the tooltip above.
+const CHAT_CSS = `
+:host([data-place="chat"]) { align-self: center; }
+:host([data-place="chat"]) button { width: 32px; height: 32px; border-radius: var(--cx-r-i, 12px); }
+:host([data-place="chat"]) .tip { top: auto; bottom: calc(100% + 4px); }
+`;
+
 const BASE_CSS = `
 button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 button:hover { background: var(--hover); }
@@ -58,7 +66,7 @@ export function menuButton(doc: Document, platform: Site['platform'], onpress: (
   host.setAttribute('data-cyextv', '');
   const root = host.attachShadow({ mode: 'open' });
   const style = doc.createElement('style');
-  style.textContent = BASE_CSS + (platform === 'kick' ? KICK_CSS : TWITCH_CSS);
+  style.textContent = BASE_CSS + (platform === 'kick' ? KICK_CSS : TWITCH_CSS) + CHAT_CSS;
   const button = doc.createElement('button');
   button.type = 'button';
   button.setAttribute('aria-label', BUTTON_LABEL);
@@ -95,7 +103,9 @@ export const buttonOf = (host: Element | null): HTMLButtonElement | null => host
  * checks the slot again, at most every RECHECK_MS, and the button moves when its slot did (a bar
  * that had only the avatar at first gets its other items a moment later). Once placed, only the bar
  * and the elements above it are watched (see `arm`). Some sites keep a second
- * top bar for narrow windows and hide one by width (Kick): a resize checks again too.
+ * top bar for narrow windows and hide one by width (Kick): a resize checks again too, and so does a
+ * click or a key outside the text fields, which is how theatre mode goes on and off. There is only this
+ * one button: it moves between the bar and the row under the message box.
  */
 export function startMenuButton(site: Site, doc: Document, onpress: (button: HTMLElement) => void): { place(): boolean; stop(): void } {
   // One an older copy of this script left (Firefox runs the new one in open tabs on an update) does nothing any more.
@@ -108,11 +118,14 @@ export function startMenuButton(site: Site, doc: Document, onpress: (button: HTM
   let waiting = 0;
   const place = (): boolean => {
     timer = null;
-    const slot = site.menuSlot(doc);
+    const bar = site.menuSlot(doc);
+    const inBar = !!bar && shown(bar.parent) && !site.barCovered?.(doc);
+    const chat = inBar ? null : site.chatMenuSlot(doc);
+    const slot = chat ?? bar;
     if (!slot) {
       // The next bar is a new one: it gets its own wait.
       waiting = 0;
-      arm();
+      arm(false);
       return !!host?.isConnected;
     }
     if (site.platform === 'kick' && slot.parent !== host?.parentNode && !isHydrated(slot.parent)) {
@@ -124,10 +137,11 @@ export function startMenuButton(site: Site, doc: Document, onpress: (button: HTM
     }
     waiting = 0;
     host ??= menuButton(doc, site.platform, onpress);
+    host.dataset.place = chat ? 'chat' : 'bar';
     // The slot is worked out with the button in the page: "before the button" is where it is.
     const before = slot.before === host ? host.nextSibling : slot.before;
     if (!(slot.parent === host.parentNode && before === host.nextSibling && shown(host))) slot.parent.insertBefore(host, before);
-    arm();
+    arm(inBar || !!chat);
     return true;
   };
   const later = () => {
@@ -136,8 +150,8 @@ export function startMenuButton(site: Site, doc: Document, onpress: (button: HTM
   // Our own move is a mutation too; it must not ask for another check, or the checks never end.
   const observer = new MutationObserver((records) => {
     if (timer) return;
-    if (!watched && host?.isConnected && records.every(r => r.target instanceof Element &&
-        r.target.closest('[data-test-selector="chat-scrollable-area__message-container"],#channel-chatroom,#chatroom-messages'))) return;
+    if (!watched && records.every(r => r.target instanceof Element &&
+        r.target.closest('[data-test-selector="chat-scrollable-area__message-container"],#chatroom-messages'))) return;
     const ours = (n: Node) => n === host;
     if (host?.isConnected && records.every((r) => [...r.addedNodes].every(ours) && [...r.removedNodes].every(ours))) return;
     later();
@@ -146,10 +160,10 @@ export function startMenuButton(site: Site, doc: Document, onpress: (button: HTM
    * With the button placed, only its bar is watched (all of it), plus each element above the bar
    * for its direct children: a redrawn or replaced bar is still seen, but chat, players and
    * tooltips elsewhere in the page (Kick changes its chat rows many times a second) are not.
-   * Until then, the whole page.
+   * Until then, or while it can't be seen where it is, the whole page.
    */
-  function arm() {
-    const bar = host?.isConnected ? (host.parentElement?.closest('nav, header') ?? host.parentElement) : null;
+  function arm(seen: boolean) {
+    const bar = seen && host?.isConnected ? (host.parentElement?.closest('nav, header') ?? host.parentElement) : null;
     observer.takeRecords();
     observer.disconnect();
     watched = bar;
@@ -162,12 +176,18 @@ export function startMenuButton(site: Site, doc: Document, onpress: (button: HTM
   }
   const view = doc.defaultView;
   view?.addEventListener('resize', later);
+  const acted = (e: Event) => {
+    if (e.type === 'keyup' && (e.target as HTMLElement | null)?.closest?.('input,textarea,[contenteditable]')) return;
+    later();
+  };
+  for (const type of ['click', 'keyup']) doc.addEventListener(type, acted, true);
   place();
   return {
     place,
     stop() {
       observer.disconnect();
       view?.removeEventListener('resize', later);
+      for (const type of ['click', 'keyup']) doc.removeEventListener(type, acted, true);
       if (timer) clearTimeout(timer);
       host?.remove();
     },
