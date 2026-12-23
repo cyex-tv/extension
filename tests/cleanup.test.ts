@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMOTE_CLASS, emoteElement } from '../src/chat/render';
 import { COOLDOWN_MS, POLL_MS, autoClaim, clickable } from '../src/features/cleanup/auto-claim';
-import { partsOf, place, richTooltips } from '../src/features/cleanup/rich-tooltips';
+import { beside, partsOf, place, richTooltips } from '../src/features/cleanup/rich-tooltips';
 import { shouldRun, type FeatureContext } from '../src/features/types';
 import { FEATURES } from '../src/features/index';
 import type { Emote } from '../src/providers/types';
@@ -127,6 +127,16 @@ describe('emote data for tooltips', () => {
     expect(el.dataset.owner).toBeUndefined();
     expect(el.title).toBe('');
   });
+});
+
+it('puts the card beside a whole replay line, not over its words', () => {
+  document.body.innerHTML = '<div class="vod-message"><span id="emote"></span></div><div id="card"></div>';
+  const [line, emote, card] = [document.querySelector<HTMLElement>('.vod-message')!, document.getElementById('emote')!, document.getElementById('card')!];
+  line.getBoundingClientRect = () => new DOMRect(600, 300, 340, 40);
+  emote.getBoundingClientRect = () => new DOMRect(800, 306, 28, 28);
+  card.getBoundingClientRect = () => new DOMRect(0, 0, 200, 100);
+  beside(card, emote, twitch.messageSelector);
+  expect(parseFloat(card.style.left) + 200).toBeLessThanOrEqual(600);
 });
 
 describe('richTooltips', () => {

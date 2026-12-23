@@ -1,9 +1,10 @@
-// The cyex.tv button in the site's top bar (Twitch: between Get Bits and Get Ad-Free; Kick: before
-// its notification and user controls). It opens the settings menu. The button sits in its own
+// The cyex.tv button in the site's top bar (Twitch: between Get Bits and Get Ad-Free; Kick: first
+// in the group on the right). It opens the settings menu. The button sits in its own
 // shadow root, so the site's styles can't change it, but it takes the site's own colours through
 // their CSS variables (those reach into a shadow root), so it looks like the icon buttons next to it.
 // Kept small on purpose: the content script loads it at start; the menu itself loads on first press.
 import { shown, type Site } from '../sites/index';
+import { isHydrated } from '../sites/hydrated';
 import { hollowMark } from './mark';
 import { streamer, streamerNote } from '../features/streamer/state';
 
@@ -13,6 +14,9 @@ export const BUTTON_LABEL = 'cyex.tv settings';
 export const OPEN_PAGE_MESSAGE = 'open-page';
 /** How long the bar may be busy before the button is checked again (the sites redraw it often). */
 export const RECHECK_MS = 250;
+/** Kick: how often the bar is asked for while React hasn't taken it over, and when the button goes in anyway. */
+export const HYDRATE_MS = 50;
+export const HYDRATE_MAX_MS = 6000;
 
 // Twitch's top-bar icon buttons: 32px with 4px either side, round (3px in Sharp), a text-button hover from its own tokens.
 // Fallbacks (no Twitch variables) are drawn from the text colour, never a colour of our own.
@@ -26,14 +30,14 @@ button:hover { color: var(--color-fill-button-icon-hover, currentColor); }
   border-radius: var(--border-radius-medium, 4px); font-size: 13px; font-weight: 600; line-height: 1.2; padding: 3px 6px; }
 `;
 
-// Kick's top bar: its links and its search button are 48px high with 12px corners, 16px apart, and grow a
-// little under the pointer (measured on kick.com 2026/12/23). In Sharp our button follows its neighbours.
+// Kick's top bar: the buttons on its right are 48px with 12px corners and only change colour under the
+// pointer; the group spaces them (measured on kick.com 2026/12/23). In Sharp our button follows its neighbours.
 const KICK_CSS = `
-:host { display: flex; align-items: center; flex: none; position: relative; margin-inline-end: 16px; }
+:host { display: flex; align-items: center; flex: none; position: relative; }
 button { --hover: var(--edge-color-state-hovered, color-mix(in srgb, currentColor 5%, transparent)); --active: color-mix(in srgb, currentColor 12%, transparent);
-  width: 48px; height: 48px; border-radius: var(--radius-xl, 12px); color: var(--edge-color-surface-fg-default, currentColor); outline-offset: 2px; transition: scale .4s cubic-bezier(.2, .8, .2, 1); }
+  width: 48px; height: 48px; border-radius: var(--radius-xl, 12px); color: var(--edge-color-surface-fg-default, currentColor); outline-offset: 2px; }
 .tip { top: calc(100% + 4px); background: #232729; color: #fff; border-radius: var(--edge-radius-md, 8px); font-size: 12px; font-weight: 600; line-height: 1.2; padding: 6px 10px; }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) { button:hover { scale: 1.06; } }
+@media (max-width: 1023px) { button { width: 40px; height: 40px; } }
 `;
 
 const BASE_CSS = `
@@ -98,6 +102,8 @@ export function startMenuButton(site: Site, doc: Document, onpress: (button: HTM
   let timer: ReturnType<typeof setTimeout> | null = null;
   /** The element the narrow watch is on (the bar), or null while the whole page is watched. */
   let watched: Element | null = null;
+  /** When the bar was first found not yet taken over (ms), or 0. */
+  let waiting = 0;
   const place = (): boolean => {
     timer = null;
     const slot = site.menuSlot(doc);
@@ -105,6 +111,14 @@ export function startMenuButton(site: Site, doc: Document, onpress: (button: HTM
       arm();
       return !!host?.isConnected;
     }
+    if (site.platform === 'kick' && slot.parent !== host?.parentNode && !isHydrated(slot.parent)) {
+      waiting ||= Date.now();
+      if (Date.now() - waiting < HYDRATE_MAX_MS) {
+        timer = setTimeout(place, HYDRATE_MS);
+        return !!host?.isConnected;
+      }
+    }
+    waiting = 0;
     host ??= menuButton(doc, site.platform, onpress);
     // The slot is worked out with the button in the page: "before the button" is where it is.
     const before = slot.before === host ? host.nextSibling : slot.before;

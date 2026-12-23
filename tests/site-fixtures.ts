@@ -200,6 +200,24 @@ export const KICK_TOP_BAR_SIGNED_OUT =
 export const KICK_TOP_BAR =
   KICK_PHONE_BAR + kickDesktopBar('<button data-testid="notifications-button" aria-label="Notifications"></button><button data-testid="user-menu" aria-label="User menu"></button>');
 
+const kickHeaderBar = (right: string) =>
+  '<header class="fixed inset-x-0 top-0 z-[402] grid"><div class="relative flex"><div class="group/logo"><a title="Home" href="/"></a><div><button data-testid="sidebar-collapse" aria-label="Collapse sidebar"></button></div></div></div>' +
+  '<nav aria-label="Home" class="group/header-nav"><a data-testid="sidebar-home" aria-label="Home" href="/"></a><a data-testid="sidebar-following" aria-label="Following" href="/following"></a><a data-testid="sidebar-browse" aria-label="Browse" href="/browse"></a>' +
+  '<div class="ms-0 flex"><div data-search-control="true"><button aria-label="Search"></button></div></div></nav>' +
+  `<div class="justify-end">${right}</div></header>`;
+/** The top bar on kick.com since December 2026, signed out (captured 2026/12/23): a `header` of three groups. */
+export const KICK_HEADER = kickHeaderBar('<button data-testid="navbar-display-language" aria-label="Display language"></button><button data-testid="login">Log in</button><button data-testid="sign-up">Sign up</button>');
+/** The same bar signed in. Its right group couldn't be captured: the KICKs button has no hook on purpose. */
+export const KICK_HEADER_SIGNED_IN = kickHeaderBar('<button id="kicks">KICKs</button><div><button data-testid="notifications-button"></button></div><button data-testid="user-menu"></button>');
+
+/** Kick's side bar and the leaderboard over its chat (2026/12/23). */
+export const KICK_SIDEBAR =
+  '<div id="sidebar-wrapper"><section id="rec"><div data-sidebar-header="true"><span>You might also like</span></div><div class="contents"><a data-testid="sidebar-recommended-channel-1" href="/one"></a><a data-testid="sidebar-recommended-channel-2" href="/two"></a></div></section></div>';
+export const KICK_LEADERBOARD =
+  '<div id="channel-chatroom"><div data-display="grid" data-island-part=""><div id="lb" data-leaderboard="true"><button data-toggle="true" aria-label="Expand leaderboard"></button><div></div></div></div></div>';
+/** Kick's own button while its chat is held, in the block of the entries (2026/12/23). */
+export const KICK_PAUSED = '<div class="pointer-events-none grid"><div class="col-start-1"><button data-scope="button" data-part="root"><span data-part="label">Chat paused for scrolling</span></button></div></div>';
+
 // Kick's chat and usercard as captured on kick.com (2026/12/22, signed out), names anonymised and
 // the longer class lists trimmed.
 const KICK_BADGES =

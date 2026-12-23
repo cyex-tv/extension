@@ -164,13 +164,32 @@ describe('theme and corners', () => {
 
 it('gives the three buttons by the message box one look', () => {
   const rule = iconButtonCss('.x');
-  for (const part of ['width:30px;height:30px', 'border-radius:var(--cx-r-i)', 'width:18px;height:18px', 'stroke-width:1.8', '.x:active', 'outline:2px solid currentColor']) {
+  for (const part of ['width:32px;height:32px', 'border-radius:var(--cx-r-i)', 'width:18px;height:18px', 'stroke-width:1.8', '.x:active', 'outline:2px solid currentColor']) {
     expect(rule).toContain(part);
   }
   for (const [file, name] of [['features/composer/menu.ts', 'cyextv-em-btn'], ['features/composer/quick.ts', 'cyextv-qr-btn'], ['features/moderation/style.ts', 'cyextv-modes-btn']]) {
     expect(src(file!)).toContain(`iconButtonCss('.${name}')`);
     expect(src(file!)).not.toContain(`.${name}{`);
   }
+});
+
+it('rounds the icon buttons as each site rounds its own, and squares them in Sharp', () => {
+  const css = src('ui/site-tokens.ts');
+  expect(css).toMatch(/\nhtml\{[^}]*--cx-r-i:50%/);
+  const kick = css.indexOf('html[data-cyextv-site="kick"]{--cx-r-i:12px');
+  expect(kick).toBeGreaterThan(0);
+  // Same weight, so the later rule wins.
+  expect(css.indexOf('html[data-cyextv-corners="sharp"]{--cx-r-s:3px;--cx-r-c:3px;--cx-r-i:3px}')).toBeGreaterThan(kick);
+});
+
+it('keeps the size of the top bar button under the pointer, like the ones beside it', () => {
+  expect(src('menu/button.ts')).not.toMatch(/scale:\s*1\.\d/);
+});
+
+it('lines “Copy name” up with the emote’s name above it, and writes cyex.tv the same everywhere', () => {
+  const pad = /\.cx-copy\{[^}]*padding:0 (\d+)px;margin-left:-(\d+)px\}/.exec(src('features/composer/emote-click.ts'))!;
+  expect(pad[1]).toBe(pad[2]);
+  expect(src('features/composer/menu.ts')).not.toContain('cyexTV');
 });
 
 it('stacks two notes instead of laying one over the other', () => {

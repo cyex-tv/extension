@@ -51,6 +51,12 @@ export function caretOf(doc: Document, field: HTMLElement): Caret | null {
   };
 }
 
+/** The name of Kick's own emote right before the caret's text: its box turns a word that names one into it. */
+export function emoteBefore(caret: Caret): string | null {
+  const before = caret.node?.parentElement?.closest('[data-lexical-text]')?.previousElementSibling;
+  return before?.querySelector('[data-emote-name]')?.getAttribute('data-emote-name') ?? null;
+}
+
 function typed(doc: Document, field: HTMLElement, text: string): boolean {
   field.focus?.();
   const exec = (doc as Document & { execCommand?: (c: string, ui: boolean, v: string) => boolean }).execCommand;
@@ -67,29 +73,33 @@ function sendInput(field: HTMLElement, text: string) {
   field.dispatchEvent(new Ev('input', { bubbles: true, inputType: 'insertText', data: text } as InputEventInit));
 }
 
-/** Replaces the `length` characters before the caret with `text`. */
-export function replaceBefore(doc: Document, field: HTMLElement, caret: Caret, length: number, text: string) {
+/** Replaces the `length` characters before the caret with `text`; false when the box didn't take it. */
+export function replaceBefore(doc: Document, field: HTMLElement, caret: Caret, length: number, text: string): boolean {
   if (isTextField(field)) {
     const end = caret.offset;
     field.setRangeText(text, Math.max(0, end - length), end, 'end');
     sendInput(field, text);
-    return;
+    return true;
   }
   const sel = doc.getSelection();
-  if (!sel || !caret.node) return;
-  // Twitch's editor replaces it itself (the page script), so what it sends is what the box shows.
-  if (askInsert(doc, field, text, false, Math.min(length, caret.offset))) return;
+  if (!sel || !caret.node) return false;
+  // The site's editor replaces it itself (the page script), so what it sends is what the box shows.
+  const kick = field.hasAttribute('data-lexical-editor');
+  if (askInsert(doc, field, text, false, kick ? length : Math.min(length, caret.offset))) return true;
+  // Kick's editor learns of a new selection too late for typing over it: nothing, or text twice.
+  if (kick) return false;
   const range = doc.createRange();
   range.setStart(caret.node, Math.max(0, caret.offset - length));
   range.setEnd(caret.node, caret.offset);
   sel.removeAllRanges();
   sel.addRange(range);
-  if (typed(doc, field, text)) return;
+  if (typed(doc, field, text)) return true;
   range.deleteContents();
   const t = doc.createTextNode(text);
   range.insertNode(t);
   sel.collapse(t, t.length);
   sendInput(field, text);
+  return true;
 }
 
 export type Saved = { range: Range } | { start: number; end: number } | null;
@@ -129,7 +139,7 @@ export function restoreCaret(doc: Document, field: HTMLElement, saved: Saved) {
 
 /** Types `text` at the caret, with a space first when the character before isn't one. */
 export function insertAtCaret(doc: Document, field: HTMLElement, text: string) {
-  // Twitch's editor takes it itself (the page script); typing into its empty box doesn't reach it.
+  // The site's editor takes it itself (the page script); typing into Twitch's empty box doesn't reach it.
   if (!isTextField(field)) {
     field.focus?.();
     if (askInsert(doc, field, text, true)) return;

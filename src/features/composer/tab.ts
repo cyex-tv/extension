@@ -2,7 +2,7 @@
 // by `rank.ts`. Tab again cycles, Shift+Tab goes back, any other key ends the cycle. With no
 // candidate the key is left to the site's own completion.
 import type { Feature, FeatureContext } from '../types';
-import { type Caret, SPACE, caretOf, replaceBefore } from './editor';
+import { type Caret, SPACE, caretOf, emoteBefore, replaceBefore } from './editor';
 import { type Cand, complete } from './rank';
 import { type Store, emoteKey, storeFor } from './store';
 import { commandNames } from './commands';
@@ -81,11 +81,12 @@ export function tabComplete(): Feature {
     return aliased.length ? [...aliased, ...ranked.filter((r) => !aliased.some((a) => a.name === r.name))] : ranked;
   };
 
-  const apply = (c: Cycle, caret: Caret, length: number) => {
+  const apply = (c: Cycle, caret: Caret, length: number): boolean => {
     const pick = c.list[c.i]!;
     const text = insertion(pick.name, pick.kind, { at: c.at, first: c.first, comma: ctx!.settings.chat.mentionComma });
-    replaceBefore(ctx!.doc, c.field, caret, length, text);
+    if (!replaceBefore(ctx!.doc, c.field, caret, length, text)) return false;
     c.inserted = text;
+    return true;
   };
 
   const onKey = (e: KeyboardEvent) => {
@@ -102,10 +103,12 @@ export function tabComplete(): Feature {
     const caret = caretOf(ctx.doc, field);
     if (!caret) return;
 
-    if (cycle && cycle.field === field && cycle.list.length > 0 && caret.before.endsWith(cycle.inserted)) {
+    // Kick's box makes its own emote of a name it has too; the next Tab replaces that emote.
+    const own = cycle && !caret.before.trim() && emoteBefore(caret) === cycle.list[cycle.i]?.name;
+    if (cycle && cycle.field === field && cycle.list.length > 0 && (own || caret.before.endsWith(cycle.inserted))) {
       const n = cycle.list.length;
+      const len = own ? cycle.list[cycle.i]!.name.length + caret.before.length : cycle.inserted.length;
       cycle.i = (cycle.i + (e.shiftKey ? -1 : 1) + n) % n;
-      const len = cycle.inserted.length;
       apply(cycle, caret, len);
       e.preventDefault();
       e.stopPropagation();
@@ -122,7 +125,10 @@ export function tabComplete(): Feature {
     const list = candidates(query, mention, first);
     if (list.length === 0) return;
     cycle = { field, list, i: 0, inserted: '', at: mention, first };
-    apply(cycle, caret, word.length);
+    if (!apply(cycle, caret, word.length)) {
+      cycle = null;
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
   };

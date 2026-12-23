@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { channelKey, move, setChannel, setEmotes, siteAccess } from '../src/popup/model';
+import { PROVIDERS } from '../src/providers';
+import { channelKey, move, providerHint, setChannel, setEmotes, siteAccess } from '../src/popup/model';
 import { DEFAULTS } from '../src/settings';
 
 describe('the popup', () => {
@@ -25,6 +26,10 @@ describe('the popup', () => {
     expect(move(DEFAULTS, 'bttv', -1).order).toEqual(['cyextv', 'bttv', '7tv', 'ffz']);
     expect(move(DEFAULTS, 'cyextv', -1)).toBe(DEFAULTS);
     expect(move(DEFAULTS, 'ffz', 1)).toBe(DEFAULTS);
+  });
+
+  it('says which providers have emotes on Twitch only, as the providers themselves do', () => {
+    for (const id of DEFAULTS.order) expect(providerHint(id)).toBe(PROVIDERS[id].platforms.includes('kick') ? undefined : 'Twitch only');
   });
 
   it('switches providers and channels without touching the rest', () => {

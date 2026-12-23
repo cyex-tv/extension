@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 // The in-page settings menu: the cyex.tv button in the sites' top bars, the dialog (open, close,
 // focus, Escape), the rail's scroll-spy and the search.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BUTTON_ID, BUTTON_LABEL, RECHECK_MS, buttonOf, menuButton, startMenuButton } from '../src/menu/button';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { BUTTON_ID, BUTTON_LABEL, HYDRATE_MAX_MS, HYDRATE_MS, RECHECK_MS, buttonOf, menuButton, startMenuButton } from '../src/menu/button';
 import { closeMenu, isOpen, MENU_ID, openMenu, resetMenuForTests, shadowCss } from '../src/menu/index';
 import { Menu, pickInView } from '../src/menu/view';
 import { STORAGE_KEY, merge } from '../src/settings';
 import { kick } from '../src/sites/kick';
 import { twitch } from '../src/sites/twitch';
-import { KICK_TOP_BAR, KICK_TOP_BAR_SIGNED_OUT, TWITCH_TOP_BAR } from './site-fixtures';
+import { HYDRATED_EVENT } from '../src/sites/hydrated';
+import { KICK_HEADER, KICK_HEADER_SIGNED_IN, KICK_TOP_BAR, KICK_TOP_BAR_SIGNED_OUT, TWITCH_TOP_BAR } from './site-fixtures';
 
 const flush = async () => {
   for (let i = 0; i < 12; i++) await Promise.resolve();
@@ -105,7 +106,63 @@ describe('the cyex.tv button', () => {
     expect(document.getElementById(BUTTON_ID)).toBeNull();
   });
 
+  describe('on Kick', () => {
+    const ready = (e: Event) => e.preventDefault();
+    const right = () => document.querySelector('header > .justify-end')!;
+    afterEach(() => {
+      document.removeEventListener(HYDRATED_EVENT, ready);
+      vi.useRealTimers();
+    });
+
+    it('stays out of the page until React has taken the bar over, and goes in by itself in the end', () => {
+      vi.useFakeTimers();
+      document.body.innerHTML = KICK_HEADER;
+      const s = startMenuButton(kick, document, () => {});
+      vi.advanceTimersByTime(HYDRATE_MS * 5);
+      expect(document.getElementById(BUTTON_ID)).toBeNull();
+      document.addEventListener(HYDRATED_EVENT, ready);
+      vi.advanceTimersByTime(HYDRATE_MS);
+      expect(document.getElementById(BUTTON_ID)).not.toBeNull();
+      s.stop();
+      document.removeEventListener(HYDRATED_EVENT, ready);
+      const late = startMenuButton(kick, document, () => {});
+      vi.advanceTimersByTime(HYDRATE_MAX_MS + HYDRATE_MS);
+      expect(document.getElementById(BUTTON_ID)).not.toBeNull();
+      late.stop();
+    });
+
+    it.each([['signed out', KICK_HEADER, 'navbar-display-language'], ['signed in', KICK_HEADER_SIGNED_IN, 'kicks']])('is first in the group on the right, %s, and comes back there', async (_n, html, next) => {
+      document.addEventListener(HYDRATED_EVENT, ready);
+      vi.useFakeTimers();
+      document.body.innerHTML = html;
+      const s = startMenuButton(kick, document, () => {});
+      const at = () => {
+        expect(right().firstElementChild!.id).toBe(BUTTON_ID);
+        const after = right().children[1]!;
+        expect(after.id || after.getAttribute('data-testid')).toBe(next);
+      };
+      at();
+      document.body.innerHTML = html;
+      await flush();
+      vi.advanceTimersByTime(RECHECK_MS);
+      at();
+      s.stop();
+    });
+
+    it('goes by the shape of the bar when nothing in it is known', () => {
+      document.addEventListener(HYDRATED_EVENT, ready);
+      document.body.innerHTML = KICK_HEADER;
+      right().querySelectorAll('[data-testid]').forEach((e) => (e.removeAttribute('data-testid'), e.removeAttribute('aria-label')));
+      const s = startMenuButton(kick, document, () => {});
+      expect(right().firstElementChild!.id).toBe(BUTTON_ID);
+      s.stop();
+    });
+  });
+
   it('on Kick sits before the notification and user controls', () => {
+    const ready = (e: Event) => e.preventDefault();
+    document.addEventListener(HYDRATED_EVENT, ready);
+    onTestFinished(() => document.removeEventListener(HYDRATED_EVENT, ready));
     document.body.innerHTML = KICK_TOP_BAR;
     const s = startMenuButton(kick, document, () => {});
     const host = document.getElementById(BUTTON_ID)!;
@@ -119,6 +176,9 @@ describe('the cyex.tv button', () => {
   });
 
   it('on Kick goes in the top bar that is drawn, and moves when the window width swaps the bars', () => {
+    const ready = (e: Event) => e.preventDefault();
+    document.addEventListener(HYDRATED_EVENT, ready);
+    onTestFinished(() => document.removeEventListener(HYDRATED_EVENT, ready));
     vi.useFakeTimers();
     document.body.innerHTML = KICK_TOP_BAR_SIGNED_OUT;
     const [phone, desktop] = [...document.querySelectorAll('nav')];

@@ -13,6 +13,7 @@ import { DEFAULTS, MAX_CHANNELS, STORAGE_KEY, SYNC_QUOTA_BYTES, compact, fits, m
 import type { FeatureContext } from '../src/features/types';
 import { KICK_HIDE_SELECTORS } from '../src/sites/kick';
 import { twitch } from '../src/sites/twitch';
+import { KICK_HEADER, KICK_LEADERBOARD, KICK_SIDEBAR } from './site-fixtures';
 
 // --- 1. Storage quota ------------------------------------------------------------------------
 
@@ -312,6 +313,12 @@ describe('selectors from the live check', () => {
     expect(matches(KICK_HIDE_SELECTORS.leaderboard!, chat).map((e) => e.id).sort()).toEqual(['bt', 'lb']);
     const other = '<div id="chatroom-top"><div id="lb2" data-testid="leaderboard-card"></div></div>';
     expect(matches(KICK_HIDE_SELECTORS.leaderboard!, other).map((e) => e.id)).toEqual(['lb2']);
+  });
+
+  it('Kick’s side bar, header and leaderboard as they are now: the heading and the box go, the header’s Following link stays', () => {
+    expect(matches(KICK_HIDE_SELECTORS.sidebarRecommended!, KICK_SIDEBAR).map((e) => e.id)).toContain('rec');
+    expect(matches(KICK_HIDE_SELECTORS.leaderboard!, KICK_LEADERBOARD).map((e) => e.id)).toContain('lb');
+    expect(matches(KICK_HIDE_SELECTORS.sidebarFollowing!, KICK_HEADER)).toEqual([]);
   });
 
   it('keeps no #chatroom-top fallbacks', () => {

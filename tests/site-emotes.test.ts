@@ -301,6 +301,40 @@ describe('Kick’s emotes', () => {
     expect(urls).toEqual(['/emotes/some_channel']);
   });
 
+  it('puts text in at Kick’s caret in place of what was typed, one of its emotes included, or not at all', async () => {
+    const { insertKickText } = await import('../src/main/insert');
+    /** A line of one text, maybe after one of Kick's emotes, with the caret at its end. */
+    const boxOf = (text: string, emote?: string) => {
+      const line = { emote: emote ?? null, text };
+      const node = {
+        getTextContent: () => line.text,
+        getPreviousSibling: () => (line.emote ? { getTextContent: () => '', exportJSON: () => ({ emoteName: line.emote }), remove: () => void (line.emote = null) } : null),
+      };
+      const point = () => ({ key: 't', type: 'text' as const, offset: text.length, set(_k: string, o: number) { this.offset = o; } });
+      const anchor = point();
+      const focus = point();
+      const sel = { anchor, focus, insertNodes: () => undefined, insertText: (t: string) => void (line.text = line.text.slice(0, anchor.offset) + t + line.text.slice(focus.offset)) };
+      const state = { _selection: sel, _nodeMap: new Map([['t', node]]) };
+      const editor = { update: (fn: () => void) => fn(), _nodes: new Map(), _pendingEditorState: state } as unknown as Parameters<typeof insertKickText>[0];
+      return { line, editor };
+    };
+    const first = boxOf('kap');
+    expect(insertKickText(first.editor, 'Kappa ', false, 3)).toBe(true);
+    expect(first.line.text).toBe('Kappa ');
+    const later = boxOf('hi kap');
+    insertKickText(later.editor, 'Kappa ', false, 3);
+    expect(later.line.text).toBe('hi Kappa ');
+    const spaced = boxOf('hi');
+    insertKickText(spaced.editor, 'Kappa ', true, 0);
+    expect(spaced.line.text).toBe('hi Kappa ');
+    const own = boxOf(' ', 'Kappa');
+    expect(insertKickText(own.editor, 'KappaPride ', false, 6)).toBe(true);
+    expect(own.line).toEqual({ emote: null, text: 'KappaPride ' });
+    const other = boxOf(' ', 'KEKW');
+    expect(insertKickText(other.editor, 'KappaPride ', false, 6)).toBe(false);
+    expect(other.line).toEqual({ emote: 'KEKW', text: ' ' });
+  });
+
   it('replaces all of Kick’s message box through its editor, once', async () => {
     const { setKickText } = await import('../src/main/insert');
     const log: string[] = [];

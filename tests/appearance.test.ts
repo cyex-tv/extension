@@ -2,7 +2,9 @@
 import { expect, it } from 'vitest';
 import { App } from '../src/content/app';
 import { compact, merge } from '../src/settings';
-import { twitchChatCss } from '../src/sites/twitch-appearance';
+import { contrast, parseColor } from '../src/features/looks/readable';
+import { accentOn } from '../src/sites/accent';
+import { twitchChatCss, twitchLayoutCss } from '../src/sites/twitch-appearance';
 import { twitch } from '../src/sites/twitch';
 import { kick } from '../src/sites/kick';
 
@@ -34,13 +36,33 @@ it.each([twitch, kick])('scopes Sharp to Twitch even before channel detection on
   expect(document.documentElement.dataset.cyextvCorners).toBeUndefined();
 });
 
+it('keeps any accent readable: as text, under black or white, and under the white text Twitch puts on it', () => {
+  const value = (css: string, name: string, theme: 'dark' | 'light') => {
+    const all = [...css.matchAll(new RegExp(`--${name}: (#[0-9a-f]{3,6})`, 'g'))].map((m) => m[1]!);
+    expect(all).toHaveLength(2);
+    return parseColor(all[theme === 'dark' ? 0 : 1]!)!;
+  };
+  for (const twitchColor of ['#ffe08a', '#12081f', '#ffffff', '#000000', '#abcdef', '#9147ff']) {
+    const css = twitchLayoutCss(merge({ twitchAccent: true, twitchColor }));
+    for (const [theme, page] of [['dark', [24, 24, 27]], ['light', [239, 239, 241]]] as const) {
+      const fill = value(css, 'color-background-button-primary-default', theme);
+      expect(contrast(fill, [...page])).toBeGreaterThanOrEqual(2);
+      expect(contrast(fill, value(css, 'color-text-button-primary', theme))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(value(css, 'color-background-accent', theme), [255, 255, 255])).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(value(css, 'cyextv-link', theme), [...page])).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  // A colour that already works stays as picked.
+  expect(accentOn('#FFE08A', [24, 24, 27])).toMatchObject({ fill: '#FFE08A', text: '#FFE08A', ink: '#000' });
+});
+
 it('leaves native chat alone by default and round trips custom settings', () => {
   expect(twitchChatCss(merge({}))).toBe('');
   const s = merge({ corners: 'sharp', twitchAccent: true, twitchColor: '#abcdef', twitchCorners: true });
   expect(merge(compact(s))).toEqual(s);
   expect(twitchChatCss(s)).toContain('border-radius: 3px');
-  expect(twitchChatCss(s)).toContain(' color: #000');
-  expect(twitchChatCss({ ...s, twitchColor: '#131313' })).toContain(' color: #fff');
+  expect(twitchChatCss(s)).toContain(' color: var(--color-text-button-primary, #000)');
+  expect(twitchChatCss({ ...s, twitchColor: '#131313' })).toContain(' color: var(--color-text-button-primary, #fff)');
   expect(twitchChatCss(s)).toContain(':not(:disabled)');
   expect(twitchChatCss(s)).toContain('forced-colors: none');
   const bad = '#123456;}body{display:none';

@@ -11,7 +11,7 @@ import { COPIED_MS, cardFacts, copied } from '../src/features/people/card-facts'
 import { watchBodyCard, watchCard } from '../src/features/people/card-watch';
 import { KICK_CSS, kickLineBadges, kickParts, kickShape, kickSlug, markKick, nativeCells, unmarkKick } from '../src/features/people/kick-card';
 import { usercardNotes } from '../src/features/people/notes-card';
-import { usercardMessages } from '../src/features/people/usercard';
+import { MessageLog, usercardMessages } from '../src/features/people/usercard';
 import type { Feature, FeatureContext } from '../src/features/types';
 import { DEFAULTS, type Settings, merge } from '../src/settings';
 import type { Site } from '../src/sites/index';
@@ -390,6 +390,20 @@ describe('Kick card history and the channel lookup', () => {
     expect(section()).toContain('early');
     expect(section()).toContain('later');
   });
+});
+
+it('lists lines in the order they were sent, though Kick draws older ones later', () => {
+  const at = (h: number, m: number) => Date.UTC(2026, 11, 22, h, m);
+  const log = new MessageLog();
+  log.add('a', 'third', at(12, 2), { row: 8 });
+  log.add('a', 'fourth', at(12, 2), { row: 9 });
+  // Scrolling up: older rows, one of them from the same minute, and one that is here already.
+  log.add('a', 'first', at(12, 1), { row: 3 }, true);
+  log.add('a', 'second', at(12, 2), { row: 5 }, true);
+  log.add('a', 'third', at(12, 2), { row: 8 }, true);
+  // Kick dropped old rows and counts from lower down: a new line is still the last.
+  log.add('a', 'fifth', at(12, 2), { row: 4 });
+  expect(log.latest('a', 9).map((e) => e.text).reverse()).toEqual(['first', 'second', 'third', 'fourth', 'fifth']);
 });
 
 describe('Kick card history fixes', () => {

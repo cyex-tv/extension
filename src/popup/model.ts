@@ -4,6 +4,8 @@ import { type Animations, MAX_CHANNELS, type Settings } from '../settings';
 import { loginFromPath } from '../sites/index';
 
 export const PROVIDER_LABEL: Record<ProviderId, string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BetterTTV', ffz: 'FrankerFaceZ' };
+/** BetterTTV and FrankerFaceZ have emotes for Twitch channels only. */
+export const providerHint = (id: ProviderId): string | undefined => (id === 'bttv' || id === 'ffz' ? 'Twitch only' : undefined);
 export const COSMETIC_LABEL: Record<keyof Settings['cosmetics'], string> = {
   cyextv: 'cyex.tv',
   cyexdeck: 'cyex deck',

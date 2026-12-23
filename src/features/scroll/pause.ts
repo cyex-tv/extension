@@ -30,7 +30,7 @@ const CSS = `
 .${PILL}>button{pointer-events:auto;transform:translateY(calc(-100% - 8px));padding:4px 10px;border:0;border-radius:3px;font:600 12px/1.4 Inter,system-ui,sans-serif;white-space:nowrap;color:#fff;background:rgba(20,20,22,.88);box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
 .${PILL}>button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 html[${ATTR}] :is(.chat-paused-footer,[data-a-target="chat-paused-footer"],[class*="chat-paused-footer"]){display:none!important}
-html[${ATTR}] [data-cx-scroll-notice]{display:none!important}
+html[${ATTR}] :is([data-cx-scroll-notice],[data-chat-entries] > .grid > div > button[data-part="root"]){display:none!important}
 @layer base{:where([data-chat-entries][data-cyextv-pill]){position:relative}}
 [data-chat-entries] > .${PILL}{position:absolute;inset:auto 0 0}
 [data-chat-entries] > .${PILL}>button{display:inline-flex;align-items:center;height:28px;padding:0 12px;border:1px solid rgba(255,255,255,.12);border-radius:14px;font:600 12px/16px Inter,system-ui,sans-serif;color:#fff;background:rgba(24,27,31,.96);box-shadow:0 2px 8px rgba(0,0,0,.45)}
@@ -38,8 +38,8 @@ html[${ATTR}] [data-cx-scroll-notice]{display:none!important}
 html[data-cyextv-corners="sharp"] [data-chat-entries] > .${PILL}>button{border-radius:3px}
 `;
 
-/** Kick's own jump button: `button[data-part="root"]` whose label says "N new messages". */
-const KICK_JUMP = /^\s*(?:\d+\+?\s+)?new messages?\b/i;
+/** Kick's own jump button: `button[data-part="root"]` whose label says "N new messages" or "Chat paused for scrolling". */
+const KICK_JUMP = /^\s*(?:(?:\d+\+?\s+)?new messages?|chat paused)\b/i;
 
 /** Where `el` sits in `box`'s scrolled content (rows moved by `translateY` included). */
 export function topIn(el: Element, box: Element): number {
@@ -284,6 +284,8 @@ export function chatPause(): Feature {
   const resume = (notify: boolean) => {
     if (!ctx) return;
     const target = ctx.site.chatScroller?.(ctx.doc);
+    nextJumpLook = 0;
+    flagJump();
     hoverOff = true;
     reasons.clear();
     userMoved = false;

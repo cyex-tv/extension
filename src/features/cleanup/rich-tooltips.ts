@@ -75,7 +75,7 @@ export function preview(doc: Document, target: HTMLElement, el: HTMLElement) {
 export function beside(el: HTMLElement, target: HTMLElement, selector: string) {
   const win = el.ownerDocument.defaultView!;
   const width = win.innerWidth, height = win.innerHeight;
-  const row = (target.closest(selector + ', .cyextv-uc-row, .chat-line__message') ?? target).getBoundingClientRect();
+  const row = (target.closest(selector + ', .cyextv-uc-row, .chat-line__message, .vod-message') ?? target).getBoundingClientRect();
   const anchor = target.getBoundingClientRect();
   el.style.maxHeight = Math.max(0, height - 8) + 'px';
   const box = el.getBoundingClientRect();

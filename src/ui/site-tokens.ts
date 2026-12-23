@@ -11,16 +11,16 @@ html{--cx-r-s:8px;--cx-r-c:6px;--cx-r-i:50%;
 --cx-surface:#1e1f23;--cx-raised:#26272c;--cx-over:#2d2e34;--cx-pick:#44454f;--cx-border:#43454d;--cx-field:#74767f;--cx-well:#18181b;
 --cx-text:#e8e8ea;--cx-muted:#c5c6cc;--cx-dim:#a6a8b0;--cx-warn:#f0b35a;--cx-danger:#ff8589;--cx-danger-fill:#c9353a;--cx-live:#3fb27f;--cx-accent:#145aff;
 --cx-lift:0 8px 24px rgba(0,0,0,.4)}
-html[data-cyextv-site="kick"]{--cx-surface:rgb(24,27,31);--cx-raised:rgb(35,39,43);--cx-over:rgb(46,50,55);--cx-pick:rgb(68,73,80);--cx-border:rgba(255,255,255,.14);--cx-well:rgb(9,11,15);--cx-text:#ffffff;--cx-muted:#d0d3d9;--cx-dim:#a9adb5}
+html[data-cyextv-site="kick"]{--cx-r-i:12px;--cx-surface:rgb(24,27,31);--cx-raised:rgb(35,39,43);--cx-over:rgb(46,50,55);--cx-pick:rgb(68,73,80);--cx-border:rgba(255,255,255,.14);--cx-well:rgb(9,11,15);--cx-text:#ffffff;--cx-muted:#d0d3d9;--cx-dim:#a9adb5}
 html[data-cyextv-theme="light"]{--cx-surface:#ffffff;--cx-raised:#f4f4f6;--cx-over:#ececee;--cx-pick:#d5d6dd;--cx-border:#c4c6cc;--cx-field:#85878f;--cx-well:#ececee;
 --cx-text:#1b1c20;--cx-muted:#3b3d44;--cx-dim:#5c5e67;--cx-warn:#8a5a00;--cx-danger:#b3261e;--cx-danger-fill:#c1352f;--cx-live:#1d7a52;
 --cx-lift:0 8px 24px rgba(20,22,30,.18)}
 html[data-cyextv-corners="sharp"]{--cx-r-s:3px;--cx-r-c:3px;--cx-r-i:3px}
 `;
 
-/** The icon buttons beside the message box: one rule for all of them. */
+/** The icon buttons beside the message box: one rule for all of them, the size and corners of the site's own beside them. */
 export const iconButtonCss = (sel: string): string => `
-${sel}{all:unset;box-sizing:border-box;width:30px;height:30px;display:inline-flex;flex:none;align-self:center;vertical-align:middle;align-items:center;justify-content:center;border-radius:var(--cx-r-i);cursor:pointer;color:inherit;opacity:.8}
+${sel}{all:unset;box-sizing:border-box;width:32px;height:32px;display:inline-flex;flex:none;align-self:center;vertical-align:middle;align-items:center;justify-content:center;border-radius:var(--cx-r-i);cursor:pointer;color:inherit;opacity:.8}
 ${sel}:hover,${sel}[aria-expanded="true"]{background:color-mix(in srgb,currentColor 14%,transparent);opacity:1}
 ${sel}:focus-visible{outline:2px solid currentColor;outline-offset:-2px;opacity:1}
 ${sel}:active{opacity:.6}

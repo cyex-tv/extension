@@ -1,5 +1,6 @@
 // Name colours raised to WCAG 4.5:1 against the chat background (cyex deck's method: blend
 // toward white on dark backgrounds, black on light ones, in 5 % steps).
+import { firstOf } from '../../sites/index';
 import type { Feature, FeatureContext } from '../types';
 
 export type RGB = [number, number, number];
@@ -28,12 +29,12 @@ export function contrast(a: RGB, b: RGB): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-export function readable(color: RGB, bg: RGB): RGB {
+export function readable(color: RGB, bg: RGB, min = 4.5): RGB {
   const target = luminance(bg) <= 0.179 ? 255 : 0;
   for (let step = 0; step <= 100; step += 5) {
     const t = step / 100;
     const out = color.map((v) => Math.round(v + (target - v) * t)) as RGB;
-    if (contrast(out, bg) >= 4.5) return out;
+    if (contrast(out, bg) >= min) return out;
   }
   return [target, target, target];
 }
@@ -44,10 +45,10 @@ const RECHECK_MS = 30_000;
 const THEME_MS = 100;
 const FALLBACK: RGB = [0x18, 0x18, 0x1b];
 
-/** The first opaque background from the chat list up, or the dark fallback. */
-function readBackground(ctx: FeatureContext): RGB {
+/** The first opaque background from the chat list (or a replay's) up, or the dark fallback. */
+function readBackground(ctx: FeatureContext, list = listOf(ctx)): RGB {
   const view = ctx.doc.defaultView;
-  let el: Element | null = ctx.site.chatList(ctx.doc);
+  let el = list;
   while (el && view) {
     const bg = view.getComputedStyle(el).backgroundColor;
     const m = /^rgba?\(([^)]*)\)$/.exec(bg);
@@ -57,6 +58,8 @@ function readBackground(ctx: FeatureContext): RGB {
   }
   return FALLBACK;
 }
+
+const listOf = (ctx: FeatureContext) => ctx.site.chatList(ctx.doc) ?? firstOf(ctx.doc, ctx.site.page?.replayList ?? []);
 
 export function readableColors(): Feature {
   let ctx: FeatureContext | null = null;
@@ -110,14 +113,30 @@ export function readableColors(): Feature {
     }, THEME_MS);
   };
 
+  const look = (message: Element) => {
+    if (!ctx) return;
+    const name = ctx.site.nameElement(message);
+    if (!name || name.dataset.cyextvPaint) return;
+    if (ctx.now() - readAt > RECHECK_MS) recheck();
+    // Only an inline colour: reading the computed one per message would force layout.
+    const own = name.style.color;
+    if (!own) return;
+    const out = fix(own);
+    if (!out) return;
+    name.dataset.cyextvReadable = own;
+    name.style.color = out;
+  };
+
   return {
     id: 'readableColors',
     providedBy: ['ffz', 'bttv'],
     enabled: (s) => s.chat.readableColors,
     start(c) {
       ctx = c;
-      bg = readBackground(c);
-      readAt = c.now();
+      const list = listOf(c);
+      bg = readBackground(c, list);
+      // No chat yet: the first line looks again.
+      readAt = list ? c.now() : -Infinity;
       cache = new Map();
       const view = c.doc.defaultView;
       if (view) {
@@ -128,19 +147,8 @@ export function readableColors(): Feature {
       scheme = view?.matchMedia?.('(prefers-color-scheme: light)');
       scheme?.addEventListener?.('change', themeChanged);
     },
-    message(message) {
-      if (!ctx) return;
-      const name = ctx.site.nameElement(message);
-      if (!name || name.dataset.cyextvPaint) return;
-      if (ctx.now() - readAt > RECHECK_MS) recheck();
-      // Only an inline colour: reading the computed one per message would force layout.
-      const own = name.style.color;
-      if (!own) return;
-      const out = fix(own);
-      if (!out) return;
-      name.dataset.cyextvReadable = own;
-      name.style.color = out;
-    },
+    message: look,
+    replay: look,
     stop() {
       observer?.disconnect();
       scheme?.removeEventListener?.('change', themeChanged);
