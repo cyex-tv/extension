@@ -111,7 +111,7 @@ const WANT = 'data-cyextv-want-stats';
 const STATS_CSS = `
 :host { position: absolute; top: 8px; left: 8px; z-index: 5; pointer-events: none; }
 .box { padding: 6px 8px; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text); border: 1px solid var(--border);
-  border-radius: var(--cx-r-s); font: 12px/1.45 var(--font); min-width: 150px; }
+  border-radius: var(--cx-r-s); font: 12px/1.45 var(--font); width: 220px; }
 .row { display: flex; justify-content: space-between; gap: 12px; }
 .k { color: var(--dim); }
 .v { font-family: var(--mono); font-variant-numeric: tabular-nums; }
