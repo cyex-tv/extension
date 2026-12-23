@@ -5,6 +5,7 @@
 // the site trims above don't shift it), and Twitch, seeing the view off the bottom, holds its own
 // auto-scroll as if you had scrolled up. Moving on scrolls back to the bottom, and Twitch follows
 // live chat again. Your own scrolling while paused is left alone, and then nothing jumps back.
+// Before the held line is trimmed in a fast chat, Twitch's own pause takes over (hold.ts).
 //
 // Other features pause too through `holdChat` (a selected line, say).
 //
@@ -13,6 +14,7 @@
 // which works on both sites. Kick has its own "N new messages" jump button; while our pill shows it
 // is hidden, and our pill's click presses it, so Kick follows live chat again too.
 import type { Feature, FeatureContext } from '../types';
+import { askSite, nearTop, releaseSite, siteHolds } from './hold';
 
 const PILL = 'cyextv-paused';
 const ATTR = 'data-cyextv-paused';
@@ -23,6 +25,8 @@ export const USER_SCROLL_MS = 300;
 export const AT_BOTTOM_PX = 30;
 /** How long a newly shown pill lets clicks through to the line under it. */
 export const PILL_ARM_MS = 400;
+/** Twitch has taken over the pause by then. */
+const HANDOVER_MS = 150;
 
 const CSS = `
 .${PILL}{position:sticky;bottom:0;height:0;display:flex;align-items:flex-start;justify-content:center;z-index:3;pointer-events:none}
@@ -64,9 +68,10 @@ export function firstBelow(lines: readonly Element[], box: Element, top: number)
 
 const KEY_NAMES = { ctrl: 'Control', alt: 'Alt', shift: 'Shift' } as const;
 
-/** The pill's words for `n` lines that came in while paused. */
-export function pausedText(n: number): string {
+/** The pill's words for `n` lines that came in while paused; `more`: at least that many. */
+export function pausedText(n: number, more = false): string {
   if (n <= 0) return 'Chat paused';
+  if (more && n <= 999) return `${n}+ new messages`;
   return n === 1 ? '1 new message' : `${n > 999 ? '999+' : n} new messages`;
 }
 
@@ -88,6 +93,9 @@ export function chatPause(): Feature {
   let savedTop = 0;
   let anchor: HTMLElement | null = null;
   let anchorTop = 0;
+  /** The list's first line when the pause began: once it is gone, the site is trimming. */
+  let oldest: Element | null = null;
+  let asking = false;
   let userUntil = 0;
   let userMoved = false;
   let count = 0;
@@ -125,10 +133,31 @@ export function chatPause(): Feature {
       remember();
       return;
     }
+    if (anchor && !anchor.isConnected) return lost();
     // The top line moved (lines trimmed above it): follow it, so the view shows the same lines.
-    const shift = anchor?.isConnected ? topIn(anchor, box) - anchorTop : 0;
-    const target = savedTop + shift;
+    const target = savedTop + (anchor ? topIn(anchor, box) - anchorTop : 0);
     if (box.scrollTop !== target) box.scrollTop = target;
+    keepRows();
+  };
+
+  /** The held line is gone (chat cleared, or trimmed after all): hold what shows now instead. */
+  const lost = () => {
+    if (!box) return;
+    remember();
+    // At the live edge nothing below is unseen.
+    if (anchor && box.scrollHeight - box.scrollTop - box.clientHeight <= AT_BOTTOM_PX) count = 0;
+  };
+
+  /** Twitch trims from the top: it holds chat itself before the held line's turn comes. */
+  const keepRows = () => {
+    if (ctx?.site.platform !== 'twitch' || !box || !anchor || !oldest || oldest.isConnected) return;
+    const list = ctx.site.chatList(ctx.doc);
+    if (!list || siteHolds(list) || !nearTop(anchor, list)) return;
+    asking = true;
+    askSite(box);
+    asking = false;
+    // No new line may come by to say so any more: the pill's count is a "+" from here.
+    ctx.doc.defaultView?.setTimeout(drawPill, HANDOVER_MS);
   };
 
   const remember = () => {
@@ -159,6 +188,7 @@ export function chatPause(): Feature {
     pin();
   };
   const onUser = (e: Event) => {
+    if (asking) return;
     // A click inside chat (a name, a button) isn't scrolling; one on the scroll bar itself is.
     if (e.type === 'pointerdown' && e.target !== box) return;
     userUntil = now() + USER_SCROLL_MS;
@@ -166,8 +196,9 @@ export function chatPause(): Feature {
 
   const drawPill = () => {
     if (!ctx || !pinned) return;
-    if (pill?.isConnected) { pill.firstElementChild!.textContent = pausedText(count); return; }
     const list = ctx.site.chatList(ctx.doc);
+    const words = pausedText(count, siteHolds(list));
+    if (pill?.isConnected) { pill.firstElementChild!.textContent = words; return; }
     if (!list) return;
     if (!pill) {
       pill = ctx.doc.createElement('div');
@@ -195,7 +226,7 @@ export function chatPause(): Feature {
       entries.append(pill);
     }
     else list.after(pill);
-    pill.firstElementChild!.textContent = pausedText(count);
+    pill.firstElementChild!.textContent = words;
     // The pill shows the moment the pointer comes into chat, over the last line: a click already
     // on its way there (an emote, a name) goes through to it instead of resuming chat.
     // (On the button: it takes clicks on its own, `pointer-events:auto`, inside a pill that doesn't.)
@@ -233,6 +264,7 @@ export function chatPause(): Feature {
     pinned = true;
     userMoved = false;
     count = 0;
+    oldest = ctx.site.chatList(ctx.doc)?.firstElementChild ?? null;
     remember();
     box.addEventListener('scroll', onScroll, { passive: true });
     for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.addEventListener(e, onUser, { passive: true });
@@ -240,7 +272,8 @@ export function chatPause(): Feature {
     drawPill();
   };
 
-  const end = () => {
+  /** `press`: Twitch's own pause is let go too, where it has taken over. */
+  const end = (press = true) => {
     if (!pinned) return;
     pinned = false;
     cancelRemember();
@@ -248,12 +281,15 @@ export function chatPause(): Feature {
       box.removeEventListener('scroll', onScroll);
       for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.removeEventListener(e, onUser);
       // Back to live chat, unless the user scrolled somewhere on purpose.
-      if (!userMoved) box.scrollTop = box.scrollHeight;
+      if (!userMoved) {
+        if (press && siteHolds(ctx?.site.chatList(ctx.doc))) releaseSite(panelOf(box));
+        box.scrollTop = box.scrollHeight;
+      }
     }
     ctx?.doc.documentElement.removeAttribute(ATTR);
     pill?.parentElement?.removeAttribute('data-cyextv-pill');
     pill?.remove();
-    anchor = null;
+    anchor = oldest = null;
     count = 0;
   };
 
@@ -292,7 +328,7 @@ export function chatPause(): Feature {
     reasons.clear();
     userMoved = false;
     userUntil = 0;
-    end();
+    end(false);
     if (!target) return;
     if (notify) panelOf(target)?.querySelector<HTMLElement>(
       'button[data-cx-scroll-notice],[role="button"][data-cx-scroll-notice],button[data-a-target="chat-paused-footer"]'

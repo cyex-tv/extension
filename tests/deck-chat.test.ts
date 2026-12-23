@@ -203,6 +203,83 @@ describe('pause chat', () => {
     f.stop!();
   });
 
+  /** Twitch's list: keeps `max` lines, scrolls to the newest unless paused, pauses on a wheel turn off the bottom. */
+  const fakeTwitch = (f: Feature, max: number, canPause = true) => {
+    const list = chatList() as HTMLElement;
+    const paused = 'chat-scrollable-area__message-container--paused';
+    const state = { asks: 0, held: false, unread: 0 };
+    const viewport = document.createElement('div');
+    viewport.className = 'chat-list--default';
+    document.body.append(viewport);
+    viewport.append(box);
+    viewport.insertAdjacentHTML('beforeend', '<div class="chat-paused-footer"><button>Chat paused due to scroll</button></div>');
+    document.querySelector<HTMLElement>('.chat-paused-footer button')!.onclick = () => { state.held = false; list.classList.remove(paused); };
+    // 25px a line, in a 500px view.
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => list.childElementCount * 25 });
+    Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => void (top = Math.max(0, Math.min(list.childElementCount * 25 - 500, v))) });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const at = this.parentElement === list ? [...list.children].indexOf(this) * 25 - top : 0;
+      return new DOMRect(0, at, 300, this.parentElement === list ? 25 : 500);
+    });
+    box.addEventListener('wheel', () => {
+      if (list.childElementCount * 25 - top - 500 <= 10) return;
+      state.asks++;
+      if (canPause) { state.held = true; list.classList.add(paused); }
+    });
+    const arrive = async (n: number) => {
+      for (let i = 0; i < n; i++) {
+        if (state.held) { state.unread++; continue; }
+        say(f, `m${i}`);
+        while (list.childElementCount > max) list.firstElementChild!.remove();
+        box.scrollTop = 1e6;
+        await Promise.resolve();
+      }
+    };
+    return { list, state, arrive };
+  };
+  const firstShown = (list: Element) => list.children[Math.round(top / 25)];
+
+  it('keeps the same line in view in a fast chat: Twitch’s own pause takes over before that line is trimmed', async () => {
+    const f = chatPause();
+    const { list, state, arrive } = fakeTwitch(f, 150);
+    f.start!(fctx());
+    await arrive(200);
+    over(list.lastElementChild!);
+    const held = firstShown(list)!;
+    await arrive(60);
+    // Far from being trimmed: chat goes on drawing, and counting, new lines.
+    expect(state.asks).toBe(0);
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe('60 new messages');
+    await arrive(400);
+    expect(state.held).toBe(true);
+    expect(held.isConnected).toBe(true);
+    expect(firstShown(list)).toBe(held);
+    await vi.waitFor(() => expect(document.querySelector('.cyextv-paused')!.textContent).toMatch(/^\d+\+ new messages$/));
+    // Leaving lets Twitch go on, at the newest line.
+    leave();
+    expect(state.held).toBe(false);
+    expect(top).toBe(list.childElementCount * 25 - 500);
+    f.stop!();
+    vi.restoreAllMocks();
+  });
+
+  it('holds what shows now, and counts from there, when the held line is trimmed after all', async () => {
+    const f = chatPause();
+    const { list, arrive } = fakeTwitch(f, 150, false);
+    f.start!(fctx());
+    await arrive(200);
+    over(list.lastElementChild!);
+    const first = firstShown(list)!;
+    await arrive(131);
+    expect(first.isConnected).toBe(false);
+    const held = firstShown(list)!;
+    await arrive(20);
+    expect(firstShown(list)).toBe(held);
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe('20 new messages');
+    f.stop!();
+    vi.restoreAllMocks();
+  });
+
   it('does not count lines judged again after a settings change as new', () => {
     const f = chatPause();
     const c = fctx();
