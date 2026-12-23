@@ -18,7 +18,7 @@ const CHANNEL_CHECK_MS = 500;
 const KEY = 'data-cyextv-key';
 const KEY_ATTRS = [KEY, 'tabindex', 'role', 'aria-label'];
 const TWITCH_EMOTE = /^https:\/\/static-cdn\.jtvnw\.net\/emoticons\/v[12]\/([\w-]+)\//;
-const CSS = `#${TOAST_ID}{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:2147483646;padding:6px 10px;border:1px solid #43454d;border-radius:3px;background:#26272c;color:#e8e8ea;font:600 12px/1.4 'IBM Plex Sans','Segoe UI',system-ui,sans-serif;pointer-events:none}`;
+const CSS = `#${TOAST_ID}{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:2147483646;padding:6px 10px;border:1px solid #43454d;border-radius:3px;background:#26272c;color:#e8e8ea;font:600 12px/1.4 Inter,system-ui,sans-serif;pointer-events:none}`;
 
 /** One of the site's own emotes (not drawn by us), as the card shows it. */
 type Own = { id: string; provider: 'twitch' | 'kick'; big: string };

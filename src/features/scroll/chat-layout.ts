@@ -12,7 +12,7 @@ html body [data-cx-scroll-notice],html body .cyextv-paused>button{
  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;
  box-sizing:border-box!important;min-height:28px!important;height:28px!important;width:max-content!important;
  max-width:calc(100% - 8px)!important;padding:0 10px!important;white-space:nowrap!important;
- font:600 12px/16px system-ui!important;color:#efeff1!important;background:#18181bf5!important;
+ font:600 12px/16px Inter,system-ui,sans-serif!important;color:#efeff1!important;background:#18181bf5!important;
  border:1px solid #ffffff30!important;border-radius:var(--cx-notice-radius)!important;box-shadow:0 1px 4px #0004!important}
 html body [data-cx-scroll-notice] :is(div,span,p){box-shadow:none!important;font:inherit!important;color:inherit!important;background:transparent!important;border:0!important;border-radius:inherit!important;padding:0!important;height:auto!important}
 html[data-cyextv-corners="sharp"] body :is([data-cx-scroll-notice],.cyextv-paused>button){border-radius:3px!important}
