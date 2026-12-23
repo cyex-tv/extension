@@ -17,10 +17,14 @@ Automated tests cover parsing, settings and most edge cases. This list is for wh
 - [ ] Global and channel emotes show on three channels, including a 7TV-heavy one. Switching channel from the sidebar loads the new set.
 - [ ] Badges and name paints show and their tooltips name the provider.
 - [ ] Send a message of your own with an emote (your own or a test channel). Tab completes a name, the emote menu opens and inserts, and recall works.
+- [ ] Send with Enter and with the Send button: each message goes out once. With a custom command, both send its words, never the command.
+- [ ] Type a custom command and pick a name from Twitch's own list with Enter: it fills in the name and sends nothing yet.
+- [ ] Tab twice on a word that starts one of Twitch's own emotes: the second Tab shows the next match, and focus stays in the message box.
+- [ ] A follower-only or subscriber-only chat you can't write in: nothing of ours is out of place around the message box.
 - [ ] A mention of you lights up and, with sound on, chimes once.
 - [ ] Open a usercard: paint, badges, facts, messages, notes. Drag it.
 - [ ] As a moderator, in your own channel: line buttons, slider and Pin appear and act on a test account.
-- [ ] Popout chat works like the channel page. Recent history shows above chat once allowed.
+- [ ] Popout chat works like the channel page. Recent chat history shows above chat once allowed.
 
 ## 3. Kick chat, signed in (6 min)
 
@@ -28,6 +32,9 @@ Automated tests cover parsing, settings and most edge cases. This list is for wh
 - [ ] Your name is highlighted once Kick knows you are signed in.
 - [ ] Kick's own reply and pin menu and our reply button don't cover each other.
 - [ ] Usercard: facts, history, drag. Emote card for a Kick emote.
+- [ ] Send with Enter and with the Send button, also a message that ends in a Kick emote: each goes out once.
+- [ ] Leave the tab in the background for a minute, with a second account writing your name: one alert and one entry in the mentions list per message.
+- [ ] Delete a message (a test channel only): its words stay, struck through.
 - [ ] A real slow-mode or timeout notice starts the countdown (a test channel only).
 - [ ] As a moderator: Pin on a line and the mod actions on the card.
 - [ ] Sharp or Rounded and the accent color reach Kick's chat and buttons.
