@@ -11,7 +11,7 @@ import { LOGS_GRANTED } from '../../permissions';
 import { loginFromPath } from '../../sites/index';
 import { Handover } from '../handover';
 import { LOGS_EVENT } from '../names/clicks';
-import type { Feature, FeatureContext, MessageInfo } from '../types';
+import type { Feature, FeatureContext, HeardInfo, MessageInfo } from '../types';
 import {
   type CardLine,
   type CardPart,
@@ -35,7 +35,7 @@ import {
 } from './card-logs';
 
 /** `parts` only when the line had the site's own emotes (Kick's), drawn as pictures in the card. */
-export type Entry = LineIdentity & { time: number; text: string; id?: string; parts?: CardPart[]; row?: number };
+export type Entry = LineIdentity & { time: number; text: string; id?: string; parts?: CardPart[]; row?: number; deleted?: boolean };
 
 const MINUTE = 60_000;
 /**
@@ -71,7 +71,7 @@ export class MessageLog {
   ) {}
 
   /** Kept in the order sent: Kick draws older lines later, on scrolling up. `again`: maybe a line already here. */
-  add(login: string, text: string, time: number, identity?: LineIdentity & { id?: string; parts?: CardPart[]; row?: number }, again = false): void {
+  add(login: string, text: string, time: number, identity?: LineIdentity & { id?: string; parts?: CardPart[]; row?: number; deleted?: boolean }, again = false): void {
     const list = this.users.get(login) ?? [];
     const entry: Entry = { time, text, ...identity };
     if (again && list.some((e) => e.text === text && Math.floor(e.time / MINUTE) === Math.floor(time / MINUTE))) return;
@@ -88,6 +88,13 @@ export class MessageLog {
       this.total -= this.users.get(oldest)!.length;
       this.users.delete(oldest);
     }
+  }
+
+  /** Adds to the entry with this ID what is known now; false when there is none. */
+  fill(login: string, id: string, more: Partial<Entry>): boolean {
+    const entry = this.users.get(login)?.find((e) => e.id === id);
+    if (entry) Object.assign(entry, more);
+    return !!entry;
   }
 
   /** Newest first. */
@@ -283,7 +290,7 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
     if (!entries.length) list.append(div(doc, 'cyextv-uc-empty', EMPTY));
     for (const e of entries) {
       if (hooks) {
-        list.append(lineRow(doc, { ...e, id: e.id ?? '', name:e.name ?? login, at: e.time, parts: e.parts ?? [{ text: e.text }], deleted: false }, hooks.find, hooks.opts, hooks.now));
+        list.append(lineRow(doc, { ...e, id: e.id ?? '', name:e.name ?? login, at: e.time, parts: e.parts ?? [{ text: e.text }], deleted: !!e.deleted }, hooks.find, hooks.opts, hooks.now));
         continue;
       }
       const row = div(doc, 'cyextv-uc-row');
@@ -577,6 +584,25 @@ export function usercardMessages(): Feature {
     else sync();
   }
 
+  /** A message with an ID: one entry, whether it is heard, drawn or deleted first. Only the site's own words count. */
+  function put(info: MessageInfo, more: Partial<Entry>): void {
+    const what = { ...more, ...(info.deleted ? { deleted: true } : {}) };
+    if (!info.login || !info.id || log.fill(info.login, info.id, what) || !info.text) return;
+    log.add(info.login, info.text, info.sent ?? info.at, { ...what, id: info.id, ...(info.parts?.some((p) => p.emote) && !more.parts ? { parts: info.parts } : {}) });
+  }
+  function heard(info: HeardInfo): void {
+    if (!ctx || !info.login) return;
+    follow(ctx);
+    put(info, { name: info.name, ...(info.color ? { color: info.color } : {}) });
+    if (info.sender) log.setId(info.login, info.sender);
+    redraw(info.login);
+  }
+  function redraw(login: string): void {
+    if (shown?.login !== login) return;
+    shown.sig = '';
+    schedule();
+  }
+
   return {
     id: 'usercardMessages',
     enabled: (s) => s.chat.usercardMessages,
@@ -610,6 +636,10 @@ export function usercardMessages(): Feature {
       });
       schedule();
     },
+    heard,
+    unsaid: (info) => {
+      if (info.login && log.fill(info.login, info.id, { deleted: true })) redraw(info.login);
+    },
     message(_m: Element, info: MessageInfo) {
       if (!ctx || !info.login) return;
       follow(ctx);
@@ -629,10 +659,14 @@ export function usercardMessages(): Feature {
       const parts = body && nativeParts(body, ctx.site);
       // Kick prints a time on each line; those it loads with the chat are older than now.
       const row = ctx.site.platform === 'kick' ? _m.getAttribute('data-index') : null;
-      const at = sentAt(ctx.site.siteTime?.(_m)?.textContent ?? '', ctx.now());
-      const said = `${messageId ?? ''} ${info.login} ${info.text}`;
-      if (logged.get(_m) !== said) log.add(info.login, info.text, at, { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}), ...(parts ? {parts} : {}), ...(row === null ? {} : {row: Number(row)}) }, !!ctx.site.redrawn?.(_m));
-      logged.set(_m, said);
+      // A message known by its ID is there once, however often its line is drawn.
+      if (info.id && info.sent) put(info, { name, color, ...(badges.length ? { badges } : {}), ...(parts && !info.deleted ? { parts } : {}) });
+      else {
+        const at = sentAt(ctx.site.siteTime?.(_m)?.textContent ?? '', ctx.now());
+        const said = `${messageId ?? ''} ${info.login} ${info.text}`;
+        if (logged.get(_m) !== said) log.add(info.login, info.text, at, { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}), ...(parts ? {parts} : {}), ...(row === null ? {} : {row: Number(row)}) }, !!ctx.site.redrawn?.(_m));
+        logged.set(_m, said);
+      }
       if (info.sender && /^\d{1,20}$/.test(info.sender)) log.setId(info.login, info.sender);
       // While a card is open: its count, or the person it shows, may have changed.
       if (shown?.login === info.login) {

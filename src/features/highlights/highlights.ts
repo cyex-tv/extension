@@ -3,11 +3,11 @@
 // the whole line, never a bar on an edge. Everything is classes, attributes and our own nodes; the site's are never replaced.
 import { textNodes, textOf } from '../../chat/render';
 import { swap, unswap } from '../../chat/text';
-import type { Feature, FeatureContext } from '../types';
+import type { Feature, FeatureContext, MessageInfo } from '../types';
 import { CHIME_WARMUP_MS, Chime } from './chime';
-import { Inbox, inboxed } from './inbox';
+import { Inbox, heardListed, inboxed, noteListed } from './inbox';
 import { MentionNotifier } from '../notify/mentions';
-import { type Matcher, type Rules, compileRules, ownNames, ranges } from './match';
+import { type Matcher, type Rules, type Verdict, compileRules, ownNames, ranges } from './match';
 import { WhenSense, isSilent } from './when';
 
 const STYLE_ID = 'cyextv-highlights';
@@ -40,6 +40,27 @@ export function highlights(): Feature {
   let notifier: MentionNotifier | null = null;
   let sense: WhenSense | null = null;
   let mine = new Set<string>();
+
+  /** The sound, the mentions list and the notification of a highlighted message. */
+  const alert = (v: Verdict, info: MessageInfo, listed = false) => {
+    if (!ctx) return;
+    const channel = ctx.channel();
+    // Silent chats (deck's): no sound and no notification there.
+    const silent = isSilent(ctx.settings.highlight.muted, channel?.login ?? null);
+    // Lines that arrived before this start and are judged again (a settings change, Kick learning
+    // who you are) had their chance: no second alert. Nor history lines and the backlog (at 0).
+    const live = info.at > 0 && info.at >= startedAt;
+    if (v.sound && !silent && live && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
+    // Only live ones, not the backlog already on the page at load. Your name always goes to the
+    // list; other rules when they say so.
+    if (v.show && inbox && info.at > 0 && info.login && channel && !listed) {
+      inbox.add({ platform: channel.platform, channel: channel.login, login: info.login, text: info.text, at: info.sent ?? info.at });
+    }
+    if (!silent && notifier && info.login && channel && live) {
+      if (v.kind === 'mention') notifier.mention(channel, info, info.login === ctx.site.self(ctx.doc));
+      else if (v.notify) notifier.highlight(channel, info, mine.has(info.login));
+    }
+  };
 
   return {
     id: 'highlights',
@@ -88,22 +109,18 @@ export function highlights(): Feature {
           if (marks.length > 500) marks = marks.filter((m) => m.isConnected);
         }
       }
-      // Silent chats (deck's): no sound and no notification there.
-      const silent = isSilent(ctx.settings.highlight.muted, channel?.login ?? null);
-      // Lines that arrived before this start and are judged again (a settings change, Kick learning
-      // who you are) had their chance: no second alert. Nor history lines and the backlog (at 0).
-      const live = info.at > 0 && info.at >= startedAt;
-      if (v.sound && !silent && live && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
-      // Only live ones, not the backlog already on the page at load. Your name always goes to the
-      // list; other rules when they say so.
-      if (v.show && inbox && info.at > 0 && info.login && channel && !inboxed.has(message)) {
-        inboxed.add(message);
-        inbox.add({ platform: channel.platform, channel: channel.login, login: info.login, text: info.text, at: info.at });
-      }
-      if (!silent && notifier && info.login && channel && live) {
-        if (v.kind === 'mention') notifier.mention(channel, info, info.login === ctx.site.self(ctx.doc));
-        else if (v.notify) notifier.highlight(channel, info, mine.has(info.login));
-      }
+      if (info.told) return;
+      alert(v, info, inboxed.has(message));
+      if (v.show && inbox && info.at > 0 && info.login && channel) inboxed.add(message);
+    },
+    heard(info) {
+      if (!ctx || !rules || !sense) return;
+      if (info.login && mine.has(info.login)) sense.sawOwn(info.badges);
+      const v = rules.classify(info, false, sense.env(ctx.channel()?.login ?? null, false));
+      if (!v) return;
+      info.taken = true;
+      alert(v, info, heardListed.has(info.id));
+      if (v.show && inbox && info.at > 0 && ctx?.channel()) noteListed(info.id);
     },
     stop() {
       const doc = ctx?.doc;

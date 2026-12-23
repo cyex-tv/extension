@@ -131,11 +131,20 @@ const verdicts = new WeakMap<Element, { id: string; old: boolean }>();
 /** Kick's times are whole seconds, and messages can come in slightly out of order (ms). */
 const OUT_OF_ORDER_MS = 5000;
 
+/** The message's ID and time, as the page script noted them on the row. */
+function sentOf(message: Element): { id: string; at: number } | null {
+  const m = /^(\d{12,14}) ([\w-]{1,64})$/.exec(message.getAttribute('data-cyextv-sent') ?? '');
+  return m ? { id: m[2]!, at: Number(m[1]) } : null;
+}
+
+/** A past broadcast (`/name/videos/id`) or a clip (`/name/clips/id`). */
+const REPLAY_PAGE = /^\/[^/]+\/(?:videos|clips)\/[^/]/;
+
 /** `redrawn` by the message's own ID and time, which the page script notes on the row; null without them. */
 function redrawnById(message: Element, list: Element): boolean | null {
-  const m = /^(\d{12,14}) ([\w-]{1,64})$/.exec(message.getAttribute('data-cyextv-sent') ?? '');
-  if (!m) return null;
-  const [sent, id] = [Number(m[1]), m[2]!];
+  const tag = sentOf(message);
+  if (!tag) return null;
+  const { id, at: sent } = tag;
   const known = verdicts.get(message);
   if (known?.id === id) return known.old;
   const newest = newestSent.get(list) ?? -Infinity;
@@ -282,8 +291,24 @@ export const kick: Site = {
   inputButtonSlot(doc) {
     return this.chatInput(doc)?.parentElement?.nextElementSibling ?? null;
   },
+  // Kick strikes the words through for a moderator. For everyone else it puts one bold note in their
+  // place; the page script reads the deletion from Kick's data, and the note is known by its shape
+  // too (the text's block turned grey, holding only that), never by its words: they are translated.
   deletedNotice(message) {
-    return message.querySelector('[data-cyextv-deleted], .line-through');
+    const struck = message.querySelector('.line-through');
+    if (struck) return struck;
+    const removed = message.hasAttribute('data-cyextv-removed');
+    const body = removed || message.querySelector('span.text-neutral > span.font-semibold') ? this.body(message) : null;
+    const own = body ? [...body.children].filter((c) => !ours(c)) : [];
+    if (own.length !== 1 || !own[0]!.matches('span') || own[0]!.hasAttribute('data-emote-id')) return null;
+    return removed || (body!.matches('span.text-neutral') && own[0]!.matches('.font-semibold')) ? own[0]! : null;
+  },
+  sent: sentOf,
+  replay(message) {
+    return message.hasAttribute('data-cyextv-replay') || this.replayPage!(message.ownerDocument);
+  },
+  replayPage(doc) {
+    return REPLAY_PAGE.test(doc.location?.pathname ?? '');
   },
   isFirst(message) {
     return message.getAttribute('data-cyextv-first') === '';

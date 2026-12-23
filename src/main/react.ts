@@ -1,7 +1,7 @@
 // Reading Twitch's and Kick's React props. The one place that knows their internals, so a site
 // change is a fix here. Every read is defensive: a shape that doesn't match gives `null`.
 
-type Fiber = { memoizedProps?: unknown; return?: Fiber | null };
+export type Fiber = { memoizedProps?: unknown; return?: Fiber | null; alternate?: Fiber | null };
 
 export function fiberOf(el: Element): Fiber | null {
   const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
@@ -19,19 +19,19 @@ export function hydrated(el: Element): boolean {
 }
 
 /** Walks up from `el`'s fiber, at most `depth` steps, returning the first `pick` that isn't null. */
-function climb<T>(el: Element, depth: number, pick: (props: Record<string, unknown>) => T | null): T | null {
+export function climb<T>(el: Element, depth: number, pick: (props: Record<string, unknown>, fiber: Fiber) => T | null): T | null {
   let f = fiberOf(el);
   for (let i = 0; f && i < depth; i++, f = f.return ?? null) {
     const p = f.memoizedProps;
     if (p && typeof p === 'object') {
-      const hit = pick(p as Record<string, unknown>);
+      const hit = pick(p as Record<string, unknown>, f);
       if (hit !== null) return hit;
     }
   }
   return null;
 }
 
-const idText = (v: unknown): string | null => (typeof v === 'string' && /^\d+$/.test(v) ? v : typeof v === 'number' ? String(v) : null);
+export const idText = (v: unknown): string | null => (typeof v === 'string' && /^\d+$/.test(v) ? v : typeof v === 'number' ? String(v) : null);
 
 /** A Twitch chat line's sender: `props.message.user.userID`. */
 export function twitchSender(el: Element): string | null {
@@ -65,15 +65,35 @@ export function kickSent(el: Element): string | null {
   });
 }
 
+/**
+ * What Kick's own notes on an entry (`props.message.ui_metadata`) say: a line of a past broadcast's
+ * or clip's chat has the video time (`adjusted_timestamp`), a removed one how it went (`deleted`).
+ * React keeps two versions of a component and a removal is never taken back, so either one counts.
+ */
+export function kickNotes(el: Element): { replay: boolean; deleted: boolean } {
+  const notes = (props: unknown): Props | null => {
+    const m = isProps(props) && isProps(props.message) ? props.message : null;
+    return m?.sender ? (isProps(m.ui_metadata) ? m.ui_metadata : {}) : null;
+  };
+  const found = climb(el.querySelector('button[title]') ?? el, 12, (p, fiber) => {
+    const now = notes(p);
+    return now ? [now, notes(fiber.alternate?.memoizedProps) ?? {}] : null;
+  });
+  return { replay: !!found?.some((n) => typeof n.adjusted_timestamp === 'number'), deleted: !!found?.some((n) => !!n.deleted) };
+}
+
 /** The name each tagged Kick row was tagged for. */
 const kickTagged = new WeakMap<Element, string>();
 
 /**
- * Tags a Kick chat row with its sender and badges. A row tagged for another name (reused for
+ * Tags a Kick chat row with its sender and badges, and whether it is a replay's or was deleted. A row tagged for another name (reused for
  * another message) is tagged again. False while React's props don't name the sender yet.
  */
 export function tagKickLine(el: Element): boolean {
   const name = el.querySelector('button[title]')?.getAttribute('title') ?? '';
+  const { replay, deleted } = kickNotes(el);
+  if (el.hasAttribute('data-cyextv-replay') !== replay) el.toggleAttribute('data-cyextv-replay', replay);
+  if (el.hasAttribute('data-cyextv-removed') !== deleted) el.toggleAttribute('data-cyextv-removed', deleted);
   if (el.hasAttribute('data-cyextv-uid')) {
     const was = kickTagged.get(el);
     if (was === undefined || was === name) return true;
@@ -158,7 +178,7 @@ export function twitchFirst(el: Element): boolean {
 }
 
 type Props = Record<string, unknown>;
-const isProps = (v: unknown): v is Props => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isProps = (v: unknown): v is Props => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Read only public fields Twitch already supplied to this viewer card. */
 export function publicCard(link: HTMLAnchorElement) {
   const login = link.pathname.split('/')[1]?.toLowerCase();
@@ -226,7 +246,7 @@ export function twitchMessage(el: Element): Props | null {
 }
 
 /** Badge names for the attribute: plain names only, at most 12. */
-function badgeList(names: Iterable<string>): string {
+export function badgeList(names: Iterable<string>): string {
   return [...names].map((n) => n.toLowerCase()).filter((n) => BADGE_NAME.test(n)).slice(0, 12).join(',');
 }
 

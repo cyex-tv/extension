@@ -71,6 +71,9 @@ export function cleanMessages(): Feature {
       if (changed) info.text = cleanText(info.text, o);
       return changed || undefined;
     },
+    words(text) {
+      return ctx ? cleanText(text, { invisible: ctx.settings.chat.cleanInvisible, zalgo: ctx.settings.chat.cleanZalgo }) : text;
+    },
     stop() {
       if (ctx) leaveWords(ctx);
       ctx = null;

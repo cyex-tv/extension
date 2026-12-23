@@ -9,6 +9,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026/12/24',
     items: [
       'Kick: usercards with paints, badges, account facts, chat history and your notes. You can drag them.',
+      'Kick: mentions, sounds and counts no longer miss messages while the tab is in the background or chat is paused.',
+      'Kick: deleted messages keep their words, and past broadcasts keep their video times.',
       'Kick: emote cards, reply on every line, and a countdown for slow mode and timeouts.',
       'Kick: highlights, mentions, cyex.tv and 7TV badges, and your corner style and accent color.',
       'Chat pause keeps your place, also in very fast chats.',

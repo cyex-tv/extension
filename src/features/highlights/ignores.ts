@@ -52,6 +52,13 @@ export function ignores(): Feature {
       }
       return changed ? true : undefined;
     },
+    heard(info) {
+      if (ctx && rules && sense && rules.hides(info, sense.env(ctx.channel()?.login ?? null, false))) return false;
+    },
+    words(text, info) {
+      if (!ctx || !rules?.swaps || !sense || rules.isOwn(info.login)) return text;
+      return rules.swap(text, sense.env(ctx.channel()?.login ?? null, false));
+    },
     stop() {
       if (ctx) leaveWords(ctx);
       ctx?.doc.getElementById(STYLE_ID)?.remove();

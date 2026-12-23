@@ -5,10 +5,10 @@
 // Also here: how every highlight looks (a tint, a light tint, or nothing) and how
 // strong the tint is.
 import type { BadgeRule, HighlightSettings } from '../chat-settings';
-import type { Feature, FeatureContext } from '../types';
+import type { Feature, FeatureContext, MessageInfo } from '../types';
 import { CHIME_WARMUP_MS, Chime } from './chime';
 import { ownNames } from './match';
-import { Inbox, inboxed } from './inbox';
+import { Inbox, heardListed, inboxed, noteListed } from './inbox';
 import { MentionNotifier } from '../notify/mentions';
 import { type WhenEnv, WhenSense, holds, isSilent } from './when';
 
@@ -52,6 +52,24 @@ export function badgeHighlights(): Feature {
   let inbox: Inbox | null = null;
   let notifier: MentionNotifier | null = null;
 
+  const ruleFor = (login: string | null, badges: readonly string[], first: boolean): BadgeRule | null => {
+    if (!ctx || (login && (never.has(login) || mine.has(login)))) return null;
+    return badgeMatch(ctx.settings.highlight.badges, badges, sense?.env(ctx.channel()?.login ?? null, first));
+  };
+  const alert = (rule: BadgeRule, info: MessageInfo, listed: boolean) => {
+    if (!ctx) return;
+    const channel = ctx.channel();
+    const login = info.login?.toLowerCase() ?? null;
+    const silent = isSilent(ctx.settings.highlight.muted, channel?.login ?? null);
+    // Judged again after a settings change: no second alert (as in highlights.ts).
+    const live = info.at > 0 && info.at >= startedAt;
+    if (rule.sound && !silent && live && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
+    if (rule.show && inbox && info.at > 0 && login && channel && !listed) {
+      inbox.add({ platform: channel.platform, channel: channel.login, login, text: info.text, at: info.sent ?? info.at });
+    }
+    if (rule.notify && !silent && notifier && login && channel && live) notifier.highlight(channel, info, false);
+  };
+
   return {
     id: 'badgeHighlights',
     enabled: (s) => s.highlight.badges.length > 0,
@@ -71,25 +89,21 @@ export function badgeHighlights(): Feature {
     },
     message(message, info) {
       if (!ctx || message.hasAttribute('data-cyextv-hl')) return;
-      const login = info.login?.toLowerCase() ?? null;
-      if (login && (never.has(login) || mine.has(login))) return;
-      const channel = ctx.channel();
-      const env = sense?.env(channel?.login ?? null, ctx.site.isFirst(message));
-      const rule = badgeMatch(ctx.settings.highlight.badges, ctx.site.badges(message), env);
+      const rule = ruleFor(info.login?.toLowerCase() ?? null, ctx.site.badges(message), ctx.site.isFirst(message));
       if (!rule) return;
-      const silent = isSilent(ctx.settings.highlight.muted, channel?.login ?? null);
       const el = message as HTMLElement;
       el.dataset.cyextvHl = 'badge';
       el.dataset.cyextvLine = '';
       el.style.setProperty('--cyextv-hl', rule.color || BADGE_COLOR);
-      // Judged again after a settings change: no second alert (as in highlights.ts).
-      const live = info.at > 0 && info.at >= startedAt;
-      if (rule.sound && !silent && live && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
-      if (rule.show && inbox && info.at > 0 && login && channel && !inboxed.has(message)) {
-        inboxed.add(message);
-        inbox.add({ platform: channel.platform, channel: channel.login, login, text: info.text, at: info.at });
-      }
-      if (rule.notify && !silent && notifier && login && channel && live) notifier.highlight(channel, info, false);
+      if (info.told) return;
+      alert(rule, info, inboxed.has(message));
+      if (rule.show && inbox && info.at > 0 && info.login && ctx.channel()) inboxed.add(message);
+    },
+    heard(info) {
+      const rule = info.taken ? null : ruleFor(info.login, info.badges, false);
+      if (!rule) return;
+      alert(rule, info, heardListed.has(info.id));
+      if (rule.show && inbox && info.at > 0 && ctx?.channel()) noteListed(info.id);
     },
     stop() {
       ctx?.doc.querySelectorAll<HTMLElement>('[data-cyextv-hl="badge"]').forEach((m) => {
