@@ -50,7 +50,9 @@ describe('categories', () => {
     // Settings added since (Moderation, history, link previews, notifications, translation) are each drawn once too.
     const added = all.filter(isNew);
     expect(new Set(added).size).toBe(added.length);
-    for (const kind of DRAWN_BEFORE) expect(items.filter((i) => i.kind === kind), kind).toHaveLength(1);
+    // The other list of this kind says how to drag the chat's width.
+    const drawn = items.filter((i) => !(i.kind === 'shortcuts' && i.keys[0]![0] === 'Drag'));
+    for (const kind of DRAWN_BEFORE) expect(drawn.filter((i) => i.kind === kind), kind).toHaveLength(1);
   });
 
   it('old page ids still find their category', () => {
@@ -233,7 +235,9 @@ describe('the options page', () => {
     expect(page.querySelector('h1')!.textContent).toBe('Home');
     expect(page.textContent).toContain('Version 0.1.0');
     expect([...page.querySelectorAll<HTMLAnchorElement>('a.btn')].map((a) => a.href)).toEqual(expect.arrayContaining(['https://cyex.tv/', 'https://cyex.tv/emotes']));
-    expect(page.querySelector<HTMLAnchorElement>('a[href="onboarding.html"]')!.textContent).toBe('Run setup');
+    expect(page.querySelector<HTMLAnchorElement>('a[href="onboarding.html"]')!.textContent).toBe('Run setup again');
+    // Every group of links says what it is.
+    for (const s of page.querySelectorAll('.home > .section')) expect(s.querySelectorAll('.panel').length, s.querySelector('h2')!.textContent!).toBeLessThanOrEqual(1);
     expect(page.querySelectorAll('.switch').length).toBe(4);
     [...page.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Open backup')!.click();
     expect(location.hash).toBe('#extension/backup');

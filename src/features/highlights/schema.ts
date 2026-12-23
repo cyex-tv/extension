@@ -51,7 +51,7 @@ const builtin = (key: BuiltinKey, label: string, hint: string): { kind: 'flags';
   hint,
   fields: [
     { key: 'on', label: 'On', kind: 'bool' },
-    { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays the chime.' },
+    { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays your alert sound.' },
     ...ALERT_FIELDS,
     { key: 'color', label: 'Color', kind: 'color', hint: 'Tints the line. Empty goes back to the default.', fallback: BUILTIN_COLORS[key] },
   ],
@@ -76,7 +76,7 @@ export const SILENT_SECTION: Section = {
 
 export const LOOKALIKE_SECTION: Section = {
   title: 'Look-alike letters',
-  items: [{ kind: 'toggle', key: 'highlight.lookalikes', label: 'Look-alike letters', hint: 'Ignores also match Cyrillic а for a, fullwidth and 𝐟𝐚𝐧𝐜𝐲 letters, and accents.' }],
+  items: [{ kind: 'toggle', key: 'highlight.lookalikes', label: 'Match look-alike letters', hint: 'Ignores also match Cyrillic а for a, fullwidth and 𝐟𝐚𝐧𝐜𝐲 letters, and accents.' }],
 };
 
 export const HIDDEN_IN_SECTION: Section = {

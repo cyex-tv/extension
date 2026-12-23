@@ -10,7 +10,7 @@ import { type Saver, createSaver } from '../ui/saver';
 import { ICON, el, icon, toggle } from '../ui/dom';
 import { useTheme } from '../ui/theme';
 import { toast } from '../ui/toast';
-import { COSMETIC_LABEL, DRAW_ANYWAY_HINT, PROVIDER_LABEL, providerHint, channelKey, channelUrl, mentionTime, onSupportedSite, siteAccess, move, setAnimations, setChannel, setCosmetics, setEmotes } from './model';
+import { COSMETIC_LABEL, PROVIDER_LABEL, RUN_ALONGSIDE, RUN_ALONGSIDE_HINT, providerHint, channelKey, channelUrl, mentionTime, onSupportedSite, siteAccess, move, setAnimations, setChannel, setCosmetics, setEmotes } from './model';
 
 const $ = <T extends Element>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -87,7 +87,7 @@ function render() {
   const more = $('#more');
   more.replaceChildren(
     toggle('Tooltips', settings.tooltips, (on) => update({ ...settings, tooltips: on }), 'Name, provider and author on hover.'),
-    toggle('Draw anyway', settings.overrideOthers, (on) => update({ ...settings, overrideOthers: on }), DRAW_ANYWAY_HINT),
+    toggle(RUN_ALONGSIDE, settings.overrideOthers, (on) => update({ ...settings, overrideOthers: on }), RUN_ALONGSIDE_HINT),
   );
   const all = el('button', { type: 'button', className: 'wide' }, 'Open settings');
   all.addEventListener('click', () => {

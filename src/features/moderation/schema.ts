@@ -10,6 +10,9 @@ const COLORS: [string, string][] = [
   ['#3b82f6', 'Blue'],
 ];
 
+const NUKE = { key: 'mod.nuke' };
+const NUKE_HINT = 'Needs the /nuke command.';
+
 const flagItems = (key: string, label: string, hint: string): Item[] => [
   { kind: 'toggle', key: `mod.flags.${key}`, label, hint },
   { kind: 'choice', key: `mod.flagColors.${key}`, label: `${label} color`, options: COLORS },
@@ -25,7 +28,7 @@ export const MODERATION_SECTIONS: Section[] = [
         kind: 'names',
         key: 'mod.buttons',
         label: 'Line buttons',
-        hint: 'At the start of each line, in this order: delete, timeout, ban, warn, unban, pin. Remove them all to show none. Pin uses Twitch’s own line menu.',
+        hint: 'At the start of each line, in this order. Remove them all to show none. Delete and warn are Twitch only. Pin uses the site’s own button.',
         placeholder: 'Add delete, timeout, ban, warn, unban or pin',
         raw: true,
       },
@@ -52,7 +55,7 @@ export const MODERATION_SECTIONS: Section[] = [
   {
     title: 'Usercard',
     items: [
-      { kind: 'toggle', key: 'mod.usercardBar', label: 'Mod bar on the usercard', hint: 'Timeouts, ban, unban, warn with a reason, and delete their last message.' },
+      { kind: 'toggle', key: 'mod.usercardBar', label: 'Mod bar on the usercard', hint: 'Timeouts, ban, unban, warn with a reason, and delete their last message. Warn and delete are Twitch only.' },
       { kind: 'toggle', key: 'mod.cardHighlight', label: 'Highlight their lines', hint: 'Tints the lines of whoever’s card is open.' },
       { kind: 'toggle', key: 'modPlus.roleButtons', label: 'Mod and VIP buttons', hint: 'Mod, unmod, VIP and un-VIP on the mod bar. For the broadcaster and lead mods.' },
     ],
@@ -60,7 +63,7 @@ export const MODERATION_SECTIONS: Section[] = [
   {
     title: 'Chat modes',
     items: [
-      { kind: 'toggle', key: 'mod.modesMenu', label: 'Chat mode menu', hint: 'A button by the message box: slow, followers-only, subscribers-only, emote-only, unique chat, clear.' },
+      { kind: 'toggle', key: 'mod.modesMenu', label: 'Chat mode menu', hint: 'A button by the message box: slow, followers-only, subscribers-only, emote-only, unique chat, clear. Unique chat is Twitch only.' },
       { kind: 'names', key: 'mod.slowPresets', label: 'Slow mode lengths', hint: 'Like 30s or 2m; a bare number is seconds. 1s to 30m.', placeholder: 'Add a length, like 30s', raw: true, durations: 's' },
       { kind: 'toggle', key: 'modPlus.commercial', label: 'Ad breaks', hint: 'Ad break buttons in the chat mode menu, sent as /commercial. For the broadcaster.' },
       { kind: 'names', key: 'modPlus.adPresets', label: 'Ad break lengths', hint: '30s, 1m, 1m 30s, 2m, 2m 30s or 3m.', placeholder: 'Add a length, like 1m', raw: true, durations: 's' },
@@ -76,15 +79,17 @@ export const MODERATION_SECTIONS: Section[] = [
         kind: 'choice',
         key: 'mod.nukeAction',
         label: 'Default action',
+        hint: NUKE_HINT,
+        needs: NUKE,
         options: [
           ['timeout', 'Timeout'],
           ['delete', 'Delete'],
           ['ban', 'Ban'],
         ],
       },
-      { kind: 'number', key: 'mod.nukeDuration', label: 'Timeout length', min: 1, max: 1209600, unit: 's' },
-      { kind: 'number', key: 'mod.nukeLookback', label: 'Look back', hint: 'Messages seen here in this many seconds before.', min: 1, max: 300, unit: 's' },
-      { kind: 'number', key: 'mod.nukeForward', label: 'Keep going', hint: 'Also act on new matches for this long after you confirm.', min: 0, max: 300, unit: 's', zero: 'Off' },
+      { kind: 'number', key: 'mod.nukeDuration', label: 'Timeout length', hint: NUKE_HINT, needs: NUKE, min: 1, max: 1209600, unit: 's' },
+      { kind: 'number', key: 'mod.nukeLookback', label: 'Look back', hint: `Messages seen here in this many seconds before. ${NUKE_HINT}`, needs: NUKE, min: 1, max: 300, unit: 's' },
+      { kind: 'number', key: 'mod.nukeForward', label: 'Keep going', hint: `Also act on new matches for this long after you confirm. ${NUKE_HINT}`, needs: NUKE, min: 0, max: 300, unit: 's', zero: 'Off' },
     ],
   },
   {
