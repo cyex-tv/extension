@@ -259,6 +259,14 @@ export const kick: Site = {
     return message.getAttribute('data-cyextv-first') === '';
   },
   hide: KICK_HIDE_SELECTORS,
+  // In the side bar and on a user card (which `people/kick-card.ts` marks), by where Kick keeps
+  // people's pictures and by its avatar component.
+  avatars: [
+    '#sidebar-wrapper img[src*="/profile_image/"]',
+    '#sidebar-wrapper [data-slot="avatar"]',
+    '#user-identity img[src*="/profile_image/"]',
+    '#user-identity [data-cyextv-kc="avatar"]',
+  ],
   claimButton() {
     return null;
   },

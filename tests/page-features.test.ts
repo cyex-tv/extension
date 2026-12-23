@@ -354,6 +354,16 @@ describe('streamer mode', () => {
     expect(css).toContain('html.cyextv-streamer-avatars');
   });
 
+  it('hides pictures of people on Kick: the side bar and the user card, not chat or banners', () => {
+    const face = 'src="https://files.kick.com/images/user/1/profile_image/a.webp"';
+    document.body.innerHTML = `<div id="sidebar-wrapper"><a><img data-want ${face}></a><span data-want data-slot="avatar"></span></div>
+      <div id="user-identity"><img src="https://files.kick.com/images/user/1/banner.webp"><div data-want data-cyextv-kc="avatar"><img data-want ${face}></div></div>
+      <div id="chatroom-messages"><div data-index="0"><img src="https://files.kick.com/emotes/1/fullsize"></div></div>`;
+    const start = `html.${streamerClass('avatars')} `;
+    const list = streamerCss({ site: kick }).split('\n').filter((l) => l.startsWith(start)).map((l) => l.slice(start.length, l.indexOf(' {')));
+    expect([...document.querySelectorAll(list.join(', '))]).toEqual([...document.querySelectorAll('[data-want]')]);
+  });
+
   it('keeps mention notifications quiet', () => {
     const base = { settings: { ...DEFAULTS.notify, mentions: true, onlyUnfocused: false }, at: 1, own: false, focused: false, now: 100_000, last: -Infinity };
     expect(shouldNotifyMention(base)).toBe(true);
