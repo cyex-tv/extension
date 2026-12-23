@@ -1359,7 +1359,7 @@ export class App {
       this.startFeatures();
       // Providers load on their own; the channel (and so chat) doesn't wait for them.
       void this.loadGlobals();
-      if (!this.stopped) await this.syncChannel();
+      if (!this.stopped) await this.syncChannel().catch((e) => console.warn('[cyex.tv]', e));
       this.restarting = false;
       if (this.selfAfterRestart) {
         this.selfAfterRestart = false;
