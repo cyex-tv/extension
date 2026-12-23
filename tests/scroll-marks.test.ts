@@ -143,6 +143,96 @@ describe('scroll marks follow the list', () => {
   });
 });
 
+describe('scroll marks pick up rows marked later', () => {
+  it('give a notice row a tick when it gains the mark after it came in, once', async () => {
+    const f = scrollMarks();
+    f.start!(fctx());
+    say([f], 'hello', 'ivy');
+    await settle();
+    // The site's notice row: never passed to `message`, named a frame later by noticeHighlights.
+    chatList().insertAdjacentHTML('beforeend', '<div class="user-notice-line">Announcement: be nice</div>');
+    const row = chatList().lastElementChild as HTMLElement;
+    await settle();
+    expect(ticks()).toHaveLength(0);
+    row.dataset.cyextvHl = 'announcement';
+    row.style.setProperty('--cyextv-hl', '#ff8800');
+    await settle();
+    expect(ticks()).toHaveLength(1);
+    expect(ticks()[0]!.getAttribute('aria-label')).toBe('Announcement');
+    expect(ticks()[0]!.style.getPropertyValue('--c')).toBe('#ff8800');
+    // Set again (a restyle): still one tick.
+    row.dataset.cyextvHl = 'announcement';
+    await settle();
+    expect(ticks()).toHaveLength(1);
+    f.stop!();
+  });
+});
+
+describe('scroll marks when the site swaps its list', () => {
+  it('drop the old list’s ticks without a new message, and watch the new list', async () => {
+    const f = scrollMarks();
+    f.start!(fctx());
+    say([f], 'hey @me', 'nora', 'data-cyextv-hl="mention"');
+    await settle();
+    expect(ticks()).toHaveLength(1);
+    const fresh = document.createElement('div');
+    fresh.setAttribute('data-test-selector', 'chat-scrollable-area__message-container');
+    chatList().replaceWith(fresh);
+    await settle();
+    expect(ticks()).toHaveLength(0);
+    expect(host()!.style.display).toBe('none');
+    // Re-attached: a row marked in the new list gets its tick, still without a message.
+    fresh.insertAdjacentHTML('beforeend', '<div>Sub</div>');
+    (fresh.lastElementChild as HTMLElement).dataset.cyextvHl = 'sub';
+    await settle();
+    expect(ticks()).toHaveLength(1);
+    f.stop!();
+  });
+});
+
+describe('scroll marks keep their line', () => {
+  it('a tick never moves to another line when the cap rolls', async () => {
+    const f = scrollMarks();
+    f.start!(fctx());
+    const lines: HTMLElement[] = [];
+    for (let i = 0; i < 60; i++) lines.push(say([f], 'hey @me', `u${i}`, 'data-cyextv-hl="mention"'));
+    await settle();
+    expect(ticks()).toHaveLength(60);
+    const t = ticks().find((x) => x.getAttribute('aria-label') === 'Mention from u30')!;
+    t.focus();
+    say([f], 'hey @me', 'late', 'data-cyextv-hl="mention"');
+    await settle();
+    expect(ticks()).toHaveLength(60);
+    expect(t.isConnected).toBe(true);
+    expect(host()!.shadowRoot!.activeElement).toBe(t);
+    expect(t.getAttribute('aria-label')).toBe('Mention from u30');
+    lines[30]!.scrollIntoView = vi.fn();
+    t.click();
+    expect(lines[30]!.scrollIntoView).toHaveBeenCalled();
+    // The oldest line's tick went, and the newest got its own, last.
+    expect(ticks().some((x) => x.getAttribute('aria-label') === 'Mention from u0')).toBe(false);
+    expect(ticks().at(-1)!.getAttribute('aria-label')).toBe('Mention from late');
+    f.stop!();
+  });
+});
+
+describe('scroll marks jump without chatPause', () => {
+  it('land at once and say it was the user’s scroll, so the site’s next snap keeps it', async () => {
+    const f = scrollMarks();
+    f.start!(fctx());
+    const m = say([f], 'hey @me', 'nora', 'data-cyextv-hl="mention"');
+    await settle();
+    const seen: string[] = [];
+    box.addEventListener('wheel', () => seen.push('wheel'));
+    box.addEventListener('scroll', () => seen.push('scroll'));
+    m.scrollIntoView = vi.fn(() => void seen.push('jump'));
+    ticks()[0]!.click();
+    expect(m.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+    expect(seen).toEqual(['wheel', 'jump', 'scroll']);
+    f.stop!();
+  });
+});
+
 describe('scroll marks while chat is paused', () => {
   it('a jump sticks while chatPause holds the view', async () => {
     const pause = chatPause();
