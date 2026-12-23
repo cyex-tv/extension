@@ -325,7 +325,6 @@ describe('highlights feature', () => {
     expect((m as HTMLElement).style.getPropertyValue('--cyextv-hl')).toBe('#3d7bff');
     const css = document.getElementById('cyextv-highlights')!.textContent!;
     expect(css).toContain('color-mix(in srgb, var(--cyextv-hl) 18%, transparent)');
-    expect(css).toContain('inset 3px 0 var(--cyextv-hl)');
     f.stop!();
     expect(m.hasAttribute('data-cyextv-hl')).toBe(false);
     expect(m.hasAttribute('data-cyextv-line')).toBe(false);

@@ -7,7 +7,7 @@ import { resolveTheme } from '../../ui/theme';
 
 export const POPOVER_CSS = `
 :host{all:initial;position:fixed;z-index:2147483000}
-:host{--surface:#1e1f23;--raised:#26272c;--hover:#2d2e34;--border:#34353c;--text:#e8e8ea;--dim:#9fa1a9;--accent:#e8e8ea;--accent-text:#e8e8ea;--font:'IBM Plex Sans','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif}
+:host{--surface:#1e1f23;--raised:#26272c;--hover:#2d2e34;--border:#34353c;--text:#e8e8ea;--dim:#9fa1a9;--accent:#e8e8ea;--accent-text:#e8e8ea;--font:Inter,system-ui,sans-serif}
 :host([data-theme='light']){--surface:#fff;--raised:#f6f6f7;--hover:#eeeef0;--border:#c4c6cc;--text:#1b1c20;--dim:#6b6d76;--accent:#1b1c20;--accent-text:#1b1c20}
 *{box-sizing:border-box}
 .pop{display:flex;flex-direction:column;min-width:220px;max-width:min(360px,calc(100vw - 16px));max-height:min(320px,calc(100vh - 16px));background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:3px;box-shadow:0 8px 24px rgba(0,0,0,.35);font:13px/1.4 var(--font);overflow:hidden}

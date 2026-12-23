@@ -1,4 +1,5 @@
-import { arrangeCard } from './card-layout';
+import { slimScroll } from '../../ui/scrollbar';
+import { arrangeCard, cardBody } from './card-layout';
 // More on the site's user card (Twitch), as cyex deck's usercard shows it, each item with its own
 // switch (Settings > Users > Usercard): Staff / Partner / Affiliate and Verified bot chips, the
 // 7TV or cyex.tv paint's name, every badge on their latest line, their user id and chat colour
@@ -9,7 +10,8 @@ import { arrangeCard } from './card-layout';
 // 7tv.io for the profile. Text goes in with textContent only.
 import { watchCard } from './card-watch';
 import { badgeHover } from './badge-hover';
-import { CardHeader, HEADER_CSS, markCardActions } from './card-header';
+import { CardHeader, HEADER_CSS, LAYER_CSS, markCardActions, twitchShape } from './card-header';
+import { KICK_CSS, fillKickFacts, kickCardBadges, kickParts, kickShape, kickSlug, markKick, unmarkKick } from './kick-card';
 import { type CardButton, type CardSettings, ivrNeeds } from '../tools-settings';
 import { expandBody, expandTyped } from '../composer/commands';
 import { type LocalLists, localLists } from '../composer/lists';
@@ -31,16 +33,21 @@ import {
   seventvProfile,
   subAge,
   subText,
+  type KickFetch,
+  type KickUser,
+  kickUser,
 } from './card-data';
 import { day } from './card-logs';
 
 const ATTR = 'data-cyextv-cardfacts';
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
-const CSS = `
+const TWITCH_CSS = `
 ${HEADER_CSS}
 :is([data-a-target="viewer-card"],[data-test-selector="viewer-card"],.viewer-card):has(> [${ATTR}]){
-  max-height:min(76dvh,660px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  max-height:min(76dvh,660px);overflow-y:auto;overscroll-behavior:contain;
 }
+`;
+const CSS = `
 [${ATTR}][hidden]{display:none}
 [${ATTR}]{color:inherit;font-size:13px;line-height:1.3;padding:7px 10px;border-top:1px solid ${BORDER};text-align:left;display:grid;gap:4px}
 [${ATTR}] .cyextv-cf-chips,[${ATTR}] .cyextv-cf-badges,[${ATTR}] .cyextv-cf-buttons{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
@@ -67,7 +74,7 @@ ${HEADER_CSS}
 [${ATTR}] [data-role][aria-expanded=true]::after{content:" ▴"}
 [${ATTR}] .cyextv-cf-list a{display:block;padding:4px 7px;color:inherit}
 [${ATTR}] .cyextv-cf-list a:hover{background:#8883}
-[${ATTR}] .cyextv-cf-list{max-height:120px;border:1px solid #8885;padding:3px;scrollbar-width:thin;overflow-y:auto;overscroll-behavior:contain}
+[${ATTR}] .cyextv-cf-list{max-height:120px;border:1px solid #8885;padding:3px;overflow-y:auto;overscroll-behavior:contain}${slimScroll(`[${ATTR}] .cyextv-cf-list`)}
 [${ATTR}] .cyextv-cf-off{opacity:.5;text-decoration:line-through}
 `;
 
@@ -96,11 +103,16 @@ export type Facts = {
   roles: Ask<RoleCounts>;
   /** The role whose channels are open, and that page. */
   rolesOpen: { role: OtherRole; page: Ask<RolePage> } | null;
+  /** Kick: the slug in their profile link, Kick's own answer for this channel, its grid's labels. */
+  slug?: string | null;
+  kick?: Ask<KickUser>;
+  nativeCells?: string[];
 };
 
 export type FactsHooks = {
   now: number;
-  copy: (text: string) => void;
+  /** Copies; `from` (the button pressed) says so for a moment once it's done. */
+  copy: (text: string, from?: HTMLElement) => void;
   run: (b: CardButton) => void;
   openRole: (role: OtherRole) => void;
   openSettings?: (key?: string) => void;
@@ -115,7 +127,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, cls: s
   return e;
 };
 
-function btn(doc: Document, text: string, onclick: () => void, cls = 'cyextv-cf-btn', label?: string): HTMLButtonElement {
+function btn(doc: Document, text: string, onclick: (b: HTMLButtonElement) => void, cls = 'cyextv-cf-btn', label?: string): HTMLButtonElement {
   const b = el(doc, 'button', cls, text);
   b.type = 'button';
   if (label) {
@@ -125,9 +137,30 @@ function btn(doc: Document, text: string, onclick: () => void, cls = 'cyextv-cf-
   b.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    onclick();
+    onclick(b);
   });
   return b;
+}
+
+/** How long a copy button says "Copied". */
+export const COPIED_MS = 1600;
+/** A copy button says it worked: "Copied" in its label (and its text, for a text button) for a moment. */
+export function copied(b: HTMLElement): void {
+  if (b.hasAttribute('data-cyextv-copied')) return;
+  const label = b.getAttribute('aria-label');
+  const title = b.getAttribute('title');
+  const text = b.children.length === 0 ? b.textContent : null;
+  b.setAttribute('data-cyextv-copied', '');
+  b.setAttribute('aria-label', 'Copied');
+  if (title !== null) b.title = 'Copied';
+  if (text !== null) b.textContent = 'Copied';
+  b.ownerDocument.defaultView?.setTimeout(() => {
+    b.removeAttribute('data-cyextv-copied');
+    if (label === null) b.removeAttribute('aria-label');
+    else b.setAttribute('aria-label', label);
+    if (title !== null) b.title = title;
+    if (text !== null) b.textContent = text;
+  }, COPIED_MS);
 }
 
 function link(doc: Document, text: string, href: string, label: string): HTMLAnchorElement {
@@ -181,7 +214,7 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
     grid.append(el(doc, 'span', 'cyextv-cf-key', key), v);
     return v;
   };
-  const copy = (what: string, value: string) => btn(doc, 'Copy', () => hooks.copy(value), 'cyextv-cf-btn cyextv-cf-mini', `Copy ${what}`);
+  const copy = (what: string, value: string) => btn(doc, 'Copy', (b) => hooks.copy(value, b), 'cyextv-cf-btn cyextv-cf-mini', `Copy ${what}`);
 
   if (s.paint && f.paint && !f.toolbar) fact('Paint', f.paint);
   if (s.userId && f.id) fact('User ID', f.id, copy('user ID', f.id));
@@ -272,7 +305,7 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
   }
 
   const buttons = el(doc, 'div', 'cyextv-cf-buttons');
-  if (s.userId && !f.toolbar) buttons.append(btn(doc, 'Copy name', () => hooks.copy(f.login)));
+  if (s.userId && !f.toolbar) buttons.append(btn(doc, 'Copy name', (b) => hooks.copy(f.login, b)));
   if (f.toolbar && hooks.openSettings && !c.ivr && ((s.created && user?.createdAt == null) || (s.followers && user?.followers == null) || (s.lastLive && user?.lastLive == null))) {
     buttons.append(btn(doc,'Enable account details',() => hooks.openSettings?.('card.ivr'),'cyextv-cf-btn cyextv-cf-mini',
       'Turn on “Look people up on api.ivr.fi” for creation date, followers and last stream'));
@@ -320,7 +353,8 @@ export function fromLine(ctx: Pick<FeatureContext, 'doc' | 'site'>, login: strin
     const sender = ctx.site.sender(m);
     const name = ctx.site.nameElement(m);
     const badges: CardBadge[] = [];
-    for (const img of m.querySelectorAll<HTMLImageElement>('img.chat-badge, [data-a-target="chat-badge"] img, .cyextv-badges img')) {
+    // Kick's own badges are on Kick's card already: only our providers' are taken there.
+    for (const img of m.querySelectorAll<HTMLImageElement>(ctx.site.platform === 'kick' ? '.cyextv-badges img' : 'img.chat-badge, [data-a-target="chat-badge"] img, .cyextv-badges img')) {
       const src = img.getAttribute('src') ?? '';
       const alt = (img.getAttribute('alt') ?? '').slice(0, 80);
       if (SAFE_SRC.test(src) && !badges.some((b) => b.src === src)) badges.push({ src, alt });
@@ -357,7 +391,12 @@ export function buttonText(b: CardButton, vars: { user: string; channel: string;
   return (custom ?? text) || null;
 }
 
-export type CardFactsDeps = { sender?: (ctx: FeatureContext) => (text: string) => boolean; lists?: LocalLists };
+export type CardFactsDeps = {
+  sender?: (ctx: FeatureContext) => (text: string) => boolean;
+  lists?: LocalLists;
+  /** Kick's same-origin fetch (the content script's own, with the viewer's cookies). */
+  kickFetch?: KickFetch;
+};
 
 export function cardFacts(deps: CardFactsDeps = {}): Feature {
   let ctx: FeatureContext | null = null;
@@ -382,7 +421,9 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
   function render(el: HTMLElement, f: Facts, c: FeatureContext) {
     extras?.remove();
     extras = null;
-    fillFacts(el, f, c.settings.card, hooks(c, f));
+    const kick = c.site.platform === 'kick' ? kickParts(cardOf(el)) : null;
+    if (kick) fillKickFacts(el, f, c.settings.card, hooks(c, f), kickCardBadges(kick));
+    else fillFacts(el, f, c.settings.card, hooks(c, f));
     if (!header) return;
     header.setRoles(el.querySelector<HTMLElement>('.cyextv-cf-chips'));
     el.hidden = !el.childElementCount;
@@ -390,17 +431,37 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     if (!row) return;
     extras = row;
     if (el.childElementCount === 1) el.hidden = true;
+    if (kick) {
+      // Ours after Kick's own in its badge row; without one, under the name.
+      if (kick.badges) kick.badges.append(row);
+      else (kick.panel.querySelector('.cyextv-identity') ?? header.banner).after(row);
+      return;
+    }
     const grid = el.parentElement?.querySelector('.cyextv-native-badges');
     if (grid) grid.prepend(row);
     else (header.banner.closest('.viewer-card-header__background') ?? header.banner).after(row);
   }
 
-  const signature = (f: Facts) => JSON.stringify([f.id, f.native, f.color, f.badges, f.earned, f.localRoles, f.toolbar, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state]);
+  const cardOf = (el: Element) => el.closest('#user-identity') ?? el.parentElement ?? el;
+
+  const signature = (f: Facts) => JSON.stringify([f.id, f.native, f.color, f.badges, f.earned, f.localRoles, f.toolbar, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state, f.kick?.state, f.nativeCells]);
+
+  /** Kick: our header layer on its card, its parts marked, its own cells given ages. */
+  function decorateKick(c: FeatureContext, card: Element, f: Facts) {
+    const parts = kickParts(card);
+    const banner = parts.banner ?? (parts.name ? parts.panel : null);
+    if (header && header.banner !== banner) { header.stop(); header = null; }
+    if (banner && !header && card instanceof HTMLElement) header = new CardHeader(c, kickShape(card, parts), f, hooks(c, f), schedule);
+    markKick(parts, f, c.now());
+    header?.update();
+    f.toolbar = !!header;
+  }
 
   function decorate(c: FeatureContext, card: Element, f: Facts) {
+    if (c.site.platform === 'kick') return decorateKick(c, card, f);
     const banner = card.querySelector<HTMLElement>('.viewer-card-header__banner');
     if (header && header.banner !== banner) { header.stop(); header = null; }
-    if (banner && !header) header = new CardHeader(c, banner, f, hooks(c, f), schedule);
+    if (banner && !header) header = new CardHeader(c, twitchShape(banner), f, hooks(c, f), schedule);
     if (badgesChanged) markCardActions(card);
     arrangeCard(card);
     header?.update();
@@ -427,7 +488,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
   function hooks(c: FeatureContext, f: Facts): FactsHooks {
     return {
       now: c.now(),
-      copy: (t) => void c.doc.defaultView?.navigator.clipboard?.writeText(t).catch(() => {}),
+      copy: (t, from) => void c.doc.defaultView?.navigator.clipboard?.writeText(t).then(() => from && copied(from), () => {}),
       run: (b) => {
         const text = buttonText(b, { user: f.login, channel: f.channel ?? '', self: c.site.self(c.doc) ?? '' }, lists, c.site.platform);
         if (text) (deps.sender ? deps.sender(c) : chatSender(c.doc, c.site))(text);
@@ -449,8 +510,53 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     };
   }
 
+  /** Kick: one ask of Kick's own endpoint per card, then the 7TV profile by the Kick id. */
+  function beginKick(c: FeatureContext, login: string, card: Element): Facts {
+    const cs = c.settings.card;
+    const channel = c.channel()?.login ?? null;
+    const line = fromLine(c, login);
+    const slug = kickSlug(kickParts(card)) ?? (/^[a-z0-9_-]{1,40}$/i.test(login) ? login.replace(/_/g, '-') : null);
+    const kickFetch = deps.kickFetch ?? ((url: string, init: RequestInit) => fetch(url, init));
+    const f: Facts = {
+      login,
+      channel,
+      self: c.site.self(c.doc) === login,
+      ...line,
+      native: null,
+      id: line.id,
+      slug,
+      followMissing: false,
+      seventv: { state: 'off' },
+      ivr: { state: 'off' },
+      sub: { state: 'off' },
+      roles: { state: 'off' },
+      rolesOpen: null,
+      kick: slug && channel ? { state: 'loading' } : { state: 'off' },
+    };
+    const current = () => shown?.facts === f && ctx === c;
+    const kickAsk = f.kick?.state === 'loading' ? ask(() => kickUser(kickFetch, channel!, slug!)) : null;
+    if (kickAsk)
+      void kickAsk.then((r) => {
+        // Failing (cross-origin, signed out answers, Kick down): Kick's own cells still show.
+        f.kick = r;
+        if (r.state === 'ok' && r.value.id && !f.id) f.id = r.value.id;
+        if (current()) schedule();
+      });
+    const fetchJson = c.fetch;
+    if (fetchJson && cs.show.seventvProfile)
+      void (async () => {
+        const r = f.id ? null : kickAsk ? await kickAsk : null;
+        const id = f.id ?? (r?.state === 'ok' ? r.value.id : null);
+        if (!id) return;
+        f.seventv = await ask(() => seventvProfile(fetchJson, id, 'kick'));
+        if (current()) schedule();
+      })();
+    return f;
+  }
+
   /** Starts the lookups the settings ask for. */
   function begin(c: FeatureContext, login: string, card: Element): Facts {
+    if (c.site.platform === 'kick') return beginKick(c, login, card);
     const cs = c.settings.card;
     const channel = c.channel()?.login ?? null;
     const self = c.site.self(c.doc) === login;
@@ -575,10 +681,13 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     el = c.doc.createElement('div');
     el.setAttribute(ATTR, found.login);
     el.setAttribute('data-cyextv', '');
-    // Ahead of our other parts of the card (mod bar, notes, messages).
-    const first = found.card.querySelector('[data-cyextv-modbar], [data-cyextv-usercard-notes], [data-cyextv-usercard]');
-    if (first) first.before(el);
-    else found.card.append(el);
+    // Ahead of our other parts of the card (mod bar, notes, messages); on Kick, under its own facts.
+    const body = cardBody(found.card);
+    const first = body.querySelector('[data-cyextv-modbar], [data-cyextv-usercard-notes], [data-cyextv-usercard]');
+    const grid = c.site.platform === 'kick' ? kickParts(found.card).grid : null;
+    if (grid?.parentElement && (!first || grid.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) grid.after(el);
+    else if (first) first.before(el);
+    else body.append(el);
     const reuse = shown?.key === key ? shown.facts : null;
     shown = { el, key, facts: reuse ?? ({} as Facts), sig: '' };
     if (!reuse) shown.facts = begin(c, found.login, found.card);
@@ -595,12 +704,11 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     },
     enabled: (s) => s.card.ivr || s.card.roles || s.card.buttons.length > 0 || Object.values(s.card.show).some(Boolean),
     start(c) {
-      if (c.site.platform !== 'twitch') return;
       ctx = c;
       stopBadges = badgeHover(c.doc);
       style = c.doc.createElement('style');
       style.id = 'cyextv-cardfacts';
-      style.textContent = CSS;
+      style.textContent = LAYER_CSS + (c.site.platform === 'kick' ? KICK_CSS : TWITCH_CSS) + CSS;
       c.doc.head.append(style);
       unwatch = watchCard(c, (records, list) => {
         for (const r of records) {
@@ -631,6 +739,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
       ctx?.doc.querySelectorAll('.cyextv-action-row,.cyextv-card-action,.cyextv-action-wrap').forEach(n => n.classList.remove('cyextv-action-row','cyextv-card-action','cyextv-action-wrap','cyextv-gift'));
       ctx?.doc.querySelectorAll('.cyextv-badge-more').forEach(n => n.classList.remove('cyextv-badge-more'));
       ctx?.doc.querySelectorAll('.cyextv-native-badges').forEach(n => n.classList.remove('cyextv-native-badges'));
+      if (ctx) unmarkKick(ctx.doc);
       unwatch = null;
       if (frame) ctx?.doc.defaultView?.cancelAnimationFrame(frame);
       frame = 0;

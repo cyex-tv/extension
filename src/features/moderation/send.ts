@@ -28,7 +28,8 @@ export function setBox(doc: Document, box: HTMLElement, text: string): void {
     fire(box, text);
     return;
   }
-  // Twitch's editor takes it itself (the page script); typing into its empty box doesn't reach it.
+  // Twitch's and Kick's editors take it themselves (the page script): typing into Twitch's empty box
+  // doesn't reach it, and Kick's shows typed text only a moment later.
   if (askInsert(doc, box, text, false, 'all')) return;
   const sel = doc.getSelection();
   if (sel) {

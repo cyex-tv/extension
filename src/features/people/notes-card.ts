@@ -1,6 +1,6 @@
-import { arrangeCard } from './card-layout';
+import { arrangeCard, cardBody } from './card-layout';
 // Nickname and note fields on the site's user card. Drawn once per person shown, so typing is
-// never interrupted by chat; saved when a field loses focus or on Enter (in the nickname).
+// never interrupted by chat; saved when a field loses focus, on Enter (in the nickname) or on Esc.
 import { watchCard } from './card-watch';
 import type { Feature, FeatureContext } from '../types';
 import { NICK_MAX, NOTE_MAX, type NotePlatform, type NotesStore, notes } from './notes';
@@ -74,7 +74,19 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
   clear.textContent = 'Default';
   clear.hidden = !entry.color;
   const colorValue = () => (color.dataset.set ? color.value : '');
-  const save = () => void store.set(platform, login, { nick: nick.value, note: note.value, color: colorValue() });
+  /** Text typed since the last save. */
+  let typed = false;
+  const save = () => {
+    typed = false;
+    void store.set(platform, login, { nick: nick.value, note: note.value, color: colorValue() });
+  };
+  // The site's own keys (chat shortcuts) stay out of the fields, except Esc, which closes the
+  // card as it does anywhere else on it. Saved first: a card that goes away may never fire `change`.
+  const keys = (e: KeyboardEvent) => {
+    // Esc while an input method is composing only drops the composition.
+    if (e.key !== 'Escape' || e.isComposing) e.stopPropagation();
+    else if (typed) save();
+  };
   nick.addEventListener('change', save);
   note.addEventListener('change', save);
   color.addEventListener('change', () => {
@@ -87,12 +99,14 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
     clear.hidden = true;
     save();
   });
+  for (const f of [nick, note] as HTMLElement[]) {
+    f.addEventListener('input', () => { typed = true; });
+    f.addEventListener('keydown', keys);
+  }
+  // Enter in the nickname saves.
   nick.addEventListener('keydown', (e) => {
-    // Enter saves; the site's own keys (chat shortcuts) stay out of the field.
-    e.stopPropagation();
     if (e.key === 'Enter') nick.blur();
   });
-  note.addEventListener('keydown', (e) => e.stopPropagation());
   const hint = doc.createElement('div');
   hint.className = 'cyextv-nc-hint';
   hint.textContent = 'Kept on this device only.';
@@ -124,7 +138,7 @@ export function usercardNotes(store: NotesStore = notes): Feature {
     const el = buildNotes(ctx.doc, ctx.site.platform, found.login, store);
     const messages = found.card.querySelector('[data-cyextv-usercard]');
     if (messages) messages.before(el);
-    else found.card.append(el);
+    else cardBody(found.card).append(el);
     arrangeCard(found.card);
   }
   function schedule() {

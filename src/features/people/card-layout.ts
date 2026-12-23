@@ -1,3 +1,10 @@
+/** Where our sections go in a site's card: Kick's rounded panel inside `#user-identity`, else the card. */
+export function cardBody(card: Element): Element {
+  if (!card.matches('#user-identity')) return card;
+  return card.querySelector('[data-cyextv-kc="panel"]') ??
+    card.querySelector(':scope > div > div[class*="bg-surface-bg"]') ?? card.firstElementChild ?? card;
+}
+
 // Leave Twitch's tabs and their React-owned panels in place. Move only our own sections.
 const sections = ['data-cyextv-cardfacts','data-cyextv-modbar','data-cyextv-usercard-notes'];
 const native = '.viewer-card__tab,[role="tab"],button,a,[role="button"],[data-a-target*="mod-log"]';

@@ -229,6 +229,31 @@ describe('pause chat', () => {
     f.stop!();
   });
 
+  it('hands focus on after a keyboard resume: the message box, else the scroller; not after a mouse click', () => {
+    const input = document.createElement('textarea');
+    input.dataset.aTarget = 'chat-input';
+    document.body.append(input);
+    const f = chatPause();
+    f.start!(fctx());
+    const press = (detail: number) => {
+      leave();
+      over(chatList().firstElementChild!);
+      const pill = document.querySelector<HTMLButtonElement>('.cyextv-paused button')!;
+      pill.focus();
+      pill.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    };
+    press(1);
+    expect(document.activeElement).toBe(document.body);
+    press(0);
+    expect(document.activeElement).toBe(input);
+    input.remove();
+    press(0);
+    expect(document.activeElement).toBe(box);
+    box.blur();
+    expect(box.hasAttribute('tabindex')).toBe(false);
+    f.stop!();
+  });
+
   it('leaves your own scrolling alone, and doesn’t jump back after it', () => {
     clock = 1_000_000;
     const f = chatPause();
@@ -239,6 +264,23 @@ describe('pause chat', () => {
     box.dispatchEvent(new Event('scroll'));
     expect(top).toBe(200);
     leave();
+    expect(top).toBe(200);
+    f.stop!();
+  });
+
+  it('keeps your scroll when a line arrives before the next frame', async () => {
+    clock = 1_000_000;
+    const f = chatPause();
+    f.start!(fctx());
+    over(chatList().firstElementChild!);
+    box.dispatchEvent(new WheelEvent('wheel'));
+    top = 200;
+    box.dispatchEvent(new Event('scroll'));
+    // A line comes in the same frame: holding chat must not put the old place back.
+    chatList().insertAdjacentHTML('beforeend', line('new'));
+    f.message!(chatList().lastElementChild!, { sender: null, login: 'nora', text: 'new', at: clock });
+    await Promise.resolve();
+    await Promise.resolve();
     expect(top).toBe(200);
     f.stop!();
   });
@@ -285,6 +327,23 @@ describe('pause chat', () => {
     // Still over chat: no pause again until the pointer leaves and comes back.
     over(chatList().firstElementChild!);
     expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
+    f.stop!();
+  });
+
+  it('does not hold chat for the mouse events a tap makes, and still does for a mouse', () => {
+    const f = chatPause();
+    f.start!(fctx());
+    const name = chatList().firstElementChild!;
+    const pointer = (type: string, pointerType: string) =>
+      name.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true }), { pointerType }));
+    pointer('pointerover', 'touch');
+    pointer('pointerdown', 'touch');
+    over(name);
+    name.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
+    pointer('pointermove', 'mouse');
+    over(name);
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(true);
     f.stop!();
   });
 
@@ -470,6 +529,20 @@ describe('built-in highlights and rule extras', () => {
     expect(sent).toHaveLength(1);
     expect((sent[0] as { request: { kind: string } }).request.kind).toBe('highlight');
   });
+  it('notifies a line that arrives right at the start, but not one judged again that came before it', () => {
+    const sent: unknown[] = [];
+    const s = merge({ chat: { highlights: [{ pattern: 'gg', notify: true }] }, notify: { mentions: true, onlyUnfocused: false } });
+    const f = highlights();
+    document.body.innerHTML = LIST;
+    f.start!(fctx(s, twitch, { send: async (m) => void sent.push(m) }));
+    say(f, 'gg live');
+    expect(sent).toHaveLength(1);
+    clock += 20_000;
+    say(f, 'gg again, an older line drawn again after a restart', 'ivy', { at: clock - 30_000 });
+    expect(sent).toHaveLength(1);
+    f.stop!();
+  });
+
   it('silent chats never notify', () => {
     const sent: unknown[] = [];
     const s = merge({ chat: { highlights: [{ pattern: 'gg', notify: true }] }, notify: { mentions: true, onlyUnfocused: false }, highlight: { muted: ['chan'] } });
@@ -911,5 +984,32 @@ describe('defaults as cyex deck', () => {
     expect(kick.siteTime!(m)!.textContent).toBe('02:06 AM');
     m.querySelector('span')!.textContent = 'not a time';
     expect(kick.siteTime!(m)).toBeNull();
+  });
+});
+
+describe('Esc in the card’s note fields', () => {
+  it('saves what was typed and lets the card’s own Esc handling see it', async () => {
+    const store = new NotesStore();
+    const card = buildNotes(document, 'twitch', 'nora', store);
+    document.body.append(card);
+    const seen = vi.fn();
+    document.body.addEventListener('keydown', seen);
+    const press = (el: Element, key: string, isComposing = false) =>
+      el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, isComposing }));
+    for (const [selector, field] of [['textarea', 'note'], ['input[type="text"]', 'nick']] as const) {
+      const el = card.querySelector<HTMLInputElement>(selector)!;
+      el.value = `typed ${field}`;
+      el.dispatchEvent(new Event('input'));
+      press(el, 'a');
+      press(el, 'Escape', true);
+      expect(seen).not.toHaveBeenCalled();
+      press(el, 'Escape');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(seen).toHaveBeenCalledTimes(1);
+      expect(store.get('twitch', 'nora')?.[field]).toBe(`typed ${field}`);
+      seen.mockClear();
+    }
+    document.body.removeEventListener('keydown', seen);
+    card.remove();
   });
 });

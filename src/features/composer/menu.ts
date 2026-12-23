@@ -2,10 +2,12 @@
 // site's own emotes (Twitch: the ones you can use in this channel; Kick: the channel's and
 // Kick's, see src/site-emotes.ts), a tab per provider, favourites and the most used emotes.
 // With the site's emotes in it, the site's own emote button can be hidden.
+import { slimScroll } from '../../ui/scrollbar';
 import type { Emote, EmoteImage, ProviderId } from '../../providers/types';
 import { cdnUrl } from '../../providers/cdn';
 import { PROVIDER_LABEL } from '../../popup/model';
 import type { Feature, FeatureContext } from '../types';
+import { firstOf } from '../../sites/index';
 import { type Saved, insertAtCaret, restoreCaret, saveCaret } from './editor';
 import { search } from './rank';
 import { type SiteEmoteSet, visibleSets, askSiteEmotes, fetchKickEmotes, kickEmoteUrl, siteEmoteUrl } from '../../site-emotes';
@@ -37,18 +39,18 @@ const CSS = `
 .cyextv-em-btn:hover,.cyextv-em-btn[aria-expanded="true"]{background:color-mix(in srgb,currentColor 14%,transparent);opacity:1}
 .cyextv-em-btn:focus-visible{outline:2px solid #e8e8ea;outline-offset:-2px}
 .cyextv-em-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
-.cyextv-em{position:fixed;z-index:2147483000;display:flex;flex-direction:column;background:#1e1f23;color:#e8e8ea;border:1px solid #34353c;border-radius:3px;box-shadow:0 8px 24px rgba(0,0,0,.45);font:13px/1.4 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+.cyextv-em{position:fixed;z-index:2147483000;display:flex;flex-direction:column;background:#1e1f23;color:#e8e8ea;border:1px solid #34353c;border-radius:3px;box-shadow:0 8px 24px rgba(0,0,0,.45);font:13px/1.4 Inter,system-ui,sans-serif;overflow:hidden}
 .cyextv-em *{box-sizing:border-box}
 .cyextv-em-search{margin:8px 8px 0;height:30px;padding:0 8px;background:#26272c;color:#e8e8ea;border:1px solid #34353c;border-radius:3px;font:inherit;outline:none}
 .cyextv-em-search::placeholder{color:#9fa1a9}
 .cyextv-em-search:focus{border-color:#9fa1a9}
-.cyextv-em-tabs{display:flex;flex-wrap:nowrap;gap:2px;padding:6px 8px 0;border-bottom:1px solid #34353c;flex:none;overflow-x:auto;scrollbar-width:thin}
-.cyextv-em-tab{all:unset;box-sizing:border-box;flex:1 0 auto;text-align:center;padding:6px 4px;color:#b4b5bd;cursor:pointer;border-radius:6px 6px 0 0;border-bottom:2px solid transparent;white-space:nowrap;font:inherit}
+.cyextv-em-tabs{display:flex;flex-wrap:nowrap;gap:2px;padding:6px 8px;border-bottom:1px solid #34353c;flex:none;overflow-x:auto}${slimScroll('.cyextv-em-tabs')}
+.cyextv-em-tab{all:unset;box-sizing:border-box;flex:1 0 auto;text-align:center;padding:6px 4px;color:#b4b5bd;cursor:pointer;border-radius:6px;white-space:nowrap;font:inherit}
 .cyextv-em-tab:first-child{flex:0 0 30px}
 .cyextv-em-tab:hover{color:#e8e8ea;background:#26272c}
-.cyextv-em-tab[aria-selected="true"]{color:#e8e8ea;border-bottom-color:#e8e8ea}
+.cyextv-em-tab[aria-selected="true"]{color:#e8e8ea;background:#34353c}
 .cyextv-em-tab:focus-visible{outline:2px solid #e8e8ea;outline-offset:-2px}
-.cyextv-em-body{flex:1;overflow-y:auto;padding:4px 8px 8px;min-height:0;scrollbar-width:thin;scrollbar-color:#43454d transparent}
+.cyextv-em-body{flex:1;overflow-y:auto;padding:4px 8px 8px;min-height:0}${slimScroll('.cyextv-em-body')}
 .cyextv-em-title{margin:10px 0 4px;color:#9fa1a9;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .cyextv-em-grid{display:flex;flex-wrap:wrap;gap:2px}
 .cyextv-em-cell{all:unset;box-sizing:border-box;position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:3px;cursor:pointer}
@@ -59,6 +61,8 @@ const CSS = `
 .cyextv-em-empty{padding:16px 4px;color:#9fa1a9}
 .cyextv-em{border-radius:12px}
 .cyextv-em-search,.cyextv-em-cell{border-radius:8px}
+.cyextv-em[data-site="kick"]{background:rgb(24,27,31);border-color:rgba(255,255,255,.1);border-radius:8px}
+.cyextv-em[data-site="kick"] .cyextv-em-search{background:rgba(0,0,0,.4);border-color:rgba(255,255,255,.1)}
 html[data-cyextv-corners="sharp"] :is(.cyextv-em,.cyextv-em-btn,.cyextv-em-search,.cyextv-em-cell){border-radius:3px}
 html[data-cyextv-corners="sharp"] .cyextv-em-tab{border-radius:2px 2px 0 0}
 html[data-cyextv-site-emotes] [data-cyextv-site-picker]{display:none!important}
@@ -108,7 +112,7 @@ export function emoteMenu(): Feature {
   function ensureButton() {
     placeButton();
     markPicker();
-    if (!ctx || ctx.site.platform !== 'twitch' || !button?.isConnected || typeof ResizeObserver === 'undefined') return;
+    if (!ctx || !button?.isConnected || typeof ResizeObserver === 'undefined') return;
     const input = field();
     if (input === alignedInput && alignment) return;
     alignment?.disconnect();
@@ -119,7 +123,7 @@ export function emoteMenu(): Feature {
       offset = 0;
       return;
     }
-    // Some Twitch layouts offset the entire button strip. Correct a small
+    // Some layouts (Twitch's, Kick's composer) offset the entire button strip. Correct a small
     // mismatch on single-line editors only, without polling layout on each tick.
     alignment = new ResizeObserver(() => {
       if (!button?.isConnected || input !== alignedInput) return;
@@ -136,13 +140,36 @@ export function emoteMenu(): Feature {
     if (button.parentElement) alignment.observe(button.parentElement);
   }
 
+  /** Kick's own emote button, looked for only around the message box (our button goes before it). */
+  function kickPicker(): Element | null {
+    if (ctx?.site.platform !== 'kick') return null;
+    let scope = field()?.parentElement;
+    for (let i = 0; scope && i < 4 && scope !== ctx.doc.body; i++, scope = scope.parentElement) {
+      const found = firstOf(scope, ctx.site.hide.emoteButton ?? []);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  /** `el` without the wrappers that hold nothing else, so our button sits beside it, not inside. */
+  function outer(el: Element): Element {
+    const input = field();
+    let item = el;
+    for (let p = item.parentElement; p && !(input && p.contains(input)); p = item.parentElement) {
+      if ([...p.children].some((c) => c !== item && !c.hasAttribute('data-cyextv'))) break;
+      item = p;
+    }
+    return item;
+  }
+
   function placeButton() {
     if (!ctx) return;
     const id = ctx.channel()?.id ?? null;
     if (panel && id !== channelId) close();
     channelId = id;
     loadSite();
-    const slot = ctx.site.inputButtonSlot(ctx.doc);
+    const picker = kickPicker();
+    const slot = picker ? outer(picker) : ctx.site.inputButtonSlot(ctx.doc);
     if (!slot?.parentNode) return;
     // Kick's slot is "the element after the input", which becomes our own button once placed.
     if (slot === button || (button && button.nextElementSibling === slot && button.isConnected)) return;
@@ -163,10 +190,13 @@ export function emoteMenu(): Feature {
     alignedInput = null;
   }
 
-  /** The site's own emote button: Twitch names it; Kick's is the one after ours. */
+  /** The site's own emote button: Twitch names it; Kick's is a known one, else the one after ours (never Send). */
   function markPicker() {
     if (!ctx) return;
-    const own = ctx.site.platform === 'twitch' ? ctx.doc.querySelector('[data-a-target="emote-picker-button"]') : button?.isConnected ? button.nextElementSibling : null;
+    const next = button?.isConnected ? button.nextElementSibling : null;
+    const own = ctx.site.platform === 'twitch'
+      ? ctx.doc.querySelector('[data-a-target="emote-picker-button"]')
+      : (kickPicker() ?? (next && next !== ctx.site.sendButton(ctx.doc) ? next : null));
     if (own && own.tagName === 'BUTTON' && !own.hasAttribute(PICKER_ATTR)) own.setAttribute(PICKER_ATTR, '');
   }
 
@@ -201,7 +231,7 @@ export function emoteMenu(): Feature {
       asking = false;
       if (!ctx || siteFor !== id || !sets?.length) return;
       siteSets = sets;
-      if (ctx.site.platform === 'twitch') visibleSets.set(ctx.doc,sets);
+      visibleSets.set(ctx.doc,sets);
       siteAt = Date.now();
       markSite();
       render();
@@ -432,6 +462,7 @@ export function emoteMenu(): Feature {
     panel = el(doc, 'div', 'cyextv-em');
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Emotes');
+    panel.dataset.site = siteTab();
     searchBox = el(doc, 'input', 'cyextv-em-search');
     searchBox.type = 'text';
     searchBox.placeholder = 'Find an emote';

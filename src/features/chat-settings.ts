@@ -126,7 +126,7 @@ const builtin = (show = false): Builtin => ({ on: true, color: '', sound: false,
 
 export type HighlightSettings = {
   badges: BadgeRule[];
-  /** Standard: tint and bar; minimal: the bar only; none: neither (words-only marks stay). */
+  /** Standard: a tint; minimal: half as strong; none: no tint (words-only marks stay). */
   style: HighlightStyle;
   /** The tint's strength in percent, 5 to 60. */
   opacity: number;

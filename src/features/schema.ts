@@ -18,7 +18,7 @@ const lines: Section = {
   title: 'Lines',
   items: [
     { kind: 'toggle', key: 'lines.daySeparators', label: 'Day separators', hint: 'A line with the date when a new day starts.' },
-    { kind: 'toggle', key: 'lines.scrollMarks', label: 'Scroll marks', hint: 'Ticks on the chat’s edge at mentions and highlights. Click one to jump there.' },
+    { kind: 'toggle', key: 'lines.scrollMarks', label: 'Scroll marks', hint: 'Ticks on the chat’s edge at mentions and highlights. Click one to jump there. Twitch only for now.' },
     {
       kind: 'choice',
       key: 'lines.meStyle',
@@ -127,8 +127,8 @@ const highlightLook: Section = {
       key: 'highlight.style',
       label: 'Highlights show as',
       options: [
-        ['standard', 'Tint and bar'],
-        ['minimal', 'Bar only'],
+        ['standard', 'Tint'],
+        ['minimal', 'Light tint'],
         ['none', 'Nothing'],
       ],
     },

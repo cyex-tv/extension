@@ -1,14 +1,19 @@
-import { arrangeCard, cardTabClick, nativeTabs } from './card-layout';
+import { slimScroll } from '../../ui/scrollbar';
+import { arrangeCard, cardBody, cardTabClick, nativeTabs } from './card-layout';
+import { sentAt } from '../looks/timestamps';
+import { kickLineBadges } from './kick-card';
 // Usercard messages: the latest messages of whoever's card is open, added to the site's own card.
 // The messages seen in this tab (kept in memory for this session only, per channel) show at
 // once. On Twitch the selected source can supply older pages and optional earlier names.
 import { watchCard } from './card-watch';
 import type { Find } from '../../chat/tokenize';
 import { LOGS_GRANTED } from '../../permissions';
+import { loginFromPath } from '../../sites/index';
 import { LOGS_EVENT } from '../names/clicks';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
 import {
   type CardLine,
+  type CardPart,
   type LineSource,
   type NameChange,
   type SourceId,
@@ -18,6 +23,7 @@ import {
   emptyText,
   firstPage,
   lineRow,
+  nativeParts,
   loadNames,
   logsSource,
   recentSource,
@@ -27,7 +33,8 @@ import {
   twitchSource,
 } from './card-logs';
 
-export type Entry = LineIdentity & { time: number; text: string; id?: string };
+/** `parts` only when the line had the site's own emotes (Kick's), drawn as pictures in the card. */
+export type Entry = LineIdentity & { time: number; text: string; id?: string; parts?: CardPart[] };
 
 export const PER_USER = 100;
 export const MAX_USERS = 2000;
@@ -50,7 +57,7 @@ export class MessageLog {
     private maxUsers = MAX_USERS,
   ) {}
 
-  add(login: string, text: string, time: number, identity?: LineIdentity & { id?: string }): void {
+  add(login: string, text: string, time: number, identity?: LineIdentity & { id?: string; parts?: CardPart[] }): void {
     const list = this.users.get(login) ?? [];
     this.users.delete(login);
     this.total -= list.length;
@@ -110,23 +117,24 @@ export const LOOKING = 'Looking for earlier messages…';
 export const LOGS_WAIT_MS = 3000;
 
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
+// Pictures say display:inline-block: Kick's Tailwind preflight makes every img a block.
 const CSS = `
 .cyextv-native-tabs [data-cyextv-usercard] .cyextv-uc-head{display:none}
 [data-cyextv-usercard][hidden]{display:none!important}
 [${SECTION}]{color:inherit;font-size:13px;padding:10px 12px;border-top:1px solid ${BORDER};text-align:left}
 [${SECTION}] .cyextv-uc-head{display:flex;align-items:center;gap:6px;font-weight:600;margin-bottom:6px}
 [${SECTION}] .cyextv-uc-count{font-weight:400;padding:0 6px;border:1px solid ${BORDER};border-radius:3px;font-variant-numeric:tabular-nums}
-[${SECTION}] .cyextv-uc-list{max-height:clamp(84px,17dvh,158px);scrollbar-width:thin;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:3px}
+[${SECTION}] .cyextv-uc-list{max-height:clamp(84px,17dvh,158px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:3px}${slimScroll(`[${SECTION}] .cyextv-uc-list`)}
 [${SECTION}] .cyextv-uc-row{flex:none;display:flex;gap:7px;line-height:1.4;padding:2px 0}
 [${SECTION}] .cyextv-uc-row + .cyextv-uc-row{border-top:1px solid color-mix(in srgb,currentColor 6%, transparent)}
 [${SECTION}] .cyextv-uc-time{flex:none;opacity:.7;font-size:12px;font-variant-numeric:tabular-nums}
 [${SECTION}] .cyextv-uc-dated .cyextv-uc-time{min-width:6.4em}
 [${SECTION}] .cyextv-uc-body{min-width:0;overflow-wrap:anywhere}
 [${SECTION}] .cyextv-uc-name{font-weight:600}
-[${SECTION}] .cyextv-uc-badge{width:auto;height:15px;max-width:24px;object-fit:contain;vertical-align:-2px;margin-right:3px}
+[${SECTION}] .cyextv-uc-badge{display:inline-block;width:auto;height:15px;max-width:24px;object-fit:contain;vertical-align:middle;margin-right:3px}
 [${SECTION}] .cyextv-uc-tag{display:inline-block;font-size:11px;line-height:15px;border:1px solid #8886;padding:0 3px;margin-right:3px}
 [${SECTION}] .cyextv-uc-row[data-deleted] .cyextv-uc-text{text-decoration:line-through;opacity:.6}
-[${SECTION}] .cyextv-uc-text .cyextv-emote img,[${SECTION}] .cyextv-uc-emote{height:20px;width:auto;vertical-align:middle;margin:-3px 0}
+[${SECTION}] .cyextv-uc-text .cyextv-emote img,[${SECTION}] .cyextv-uc-emote{display:inline-block;height:20px;width:auto;vertical-align:middle;margin:-3px 0}
 [${SECTION}] .cyextv-uc-empty{opacity:.6}
 [${SECTION}] .cyextv-uc-foot{font-size:11px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:6px}
 [${SECTION}] .cyextv-uc-from{flex:1 1 auto;min-width:0;opacity:.6}
@@ -213,7 +221,7 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
     const ids = new Set(fetched.map(l => l.id));
     const newest = Math.max(...fetched.map(line => line.at));
     const live = log.latest(login, PER_USER).filter(e => e.time > newest && e.id && !ids.has(e.id));
-    fetched = [...live.map((e): CardLine => ({id:e.id!,at:e.time,name:e.name ?? login,deleted:false,parts:[{text:e.text}]})), ...fetched].reverse().sort((a,b) => a.at - b.at);
+    fetched = [...live.map((e): CardLine => ({id:e.id!,at:e.time,name:e.name ?? login,deleted:false,parts:e.parts ?? [{text:e.text}]})), ...fetched].reverse().sort((a,b) => a.at - b.at);
   }
   const head = div(doc, 'cyextv-uc-head');
   const title = doc.createElement('span');
@@ -253,7 +261,7 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
     if (!entries.length) list.append(div(doc, 'cyextv-uc-empty', EMPTY));
     for (const e of entries) {
       if (hooks) {
-        list.append(lineRow(doc, { ...e, id: e.id ?? '', name:e.name ?? login, at: e.time, parts: [{ text: e.text }], deleted: false }, hooks.find, hooks.opts, hooks.now));
+        list.append(lineRow(doc, { ...e, id: e.id ?? '', name:e.name ?? login, at: e.time, parts: e.parts ?? [{ text: e.text }], deleted: false }, hooks.find, hooks.opts, hooks.now));
         continue;
       }
       const row = div(doc, 'cyextv-uc-row');
@@ -313,6 +321,8 @@ export function usercardMessages(): Feature {
   let ctx: FeatureContext | null = null;
   const log = new MessageLog(1000);
   let localLimit = SHOWN;
+  /** The channel the log's lines are from: its login, and its id once looked up. */
+  let channelKey: string | null = null;
   let channelId: string | null = null;
   let unwatch: (() => void) | null = null;
   let frame = 0;
@@ -324,6 +334,26 @@ export function usercardMessages(): Feature {
   // A name click's "Logs" ask: whose logs to bring into view once their card shows, until when.
   let wanted: { login: string; until: number } | null = null;
   let onLogs: ((e: Event) => void) | null = null;
+
+  // The page's path names the channel at once; Kick's id lookup comes later, and in a quiet chat
+  // no line may arrive to notice a switch. Lines seen before the lookup are this channel's: kept.
+  // The id counts once known for this login (a switch can show the new path with the old id).
+  // A card drawing (`movesOnly`) acts only on a switch: a first id is the next line's to note.
+  function follow(c: FeatureContext, movesOnly = false): void {
+    const ch = c.channel();
+    const login = loginFromPath(c.doc.location?.pathname ?? '') ?? ch?.login.toLowerCase() ?? null;
+    const id = ch && login !== null && ch.login.toLowerCase() === login ? ch.id : null;
+    const moved = (login !== null && channelKey !== null && login !== channelKey) || (id !== null && channelId !== null && id !== channelId);
+    if (movesOnly && !moved) return;
+    if (moved) log.clear();
+    if (moved || (id !== null && id !== channelId)) {
+      lookup = null;
+      shown = null;
+    }
+    if (login !== null && login !== channelKey) channelId = null;
+    if (login !== null) channelKey = login;
+    if (id !== null) channelId = id;
+  }
 
   const retryLogs = () => {
     if (!lookup?.view.note?.settings || !ctx) return;
@@ -460,6 +490,7 @@ export function usercardMessages(): Feature {
     frame = 0;
     const c = ctx;
     if (!c) return;
+    follow(c, true);
     const found = c.site.userCard(c.doc);
     if (!found || shown?.login !== found.login) {
       artwork = null;
@@ -497,7 +528,7 @@ export function usercardMessages(): Feature {
     // Another login in the same card element, or a new card: draw it again.
     existing?.remove();
     const el = buildSection(c.doc, found.login, log, view, hooks(c, l));
-    found.card.append(el);
+    cardBody(found.card).append(el);
     const list = el.querySelector('.cyextv-uc-list');
     if (list) list.scrollTop = list.scrollHeight;
     shown = { el, login: found.login, sig };
@@ -516,7 +547,7 @@ export function usercardMessages(): Feature {
     start(c) {
       ctx = c;
       log.clear();
-      channelId = null;
+      channelKey = channelId = null;
       lookup = null;
       wanted = null;
       onLogs = (e) => {
@@ -546,16 +577,10 @@ export function usercardMessages(): Feature {
     },
     message(_m: Element, info: MessageInfo) {
       if (!ctx || !info.login) return;
-      const id = ctx.channel()?.id ?? null;
-      if (id !== channelId) {
-        channelId = id;
-        log.clear();
-        lookup = null;
-        shown = null;
-      }
+      follow(ctx);
       // Capture the badges on this line, never today's profile badges for old messages.
-      const badges: NonNullable<LineIdentity['badges']> = [];
-      for (const img of _m.querySelectorAll<HTMLImageElement>('img.chat-badge,[data-a-target="chat-badge"] img,.cyextv-badges img')) {
+      const badges: NonNullable<LineIdentity['badges']> = ctx.site.platform === 'kick' ? kickLineBadges(_m) : [];
+      if (ctx.site.platform !== 'kick') for (const img of _m.querySelectorAll<HTMLImageElement>('img.chat-badge,[data-a-target="chat-badge"] img,.cyextv-badges img')) {
         const src = img.currentSrc || img.src;
         if (src.length <= 2048 && /^https:\/\//.test(src)) badges.push({ src, label: (img.alt || img.title).slice(0, 100) });
         if (badges.length >= 12) break;
@@ -564,7 +589,12 @@ export function usercardMessages(): Feature {
       const color = _m.getAttribute('data-cyextv-chat-color') || (!author?.dataset.cyextvPaint && author?.style.color) || '';
       const name = author?.textContent?.trim().slice(0,60) || info.login;
       const messageId = _m.getAttribute('data-cyextv-msgid') ?? _m.getAttribute('data-cyextv-history-id');
-      log.add(info.login, info.text, ctx.now(), { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}) });
+      // Kick's own emotes are pictures in the line, words in the text: keep which were which.
+      const body = ctx.site.platform === 'kick' ? ctx.site.body(_m) : null;
+      const parts = body && nativeParts(body, ctx.site);
+      // Kick prints a time on each line; those it loads with the chat are older than now.
+      const at = sentAt(ctx.site.siteTime?.(_m)?.textContent ?? '', ctx.now());
+      log.add(info.login, info.text, at, { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}), ...(parts ? {parts} : {}) });
       if (info.sender && /^\d{1,20}$/.test(info.sender)) log.setId(info.login, info.sender);
       // While a card is open: its count, or the person it shows, may have changed.
       if (shown?.login === info.login) {

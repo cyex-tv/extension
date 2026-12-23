@@ -3,6 +3,7 @@
 // when Twitch says so in chat, keeps what you were writing per channel (this tab only) and turns
 // `:flag_ch:` into the flag. Text goes through the site's own box (moderation/send.ts). One small
 // chip above the box's corner shows the count and the countdown; the cheer question is a card.
+import { ownNames } from '../highlights/match';
 import { boxText, setBox, submit } from '../moderation/send';
 import type { Feature, FeatureContext } from '../types';
 
@@ -50,27 +51,40 @@ export function flagShortcodes(text: string): string {
   );
 }
 
-const UNIT: Record<string, number> = { second: 1, minute: 60, hour: 3600, day: 86400 };
+/** Seconds per unit, by its first letter (s, sec, seconds; m, min; h, hr; d, day). */
+const UNIT: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400 };
+const DURATION = String.raw`(\d{1,7}) ?(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d)\b`;
+const SLOW_OFF = /no longer in slow mode|slow mode (?:is |has been |was )?(?:now )?(?:off\b|disabled|turned off|deactivated)|\bdisabled slow mode/i;
+const TIMED_OUT = new RegExp(String.raw`(?:you(?:['’]| a)re|you have been|you['’]ve been|you were) timed out(?: from (?:this )?(?:chat|channel))?(?: for)?(?: another)? ${DURATION}`, 'i');
+const WAIT = new RegExp(String.raw`\bwait (?:another )?${DURATION}(?: more)?(?=$|[.!]| before\b| until\b| to\b)`, 'i');
+const SLOW_EVERY = new RegExp(String.raw`slow mode.*?every ${DURATION}`, 'i');
+const SLOW_SHORT = new RegExp(String.raw`slow mode\b[^\d]{0,40}?${DURATION}`, 'i');
 
-/** What a chat notice from Twitch says about waiting: slow mode on or off, or a timeout. */
-export function readNotice(text: string): { slow: number } | { timeout: number } | null {
+const seconds = (m: RegExpExecArray) => Number(m[1]) * UNIT[m[2]![0]!.toLowerCase()]!;
+
+/**
+ * What a chat notice from Twitch or Kick says about waiting: slow mode on or off, a timeout, or
+ * a wait before the next message. Kick's wording is not confirmed: English patterns only.
+ */
+export function readNotice(text: string): { slow: number } | { timeout: number } | { wait: number } | null {
   const t = text.replace(/\s+/g, ' ').trim();
   if (t.length > 300) return null;
-  if (/no longer in slow mode|slow mode (?:is )?(?:now )?off/i.test(t)) return { slow: 0 };
-  const slow = /slow mode.*?every (\d{1,4}) seconds?/i.exec(t);
-  if (slow) return { slow: Number(slow[1]) };
-  const out = /(?:you(?:'| a)re|you have been|you were) timed out for (\d{1,7}) ?(second|minute|hour|day)s?/i.exec(t);
-  if (out) return { timeout: Number(out[1]) * UNIT[out[2]!.toLowerCase()]! };
-  return null;
+  if (SLOW_OFF.test(t)) return { slow: 0 };
+  const out = TIMED_OUT.exec(t);
+  if (out) return { timeout: seconds(out) };
+  const wait = WAIT.exec(t);
+  if (wait) return { wait: seconds(wait) };
+  const slow = SLOW_EVERY.exec(t) ?? SLOW_SHORT.exec(t);
+  return slow ? { slow: seconds(slow) } : null;
 }
 
 /** Roles slow mode doesn't apply to. */
 const EXEMPT = new Set(['broadcaster', 'moderator', 'lead_moderator', 'vip', 'staff', 'admin', 'global_mod']);
 
 const CSS = `
-.cyextv-boxinfo{position:fixed;z-index:2147483000;pointer-events:none;padding:1px 6px;border-radius:3px;background:#1e1f23;color:#e8e8ea;border:1px solid #43454d;font:11px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cyextv-boxinfo{position:fixed;z-index:2147483000;pointer-events:none;padding:1px 6px;border-radius:3px;background:#1e1f23;color:#e8e8ea;border:1px solid #43454d;font:11px/1.5 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cyextv-boxinfo[data-over]{border-color:#e5484d;color:#ff9a9d}
-.cyextv-cheer-ask{position:fixed;z-index:2147483000;display:grid;gap:8px;max-width:min(320px,calc(100vw - 16px));padding:10px 12px;border-radius:3px;background:#1e1f23;color:#e8e8ea;border:1px solid #43454d;box-shadow:0 8px 24px rgba(0,0,0,.45);font:13px/1.45 system-ui,sans-serif}
+.cyextv-cheer-ask{position:fixed;z-index:2147483000;display:grid;gap:8px;max-width:min(320px,calc(100vw - 16px));padding:10px 12px;border-radius:3px;background:#1e1f23;color:#e8e8ea;border:1px solid #43454d;box-shadow:0 8px 24px rgba(0,0,0,.45);font:13px/1.45 Inter,system-ui,sans-serif}
 .cyextv-cheer-ask div{display:flex;gap:6px}
 .cyextv-cheer-ask button{font:inherit;color:inherit;background:transparent;border:1px solid #43454d;border-radius:3px;padding:3px 10px;cursor:pointer}
 .cyextv-cheer-ask button.cyextv-cheer-yes{background:var(--color-text-base,#efeff1);border-color:var(--color-text-base,#efeff1);color:var(--color-background-base,#0e0e10)}
@@ -87,8 +101,32 @@ export function chatBox(deps: BoxDeps = {}): Feature {
   let chip: HTMLElement | null = null;
   let ask: HTMLElement | null = null;
   let observer: MutationObserver | null = null;
+  /** Notice rows already read (Kick), so a row whose parts arrive one by one counts once. */
+  let read = new WeakSet<Element>();
+  /**
+   * Whether a Kick row is new rather than an old one drawn again on scrolling back up: a new row
+   * comes at the bottom, its `data-index` at least every other row's. Kick may cap its list and
+   * number rows from the top, so the index alone isn't compared with earlier ones.
+   */
+  const fresh = (el: Element): boolean => {
+    const row = el.closest('[data-index]');
+    if (!row) return true;
+    if (read.has(row)) return false;
+    read.add(row);
+    const at = Number(row.getAttribute('data-index'));
+    if (!Number.isFinite(at)) return true;
+    for (const other of row.parentElement?.children ?? []) {
+      if (other !== row && Number(other.getAttribute('data-index')) > at) return false;
+    }
+    return true;
+  };
+  /** The chat list the countdown watches for notices. */
+  let watched: Element | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let channel: string | null = null;
+  /** The box last looked at and what it held, so a change without an input event is saved as well. */
+  let known: HTMLElement | null = null;
+  let seen = '';
   /** Slow mode's seconds here, as Twitch last said (0: off or unknown). */
   let slow = 0;
   /** Until when you can't send (ms). */
@@ -288,14 +326,51 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     const box = inBox(e);
     if (!c || !box) return;
     closeAsk();
-    if (c.settings.box.drafts && channel) putDraft(channel, boxText(box));
+    if (c.settings.box.drafts && channel) putDraft(channel, (seen = boxText(box)));
     draw();
   };
+
+  /** Keeps the notice observer on the chat list drawn now (it mounts late and gets replaced). */
+  function watch() {
+    if (!ctx || !observer) return;
+    const list = ctx.site.chatList(ctx.doc);
+    if (list === watched) return;
+    observer.disconnect();
+    watched = list;
+    read = new WeakSet();
+    if (list) observer.observe(list, { childList: true, subtree: true });
+  }
+
+  /**
+   * Puts the draft back in a box that just appeared, else saves what changed. Kick's editor clears
+   * the box (a delete, the send button) without an input event, or before its text is up to date.
+   */
+  function keepDraft(c: FeatureContext, box: HTMLElement | null) {
+    if (!box || !channel) return;
+    if (box !== known) {
+      known = box;
+      const kept = boxText(box).trim() ? '' : getDraft(channel);
+      if (kept) {
+        const focused = c.doc.activeElement as HTMLElement | null;
+        setBox(c.doc, box, kept);
+        // The page keeps its keys (space pauses the player): the draft only waits in the box.
+        if (focused !== box) {
+          box.blur();
+          if (focused && focused !== c.doc.body) focused.focus?.();
+        }
+      }
+      seen = boxText(box);
+      return;
+    }
+    const text = boxText(box);
+    if (text !== seen) putDraft(channel, (seen = text));
+  }
 
   /** Each second: the channel (to swap drafts), the countdown and the chip's place. */
   function tick() {
     const c = ctx;
     if (!c) return;
+    watch();
     const now = c.channel()?.login ?? null;
     const box = c.site.chatInput(c.doc);
     if (now !== channel) {
@@ -307,11 +382,9 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       slow = 0;
       waitUntil = 0;
       exempt = false;
-      if (c.settings.box.drafts && now && box && !boxText(box).trim()) {
-        const draft = getDraft(now);
-        if (draft) setBox(c.doc, box, draft);
-      }
+      known = null;
     }
+    if (c.settings.box.drafts) keepDraft(c, box);
     draw();
   }
 
@@ -327,33 +400,47 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       c.doc.head.append(style);
       c.doc.addEventListener('keydown', onKey, true);
       c.doc.addEventListener('input', onInput, true);
-      // Twitch's own notices in chat (slow mode, timeouts) are lines that aren't messages.
-      let list = c.site.chatList(c.doc);
+      // The site's own notices in chat (slow mode, timeouts) are lines that aren't messages. Kick
+      // puts every row under the message selector, so there a row without a sender is one.
       if (c.settings.box.countdown)
         observer = new MutationObserver((records) => {
-          if (!list?.isConnected) list = c.site.chatList(c.doc);
           for (const r of records)
             for (const n of r.addedNodes) {
-              if (!(n instanceof Element) || !list?.contains(n) || n.closest(c.site.messageSelector) || n.matches(c.site.messageSelector) || n.querySelector(c.site.messageSelector)) continue;
-              const said = readNotice(n.textContent ?? '');
-              if (!said) continue;
+              if (!(n instanceof Element)) continue;
+              const row = n.closest(c.site.messageSelector) ?? n.querySelector(c.site.messageSelector);
+              if (row && (c.site.platform === 'twitch' || c.site.login(row) !== null)) continue;
+              // Kick draws old rows again when scrolling back up: only a row at the bottom counts.
+              const at = row ?? n;
+              if (!fresh(at)) continue;
+              // The whole row: Kick can draw a notice's parts one by one. Not read until it says something.
+              const said = readNotice(at.textContent ?? '');
+              if (!said) {
+                const kept = at.closest('[data-index]');
+                if (kept) read.delete(kept);
+                continue;
+              }
               if ('slow' in said) {
                 slow = said.slow;
                 if (!slow && waitWhy === 'slow') waitUntil = 0;
-              } else {
+              } else if ('timeout' in said) {
                 waitUntil = c.now() + said.timeout * 1000;
                 waitWhy = 'timeout';
+              } else if (waitWhy !== 'timeout' || waitUntil <= c.now()) {
+                waitUntil = c.now() + said.wait * 1000;
+                waitWhy = 'slow';
               }
               draw();
             }
         });
-      observer?.observe(c.doc.body, { childList: true, subtree: true });
       tick();
       timer = setInterval(tick, TICK_MS);
     },
     message(m, info) {
       const c = ctx;
-      if (!c || !info.login || info.login !== c.site.self(c.doc)) return;
+      if (!c || !info.login) return;
+      // Where the site doesn't tell who is signed in, "Your other names" does.
+      const self = c.site.self(c.doc);
+      if (!ownNames(self, self ? [] : c.settings.chat.myNames).has(info.login)) return;
       if (!m.hasAttribute('data-cyextv-history') && info.at && info.text && info.text.length <= 2000 &&
           !info.text.startsWith('/') && info.text !== sent[0] && channel === c.channel()?.login) {
         sent.unshift(info.text);
@@ -370,6 +457,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       ctx?.doc.removeEventListener('input', onInput, true);
       observer?.disconnect();
       observer = null;
+      watched = null;
       if (timer) clearInterval(timer);
       timer = null;
       chip?.remove();

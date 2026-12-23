@@ -172,7 +172,7 @@ export function command(platform: Platform, action: ModAction): string | null {
 /** Whether a site has the command at all (for which buttons to draw). */
 export function supports(platform: Platform, kind: ModAction['kind'] | ChatMode | 'pin'): boolean {
   if (platform === 'twitch') return true;
-  return !['warn', 'delete', 'uniquechat', 'pin', 'mod', 'unmod', 'vip', 'unvip', 'commercial'].includes(kind);
+  return !['warn', 'delete', 'uniquechat', 'mod', 'unmod', 'vip', 'unvip', 'commercial'].includes(kind);
 }
 
 /** What an action does, in a few words ("Timeout 10m", "Ban"), for tooltips and notes. */

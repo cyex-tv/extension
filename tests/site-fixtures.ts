@@ -199,3 +199,56 @@ export const KICK_TOP_BAR_SIGNED_OUT =
 /** The top bars on kick.com, signed in: notifications and the user menu on the right. Signed-in hooks need a live check. */
 export const KICK_TOP_BAR =
   KICK_PHONE_BAR + kickDesktopBar('<button data-testid="notifications-button" aria-label="Notifications"></button><button data-testid="user-menu" aria-label="User menu"></button>');
+
+// Kick's chat and usercard as captured on kick.com (2026/12/22, signed out), names anonymised and
+// the longer class lists trimmed.
+const KICK_BADGES =
+  '<div class="flex items-center gap-1 self-center pr-1">' +
+  '<div class="inline-flex shrink-0 items-center size-[calc(1em*(18/13))] justify-center"><div class="flex items-center justify-center" data-state="closed"><svg></svg></div></div>' +
+  '<div class="inline-flex shrink-0 items-center size-[calc(1em*(18/13))]"><div data-state="closed"><img width="72" alt="BadgeName" class="size-[calc(1em*(18/13))]" src="https://ext.cdn.kick.com/chat/badges/1.png?width=72,format=webp,quality=50"></div></div></div>';
+
+const kickHeader = (login: string, badges: string) =>
+  '<div class="inline-flex max-w-full flex-nowrap items-baseline">' +
+  '<span class="text-neutral pr-1 font-semibold whitespace-nowrap" style="display: var(--chatroom-timestamps-display);">11:11 PM</span>' +
+  '<div class="inline-flex min-w-0 flex-nowrap items-baseline rounded cursor-pointer">' +
+  badges +
+  `<button class="inline font-bold truncate" title="${login}" data-prevent-expand="true" style="color: rgb(49, 214, 194);">${login}</button></div>` +
+  '<span class="inline-flex font-bold" aria-hidden="true">:&nbsp;</span></div>';
+
+/** One of Kick's own emotes; wide ones are twice as wide and `object-contain`. */
+export const kickEmote = (id: string, name: string, wide = false) =>
+  `<span class="relative mx-px inline-block h-[1.2em] align-middle w-[calc(var(--chatroom-font-size)*${wide ? 56 : 28}/13)]" data-emote-id="${id}" data-emote-name="${name}">` +
+  `<div class="absolute top-1/2 left-0 -translate-y-1/2" data-state="closed"><img class="h-full w-full${wide ? ' object-contain' : ''}" alt="${name}" draggable="false" src="https://files.kick.com/emotes/${id}/fullsize"></div></span>`;
+
+const kickRow = (i: number, inner: string) =>
+  `<div data-index="${i}" class="absolute inset-x-0 top-0" style="transform: translateY(${5 + i * 30}px);"><div class="next:px-1.5 group/message relative px-2 lg:px-3">${inner}</div></div>`;
+const kickPlain = (content: string) => `<div class="w-full min-w-0 shrink-0 rounded-lg px-2 break-words betterhover:group-hover/message:bg-surface-bg-highest">${content}</div>`;
+const kickText = (text: string) => `<span class="leading-[1.55] font-normal">${text}</span>`;
+
+export const KICK_LIVE = {
+  badged: kickRow(0, kickPlain(kickHeader('viewer1', KICK_BADGES) + kickText(`hello ${kickEmote('5747996', 'collectiblesGoldenKEKW')}`))),
+  plain: kickRow(1, kickPlain(kickHeader('viewer2', '') + kickText('no badges here'))),
+  reply: kickRow(
+    2,
+    '<div class="w-full min-w-0 shrink-0 rounded-lg px-2 flex flex-col py-1 wrap-break-word" data-state="closed">' +
+      '<button class="w-full min-w-0 shrink-0 truncate text-left font-medium text-white/40 cursor-pointer"><svg></svg><span class="ml-1">Replying to <span>viewer2</span>: <span class="inline">original text</span></span></button>' +
+      `<div class="w-full min-w-0 shrink-0 wrap-break-word">${kickHeader('viewer3', '')}${kickText('agreed')}</div></div>`,
+  ),
+  wide: kickRow(3, kickPlain(kickHeader('viewer4', '') + kickText(kickEmote('37226', 'wideEmote', true)))),
+  divider: kickRow(4, '<div class="flex items-center gap-2"><div class="h-px grow bg-surface-fg-brand"></div><div class="text-sm font-semibold text-surface-fg-brand">New messages</div></div>'),
+};
+
+/** Kick's list holding `rows` (from KICK_LIVE). */
+export const kickLiveList = (rows: string[] = Object.values(KICK_LIVE)) =>
+  `<div id="channel-chatroom" data-is-resizing="false"><div data-chat-entries="true"><div id="chatroom-messages" data-testid="chatroom-messages" class="relative h-full w-full overflow-y-auto contain-strict"><div>${rows.join('')}</div></div></div></div>`;
+
+/** Kick's usercard, a child of <body>; aria-hidden is "true" even while it shows. */
+export const KICK_USERCARD =
+  '<div id="user-identity" class="fixed z-dialog" aria-hidden="true"><div class="flex cursor-auto flex-col gap-2"><div class="flex w-full flex-col gap-4 rounded bg-surface-bg-default px-2">' +
+  '<div class="aspect-[304/107] rounded-lg"><img alt="" src="/img/default-channel-banners/offline.webp"><button aria-label="Close"></button></div>' +
+  '<div class="size-16.5 rounded-full"><img alt="viewer1" src="https://files.kick.com/images/user/1/profile_image/a.webp"></div>' +
+  '<a href="https://kick.com/viewer1" title="viewer1" class="text-xl font-semibold">viewer1</a>' +
+  '<div class="flex items-center flex-wrap justify-center gap-2"><div data-testid="identity-badge-sub_gifter"></div></div>' +
+  '<div class="grid auto-cols-fr grid-flow-col"><div><span class="text-sm font-semibold">Joined</span><span class="text-xs text-surface-fg-subtle">Apr 18, 2023</span></div></div>' +
+  '<div><button aria-label="Follow">Follow</button><button aria-label="Mute">Mute</button></div>' +
+  '</div></div></div>';

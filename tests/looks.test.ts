@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 // Chat looks: timestamps, deleted messages, readable colours, line styles, last read.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleted } from '../src/features/looks/deleted';
 import { lastRead } from '../src/features/looks/lastread';
 import { lineCss, lineStyles } from '../src/features/looks/lines';
 import { contrast, parseColor, readable, readableColors } from '../src/features/looks/readable';
-import { formatTime, timestamps } from '../src/features/looks/timestamps';
+import { formatTime, printedEarlier, readSiteTime, sentAt, timestamps } from '../src/features/looks/timestamps';
 import type { Feature, FeatureContext, MessageInfo } from '../src/features/types';
 import { CHAT_DEFAULTS, DEFAULTS, type ChatSettings } from '../src/settings';
 import type { Site } from '../src/sites/index';
@@ -84,6 +84,39 @@ describe('timestamps', () => {
       expect(document.getElementById('cyextv-timestamps')).toBeNull();
     });
   }
+  it('redraws the time Kick printed on a line from before the start, so old and new lines match', () => {
+    document.body.innerHTML = kickList('hi');
+    const f = timestamps();
+    f.start!(ctxFor(kick, { timestamps: true, seconds: true, clock: '24h' }));
+    const m = kick.messages(document)[0]!;
+    f.message!(m, { ...info, at: 0 });
+    // Kick printed no seconds, so none are made up.
+    expect(m.querySelector('.cyextv-time')!.textContent).toBe('02:06');
+    expect(kick.siteTime!(m)!.hasAttribute('data-cyextv-site-time')).toBe(true);
+    f.stop!();
+  });
+  it('reads the times sites print, and nothing else', () => {
+    const day = new Date(2026, 10, 17);
+    const at = (t: string) => readSiteTime(t, day)?.at.getHours();
+    expect(at('11:44 PM')).toBe(23);
+    expect(at('12:05 AM')).toBe(0);
+    expect(at('12:05 pm')).toBe(12);
+    expect(at('23:44')).toBe(23);
+    expect(readSiteTime('9:05:07 a.m.', day)).toMatchObject({ seconds: true });
+    for (const bad of ['', 'hi', '25:00', '13:00 PM', '9:61', 'Today at 9:05']) expect(readSiteTime(bad, day)).toBeNull();
+  });
+  it('tells an earlier printed minute from this one, across midnight', () => {
+    const at = (h: number, m: number) => new Date(2026, 11, 23, h, m, 30);
+    expect(printedEarlier('8:50 AM', at(8, 56))).toBe(true);
+    expect(printedEarlier('08:56 AM', at(8, 56))).toBe(false);
+    expect(printedEarlier('08:57 AM', at(8, 56))).toBe(false);
+    expect(printedEarlier('11:59 PM', at(0, 1))).toBe(true);
+    expect(printedEarlier('', at(8, 56))).toBe(false);
+    // The same, as the moment it was sent (what the usercard's messages show).
+    expect(sentAt('8:50 AM', +at(8, 56))).toBe(+new Date(2026, 11, 23, 8, 50));
+    expect(sentAt('08:56 AM', +at(8, 56))).toBe(+at(8, 56));
+    expect(sentAt('11:59 PM', +at(0, 1))).toBe(+new Date(2026, 11, 22, 23, 59));
+  });
   it('does nothing without a slot', () => {
     document.body.innerHTML = '<div data-a-target="chat-line-message">x</div>';
     const f = timestamps();
@@ -154,6 +187,32 @@ describe('readableColors', () => {
   });
 });
 
+describe('readableColors on a theme switch', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    document.documentElement.className = '';
+  });
+
+  it('colours the names on screen again for the new background, without a new line', async () => {
+    document.head.innerHTML = '<style>[data-test-selector]{background-color:rgb(24,24,27)} .tw-root--theme-light [data-test-selector]{background-color:rgb(255,255,255)}</style>';
+    document.body.innerHTML = twitchList(twitchLine('a', '#0000ff'), twitchLine('b', '#ffff00'), twitchLine('c', '#0000ff'));
+    const f = readableColors();
+    f.start!(ctxFor(twitch, {}));
+    const names = twitch.messages(document).map((m) => (run(f, m), twitch.nameElement(m)!));
+    // The third name's colour is changed by the site itself.
+    names[2]!.style.color = 'rgb(0, 255, 0)';
+    vi.useFakeTimers();
+    document.documentElement.className = 'tw-root--theme-light';
+    await vi.advanceTimersByTimeAsync(200);
+    // Blue reads on white: its own colour is back. Yellow now needs darkening.
+    expect(names[0]!.style.color).toBe('rgb(0, 0, 255)');
+    for (const n of names) expect(contrast(parseColor(n.style.color)!, [255, 255, 255])).toBeGreaterThanOrEqual(4.5);
+    f.stop!();
+    expect(names[1]!.style.color).toBe('rgb(255, 255, 0)');
+    expect(names[2]!.style.color).toBe('rgb(0, 255, 0)');
+  });
+});
+
 describe('lineStyles', () => {
   it('builds css only for what is on', () => {
     expect(lineCss('.m', { alternate: false, separators: false, fontSize: 0 })).toBe('');
@@ -162,6 +221,14 @@ describe('lineStyles', () => {
     expect(css).toContain('border-bottom:1px solid color-mix(in srgb,currentColor 12%');
     expect(css).toContain('[data-cyextv-odd]');
   });
+  it('never stripes over a line tinted for another reason', () => {
+    document.head.innerHTML = '';
+    const css = lineCss('.m', { alternate: true, separators: false, fontSize: 0 });
+    const sel = css.slice(0, css.indexOf('{'));
+    document.body.innerHTML = '<p class="m" data-cyextv-odd=""></p><p class="m" data-cyextv-odd="" data-cyextv-line=""></p><p class="m" data-cyextv-odd="" data-cyextv-modflag="held"></p><p class="m" data-cyextv-odd="" data-cyextv-lastread=""></p>';
+    expect([...document.querySelectorAll('.m')].map((e) => e.matches(sel))).toEqual([true, false, false, false]);
+  });
+
   it('stripes by a running counter and cleans up', () => {
     document.body.innerHTML = twitchList(twitchLine(), twitchLine(), twitchLine(), twitchLine());
     const f = lineStyles();
@@ -188,7 +255,7 @@ describe('lineStyles', () => {
     expect(f.enabled({ ...DEFAULTS, chat: { ...CHAT_DEFAULTS, alternate: false } })).toBe(false);
     expect(f.enabled({ ...DEFAULTS, chat: { ...CHAT_DEFAULTS, fontSize: 18 } })).toBe(true);
     f.start!(ctxFor(kick, { fontSize: 18 }));
-    expect(document.getElementById('cyextv-lineStyles')!.textContent).toContain('#chatroom-messages [data-index]{font-size:18px}');
+    expect(document.getElementById('cyextv-lineStyles')!.textContent).toContain('#chatroom-messages [data-index]{font-size:18px;--chatroom-font-size:18px}');
     f.stop!();
   });
 });
@@ -261,6 +328,17 @@ describe('deleted', () => {
     for (const row of rows) expect(getComputedStyle(row).display).not.toBe('none');
     f.stop!();
     expect(rows.map(row => row.getAttribute('data-cyextv-notice'))).toEqual(kinds);
+  });
+
+  it('keeps copies outside the page (their pictures hold nothing), and brings only a deleted line’s in', async () => {
+    const imports = vi.spyOn(Document.prototype, 'importNode');
+    const { f, m } = await fire('strike');
+    const copy = imports.mock.results[0]!.value as Element;
+    expect(imports.mock.contexts[0]).not.toBe(document);
+    expect(copy.ownerDocument).toBe(document);
+    expect(m.querySelector('.cyextv-kept')!.contains(copy)).toBe(true);
+    imports.mockRestore();
+    f.stop!();
   });
 
   it('keeps the text after the notice and hides the notice (strike)', async () => {

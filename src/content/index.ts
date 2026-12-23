@@ -3,6 +3,7 @@
 // starts before any emote provider has answered, so a slow provider never holds chat up.
 import type { Answer, Request } from '../background/fetcher';
 import { useSevenMirror } from '../providers/cdn';
+import { DEV_BUILD, devContent } from '../dev/reload';
 import { ext } from '../ext';
 import type { FetchJson } from '../providers/types';
 import { storeFor } from '../features/composer/store';
@@ -137,3 +138,5 @@ function openMenu(button: HTMLElement, usercard: boolean | string = false) {
 startMenuButton(location.hostname.endsWith('kick.com') ? kick : twitch, document, openMenu);
 
 start().catch((e) => console.warn('[cyex.tv]', e));
+
+if (DEV_BUILD) devContent();

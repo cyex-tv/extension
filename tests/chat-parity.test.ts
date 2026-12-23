@@ -167,6 +167,30 @@ describe('name display', () => {
     f.stop!();
     expect(name.hasAttribute('data-cyextv-name')).toBe(false);
   });
+
+  it('says the login once when Twitch prints it too', () => {
+    const line = (display: 'both' | 'login' | 'loginDisplay') => {
+      const f = nameDisplay();
+      const c = ctx(twitch);
+      c.settings.names.display = display;
+      f.start!(c);
+      const m = say(f, 'hi', 'nora', { display: 'ノラ' });
+      const name = twitch.nameElement(m)!;
+      name.removeAttribute('data-cyextv-name');
+      const own = document.createElement('span');
+      own.className = 'chat-author__intl-login';
+      own.textContent = ' (nora)';
+      name.after(own);
+      f.message!(m, { login: 'nora' } as never);
+      const got = [name.getAttribute('data-cyextv-name'), own.hasAttribute('data-cyextv-own-login')];
+      f.stop!();
+      expect(own.hasAttribute('data-cyextv-own-login')).toBe(false);
+      return got;
+    };
+    expect(line('both')).toEqual([null, false]);
+    expect(line('login')).toEqual(['login', true]);
+    expect(line('loginDisplay')).toEqual(['loginDisplay', true]);
+  });
 });
 
 describe('name clicks', () => {
@@ -233,6 +257,28 @@ describe('scroll marks', () => {
   });
 });
 
+describe('scroll marks drawing', () => {
+  it('draws a tick for a highlighted line, and lets go of lines the site removed', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'] });
+    document.body.innerHTML = '<div style="overflow-y:auto"><div data-test-selector="chat-scrollable-area__message-container"></div></div>';
+    const f = scrollMarks();
+    f.start!(ctx(twitch));
+    const m = say(f, 'hi', 'nora', { extra: 'data-cyextv-hl="mention"' });
+    vi.runAllTimers();
+    const host = document.getElementById('cyextv-scroll-marks')!;
+    expect(host).not.toBeNull();
+    expect(host.shadowRoot!.querySelectorAll('.tick')).toHaveLength(1);
+    expect(host.shadowRoot!.querySelector('.tick')!.getAttribute('aria-label')).toBe('Mention from nora');
+    m.remove();
+    say(f, 'another', 'ivy', { extra: 'data-cyextv-hl="word"' }).remove();
+    vi.runAllTimers();
+    expect(host.shadowRoot!.querySelectorAll('.tick')).toHaveLength(0);
+    expect(host.style.display).toBe('none');
+    f.stop!();
+    vi.useRealTimers();
+  });
+});
+
 describe('similar messages', () => {
   it('measures how alike two texts are', () => {
     expect(distance('kitten', 'sitting')).toBe(3);
@@ -293,9 +339,11 @@ describe('badge highlights', () => {
     expect(vip.hasAttribute('data-cyextv-hl')).toBe(false);
   });
 
-  it('draw highlights as a bar only, nothing, or a stronger tint', () => {
-    expect(highlightLookCss({ style: 'minimal', opacity: 18 })).toContain('background:none');
-    expect(highlightLookCss({ style: 'none', opacity: 18 })).toContain('box-shadow:none');
+  it('draw highlights as a light tint, nothing, or a stronger tint', () => {
+    // On Kick the line's own block has the tint, so the look must reach that one.
+    expect(highlightLookCss({ style: 'none', opacity: 18 })).toContain('#chatroom-messages [data-index][data-cyextv-line] > div > div:first-child');
+    expect(highlightLookCss({ style: 'minimal', opacity: 18 })).toContain(' 9%');
+    expect(highlightLookCss({ style: 'none', opacity: 18 })).toContain('background:none');
     expect(highlightLookCss({ style: 'standard', opacity: 40 })).toContain('40%');
   });
 });
@@ -600,6 +648,36 @@ describe('line looks', () => {
     f.stop!();
     expect(reply.isConnected).toBe(false);
     expect(native.isConnected).toBe(true);
+  });
+
+  it('takes the reply button out of the line’s flow, so it never wraps onto a line of its own', () => {
+    for (const site of [twitch, kick]) {
+      document.head.innerHTML = '';
+      const f = inlineReply();
+      f.start!(ctx(site));
+      const sheet = document.head.querySelector('style')!.textContent!;
+      const button = `${site.messageSelector} button[data-cyextv-reply-action]`;
+      const [pointer, touch] = sheet.split('@media(hover:none){') as [string, string];
+      expect(pointer).toContain(`${button}{position:absolute;inset-inline-end:12px`);
+      expect(touch).not.toContain('position:static');
+      // Opaque over the text it covers; only the arrow is dimmed.
+      expect(pointer).not.toContain('opacity:.8;pointer-events:auto');
+      expect(pointer).toContain(`${button} > svg{opacity:.8}`);
+      const text = site === kick ? ' > div:not(.cyextv-context)' : '';
+      expect(touch).toContain(`${site.messageSelector}[data-cyextv-answerable]${text}{padding-inline-end:40px}`);
+      f.stop!();
+    }
+  });
+
+  it('positions the Twitch line only when the site has not, on an opaque ground for each theme', () => {
+    const f = inlineReply();
+    f.start!(ctx(twitch));
+    const sheet = document.head.querySelector('style')!.textContent!;
+    expect(sheet).toContain(`@layer base{:where(${twitch.messageSelector}[data-cyextv-answerable]){position:relative}}`);
+    expect(sheet).toContain('background:rgb(52,52,60)');
+    expect(sheet).toContain(`.tw-root--theme-light ${twitch.messageSelector} button[data-cyextv-reply-action]{background:rgb(228,228,229)}`);
+    expect(sheet).toContain('button[data-cyextv-reply-action]:hover{background:color-mix(in srgb,currentColor 14%,rgb(52,52,60))}');
+    f.stop!();
   });
 
   it('reads emotes as typed without including line controls', () => {

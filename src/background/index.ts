@@ -1,6 +1,7 @@
 // The background (a service worker in Chrome, an event page in Firefox): answers content
 // scripts' fetches for the providers' APIs, and, once the user switched them on, link previews
 // (through a link resolver) and desktop notifications.
+import { DEV_BUILD, devBackground } from '../dev/reload';
 import { ext } from '../ext';
 import { load as readSettings } from '../settings';
 import { hasFor } from '../permissions';
@@ -27,6 +28,8 @@ const preview = createPreviewer({
 });
 const notifier = createNotifier({ api: ext });
 const access = menuPermissions();
+
+if (DEV_BUILD) devBackground();
 
 // The welcome page, once, on a fresh install (not on updates or browser restarts).
 ext().runtime.onInstalled.addListener(({ reason }) => {

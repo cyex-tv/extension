@@ -134,6 +134,52 @@ export function linkMentions(body: Element) {
   }
 }
 
+const AT = 'data-cyextv-mn';
+
+/**
+ * The @mentions in a line: the site's own, or (Kick, whose mention markup isn't known yet) plain
+ * `@name` words in the text, wrapped once in a span of ours so they can take a colour.
+ */
+function mentionsIn(ctx: FeatureContext, message: Element, text: string): Element[] {
+  if (ctx.site.mentions) {
+    const found = ctx.site.mentions(message);
+    if (found.length || ctx.site.platform !== 'kick') return found;
+  }
+  if (!text.includes('@')) return [];
+  const body = ctx.site.body(message);
+  if (!body) return [];
+  if (!body.querySelector(`span[${AT}]`)) wrapMentions(body, ctx.site.skip);
+  return [...body.querySelectorAll(`span[${AT}]`)];
+}
+
+/** Wraps plain `@name` words of the text (never inside emotes, links or buttons) in `<span data-cyextv-mn>`. */
+export function wrapMentions(body: Element, skip: string) {
+  const doc = body.ownerDocument;
+  const walker = doc.createTreeWalker(body, 4);
+  const nodes: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (node.nodeValue?.includes('@') && !parent?.closest(`${skip},[data-cyextv],[${AT}],code,.cyextv-zw`)) nodes.push(node as Text);
+  }
+  for (const node of nodes) {
+    const fragment = doc.createDocumentFragment();
+    let offset = 0;
+    for (const match of node.data.matchAll(/(?:^|[\s([,>])(@[a-z0-9_]{1,25})(?![\p{L}\p{N}_])/giu)) {
+      const word = match[1]!;
+      const start = match.index! + match[0].length - word.length;
+      const span = doc.createElement('span');
+      span.setAttribute(AT, word.slice(1).toLowerCase());
+      span.textContent = word;
+      fragment.append(node.data.slice(offset, start), span);
+      offset = start + word.length;
+    }
+    if (offset) {
+      fragment.append(node.data.slice(offset));
+      node.replaceWith(fragment);
+    }
+  }
+}
+
 export function mentionStyle(): Feature {
   let ctx: FeatureContext | null = null;
   let style: HTMLStyleElement | null = null;
@@ -154,7 +200,8 @@ export function mentionStyle(): Feature {
     },
     // After the paints and readable colours: the name element carries its final look.
     message(message, info) {
-      if (!ctx?.site.mentions) return;
+      if (!ctx) return;
+      if (!ctx.site.mentions && ctx.site.platform !== 'kick') return;
       if (ctx.site.platform === 'twitch' && info.text.includes('@')) {
         const body = ctx.site.body(message);
         if (body) linkMentions(body);
@@ -168,7 +215,7 @@ export function mentionStyle(): Feature {
         if (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value as string);
       }
       const painted = ctx.settings.lines.mentionStyle === 'painted';
-      for (const m of ctx.site.mentions(message)) {
+      for (const m of mentionsIn(ctx, message, info.text)) {
         const who = (m.textContent ?? '').trim().replace(/^@/, '').replace(/[^a-z0-9_]+$/i, '').toLowerCase();
         const l = seen.get(who);
         if (!l) continue;
@@ -183,6 +230,7 @@ export function mentionStyle(): Feature {
     },
     stop() {
       ctx?.doc.querySelectorAll('button[data-cyextv-at]').forEach(n => n.replaceWith(n.textContent ?? ''));
+      ctx?.doc.querySelectorAll(`span[${AT}]`).forEach((n) => n.replaceWith(n.textContent ?? ''));
       ctx?.doc.querySelectorAll<HTMLElement>(`[${MENTION}]`).forEach((n) => {
         n.removeAttribute(MENTION);
         for (const p of ['--cyextv-mc', '--cyextv-mp', '--cyextv-mf']) n.style.removeProperty(p);

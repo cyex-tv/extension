@@ -32,6 +32,7 @@ Load `dist/chrome` with "Load unpacked" on `chrome://extensions` (developer mode
 
 - **Stable** (`npm run build`): the store build, named "cyex.tv", talking to api.cyex.tv.
 - **Nightly beta** (`npm run build:beta`, into `dist/chrome-beta` and `dist/firefox-beta`): named "cyex.tv beta" with its own Firefox ID, so it installs next to the stable one. Its version gets a fourth part, the build number (days since 2026/01/01, or `CYEX_TV_BUILD_NUMBER`). The "Nightly beta" workflow builds it from `main` every night and keeps the zips as workflow artifacts for 14 days; nothing is published.
+- **Self-reloading test build** (`npm run build -- dev`, into `dist/chrome-dev`, or the folder in `CYEX_TV_DEV_OUT`): the stable extension that reloads itself, and the open Twitch and Kick tabs, a few seconds after each new build. Load it unpacked once, with the browser's developer mode on. For testing only; the other builds have none of this.
 - **Local beta**: `CYEX_TV_API=http://localhost:8787 npm run build:beta` builds "cyex.tv beta (local)", which reads cyex.tv emotes, badges and paints from a local API or the website's mock API (`apps/web/dev/mock-api.mjs` in the platform repo) instead of api.cyex.tv. Only `http://localhost`, `http://127.0.0.1` (any port) or an https origin is accepted, and only for beta builds; the stable build never accepts a local address. The mock has no live events socket, so live updates don't arrive in a local beta.
 
 ## Layout

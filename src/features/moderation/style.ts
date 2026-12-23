@@ -10,26 +10,43 @@ const SURFACE = '#26272c';
 const STRONG = '#43454d';
 const TEXT = '#e8e8ea';
 const MUTED = '#9fa1a9';
-const FONT = `"IBM Plex Sans","Segoe UI",system-ui,sans-serif`;
+const FONT = `Inter,system-ui,sans-serif`;
 const HAIR = 'color-mix(in srgb,currentColor 18%,transparent)';
+
+/**
+ * A Kick chat row. Kick places it itself (`position: absolute` with `translateY`), so it is never
+ * given a position of ours; the pin goes in its top right corner, over Kick's own padding.
+ */
+const KICK_LINE = '#chatroom-messages [data-index]';
+/**
+ * Kick's own pin button in a row's hover actions (not captured yet: by its whole label or title).
+ * Exact labels only, and never the name button (`data-prevent-expand`, its title is the login).
+ */
+export const KICK_PIN = ':is(button[aria-label="Pin message" i],button[aria-label="Pin" i],button[title="Pin message" i],button[title="Pin" i]):not([data-prevent-expand])';
 
 export function modCss(m: ModSettings): string {
   const flags = MOD_FLAGS.map((f) => {
     const c = m.flagColors[f];
-    return `[data-cyextv-modflag="${f}"]{box-shadow:inset 3px 0 0 ${c};background:color-mix(in srgb,${c} 12%,transparent)}[data-cyextv-modflag="${f}"] .cyextv-mod-flag{border-color:${c}}`;
+    return `[data-cyextv-modflag="${f}"]{background:color-mix(in srgb,${c} 12%,transparent)}[data-cyextv-modflag="${f}"] .cyextv-mod-flag{border-color:${c}}`;
   }).join('');
   return `
 .cyextv-mod{display:inline-flex;align-items:center;gap:1px;margin-right:4px;vertical-align:middle;user-select:none}
 .cyextv-mod-btn{all:unset;box-sizing:border-box;width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;cursor:pointer;color:inherit;opacity:.55}
 .cyextv-mod-btn:hover{opacity:1;background:${HAIR}}
 .cyextv-mod-btn[data-cyextv-mod-act="ban"]:hover{color:${DANGER}}
-@layer cyextv-anchor { :where([data-a-target="chat-line-message"]:has(> [data-cyextv-pin])) { position:relative } }
-[data-a-target="chat-line-message"]:has(> [data-cyextv-pin]){padding-inline-end:26px}
+@layer cyextv-anchor { :where([data-a-target="chat-line-message"][data-cyextv-pinnable]) { position:relative } }
+[data-a-target="chat-line-message"][data-cyextv-pinnable]{padding-inline-end:26px}
 [data-a-target="chat-line-message"] > button[data-cyextv-pin]{position:absolute;inset-block-start:0;inset-inline-end:2px;width:24px;height:24px}
 @media (hover:hover){
   [data-a-target="chat-line-message"]:not(:hover,:focus-within) > button[data-cyextv-pin]{opacity:0;pointer-events:none}
 }
-[data-a-target="chat-line-message"]:has(> [data-cyextv-pin]) :is(button[data-a-target="chat-pin-button"],button[data-test-selector="chat-pin-button"],button[aria-label="Pin message" i]):not([data-cyextv]){display:none!important}
+[data-a-target="chat-line-message"][data-cyextv-pinnable] :is(button[data-a-target="chat-pin-button"],button[data-test-selector="chat-pin-button"],button[aria-label="Pin message" i]):not([data-cyextv]){display:none!important}
+${KICK_LINE}[data-cyextv-pinnable] > div:not(.cyextv-context){padding-inline-end:26px}
+${KICK_LINE} > button[data-cyextv-pin]{position:absolute;inset-block-start:2px;inset-inline-end:8px;width:24px;height:24px;color:#fff}
+@media (hover:hover){
+  ${KICK_LINE}:not(:hover,:focus-within) > button[data-cyextv-pin]{opacity:0;pointer-events:none}
+}
+${KICK_LINE}[data-cyextv-pinnable] :is(${KICK_PIN}):not([data-cyextv]){display:none!important}
 .cyextv-mod-btn:active{opacity:.6;transition:none}
 .cyextv-mod-face{display:inline-flex;align-items:center;justify-content:center;width:100%;height:100%}
 .cyextv-mod-btn:focus-visible,.cyextv-mod-grip:focus-visible{outline:2px solid currentColor;outline-offset:-2px;opacity:1}
@@ -38,9 +55,9 @@ export function modCss(m: ModSettings): string {
 .cyextv-mod-grip:hover{opacity:1;background:${HAIR}}
 .cyextv-mod-grip svg{stroke-width:3}
 [data-cyextv-sliding]{position:relative}
-.cyextv-mod-slide{position:absolute;inset:0 auto 0 0;z-index:2;display:flex;align-items:center;justify-content:flex-end;padding:0 8px;box-sizing:border-box;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;border-radius:0 3px 3px 0;background:color-mix(in srgb,currentColor 22%,transparent);box-shadow:inset -2px 0 0 currentColor;font:600 12px/1 ${FONT};color:inherit;pointer-events:none}
-.cyextv-mod-slide[data-pick="ban"]{background:color-mix(in srgb,${DANGER} 35%,transparent);box-shadow:inset -2px 0 0 ${DANGER}}
-.cyextv-mod-slide[data-pick="none"]{background:${HAIR};box-shadow:none}
+.cyextv-mod-slide{position:absolute;inset:0 auto 0 0;z-index:2;display:flex;align-items:center;justify-content:flex-end;padding:0 8px;box-sizing:border-box;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;border-radius:0 3px 3px 0;background:color-mix(in srgb,currentColor 22%,transparent);font:600 12px/1 ${FONT};color:inherit;pointer-events:none}
+.cyextv-mod-slide[data-pick="ban"]{background:color-mix(in srgb,${DANGER} 35%,transparent)}
+.cyextv-mod-slide[data-pick="none"]{background:${HAIR}}
 .cyextv-mod-note{margin-left:4px;font-size:.85em;color:color-mix(in srgb,currentColor 55%,transparent)}
 .cyextv-mod-flag{display:inline-block;margin-right:4px;padding:0 4px;border:1px solid ${HAIR};border-radius:3px;font-size:.75em;line-height:1.5;vertical-align:middle;color:inherit}
 [data-cyextv-carded]{background:color-mix(in srgb,currentColor 10%,transparent)}

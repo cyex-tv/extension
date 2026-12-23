@@ -1,7 +1,17 @@
 import { API } from '../providers/seventv';
-import { type FetchJson, isObject } from '../providers/types';
+import { type FetchJson, type Platform, isObject } from '../providers/types';
 
-/** One live Twitch room. Never publish presence on join, history or replay. */
+// The message box and send button that count as "you sent a line", per site.
+const INPUT: Record<Platform, string> = {
+  twitch: '[data-a-target="chat-input"], .chat-input__textarea',
+  kick: '[data-testid="chat-input"], #message-input',
+};
+const SEND: Record<Platform, string> = {
+  twitch: '[data-a-target="chat-send-button"]',
+  kick: '#send-message-button, [data-testid="send-message-button"]',
+};
+
+/** One live Twitch or Kick room. Never publish presence on join, history or replay. */
 export class SevenPresence {
   private session = '';
   private pending = false;
@@ -13,7 +23,7 @@ export class SevenPresence {
   private retry = 0;
 
   constructor(private doc: Document, private channel: string, private fetch: FetchJson,
-    private self: () => string | null, private now: () => number) {
+    private self: () => string | null, private now: () => number, private platform: Platform = 'twitch') {
     doc.documentElement.dataset.cyextvPresence = 'on';
     doc.addEventListener('keydown', this.capture, true);
     doc.addEventListener('click', this.capture, true);
@@ -22,8 +32,8 @@ export class SevenPresence {
   private capture = (e: Event) => {
     if (!e.isTrusted || !(e.target instanceof Element)) return;
     if (e instanceof KeyboardEvent) {
-      if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !e.target.closest('[data-a-target="chat-input"], .chat-input__textarea')) return;
-    } else if (!e.target.closest('[data-a-target="chat-send-button"]')) return;
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !e.target.closest(INPUT[this.platform])) return;
+    } else if (!e.target.closest(SEND[this.platform])) return;
     this.intent = this.now();
   };
 
@@ -68,14 +78,14 @@ export class SevenPresence {
     const login = this.self();
     if (!login || !this.currentRoom() || !/^\d{1,20}$/.test(this.channel)) return false;
     try {
-      const profile = await this.fetch(`${API}/users/twitch/${viewer}`);
+      const profile = await this.fetch(`${API}/users/${this.platform}/${viewer}`);
       if (!isObject(profile) || profile.id !== viewer || typeof profile.username !== 'string' ||
           profile.username.toLowerCase() !== login.toLowerCase() || !isObject(profile.user) || typeof profile.user.id !== 'string' ||
           !/^[A-Za-z0-9]{10,40}$/.test(profile.user.id) || !this.currentRoom() || login !== this.self() ||
           (session && session !== this.session)) return false;
       await this.fetch(`${API}/users/${profile.user.id}/presences`, {
         method: 'POST', body: { kind: 1, ...(session ? { passive: true, session_id: session } : {}),
-          data: { platform: 'TWITCH', id: this.channel } },
+          data: { platform: this.platform.toUpperCase(), id: this.channel } },
       });
       return true;
     } catch { return false; }

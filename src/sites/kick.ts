@@ -10,11 +10,46 @@ import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, loginFromPath, typ
 const LIST = '#chatroom-messages';
 const MESSAGE = `${LIST} [data-index]`;
 
+// Finding what is drawn walks the styles, and these are asked for on every message and keystroke:
+// an answer is kept while its element is in the page and not marked hidden, until the window is resized (Kick switches
+// copies by width) and at most MEMO_MS, for switches that happen without a resize.
+const MEMO_MS = 2000;
+type Memo = Map<string, { el: Element; at: number }>;
+const memos = new WeakMap<Document, Memo>();
+
+function memo<T extends Element>(doc: Document, key: string, find: () => T | null, still: (el: T) => boolean = () => true): T | null {
+  let kept = memos.get(doc);
+  if (!kept) {
+    const fresh: Memo = new Map();
+    memos.set(doc, (kept = fresh));
+    doc.defaultView?.addEventListener('resize', () => fresh.clear());
+  }
+  const hit = kept.get(key);
+  if (hit && hit.el.isConnected && Date.now() - hit.at < MEMO_MS && !hit.el.closest('[hidden]') && still(hit.el as T)) return hit.el as T;
+  const el = find();
+  if (el) kept.set(key, { el, at: Date.now() });
+  else kept.delete(key);
+  return el;
+}
+
 // Kick can keep more than one chat list in the page (a phone layout and a desktop one, each shown
 // by screen width): the one drawn now is the chat; with none drawn (chat collapsed), the first.
 function liveList(doc: Document): Element | null {
-  return shownOf(doc, [LIST]) ?? doc.querySelector(LIST);
+  return memo(doc, 'list', () => shownOf(doc, [LIST]) ?? doc.querySelector(LIST));
 }
+
+/** Whether the element scrolls itself (Kick's `#chatroom-messages` does). */
+const scrolls = (el: Element) => /^(auto|scroll)$/.test(el.ownerDocument.defaultView?.getComputedStyle(el).overflowY ?? '');
+
+const LOGIN = /^[a-z0-9_]{1,25}$/;
+const loginOf = (v: string | null | undefined): string | null => {
+  const login = v?.trim().replace(/^@/, '').toLowerCase();
+  return login && LOGIN.test(login) ? login : null;
+};
+
+const TIME = /^\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]m)?\s*$/i;
+const ours = (el: Element) => !!el.closest('[data-cyextv]') || [...el.classList].some((c) => c.startsWith('cyextv'));
+const EMOTE_ID = /^\d{1,20}$/;
 
 // What "Hide on Kick" hides. Kick has few stable hooks (Tailwind classes), so these lean on ids,
 // data-testid and aria labels, and need a live check now and then. Our own buttons carry
@@ -77,6 +112,9 @@ async function lookup(login: string): Promise<Channel | null> {
   }
 }
 
+/** The highest row index seen in each of Kick's chat lists (see `redrawn`). */
+const highestIndex = new WeakMap<Element, number>();
+
 export const kick: Site = {
   platform: 'kick',
   messageSelector: MESSAGE,
@@ -91,8 +129,8 @@ export const kick: Site = {
     // Lines of a hidden copy of the chat are left alone while another copy is drawn; they get done
     // when the page switches to that copy (the app follows `chatRoots`).
     const doc = root instanceof Document ? root : (root as Node).ownerDocument;
-    const live = doc && doc.querySelectorAll(LIST).length > 1 ? liveList(doc) : null;
-    return live ? all.filter((m) => m.closest(LIST) === live) : all;
+    const live = doc ? liveList(doc) : null;
+    return live ? all.filter((m) => !m.isConnected || m.closest(LIST) === live) : all;
   },
   body(message) {
     // The ": " after the username closes the name block; the text is what follows it, either
@@ -123,24 +161,77 @@ export const kick: Site = {
     return cached === entry && loginFromPath(location.pathname) === login ? channel : null;
   },
   skip: '[data-emote-id], a, img, button',
-  // The badge providers so far (cyex deck, BTTV, FFZ) are Twitch-only.
-  badgeSlot() {
-    return null;
+  // Kick's own badge row before the name. A chatter without Kick badges has none, so we make the
+  // same row; `display: contents` keeps it from shifting the name while nothing of ours is there.
+  badgeSlot(message, make = true) {
+    const name = message.querySelector('button[title]');
+    const block = name?.parentElement;
+    if (!name || !block) return null;
+    const row = [...block.children].find((c) => c.matches('[data-cyextv="badge-slot"], div.items-center.self-center.pr-1'));
+    if (row) return row;
+    if (!make) return block;
+    const made = message.ownerDocument.createElement('div');
+    made.className = 'flex items-center gap-1 self-center pr-1';
+    made.style.display = 'contents';
+    made.dataset.cyextv = 'badge-slot';
+    name.before(made);
+    return made;
+  },
+  // New rows come in index order, each at least the highest so far (Kick may cap its index, so
+  // the newest can share the top one); a row drawn again on scrolling back up is below it. Asked
+  // once per row, as it is first seen.
+  redrawn(message) {
+    const at = Number(message.getAttribute('data-index'));
+    const list = message.parentElement;
+    if (!list || !message.hasAttribute('data-index') || !Number.isFinite(at)) return false;
+    const top = highestIndex.get(list) ?? -Infinity;
+    if (at < top) return true;
+    highestIndex.set(list, at);
+    return false;
   },
   nameElement(message) {
     return message.querySelector<HTMLElement>('button[title]');
   },
-  // Kick keeps the signed-in user in its app state only; "Your other names" covers it.
-  self() {
-    return null;
+  // Written by the page script (src/main), which asks Kick who is signed in.
+  self(doc) {
+    return loginOf(doc.documentElement.dataset.cyextvSelf);
   },
   chatList(doc) {
     return liveList(doc);
   },
   // Kick's own time at the start of a line ("02:06 AM"), when its timestamps are on.
   siteTime(message) {
-    const first = message.querySelector('span');
-    return first && /^\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]m)?\s*$/i.test(first.textContent ?? '') ? first : null;
+    // Beside the name block, not the line's first span: a reply's quote comes before it.
+    const block = message.querySelector('button[title]')?.parentElement;
+    for (let n = block?.previousElementSibling; n; n = n.previousElementSibling) {
+      if (n.tagName === 'SPAN' && !ours(n) && TIME.test(n.textContent ?? '')) return n;
+    }
+    return null;
+  },
+  replyTo(message) {
+    for (const button of message.querySelectorAll('button:not([title])')) {
+      if (!/^\s*Replying to\b/i.test(button.textContent ?? '')) continue;
+      return loginOf(button.querySelector('span > span')?.textContent);
+    }
+    return null;
+  },
+  // Kick's hover buttons weren't seen live: taken by their label, never the name or the text.
+  lineButton(message, action) {
+    const want = action === 'reply' ? /\breply\b/i : /\bpin\b/i;
+    const name = this.nameElement(message);
+    const body = this.body(message);
+    for (const b of message.querySelectorAll<HTMLElement>('button[aria-label], button[title]')) {
+      if (b === name || body?.contains(b) || ours(b)) continue;
+      if (want.test(b.getAttribute('aria-label') ?? '') || want.test(b.getAttribute('title') ?? '')) return b;
+    }
+    return null;
+  },
+  userCardSelector: '#user-identity',
+  nativeEmote(el) {
+    const emote = el.closest('[data-emote-id]');
+    const id = emote?.getAttribute('data-emote-id') ?? '';
+    const name = emote?.getAttribute('data-emote-name')?.trim().slice(0, 100);
+    return name && EMOTE_ID.test(id) ? { id, name, url: `https://files.kick.com/emotes/${id}/fullsize` } : null;
   },
   // Lighter chat: only Kick's chat list is watched.
   chatRoots(doc) {
@@ -149,10 +240,10 @@ export const kick: Site = {
   },
   chatScroller(doc) {
     const list = liveList(doc);
-    return list ? (scrollerOf(list) ?? (list as HTMLElement)) : null;
+    return list ? memo(doc, 'scroller', () => (scrolls(list) ? (list as HTMLElement) : (scrollerOf(list) ?? (list as HTMLElement))), (el) => el.contains(list)) : null;
   },
   chatInput(doc) {
-    return shownOf(doc, ['[data-testid="chat-input"], #message-input']) as HTMLElement | null;
+    return memo(doc, 'input', () => shownOf(doc, ['[data-testid="chat-input"], #message-input']) as HTMLElement | null);
   },
   inputButtonSlot(doc) {
     return this.chatInput(doc)?.parentElement?.nextElementSibling ?? null;
@@ -167,9 +258,17 @@ export const kick: Site = {
   claimButton() {
     return null;
   },
-  // Needs a live check: Kick's name popup has no stable hooks we know of, so take a popover or
-  // dialog that has a bare profile link (`/name`) and isn't the chat itself.
+  // Kick's usercard is `#user-identity` (its aria-hidden is "true" even while shown). Without it,
+  // a popover or dialog that has a bare profile link (`/name`) and isn't the chat itself.
   userCard(doc) {
+    const identity = doc.querySelector('#user-identity');
+    if (identity) {
+      // Kick's name link, never one of ours (our toolbar sits in the banner, before the name).
+      // (Our paint class on Kick's link doesn't make it ours: only an element inside `[data-cyextv]` is.)
+      const link = [...identity.querySelectorAll('a[title]')].find((a) => !a.closest('[data-cyextv]'));
+      const login = loginOf(link?.getAttribute('title'));
+      return login ? { card: identity, login } : null;
+    }
     for (const card of doc.querySelectorAll('[data-testid*="user-card"], [data-testid*="user-info"], [role="dialog"], [data-radix-popper-content-wrapper]')) {
       if (card.closest(LIST)) continue;
       const login = cardLogin(card, 'a[href^="/"]');
@@ -190,7 +289,7 @@ export const kick: Site = {
     return [];
   },
   sendButton(doc) {
-    return shownOf(doc, ['#send-message-button, [data-testid="send-message-button"], button[aria-label="Send message" i]']) as HTMLElement | null;
+    return memo(doc, 'send', () => shownOf(doc, ['#send-message-button, [data-testid="send-message-button"], button[aria-label="Send message" i]']) as HTMLElement | null);
   },
   menuSlot(doc) {
     const bar = shownOf(doc, TOP_BAR);

@@ -15,7 +15,7 @@ function note(doc: Document, text: string) {
   n.setAttribute('data-cyextv', '');
   n.setAttribute('role', 'status');
   n.textContent = text;
-  n.style.cssText = 'position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:2147483000;padding:6px 12px;border-radius:3px;background:rgba(20,20,22,.92);color:#fff;font:600 13px/1.4 system-ui,sans-serif;pointer-events:none';
+  n.style.cssText = 'position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:2147483000;padding:6px 12px;border-radius:3px;background:rgba(20,20,22,.92);color:#fff;font:600 13px/1.4 Inter,system-ui,sans-serif;pointer-events:none';
   (doc.body ?? doc.documentElement).append(n);
   setTimeout(() => n.remove(), NOTE_MS);
 }

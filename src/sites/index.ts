@@ -23,10 +23,21 @@ export interface Site {
   channel(): Promise<Channel | null>;
   /** Parts of a message that must never be rewritten (native emotes, mentions, links). */
   skip: string;
-  /** Where other providers' badges go: before this element. Null where they don't apply. */
-  badgeSlot(message: Element): Element | null;
+  /**
+   * Where other providers' badges go: before this element. Null where they don't apply. A site
+   * that makes the slot on a line without one (Kick) makes nothing when `make` is false, and
+   * answers with the place it would go.
+   */
+  badgeSlot(message: Element, make?: boolean): Element | null;
+  /**
+   * A line the site drew again for an old message (Kick draws rows afresh when you scroll back up):
+   * features take it as backlog, not news. Absent: lines are drawn once.
+   */
+  redrawn?(message: Element): boolean;
   /** The chatter's name, for name paints. */
   nameElement(message: Element): HTMLElement | null;
+  /** The " (login)" the site itself prints after a localised name, where it does. */
+  ownLogin?(message: Element): HTMLElement | null;
   /** The signed-in viewer's login, lower case, or null when signed out or unknown. */
   self(doc: Document): string | null;
   /** The scrolling list that holds the messages. */
@@ -101,6 +112,10 @@ export interface Site {
   siteTime?(message: Element): Element | null;
   /** The line's own buttons that act on it (reply, pin), found in its hover row or menu. */
   lineButton?(message: Element, action: 'reply' | 'pin'): HTMLElement | null;
+  /** CSS selector for the site's own usercard root, for observers that watch for it. */
+  userCardSelector?: string;
+  /** The site's own emote under `el` (its id, name and image), for emote cards. */
+  nativeEmote?(el: Element): { id: string; name: string; url: string } | null;
 }
 
 /** Site notice rows the built-in highlights know. */

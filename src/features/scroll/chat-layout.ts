@@ -1,4 +1,5 @@
 import type { Feature } from '../types';
+import type { Site } from '../../sites/index';
 
 const KEY = 'twitchChatWidth';
 const COLUMN = '.channel-root__right-column';
@@ -11,7 +12,7 @@ html body [data-cx-scroll-notice],html body .cyextv-paused>button{
  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;
  box-sizing:border-box!important;min-height:28px!important;height:28px!important;width:max-content!important;
  max-width:calc(100% - 8px)!important;padding:0 10px!important;white-space:nowrap!important;
- font:600 12px/16px system-ui!important;color:#efeff1!important;background:#18181bf5!important;
+ font:600 12px/16px Inter,system-ui,sans-serif!important;color:#efeff1!important;background:#18181bf5!important;
  border:1px solid #ffffff30!important;border-radius:var(--cx-notice-radius)!important;box-shadow:0 1px 4px #0004!important}
 html body [data-cx-scroll-notice] :is(div,span,p){box-shadow:none!important;font:inherit!important;color:inherit!important;background:transparent!important;border:0!important;border-radius:inherit!important;padding:0!important;height:auto!important}
 html[data-cyextv-corners="sharp"] body :is([data-cx-scroll-notice],.cyextv-paused>button){border-radius:3px!important}
@@ -48,6 +49,49 @@ html[data-cx-width]:has(.right-column--beside .channel-root__right-column--expan
 }
 `;
 
+// Kick: its chat panel already keeps the composer below the list and has its own width handle
+// (`#channel-chatroom[data-is-resizing]`, `--chat-width` on <html>), so neither the Twitch layout
+// fixes nor our grip are drawn there. What carries over is keeping the live edge: when the list's
+// height changes (the composer grows a line, a reply bar opens), a reader at the bottom stays there.
+const KICK_CSS = `#chatroom-messages{overscroll-behavior-y:contain}`;
+/** How often the Kick list is looked up again (Kick swaps it on a channel change). */
+export const KICK_ATTACH_MS = 1500;
+
+function startKick(doc: Document, site: Site): () => void {
+  const win = doc.defaultView!;
+  const style = doc.createElement('style');
+  style.textContent = KICK_CSS;
+  doc.head.append(style);
+  let viewport: HTMLElement | null = null;
+  let height = 0;
+  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+    const box = viewport;
+    if (!box?.isConnected) return;
+    const previous = height;
+    height = box.clientHeight;
+    if (!previous || height === previous || !height || doc.documentElement.hasAttribute('data-cyextv-paused')) return;
+    // Kick's own width drag rewraps every line; its list settles that itself.
+    if (box.closest('#channel-chatroom')?.getAttribute('data-is-resizing') === 'true') return;
+    if (box.scrollHeight - box.scrollTop - previous <= 3) box.scrollTop = box.scrollHeight;
+  });
+  const attach = () => {
+    if (viewport?.isConnected || !resized) return;
+    resized.disconnect();
+    viewport = site.chatScroller?.(doc) ?? null;
+    if (viewport) {
+      height = viewport.clientHeight;
+      resized.observe(viewport);
+    }
+  };
+  attach();
+  const timer = win.setInterval(attach, KICK_ATTACH_MS);
+  return () => {
+    resized?.disconnect();
+    win.clearInterval(timer);
+    style.remove();
+  };
+}
+
 export function chatLayout(): Feature {
   let cleanup: (() => void) | undefined;
   return {
@@ -55,7 +99,12 @@ export function chatLayout(): Feature {
     enabled: () => true,
     start({doc,site,local,settings}) {
       const win = doc.defaultView;
-      if (site.platform !== 'twitch' || !win) return;
+      if (!win) return;
+      if (site.platform === 'kick') {
+        cleanup = startKick(doc, site);
+        return;
+      }
+      if (site.platform !== 'twitch') return;
       const root = doc.documentElement;
       const style = doc.createElement('style');
       style.textContent = CSS.replaceAll('var(--cx-notice-radius)',settings.corners === 'sharp' ? '3px' : '14px');

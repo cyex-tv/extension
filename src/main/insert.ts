@@ -72,10 +72,10 @@ export function listenInsert(d: Document): () => void {
 
 // --- Kick: one of its own emotes into its editor (Lexical), as the emote its own picker puts in.
 
-type LexicalNode = { clear?(): void; selectEnd?(): void };
+type LexicalNode = { clear?(): void; select?(): void; selectEnd?(): void; remove?(): void; getChildren?(): LexicalNode[] };
 type LexicalSelection = { insertNodes(nodes: unknown[]): void; insertText(text: string): void };
 type LexicalLike = {
-  update(fn: () => void): void;
+  update(fn: () => void, options?: { discrete?: boolean }): void;
   _nodes: Map<string, { klass: { importJSON(json: unknown): unknown } }>;
   _pendingEditorState: { _selection: LexicalSelection | null; _nodeMap: Map<string, LexicalNode> } | null;
 };
@@ -105,13 +105,38 @@ export function insertKickEmote(editor: LexicalLike, emote: { id: string; name: 
   return done;
 }
 
-/** Listens for the content script's emote inserts (Kick pages only); returns the way to stop. */
+/**
+ * Replaces everything in the box with `text`, at once. Selecting the box and typing over it doesn't
+ * do: the editor draws typed text a moment later, which looks like it wasn't taken.
+ */
+export function setKickText(editor: LexicalLike, text: string): boolean {
+  let done = false;
+  try {
+    editor.update(() => {
+      const state = editor._pendingEditorState;
+      const [line, ...rest] = state?._nodeMap.get('root')?.getChildren?.() ?? [];
+      if (!state || !line?.clear || !line.select) return;
+      for (const other of rest) other.remove?.();
+      line.clear();
+      line.select();
+      if (!state._selection) return;
+      if (text) state._selection.insertText(text);
+      done = true;
+    }, { discrete: true });
+  } catch {
+    return false;
+  }
+  return done;
+}
+
+/** Listens for the content script's inserts (Kick pages only); returns the way to stop. */
 export function listenKickInsert(d: Document): () => void {
   const on = (e: Event) => {
     const req = readInsert((e as CustomEvent<unknown>).detail);
     const box = d.querySelector('[data-testid="chat-input"][data-lexical-editor], #message-input[data-lexical-editor]');
     const editor = box ? (box as unknown as { __lexicalEditor?: unknown }).__lexicalEditor : null;
-    if (req?.emote && isLexical(editor) && insertKickEmote(editor, req.emote)) e.preventDefault();
+    if (!req || !isLexical(editor)) return;
+    if (req.emote ? insertKickEmote(editor, req.emote) : req.replace === 'all' && setKickText(editor, req.text)) e.preventDefault();
   };
   d.addEventListener(INSERT_EVENT, on);
   return () => d.removeEventListener(INSERT_EVENT, on);

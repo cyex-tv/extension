@@ -201,6 +201,9 @@ export const twitch: Site = {
     if (isReplay(message)) return message.querySelector<HTMLElement>(REPLAY_NAME);
     return message.querySelector<HTMLElement>('.chat-author__display-name');
   },
+  ownLogin(message) {
+    return message.querySelector<HTMLElement>('.chat-author__intl-login');
+  },
   self(doc) {
     return cookie(doc, 'login')?.toLowerCase() ?? null;
   },

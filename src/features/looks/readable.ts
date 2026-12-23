@@ -40,6 +40,8 @@ export function readable(color: RGB, bg: RGB): RGB {
 
 const rgbText = ([r, g, b]: RGB) => `rgb(${r}, ${g}, ${b})`;
 const RECHECK_MS = 30_000;
+/** A theme switch changes several attributes at once; one check after they settle. */
+const THEME_MS = 100;
 const FALLBACK: RGB = [0x18, 0x18, 0x1b];
 
 /** The first opaque background from the chat list up, or the dark fallback. */
@@ -61,6 +63,53 @@ export function readableColors(): Feature {
   let bg = FALLBACK;
   let readAt = 0;
   let cache = new Map<string, string | null>();
+  let observer: MutationObserver | null = null;
+  let scheme: MediaQueryList | undefined;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  /** The colour to draw `own` in on the current background, or null to leave it. */
+  const fix = (own: string): string | null => {
+    let out = cache.get(own);
+    if (out === undefined) {
+      const rgb = parseColor(own);
+      const fixed = rgb ? readable(rgb, bg) : null;
+      out = fixed && fixed.join() !== rgb!.join() ? rgbText(fixed) : null;
+      cache.set(own, out);
+    }
+    return out;
+  };
+
+  /** Re-reads the background; when it changed, colours the names on screen again from their own colours. */
+  const recheck = () => {
+    if (!ctx) return;
+    readAt = ctx.now();
+    const next = readBackground(ctx);
+    if (next.join() === bg.join()) return;
+    const old = cache;
+    bg = next;
+    cache = new Map();
+    for (const line of ctx.site.messages(ctx.doc)) {
+      const name = ctx.site.nameElement(line);
+      if (!name || name.dataset.cyextvPaint) continue;
+      const was = name.dataset.cyextvReadable;
+      // The site may have recoloured the name since; its colour is then the name's own.
+      const own = was !== undefined && name.style.color === old.get(was) ? was : name.style.color;
+      if (!own) continue;
+      const out = fix(own);
+      if (out) name.dataset.cyextvReadable = own;
+      else delete name.dataset.cyextvReadable;
+      name.style.color = out ?? own;
+    }
+  };
+
+  const themeChanged = () => {
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = null;
+      recheck();
+    }, THEME_MS);
+  };
+
   return {
     id: 'readableColors',
     providedBy: ['ffz', 'bttv'],
@@ -70,34 +119,34 @@ export function readableColors(): Feature {
       bg = readBackground(c);
       readAt = c.now();
       cache = new Map();
+      const view = c.doc.defaultView;
+      if (view) {
+        observer = new view.MutationObserver(themeChanged);
+        for (const el of [c.doc.documentElement, c.doc.body])
+          if (el) observer.observe(el, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+      }
+      scheme = view?.matchMedia?.('(prefers-color-scheme: light)');
+      scheme?.addEventListener?.('change', themeChanged);
     },
     message(message) {
       if (!ctx) return;
       const name = ctx.site.nameElement(message);
       if (!name || name.dataset.cyextvPaint) return;
-      if (ctx.now() - readAt > RECHECK_MS) {
-        readAt = ctx.now();
-        const next = readBackground(ctx);
-        if (next.join() !== bg.join()) {
-          bg = next;
-          cache = new Map();
-        }
-      }
+      if (ctx.now() - readAt > RECHECK_MS) recheck();
       // Only an inline colour: reading the computed one per message would force layout.
       const own = name.style.color;
       if (!own) return;
-      let out = cache.get(own);
-      if (out === undefined) {
-        const rgb = parseColor(own);
-        const fixed = rgb ? readable(rgb, bg) : null;
-        out = fixed && fixed.join() !== rgb!.join() ? rgbText(fixed) : null;
-        cache.set(own, out);
-      }
+      const out = fix(own);
       if (!out) return;
       name.dataset.cyextvReadable = own;
       name.style.color = out;
     },
     stop() {
+      observer?.disconnect();
+      scheme?.removeEventListener?.('change', themeChanged);
+      if (timer) clearTimeout(timer);
+      observer = timer = null;
+      scheme = undefined;
       ctx?.doc.querySelectorAll<HTMLElement>('[data-cyextv-readable]').forEach((e) => {
         // A paint took over the colour; leave it be.
         if (e.dataset.cyextvPaint) {

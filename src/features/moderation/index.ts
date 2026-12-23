@@ -1,4 +1,4 @@
-import { arrangeCard } from '../people/card-layout';
+import { arrangeCard, cardBody } from '../people/card-layout';
 // Mod tools: buttons and a slider at the start of each chat line, a mod bar on the site's user
 // card, a chat mode menu by the message box, /nuke, and mod-only highlights. Every action is a
 // chat command typed into the site's own message box (commands.ts, send.ts); there is no token
@@ -140,6 +140,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     if (!d) return;
     d.querySelectorAll('.cyextv-protected-action').forEach(el => el.classList.remove('cyextv-protected-action'));
     d.querySelectorAll(`[${MOD}], [data-cyextv-pin], [${BAR}], .cyextv-mod-flag, .cyextv-mod-slide, .${NOTE}`).forEach((n) => n.remove());
+    d.querySelectorAll('[data-cyextv-pinnable]').forEach((n) => n.removeAttribute('data-cyextv-pinnable'));
     d.querySelectorAll(`[${CARDED}], [${FLAG}], [data-cyextv-sliding]`).forEach((n) => {
       n.removeAttribute(CARDED);
       n.removeAttribute(FLAG);
@@ -267,7 +268,10 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const login = ctx.site.login(msg);
     if (!login || !validLogin(platform(), login)) return;
     // Pin is a message action. Even a moderator's own line can be pinned.
-    if (pinTemplate && ctx.site.body(msg) && !ctx.site.replay?.(msg)) msg.append(pinTemplate.cloneNode(true));
+    if (pinTemplate && ctx.site.body(msg) && !ctx.site.replay?.(msg)) {
+      msg.append(pinTemplate.cloneNode(true));
+      msg.setAttribute('data-cyextv-pinnable', ''); // For the styles: cheaper than `:has()` on every row.
+    }
     if (!template || protectedLogin(login, ctx.site.badges(msg))) return;
     const slot = ctx.site.timeSlot(msg);
     if (!slot) return;
@@ -305,8 +309,8 @@ export function moderation(deps: ModerationDeps = {}): Feature {
           direct.click();
           return;
         }
-        const pin = deps.pin ?? pinFromMenu;
-        void pin(ctx.doc, msg).then((ok) => toast(ok ? `Pinned: ${login}’s message` : 'Twitch’s pin isn’t reachable on this line. Use its own menu.'));
+        const pin = deps.pin ?? ((doc: Document, m: Element) => pinFromMenu(doc, m, undefined, platform() !== 'twitch'));
+        void pin(ctx.doc, msg).then((ok) => toast(ok ? `Pinned: ${login}’s message` : `${platform() === 'kick' ? 'Kick' : 'Twitch'}’s pin isn’t reachable on this line. Use its own menu.`));
         return;
       }
     }
@@ -907,7 +911,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const bar = buildBar(found.login);
     const first = found.card.querySelector('[data-cyextv-usercard-notes], [data-cyextv-usercard]');
     if (first) first.before(bar);
-    else found.card.append(bar);
+    else cardBody(found.card).append(bar);
     arrangeCard(found.card);
   }
 

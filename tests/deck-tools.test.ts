@@ -414,10 +414,11 @@ describe('the user card', () => {
     expect(buttonText({ label: 'x', command: '{user}' }, { user: '', channel: 'c', self: 'me' }, lists(), 'twitch')).toBeNull();
   });
 
-  it('stays off Kick', () => {
+  it('runs on Kick and draws nothing without a card (Kick cards: tests/kick-card.test.ts)', () => {
     running = cardFacts();
     running.start!(ctx(DEFAULTS, {}, kick));
-    expect(document.getElementById('cyextv-cardfacts')).toBeNull();
+    expect(document.getElementById('cyextv-cardfacts')).not.toBeNull();
+    expect(document.querySelector('[data-cyextv-cardfacts]')).toBeNull();
   });
 });
 
@@ -505,7 +506,7 @@ describe('more mod tools', () => {
     expect(command('twitch', { kind: 'commercial', seconds: 90 })).toBe('/commercial 90');
     expect(command('twitch', { kind: 'commercial', seconds: 45 })).toBeNull();
     expect(command('kick', { kind: 'mod', login: 'nora' })).toBeNull();
-    expect([supports('kick', 'pin'), supports('twitch', 'pin'), supports('kick', 'commercial')]).toEqual([false, true, false]);
+    expect([supports('kick', 'pin'), supports('twitch', 'pin'), supports('kick', 'commercial')]).toEqual([true, true, false]);
   });
 
   it('puts mod and VIP on the card for the broadcaster, not for a mod', async () => {
@@ -667,6 +668,32 @@ describe('message box helpers', () => {
       channel = 'chan';
       vi.advanceTimersByTime(1000);
       expect(box.textContent).toBe('half a thought');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('forgets a draft that was cleared or sent without an input event, and never takes the focus', () => {
+    document.body.innerHTML = PAGE('');
+    const s = store();
+    s.map.set('cyextv-draft:chan', 'half a thought');
+    running = chatBox({ storage: s });
+    vi.useFakeTimers();
+    try {
+      const box = document.querySelector<HTMLElement>('[data-a-target="chat-input"]')!;
+      const parent = box.parentElement!;
+      box.remove();
+      running.start!({ ...ctx(DEFAULTS), channel: () => ({ platform: 'twitch', id: '1', login: 'chan' }) });
+      // The box appears after the channel is known.
+      parent.append(box);
+      vi.advanceTimersByTime(1000);
+      expect(box.textContent).toBe('half a thought');
+      expect(document.activeElement).not.toBe(box);
+      vi.advanceTimersByTime(3000);
+      expect(s.map.get('cyextv-draft:chan')).toBe('half a thought');
+      box.textContent = '';
+      vi.advanceTimersByTime(1000);
+      expect(s.map.has('cyextv-draft:chan')).toBe(false);
     } finally {
       vi.useRealTimers();
     }

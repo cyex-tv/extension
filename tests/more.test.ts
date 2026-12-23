@@ -2,7 +2,8 @@
 // The second feature group: clean text, line looks, emote clicks, sounds, the mentions list,
 // nicknames and notes, and their settings.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EMOTE_CLASS } from '../src/chat/render';
+import { EmoteIndex } from '../src/chat/index';
+import { EMOTE_CLASS, renderEmotes } from '../src/chat/render';
 import { chatLayout } from '../src/features/scroll/chat-layout';
 import { richTooltips } from '../src/features/cleanup/rich-tooltips';
 import { clickedEmote, emoteClick } from '../src/features/composer/emote-click';
@@ -98,8 +99,33 @@ describe('lineCss', () => {
     expect(css).toContain('.m{font-family:ui-monospace');
     expect(css).toContain('.m{line-height:1.5}');
     expect(css).toContain('padding-top:1px');
-    expect(css).toContain(`.m .${EMOTE_CLASS}>img{max-height:56px}`);
+    expect(css).toContain(`.m .${EMOTE_CLASS}>img{max-height:none;height:calc(var(--cyextv-h,28px)*2);width:auto}`);
     expect(lineCss('.m', { ...base, font: 'site' })).toBe('');
+  });
+
+  it('grows emotes above 100% with a height (a max-height alone never grows them), and caps at or below 100% as before', () => {
+    expect(lineCss('.m', { ...base, emoteScale: 150 })).toBe(`.m .${EMOTE_CLASS}>img{max-height:none;height:calc(var(--cyextv-h,28px)*1.5);width:auto}`);
+    expect(lineCss('.m', { ...base, emoteScale: 100 })).toBe(`.m .${EMOTE_CLASS}>img{max-height:28px}`);
+    expect(lineCss('.m', { ...base, emoteScale: 50 })).toBe(`.m .${EMOTE_CLASS}>img{max-height:14px}`);
+    // The 1x height the size multiplies, capped like the 28px the styles cap at; the attributes keep the room.
+    const index = new EmoteIndex([]);
+    const images = (h: number) => [{ scale: 1, url: 'https://cdn.7tv.app/emote/e/1x.webp', width: h * 2, height: h }, { scale: 2, url: 'https://cdn.7tv.app/emote/e/2x.webp', width: h * 4, height: h * 2 }];
+    index.setSets([{ provider: '7tv', scope: 'global', id: 's', emotes: [{ provider: '7tv', id: 'e', name: 'Wide', animated: false, images: images(32) }, { provider: '7tv', id: 'f', name: 'Tiny', animated: false, images: images(18) }] } as never]);
+    const body = document.createElement('span');
+    body.textContent = 'Wide Tiny';
+    renderEmotes(body, (w) => index.find(w), '', { animations: 'on', tooltips: false });
+    const [wide, tiny] = [...body.querySelectorAll<HTMLImageElement>(`.${EMOTE_CLASS}>img`)];
+    expect(wide!.style.getPropertyValue('--cyextv-h')).toBe('28px');
+    expect(tiny!.style.getPropertyValue('--cyextv-h')).toBe('18px');
+    expect([wide!.width, wide!.height]).toEqual([64, 32]);
+  });
+
+  it('sets Kick’s own font-size variable and beats its message leading, leaving Twitch as it was', () => {
+    const sel = kick.messageSelector;
+    const k = lineCss(sel, { ...base, fontSize: 18, lineHeight: 150 }, 'kick');
+    expect(k).toContain(`${sel}{font-size:18px;--chatroom-font-size:18px}`);
+    expect(k).toContain(`${sel},${sel} [class*="leading-"]{line-height:1.5}`);
+    expect(lineCss('.m', { ...base, fontSize: 18, lineHeight: 150 }, 'twitch')).toBe('.m{font-size:18px}\n.m{line-height:1.5}');
   });
 });
 
