@@ -55,7 +55,9 @@ export type LineSettings = {
   /** Twitch shared chat: lines from the other channels of the session. */
   hideShared: boolean;
 };
-export const LINE_DEFAULTS: LineSettings = { scrollMarks: true, daySeparators: true, meStyle: 'colored', mentionStyle: 'colored', hideShared: false };
+// Scroll marks start off: they never drew before 2026/12/23, and their placement still needs work
+// (they don't follow a chat that moves, and sit over cards and the scroll bar).
+export const LINE_DEFAULTS: LineSettings = { scrollMarks: false, daySeparators: true, meStyle: 'colored', mentionStyle: 'colored', hideShared: false };
 
 export function mergeLines(v: unknown): LineSettings {
   const o = isObj(v) ? v : {};
