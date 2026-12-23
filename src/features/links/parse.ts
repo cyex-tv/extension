@@ -64,8 +64,14 @@ export function isCyexPicture(u: string): boolean {
 
 /** Chatterino's picture proxy address for a picture, or empty when the picture isn't https. */
 export function chatterinoPicture(raw: string): string {
+  // The length first: the pattern is slow on a very long run of %20.
+  if (raw.length > 4096) return '';
   const u = raw.trim().replace(/(?:%0[ad]|%20)+$/i, '');
-  return httpsOnly(u) ? `${CHATTERINO_THUMB}/${encodeURIComponent(u)}` : '';
+  try {
+    return httpsOnly(u) ? `${CHATTERINO_THUMB}/${encodeURIComponent(u)}` : '';
+  } catch {
+    return ''; // Half an emoji can't be encoded.
+  }
 }
 
 /** Whether an address is one of the two resolvers' picture proxies (what the background may load). */

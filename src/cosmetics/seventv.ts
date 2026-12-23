@@ -64,7 +64,7 @@ export function paint(id: string, d: Record<string, unknown>): Paint | null {
 export function badge(id: string, d: Record<string, unknown>): Badge | null {
   if (!isObject(d.host)) return null;
   const base = str(d.host.url);
-  if (!base) return null;
+  if (!base || !/^https:\/\/cdn\.7tv\.app\/[A-Za-z0-9/_.-]+$/.test(https(base))) return null;
   const files = arr(d.host.files).filter(isObject);
   const pick = (n: string) => (files.some((f) => f.name === n) ? sevenImage(`${https(base)}/${n}`) : null);
   const one = pick('1x.webp');

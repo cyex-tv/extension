@@ -632,7 +632,7 @@ const color = (v: unknown): string => (typeof v === 'string' && /^#[0-9a-f]{6}$/
 export function names(v: unknown, max = MAX_NAMES): string[] {
   if (!Array.isArray(v)) return [];
   const out = v.flatMap((n) => {
-    const s = str(n, 60)?.trim().replace(/^@/, '').toLowerCase();
+    const s = str(n, 60)?.trim().replace(/^[@\s]+/, '').toLowerCase();
     return s ? [s] : [];
   });
   return [...new Set(out)].slice(0, max);

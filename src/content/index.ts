@@ -6,7 +6,6 @@ import { useSevenMirror } from '../providers/cdn';
 import { DEV_BUILD, devContent } from '../dev/reload';
 import { ext } from '../ext';
 import type { FetchJson } from '../providers/types';
-import { storeFor } from '../features/composer/store';
 import { HIDDEN_EMOTES_KEY, hiddenEmotes } from '../features/cleanup/hide-emote';
 import { NOTES_KEY, notes } from '../features/people/notes';
 import { listsChanged, loadLists, localLists } from '../features/composer/lists';
@@ -16,6 +15,7 @@ import { streamer } from '../features/streamer/state';
 import { startMenuButton } from '../menu/button';
 import { siteLook } from '../ui/site-tokens';
 import { siteToast } from '../ui/site-toast';
+import { FAVORITES_KEY, USAGE_KEY, storeFor } from '../features/composer/store';
 import { listenForMenu, showMenu } from '../menu/launcher';
 import { STORAGE_KEY, type Theme, load } from '../settings';
 import { kick } from '../sites/kick';
@@ -101,6 +101,7 @@ ext().storage.onChanged.addListener((changes, area) => {
   // Nicknames and notes changed in another tab or on the settings page: redraw, no restart.
   if (area === 'local' && NOTES_KEY in changes) notes.replace(changes[NOTES_KEY]?.newValue);
   if (area === 'local' && HIDDEN_EMOTES_KEY in changes) hiddenEmotes.replace(changes[HIDDEN_EMOTES_KEY]?.newValue);
+  if (area === 'local' && (FAVORITES_KEY in changes || USAGE_KEY in changes)) storeFor(ext().storage.local).changed(changes);
   // Quick replies, custom commands and emote aliases.
   listsChanged(localLists, changes, area);
 });

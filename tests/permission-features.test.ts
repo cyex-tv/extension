@@ -266,6 +266,8 @@ describe('links: resolver answers', () => {
     expect(card.finalUrl).toBe('https://www.youtube.com/watch?v=a');
     expect(parseChatterino({ status: 404 })).toBeNull();
     expect(chatterinoPicture('http://plain.http/x.jpg')).toBe('');
+    expect(chatterinoPicture('https://x.example/\ud83d.png')).toBe('');
+    expect(chatterinoPicture(`https://x.example/${'%20'.repeat(80_000)}a`)).toBe('');
     expect(parseChatterino({ status: 200, tooltip: 'x', link: 'javascript:alert(1)' })!.finalUrl).toBe('');
   });
 

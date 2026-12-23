@@ -142,7 +142,7 @@ const fakeArea = (init: Record<string, unknown> = {}) => {
   const data: Record<string, unknown> = { ...init };
   const area: ExtStorageArea = {
     get: async (keys) => Object.fromEntries((Array.isArray(keys) ? keys : []).filter((k) => k in data).map((k) => [k, data[k]])),
-    set: async (items) => void Object.assign(data, items),
+    set: async (items) => void Object.assign(data, structuredClone(items)),
   };
   return { area, data };
 };
@@ -157,9 +157,33 @@ describe('store', () => {
     expect(s.tab).toBe('bttv');
     s.toggleFavorite('7tv:b');
     s.toggleFavorite('7tv:a');
+    await new Promise((r) => setTimeout(r, 0));
     expect(data.emoteFavorites).toEqual(['7tv:b']);
     s.bump('7tv:b');
+    await new Promise((r) => setTimeout(r, 0));
     expect((data.emoteUsage as Record<string, number>)['7tv:b']).toBe(1);
+  });
+
+  it('keeps what another tab saved meanwhile', async () => {
+    const data: Record<string, unknown> = {};
+    const area = { get: async () => structuredClone(data), set: async (v: object) => void Object.assign(data, structuredClone(v)) } as unknown as ExtStorageArea;
+    const [a, b] = [new Store(area), new Store(area)];
+    await Promise.all([a.ready, b.ready]);
+    const settled = () => new Promise((r) => setTimeout(r, 0));
+    a.toggleFavorite('7tv:1');
+    await settled();
+    b.bump('7tv:2');
+    b.bump('7tv:2');
+    await settled();
+    expect(data).toEqual({ emoteFavorites: ['7tv:1'], emoteUsage: { '7tv:2': 2 } });
+    // Taken off in one tab, it stays off when the other writes.
+    b.toggleFavorite('7tv:1');
+    await settled();
+    a.bump('7tv:2');
+    await settled();
+    expect(data).toEqual({ emoteFavorites: [], emoteUsage: { '7tv:2': 3 } });
+    a.changed({ emoteFavorites: { newValue: ['ffz:9'] } });
+    expect(a.isFavorite('ffz:9')).toBe(true);
   });
 
   it('caps usage at 500 entries, dropping the least used', () => {
@@ -567,7 +591,7 @@ describe('emote menu', () => {
     expect(input.textContent).toBe('hello Kappa ');
   });
 
-  it('toggles a favourite on right-click and lists it first, then Most used by count', () => {
+  it('toggles a favourite on right-click and lists it first, then Most used by count', async () => {
     const { area, data } = fakeArea();
     f.start!(context(twitch, { local: area }));
     toggle();
@@ -575,7 +599,7 @@ describe('emote menu', () => {
     const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
     cell('peepoHappy').dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(true);
-    expect(data.emoteFavorites).toEqual(['7tv:7tv-peepoHappy']);
+    await vi.waitFor(() => expect(data.emoteFavorites).toEqual(['7tv:7tv-peepoHappy']));
     expect(titles()).toEqual(['Favorites', 'Channel']);
     tabEls()[0]!.click();
     expect(cellNames()).toEqual(['peepoHappy']);
@@ -586,7 +610,7 @@ describe('emote menu', () => {
     expect(titles()).toEqual(['Favorites', 'Most used']);
     expect(cellNames()).toEqual(['peepoHappy', 'monkaS', 'catJAM']);
     cellEls()[0]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    expect(data.emoteFavorites).toEqual([]);
+    await vi.waitFor(() => expect(data.emoteFavorites).toEqual([]));
   });
 
   it('opens on emotes while nothing is used yet, and explains the empty Favorites tab', () => {
