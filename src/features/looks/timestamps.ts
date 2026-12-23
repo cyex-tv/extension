@@ -50,6 +50,16 @@ export function printedEarlier(text: string, now: Date): boolean {
   return behind > 0 && behind <= 720;
 }
 
+/** When a line was sent (ms), from the time the site printed on it: `now` unless that is an earlier minute. */
+export function sentAt(text: string, now: number): number {
+  const day = new Date(now);
+  if (!printedEarlier(text, day)) return now;
+  const at = readSiteTime(text, day)!.at;
+  // Past midnight, 23:59 was yesterday.
+  if (at.getTime() > now) at.setDate(at.getDate() - 1);
+  return at.getTime();
+}
+
 export function timestamps(): Feature {
   let style: HTMLStyleElement | null = null;
   let ctx: FeatureContext | null = null;

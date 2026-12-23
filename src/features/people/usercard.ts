@@ -1,5 +1,6 @@
 import { slimScroll } from '../../ui/scrollbar';
 import { arrangeCard, cardBody, cardTabClick, nativeTabs } from './card-layout';
+import { sentAt } from '../looks/timestamps';
 import { kickLineBadges } from './kick-card';
 // Usercard messages: the latest messages of whoever's card is open, added to the site's own card.
 // The messages seen in this tab (kept in memory for this session only, per channel) show at
@@ -591,7 +592,9 @@ export function usercardMessages(): Feature {
       // Kick's own emotes are pictures in the line, words in the text: keep which were which.
       const body = ctx.site.platform === 'kick' ? ctx.site.body(_m) : null;
       const parts = body && nativeParts(body, ctx.site);
-      log.add(info.login, info.text, ctx.now(), { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}), ...(parts ? {parts} : {}) });
+      // Kick prints a time on each line; those it loads with the chat are older than now.
+      const at = sentAt(ctx.site.siteTime?.(_m)?.textContent ?? '', ctx.now());
+      log.add(info.login, info.text, at, { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}), ...(parts ? {parts} : {}) });
       if (info.sender && /^\d{1,20}$/.test(info.sender)) log.setId(info.login, info.sender);
       // While a card is open: its count, or the person it shows, may have changed.
       if (shown?.login === info.login) {
