@@ -75,6 +75,16 @@ export function setBox(doc: Document, box: HTMLElement, text: string): void {
   fire(box, text);
 }
 
+/** Set while we press the site's send button ourselves. */
+let pressing = false;
+
+/** The message box, when `e` is the viewer's own click on the site's send button. */
+export function sendClicked(e: Event, doc: Document, site: Site): HTMLElement | null {
+  if (pressing || !(e.target instanceof Node)) return null;
+  const button = site.sendButton(doc);
+  return button?.contains(e.target) ? site.chatInput(doc) : null;
+}
+
 /** Presses Enter in the box; clicks the send button when the editor ignored the key. */
 export function submit(doc: Document, site: Site, box: HTMLElement): void {
   const before = boxText(box);
@@ -85,7 +95,14 @@ export function submit(doc: Document, site: Site, box: HTMLElement): void {
   (down as KeyboardEvent & { cyextv?: boolean }).cyextv = true;
   const taken = !box.dispatchEvent(down);
   box.dispatchEvent(new Key('keyup', init));
-  if (!taken && site.chatInput(doc) === box && boxText(box) === before) site.sendButton(doc)?.click();
+  if (!taken && site.chatInput(doc) === box && boxText(box) === before) {
+    pressing = true;
+    try {
+      site.sendButton(doc)?.click();
+    } finally {
+      pressing = false;
+    }
+  }
 }
 
 export type Sender = (text: string) => boolean;
@@ -100,7 +117,8 @@ export function sendLater(
   const current = () => active() && doc.location?.pathname === path && site.chatInput(doc) === box;
   setBox(doc, box, text);
   later(() => {
-    if (!current() || boxText(box) !== text) return;
+    // Kick adds a space after an emote at the end.
+    if (!current() || boxText(box).trimEnd() !== text.trimEnd()) return;
     submit(doc, site, box);
     if (restore?.trim()) later(() => {
       if (current() && !boxText(box)) setBox(doc, box, restore);

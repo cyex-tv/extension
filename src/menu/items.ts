@@ -20,7 +20,7 @@ import type { Patch } from '../ui/saver';
 import { ICON, el, icon, input as inputEl, segmented, toggle } from '../ui/dom';
 import { compatItem } from './compat';
 
-export type RuleError = { key: string; index: number; text: string };
+export type RuleError = { key: string; index: number; text: string; field: string; typed: unknown };
 /** A change held back for a browser permission, shown under its row until the next change. */
 export type PermissionNote = { key: string; text: string; inline?: { token: string; finish(granted: boolean): void } };
 
@@ -366,12 +366,15 @@ function rulesItem(ctx: ItemCtx, item: Extract<Item, { kind: 'rules' }>): HTMLEl
     const row = el('div', { className: 'rule' });
     const groups = new Map<string, HTMLElement>();
     for (const f of item.fields) {
-      const control = ruleControl(f, rule, (v) => {
+      // What was typed and turned down stays there to be corrected.
+      const no = ctx.ruleError;
+      const drawn = no?.key === item.key && no.index === i && no.field === f.key && typeof no.typed === 'string' ? setPath(rule, f.key, no.typed) : rule;
+      const control = ruleControl(f, drawn, (v) => {
         const changed = setPath(rule, f.key, v);
         // A regex that can freeze chat is turned down here (and ignored if it's stored anyway).
         const pattern = typeof changed.pattern === 'string' ? changed.pattern : typeof changed.name === 'string' ? changed.name : null;
         const problem = changed.regex === true && pattern !== null ? regexProblem(pattern) : null;
-        if (problem) return ctx.refuse({ key: item.key, index: i, text: problem });
+        if (problem) return ctx.refuse({ key: item.key, index: i, text: problem, field: f.key, typed: v });
         void editEntry(ctx, item.key, rules, i, (r) => setPath(r, f.key, v));
       }, `${item.label} rule ${i + 1}`);
       if (!f.group) {

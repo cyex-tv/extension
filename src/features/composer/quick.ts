@@ -76,6 +76,9 @@ export function quickReplies(lists: LocalLists = localLists): Feature {
     const doc = ctx.doc;
     const items = lists.quickReplies.list();
     const panel = pop.panel;
+    // Focus stays on the row it was on, or the nearest one left: outside the list, Esc wouldn't reach it.
+    const had = pop.root.activeElement as HTMLElement | null;
+    const rowAt = had ? [...panel.querySelectorAll('.row')].findIndex((r) => r.contains(had)) : -1;
     panel.replaceChildren();
     const head = doc.createElement('div');
     head.className = 'head';
@@ -125,6 +128,11 @@ export function quickReplies(lists: LocalLists = localLists): Feature {
     save.addEventListener('click', () => void orToast(doc, lists.quickReplies.set([...lists.quickReplies.list(), current])));
     foot.append(save);
     panel.append(foot);
+    if (!had) return;
+    if (button) place(pop, button);
+    const rows = [...panel.querySelectorAll('.row')];
+    const row = rows[rowAt < 0 ? rows.length - 1 : Math.min(rowAt, rows.length - 1)];
+    (row?.querySelector<HTMLElement>(had.matches('.x') ? '.x' : '.item') ?? (save.disabled ? panel : save)).focus();
   };
 
   const open = () => {

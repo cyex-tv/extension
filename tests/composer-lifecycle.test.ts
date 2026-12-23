@@ -120,6 +120,26 @@ it('a Bits confirmation applies only to the original text', () => {
   expect(sent).not.toHaveBeenCalled();
 });
 
+it('asks before a custom command cheers Bits, by Enter and by the send button', () => {
+  const lists = makeLists();
+  void lists.commands.set([{ name: 'gg', body: 'cheer1000 gg' }]);
+  start(chatBox({ storage: null }));
+  const boxed = feature!;
+  start(composerSend(lists));
+  for (const go of [() => key('Enter'), () => twitch.sendButton(document)!.click()]) {
+    sent.mockClear();
+    box.value = '/gg';
+    go();
+    vi.advanceTimersByTime(30);
+    expect(box.value).toBe('cheer1000 gg');
+    expect(sent).not.toHaveBeenCalled();
+    document.querySelector<HTMLButtonElement>('.cyextv-cheer-yes')!.click();
+    expect(sent).toHaveBeenCalledOnce();
+    expect(document.querySelector('.cyextv-cheer-ask')).toBeNull();
+  }
+  boxed.stop!();
+});
+
 function show() {
   start(emoteSuggest(makeLists()));
   box.value = 'hello :ke';

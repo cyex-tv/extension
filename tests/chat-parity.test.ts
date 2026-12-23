@@ -451,6 +451,27 @@ describe('quick replies', () => {
     f.stop!();
     expect(document.querySelector('.cyextv-qr-btn')).toBeNull();
   });
+
+  it('keeps the keyboard in the list when a reply is removed, so Esc still closes it', async () => {
+    document.body.innerHTML += '<div class="buttons"><div><button data-a-target="emote-picker-button">e</button></div></div>';
+    const lists = makeLists();
+    await lists.quickReplies.set(['one', 'two']);
+    const f = quickReplies(lists);
+    f.start!(ctx(twitch));
+    document.querySelector<HTMLButtonElement>('.cyextv-qr-btn')!.click();
+    const root = document.getElementById('cyextv-quick-replies')!.shadowRoot!;
+    for (const left of [['two'], []]) {
+      const x = root.querySelector<HTMLButtonElement>('.x')!;
+      x.focus();
+      x.click();
+      await Promise.resolve();
+      expect([...root.querySelectorAll('.item')].map((i) => i.textContent)).toEqual(left);
+      expect(root.activeElement).not.toBeNull();
+    }
+    root.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+    expect(document.getElementById('cyextv-quick-replies')).toBeNull();
+    f.stop!();
+  });
 });
 
 describe('suggestions', () => {

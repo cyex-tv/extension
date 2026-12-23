@@ -7,7 +7,7 @@ import { ownNames } from '../highlights/match';
 import { formatDuration } from '../moderation/commands';
 import { count } from '../people/card-data';
 import { loginFromPath } from '../../sites/index';
-import { boxText, setBox, submit } from '../moderation/send';
+import { boxText, sendClicked, setBox, submit } from '../moderation/send';
 import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
 
@@ -101,6 +101,18 @@ const CSS = `
 `;
 
 type Later = (fn: () => void, ms: number) => void;
+
+/** Whether the caret is on the first line drawn of the box (true where that can't be measured). */
+function onFirstLine(doc: Document, box: HTMLElement): boolean {
+  const sel = doc.getSelection();
+  if (!sel?.rangeCount || !box.contains(sel.anchorNode)) return true;
+  const caret = sel.getRangeAt(0);
+  const top = doc.createRange();
+  top.selectNodeContents(box);
+  const at = caret.getClientRects?.()[0];
+  const first = top.getClientRects?.()[0];
+  return !at?.height || !first || at.top - first.top < at.height / 2;
+}
 
 export type BoxDeps = { storage?: Storage | null; later?: Later };
 
@@ -227,6 +239,9 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     ask = null;
   }
 
+  /** While a message goes out whose Bits were just agreed to. */
+  let approved = false;
+
   function askCheer(box: HTMLElement, bits: number) {
     const c = ctx!;
     const text = boxText(box);
@@ -262,7 +277,12 @@ export function chatBox(deps: BoxDeps = {}): Feature {
         if (ask !== card) return;
         closeAsk();
         if (c.site.chatInput(c.doc) === box && boxText(box) === text && c.doc.location?.pathname === path && c.channel()?.login === login) {
-          submit(c.doc, c.site, box);
+          approved = true;
+          try {
+            submit(c.doc, c.site, box);
+          } finally {
+            approved = false;
+          }
         }
       }, 'cyextv-cheer-yes'),
       no,
@@ -300,7 +320,10 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     if (!box || box.getAttribute('aria-expanded') === 'true' ||
         c.doc.querySelector('#cyextv-suggest,[data-a-target="chat-input-suggestions"],.chat-input-tray__open [role="listbox"]')) return;
     const text = boxText(box);
-    if (text !== recalled) cursor = -1;
+    // Kick adds a space after an emote at the end.
+    if (text.trimEnd() !== recalled.trimEnd()) cursor = -1;
+    // In a message that wraps, the arrows move the caret until it is on the first line.
+    if (cursor < 0 && text && !onFirstLine(c.doc, box)) return;
     if (cursor < 0 && (e.key === 'ArrowDown' || text.includes('\n'))) return;
     if (cursor < 0) draft = text;
     cursor = Math.min(sent.length - 1, cursor + (e.key === 'ArrowUp' ? 1 : -1));
@@ -310,37 +333,52 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     setBox(c.doc, box, recalled);
   }
 
+  /** The site's send button: the same as Enter. */
+  const onClick = (e: MouseEvent) => {
+    const box = ctx && !e.defaultPrevented ? sendClicked(e, ctx.doc, ctx.site) : null;
+    if (box) going(e, box, false);
+  };
+
   const onKey = (e: KeyboardEvent) => {
     const c = ctx;
     if (c && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return recall(e, c);
-    if (!c || e.key !== 'Enter' || e.shiftKey || e.isComposing || (e as KeyboardEvent & { cyextv?: boolean }).cyextv) return;
+    if (!c || e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
     const box = inBox(e);
-    if (!box) return;
+    if (box) going(e, box, !!(e as KeyboardEvent & { cyextv?: boolean }).cyextv);
+  };
+
+  /** A message on its way out. `ours`: sent by us (a custom command's words, a mod command). */
+  const going = (e: Event, box: HTMLElement, ours: boolean) => {
+    const c = ctx;
+    if (!c) return;
     let text = boxText(box).trim();
     if (!text) return;
     const b = c.settings.box;
-    if (b.flags) {
+    if (b.flags && !ours) {
       const flagged = flagShortcodes(text);
       if (flagged !== text) {
         setBox(c.doc, box, flagged);
         text = flagged;
       }
     }
-    if (b.cheerConfirm > 0 && c.site.platform === 'twitch') {
+    if (b.cheerConfirm > 0 && !approved && c.site.platform === 'twitch') {
       const bits = cheerBits(text, channel);
       if (bits >= b.cheerConfirm) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (!e.repeat) askCheer(box, bits);
+        if (!(e as KeyboardEvent).repeat) askCheer(box, bits);
         return;
       }
     }
     // Going out: the draft goes, and slow mode starts counting (for those it applies to).
-    if (channel) putDraft(channel, '');
-    // Should the site refuse it, what is left in the box is a draft again.
-    seen = '';
-    if (slow > 0 && !exempt && !text.startsWith('/')) {
-      waitUntil = Math.max(waitUntil, c.now() + slow * 1000);
+    if (!ours) {
+      if (channel) putDraft(channel, '');
+      // Should the site refuse it, what is left in the box is a draft again.
+      seen = '';
+    }
+    // Still counting (but for a second, as the site's clock isn't ours): it is refused, and nothing starts over.
+    if (slow > 0 && !exempt && !text.startsWith('/') && waitUntil - c.now() <= 1000) {
+      waitUntil = c.now() + slow * 1000;
       waitWhy = 'slow';
     }
     later(draw, 50);
@@ -461,6 +499,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       style.textContent = CSS;
       c.doc.head.append(style);
       c.doc.addEventListener('keydown', onKey, true);
+      c.doc.addEventListener('click', onClick, true);
       c.doc.addEventListener('input', onInput, true);
       navigation = (c.doc.defaultView as (Window & { navigation?: EventTarget }) | null)?.navigation ?? null;
       navigation?.addEventListener('currententrychange', onNavigate);
@@ -521,6 +560,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       draft = recalled = '';
       cursor = -1;
       ctx?.doc.removeEventListener('keydown', onKey, true);
+      ctx?.doc.removeEventListener('click', onClick, true);
       ctx?.doc.removeEventListener('input', onInput, true);
       navigation?.removeEventListener('currententrychange', onNavigate);
       navigation = null;

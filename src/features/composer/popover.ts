@@ -11,6 +11,7 @@ export const POPOVER_CSS = `
 :host{--surface:var(--cx-surface);--raised:var(--cx-raised);--hover:var(--cx-over);--border:var(--cx-border);--text:var(--cx-text);--dim:var(--cx-dim);--accent:var(--cx-text);--font:Inter,system-ui,sans-serif}
 *{box-sizing:border-box}
 .pop{display:flex;flex-direction:column;min-width:220px;max-width:min(360px,calc(100vw - 16px));max-height:min(320px,calc(100vh - 16px));background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--cx-r-s);box-shadow:var(--cx-lift);font:13px/1.4 var(--font);overflow:hidden}
+.pop:focus{outline:none}
 .head{padding:8px 10px 6px;color:var(--dim);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;border-bottom:1px solid var(--border)}
 .list{overflow-y:auto;padding:4px;margin:0;list-style:none}${slimScroll('.list')}
 .row{display:flex;align-items:center}
@@ -51,6 +52,7 @@ export function openPopover(doc: Document, id: string, theme: Theme, label: stri
   style.textContent = POPOVER_CSS;
   const panel = doc.createElement('div');
   panel.className = 'pop';
+  panel.tabIndex = -1;
   panel.setAttribute('aria-label', label);
   root.append(style, panel);
   (doc.body ?? doc.documentElement).append(host);
@@ -68,5 +70,7 @@ export function place(p: Popover, anchor: Element): void {
   const above = r.top - h - 6;
   const top = above >= 4 ? above : Math.min(vh - h - 4, r.bottom + 6);
   p.host.style.left = `${Math.max(4, Math.min(r.left, vw - w - 4))}px`;
-  p.host.style.top = `${Math.max(4, top)}px`;
+  // Above, it is held by its lower edge: what is added or removed moves its top, never what is pointed at.
+  p.host.style.top = above >= 4 ? 'auto' : `${Math.max(4, top)}px`;
+  p.host.style.bottom = above >= 4 ? `${vh - r.top + 6}px` : 'auto';
 }
