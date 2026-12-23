@@ -25,7 +25,7 @@ const ctx = (settings: Settings, more: Partial<ItemCtx> = {}): ItemCtx => ({
   apply: async () => true,
   toast: (text) => void toasts.push(text),
   notes: { all: () => ({}), setAll: async () => {} } as unknown as ItemCtx['notes'],
-  hidden: { list: () => [], set: async () => {} } as unknown as ItemCtx['hidden'],
+  hidden: { list: () => [], set: async () => true, setAll: async () => true } as unknown as ItemCtx['hidden'],
   ruleError: null,
   refuse: () => {},
   openPage: null,

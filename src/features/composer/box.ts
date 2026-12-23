@@ -326,6 +326,8 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     }
     // Going out: the draft goes, and slow mode starts counting (for those it applies to).
     if (channel) putDraft(channel, '');
+    // Should the site refuse it, what is left in the box is a draft again.
+    seen = '';
     if (slow > 0 && !exempt && !text.startsWith('/')) {
       waitUntil = Math.max(waitUntil, c.now() + slow * 1000);
       waitWhy = 'slow';

@@ -585,23 +585,25 @@ function backupItem(ctx: ItemCtx): HTMLElement {
     const lists = ctx.lists;
     const listsBefore = lists && { quickReplies: lists.quickReplies.list(), commands: lists.commands.list(), aliases: lists.aliases.list() };
     const setLists = async (next: Extract<Imported, { ok: true }>['lists']) => {
-      if (!lists) return;
-      if (next.quickReplies) await lists.quickReplies.set(next.quickReplies);
-      if (next.commands) await lists.commands.set(next.commands);
-      if (next.aliases) await lists.aliases.set(next.aliases);
+      if (!lists) return true;
+      const saved = [
+        !next.quickReplies || (await lists.quickReplies.setAll(next.quickReplies)),
+        !next.commands || (await lists.commands.setAll(next.commands)),
+        !next.aliases || (await lists.aliases.setAll(next.aliases)),
+      ];
+      return saved.every(Boolean);
     };
     // Settings first: when they don't save, nothing else is touched (no half import).
     if (!(await ctx.apply(() => merge(result.settings)))) return;
-    if (result.notes) await notes.setAll(result.notes);
-    if (result.hidden) await hidden.set(result.hidden);
-    void setLists(result.lists);
+    const saved = [!result.notes || (await notes.setAll(result.notes)), !result.hidden || (await hidden.setAll(result.hidden)), await setLists(result.lists)].every(Boolean);
     const undo = () => {
       void notes.setAll(beforeNotes);
-      void hidden.set(beforeHidden);
+      void hidden.setAll(beforeHidden);
       if (listsBefore) void setLists(listsBefore);
       void applyAndGiveBack(ctx, () => before);
     };
-    const said = result.regexOff ? `Imported. ${regexNotice(result.regexOff)}` : 'Imported.';
+    const done = saved ? 'Imported.' : 'Settings imported, but not all notes and lists could be saved on this device.';
+    const said = result.regexOff ? `${done} ${regexNotice(result.regexOff)}` : done;
     ctx.toast(said, undo);
     await giveBack(ctx);
     if (await lacksAccess(ctx)) ctx.toast(`${said} Some of it needs browser access: search for “browser access” to allow it.`, undo);

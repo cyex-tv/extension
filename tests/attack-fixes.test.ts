@@ -75,7 +75,7 @@ describe('the page and the quota', () => {
     set: set ?? (async (items) => void Object.assign(d, items)),
   });
   const flush = async () => {
-    for (let i = 0; i < 12; i++) await Promise.resolve();
+    for (let i = 0; i < 40; i++) await Promise.resolve();
   };
 
   async function open(hash: string, stored?: Record<string, unknown>) {

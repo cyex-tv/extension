@@ -214,7 +214,7 @@ export function readBackup(text: string): Imported {
     return { ok: false, error: 'That file isn’t valid JSON.' };
   }
   const o = typeof data === 'object' && data !== null && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
-  if (!o || o.app !== BACKUP_APP || typeof o.settings !== 'object' || o.settings === null) return { ok: false, error: 'That isn’t a cyex.tv settings file.' };
+  if (!o || o.app !== BACKUP_APP || typeof o.settings !== 'object' || o.settings === null || Array.isArray(o.settings)) return { ok: false, error: 'That isn’t a cyex.tv settings file.' };
   if (typeof o.version !== 'number') return { ok: false, error: 'That isn’t a cyex.tv settings file.' };
   if (o.version > BACKUP_VERSION) return { ok: false, error: 'That file is from a newer version of the extension. Update it first.' };
   const { settings, count } = switchRegexOff(merge(o.settings));

@@ -106,7 +106,10 @@ export function chatLayout(): Feature {
       }
       if (site.platform !== 'twitch') return;
       const root = doc.documentElement;
+      // Left by an older copy of this script (Firefox runs the new one in open tabs on an update).
+      doc.querySelectorAll('#cyextv-chat-layout,.cyextv-chat-grip').forEach(n => n.remove());
       const style = doc.createElement('style');
+      style.id = 'cyextv-chat-layout';
       style.textContent = CSS.replaceAll('var(--cx-notice-radius)',settings.corners === 'sharp' ? '3px' : '14px');
       doc.head.append(style);
       const grip = doc.createElement('div');
@@ -133,10 +136,6 @@ export function chatLayout(): Feature {
         if (!frame) frame = win.requestAnimationFrame(apply);
         if (save) void local?.set({[KEY]:width}).catch(() => {});
       };
-      void local?.get(KEY).then(data => {
-        const n = data[KEY];
-        if (!stopped && !changed && typeof n === 'number' && n >= 300 && n <= 800) { width = n; apply(); }
-      }).catch(() => {});
       let origin = 0;
       grip.onpointerdown = e => {
         if (e.button !== 0 || !e.isPrimary) return;
@@ -175,10 +174,16 @@ export function chatLayout(): Feature {
         }
       };
       const notices = new MutationObserver(records => {
+        let taken = false;
         for (const r of records) {
           if (!(r.target instanceof Element) || r.target.closest('[data-test-selector="chat-scrollable-area__message-container"]')) continue;
           for (const child of r.addedNodes) if (child instanceof Element) flagNotice(child);
+          taken ||= r.removedNodes.length > 0;
         }
+        if (!taken) return;
+        // Twitch reuses the wrapper for other things once the notice is gone.
+        for (const wrap of chat?.querySelectorAll('[data-cx-scroll-wrap]') ?? [])
+          if (!wrap.querySelector('[data-cx-scroll-notice]')) wrap.removeAttribute('data-cx-scroll-wrap');
       });
       // Preserve the live edge when a tray, input line or reward banner changes
       // height. A reader who scrolled up keeps their place.
@@ -231,6 +236,10 @@ export function chatLayout(): Feature {
         root.removeAttribute('data-cx-width');
         root.style.removeProperty('--cx-preferred');
       };
+      void local?.get(KEY).then(data => {
+        const n = data[KEY];
+        if (!stopped && !changed && typeof n === 'number' && n >= 300 && n <= 800) { width = n; apply(); }
+      }).catch(() => {});
     },
     stop() { cleanup?.(); cleanup = undefined; },
   };

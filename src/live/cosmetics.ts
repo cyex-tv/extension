@@ -4,7 +4,7 @@
 // channel without cyex.tv emotes still gets cosmetics.
 import type { Platform } from '../providers/types';
 import { type Handlers, LiveSocket, type SocketFactory } from './socket';
-import { CYEXTV_EVENTS, reconnectHint } from './sources';
+import { CYEXTV_EVENTS, mayHaveMissed, reconnectHint } from './sources';
 
 /** The server allows 500 topics per connection; the oldest chatters are let go past this. */
 export const MAX_USER_TOPICS = 400;
@@ -20,7 +20,7 @@ const isFrame = (v: unknown): v is Frame => typeof v === 'object' && v !== null 
 export type CosmeticsLiveHooks = {
   /** A dispatch of a cosmetics event: its `type` and `data`. */
   event(type: string, data: unknown): void;
-  /** After a reconnect or a `resync`: what we hold may be stale. */
+  /** After a reconnect, a late first connection or a `resync`: what we hold may be stale. */
   resync(): void;
 };
 
@@ -48,7 +48,7 @@ export class CosmeticsLive {
   }
 
   private handlers(): Handlers {
-    let first = true;
+    const missed = mayHaveMissed();
     return {
       open: () => {
         this.send = null;
@@ -65,9 +65,7 @@ export class CosmeticsLive {
             this.pending = [];
             send({ op: 'subscribe', d: { topics: this.chat ? ['cosmetics', 'global'] : ['cosmetics'] } });
             this.subscribe([...[...this.sets].map((id) => `set:${id}`), ...[...this.users].map((id) => this.topic(id))]);
-            // A reconnect may have missed events.
-            if (!first) this.hooks.resync();
-            first = false;
+            if (missed()) this.hooks.resync();
             return typeof d.heartbeat_interval === 'number' ? d.heartbeat_interval * 3 + 5000 : undefined;
           }
           case 'reconnect':

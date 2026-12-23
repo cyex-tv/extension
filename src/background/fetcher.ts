@@ -104,6 +104,14 @@ export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number
     }
   };
 
+  /** What stands in for an answer that didn't come: the one we have, unless something newer was asked for (then the caller has to know, and ask again). */
+  function instead(req: Request, hit: Cached | undefined, status: number, error: string): Answer {
+    if (hit && !req.fresh) return { ok: true, data: hit.data };
+    // Whoever asks next asks the API, not the cache.
+    if (hit) hit.at = -Infinity;
+    return { ok: false, status, error };
+  }
+
   async function read(req: Request, hit: Cached | undefined, current: () => boolean): Promise<Answer> {
     const method = req.method ?? 'GET';
     const key = req.url;
@@ -123,7 +131,7 @@ export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number
         signal,
       });
     } catch {
-      return hit ? { ok: true, data: hit.data } : { ok: false, status: 0, error: late() ? 'timeout' : 'offline' };
+      return instead(req, hit, 0, late() ? 'timeout' : 'offline');
     }
     if (res.status === 304 && hit) {
       if (current()) hit.at = now();
@@ -137,14 +145,13 @@ export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number
       }
       return { ok: true, data: null };
     }
-    if (!res.ok) return hit ? { ok: true, data: hit.data } : { ok: false, status: res.status, error: 'http' };
+    if (!res.ok) return instead(req, hit, res.status, 'http');
     if (res.status === 204) return { ok: true, data: null };
     let data: unknown;
     try {
       data = await res.json();
     } catch {
-      if (hit) return { ok: true, data: hit.data };
-      return { ok: false, status: res.status, error: late() ? 'timeout' : 'bad_json' };
+      return instead(req, hit, res.status, late() ? 'timeout' : 'bad_json');
     }
     if (current()) remember(key, data, res.headers.get('etag'));
     return { ok: true, data };

@@ -44,13 +44,13 @@ export function menuPermissions() {
 }
 
 /**
- * A 7TV presence post the user hasn't allowed: the switch syncs between devices, and Firefox can
+ * A 7TV presence post the user hasn't switched on or allowed: the switch syncs between devices, and Firefox can
  * take the data consent back, so it is checked again as it is sent. Never throws.
  */
 export async function presenceRefused(request: { url?: unknown; method?: unknown }, area: ExtStorageArea, check: typeof hasFor = hasFor): Promise<boolean> {
   if (request.method !== 'POST' || typeof request.url !== 'string' || !/^https:\/\/7tv\.io\/v3\/users\/[A-Za-z0-9]+\/presences$/.test(request.url)) return false;
   const s = await load(area).catch(() => null);
-  return !s || !(await check('sevenPresence', s).catch(() => false));
+  return !s?.sevenPresence || !(await check('sevenPresence', s).catch(() => false));
 }
 
 /** `release-unused`: reads the saved settings itself (nothing the asker says), then gives back the rest. Never throws. */

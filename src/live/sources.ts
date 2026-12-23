@@ -26,8 +26,25 @@ export function reconnectHint(ms: unknown) {
   return { reconnectIn: typeof ms === 'number' && ms >= 0 && ms <= 15_000 ? ms : 0 };
 }
 
+/** Longer than this after loading, the first hello counts as late. */
+const LATE_MS = 5000;
+
+/**
+ * Asked on each hello: whether changes may have been missed since the data was loaded. True after a
+ * reconnect, and when the first connection only came up late.
+ */
+export function mayHaveMissed(): () => boolean {
+  const since = Date.now();
+  let connected = false;
+  return () => {
+    const missed = connected || Date.now() - since > LATE_MS;
+    connected = true;
+    return missed;
+  };
+}
+
 export function cyextvHandlers(platform: Platform, channelId: string, setId: string | undefined, changed: () => void): Handlers {
-  let subscribed = false;
+  const missed = mayHaveMissed();
   return {
     open() {},
     frame(data, send) {
@@ -38,8 +55,7 @@ export function cyextvHandlers(platform: Platform, channelId: string, setId: str
           const topics = [`channel:${platform}:${channelId}`, ...(setId ? [`set:${setId}`] : [])];
           send({ op: 'subscribe', d: { topics } });
           // A new subscription does not replay changes from the previous connection.
-          if (subscribed) changed();
-          subscribed = true;
+          if (missed()) changed();
           return typeof d.heartbeat_interval === 'number' ? silenceFor(d.heartbeat_interval) : undefined;
         }
         case 'reconnect':
@@ -69,6 +85,7 @@ export type SeventvWatch = {
 };
 
 export function seventvHandlers(w: SeventvWatch, changed: () => void, reconnect: () => void): Handlers {
+  const missed = mayHaveMissed();
   return {
     open() {},
     frame(data, send) {
@@ -77,6 +94,7 @@ export function seventvHandlers(w: SeventvWatch, changed: () => void, reconnect:
       switch (data.op) {
         case 1: {
           if (w.setId) send({ op: 35, d: { type: 'emote_set.update', condition: { object_id: w.setId } } });
+          if (missed() && w.setId) changed();
           if (w.cosmetics) {
             const condition = { ctx: 'channel', platform: w.platform.toUpperCase(), id: w.channelId };
             send({ op: 35, d: { type: 'cosmetic.*', condition } });
