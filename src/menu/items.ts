@@ -14,6 +14,7 @@ import { type PermissionKey, LOGS_GRANTED, PERMISSION_KEYS, addedFor, hasFor, ne
 import { COSMETIC_LABEL, PROVIDER_LABEL, providerHint, channelEntry, move, setCosmetics, setEmotes } from '../popup/model';
 import type { ProviderId } from '../providers/types';
 import { DEFAULTS, type Settings, merge, parseDuration } from '../settings';
+import { orSay } from '../ui/not-saved';
 import type { Patch } from '../ui/saver';
 import { ICON, el, icon, input as inputEl, segmented, toggle } from '../ui/dom';
 import { compatItem } from './compat';
@@ -58,6 +59,9 @@ export type ItemCtx = {
 };
 
 const set = (ctx: ItemCtx, key: string, value: unknown) => ctx.update(setPath(ctx.settings(), key, value));
+
+/** Waits for a save on this device (notes, hidden emotes, the lists); says so when it failed. */
+const saved = (ctx: ItemCtx, saving: Promise<unknown>) => orSay(saving, (text) => ctx.toast(text));
 
 export const PERMISSION_ELSEWHERE = 'Confirm access here to turn this on.';
 export const PERMISSION_DENIED = 'The browser didn’t allow it, so nothing changed.';
@@ -441,17 +445,17 @@ function notesItem(ctx: ItemCtx): HTMLElement {
     // Saved onto the entry as it is now, so a note added in chat meanwhile isn't undone by the other field.
     const now = () => notes.get(platform, login) ?? { nick: '', note: '' };
     const row = el('div', { className: 'rule' });
-    const nick = textInput(entry.nick, 'Nickname', (v) => void notes.set(platform, login, { ...now(), nick: v }), `Nickname for ${name}`);
+    const nick = textInput(entry.nick, 'Nickname', (v) => void saved(ctx, notes.set(platform, login, { ...now(), nick: v })), `Nickname for ${name}`);
     nick.maxLength = NICK_MAX;
-    const note = textInput(entry.note, 'Note', (v) => void notes.set(platform, login, { ...now(), note: v }), `Note for ${name}`);
+    const note = textInput(entry.note, 'Note', (v) => void saved(ctx, notes.set(platform, login, { ...now(), note: v })), `Note for ${name}`);
     note.maxLength = NOTE_MAX;
-    const color = ruleControl({ key: 'color', label: `Name color for ${name}`, kind: 'color', hint: 'Your color for their name. Empty: theirs.' }, { color: entry.color ?? '' }, (v) => void notes.set(platform, login, { ...now(), color: String(v) }));
+    const color = ruleControl({ key: 'color', label: `Name color for ${name}`, kind: 'color', hint: 'Your color for their name. Empty: theirs.' }, { color: entry.color ?? '' }, (v) => void saved(ctx, notes.set(platform, login, { ...now(), color: String(v) })));
     row.append(
       el('span', { className: 'login' }, login, el('span', { className: 'hint' }, PLATFORM_NAME[platform])),
       nick,
       note,
       color,
-      removeButton(`Remove ${name}`, () => void notes.set(platform, login, { nick: '', note: '', color: '' })),
+      removeButton(`Remove ${name}`, () => void saved(ctx, notes.set(platform, login, { nick: '', note: '', color: '' }))),
     );
     wrap.append(row);
   }
@@ -473,8 +477,7 @@ function hiddenEmotesItem(ctx: ItemCtx): HTMLElement {
       kids.push(img);
     }
     const unhide = button('Unhide', 'link', () => {
-      void hidden.remove(e);
-      ctx.toast(`${e.name} is shown again.`, () => void hidden.add(e));
+      void saved(ctx, hidden.remove(e)).then((ok) => ok && ctx.toast(`${e.name} is shown again.`, () => void saved(ctx, hidden.add(e))));
     });
     unhide.setAttribute('aria-label', `Unhide ${e.name}`);
     panel.append(el('div', { className: 'row static' }, ...kids, text, unhide));
@@ -483,8 +486,7 @@ function hiddenEmotesItem(ctx: ItemCtx): HTMLElement {
     panel.append(
       button('Unhide all', 'wide', () => {
         const before = hidden.list();
-        void hidden.set([]);
-        ctx.toast('Every emote is shown again.', () => void hidden.set(before));
+        void saved(ctx, hidden.set([])).then((ok) => ok && ctx.toast('Every emote is shown again.', () => void saved(ctx, hidden.set(before))));
       }),
     );
   }
@@ -499,12 +501,12 @@ function localListItem(ctx: ItemCtx, item: Extract<Item, { kind: 'localList' }>)
   if (item.list === 'quickReplies') {
     const all = lists.quickReplies.list();
     all.forEach((text, i) => {
-      const input = textInput(text, 'Phrase', (v) => void lists.quickReplies.set(all.map((t, j) => (j === i ? v : t))), `Quick reply ${i + 1}`);
+      const input = textInput(text, 'Phrase', (v) => void saved(ctx, lists.quickReplies.set(all.map((t, j) => (j === i ? v : t)))), `Quick reply ${i + 1}`);
       input.maxLength = QUICK_LENGTH;
-      wrap.append(el('div', { className: 'rule' }, input, removeButton('Remove this reply', () => void lists.quickReplies.set(all.filter((_, j) => j !== i)))));
+      wrap.append(el('div', { className: 'rule' }, input, removeButton('Remove this reply', () => void saved(ctx, lists.quickReplies.set(all.filter((_, j) => j !== i))))));
     });
     if (all.length < QUICK_MAX) {
-      const add = textInput('', 'Add: a phrase', (v) => v.trim() && void lists.quickReplies.set([...all, v]), 'Add a quick reply');
+      const add = textInput('', 'Add: a phrase', (v) => v.trim() && void saved(ctx, lists.quickReplies.set([...all, v])), 'Add a quick reply');
       add.maxLength = QUICK_LENGTH;
       wrap.append(el('div', { className: 'rule new' }, add));
     }
@@ -513,10 +515,10 @@ function localListItem(ctx: ItemCtx, item: Extract<Item, { kind: 'localList' }>)
   if (item.list === 'commands') {
     const all = lists.commands.list();
     all.forEach((c, i) => {
-      const name = textInput(`/${c.name}`, '/name', (v) => void lists.commands.set(all.map((x, j) => (j === i ? { ...x, name: v } : x))), `Name of /${c.name}`);
-      const body = textInput(c.body, 'What it sends', (v) => void lists.commands.set(all.map((x, j) => (j === i ? { ...x, body: v } : x))), `What /${c.name} sends`);
+      const name = textInput(`/${c.name}`, '/name', (v) => void saved(ctx, lists.commands.set(all.map((x, j) => (j === i ? { ...x, name: v } : x)))), `Name of /${c.name}`);
+      const body = textInput(c.body, 'What it sends', (v) => void saved(ctx, lists.commands.set(all.map((x, j) => (j === i ? { ...x, body: v } : x)))), `What /${c.name} sends`);
       body.maxLength = COMMAND_BODY_MAX;
-      wrap.append(el('div', { className: 'rule' }, name, body, removeButton(`Remove /${c.name}`, () => void lists.commands.set(all.filter((_, j) => j !== i)))));
+      wrap.append(el('div', { className: 'rule' }, name, body, removeButton(`Remove /${c.name}`, () => void saved(ctx, lists.commands.set(all.filter((_, j) => j !== i))))));
     });
     if (all.length < COMMANDS_MAX) {
       const name = textInput('', 'Add: /name', () => {}, 'New command name');
@@ -525,8 +527,8 @@ function localListItem(ctx: ItemCtx, item: Extract<Item, { kind: 'localList' }>)
       const save = () => {
         if (!name.value.trim() || !body.value.trim()) return;
         const before = lists.commands.list().length;
-        void lists.commands.set([...all, { name: name.value, body: body.value }]).then(() => {
-          if (lists.commands.list().length === before) ctx.toast('Command names are letters, digits, _ and -, up to 25, and each once.');
+        void saved(ctx, lists.commands.set([...all, { name: name.value, body: body.value }])).then((ok) => {
+          if (ok && lists.commands.list().length === before) ctx.toast('Command names are letters, digits, _ and -, up to 25, and each once.');
         });
       };
       name.addEventListener('change', save);
@@ -538,8 +540,8 @@ function localListItem(ctx: ItemCtx, item: Extract<Item, { kind: 'localList' }>)
   const all = lists.aliases.list();
   if (!all.length) return el('p', { className: 'hint block' }, 'None yet. Right-click an emote in chat and pick Rename for me.');
   all.forEach((a, i) => {
-    const input = textInput(a.alias, a.name, (v) => void lists.aliases.set(v.trim() ? all.map((x, j) => (j === i ? { ...x, alias: v } : x)) : all.filter((_, j) => j !== i)), `Your name for ${a.name}`);
-    wrap.append(el('div', { className: 'rule' }, el('span', { className: 'login' }, a.name, el('span', { className: 'hint' }, PROVIDER_LABEL[a.provider])), input, removeButton(`Remove your name for ${a.name}`, () => void lists.aliases.set(all.filter((_, j) => j !== i)))));
+    const input = textInput(a.alias, a.name, (v) => void saved(ctx, lists.aliases.set(v.trim() ? all.map((x, j) => (j === i ? { ...x, alias: v } : x)) : all.filter((_, j) => j !== i))), `Your name for ${a.name}`);
+    wrap.append(el('div', { className: 'rule' }, el('span', { className: 'login' }, a.name, el('span', { className: 'hint' }, PROVIDER_LABEL[a.provider])), input, removeButton(`Remove your name for ${a.name}`, () => void saved(ctx, lists.aliases.set(all.filter((_, j) => j !== i))))));
   });
   return wrap;
 }
@@ -595,14 +597,14 @@ function backupItem(ctx: ItemCtx): HTMLElement {
     };
     // Settings first: when they don't save, nothing else is touched (no half import).
     if (!(await ctx.apply(() => merge(result.settings)))) return;
-    const saved = [!result.notes || (await notes.setAll(result.notes)), !result.hidden || (await hidden.setAll(result.hidden)), await setLists(result.lists)].every(Boolean);
+    const allSaved = [!result.notes || (await notes.setAll(result.notes)), !result.hidden || (await hidden.setAll(result.hidden)), await setLists(result.lists)].every(Boolean);
     const undo = () => {
-      void notes.setAll(beforeNotes);
-      void hidden.setAll(beforeHidden);
-      if (listsBefore) void setLists(listsBefore);
+      void saved(ctx, notes.setAll(beforeNotes));
+      void saved(ctx, hidden.setAll(beforeHidden));
+      if (listsBefore) void saved(ctx, setLists(listsBefore));
       void applyAndGiveBack(ctx, () => before);
     };
-    const done = saved ? 'Imported.' : 'Settings imported, but not all notes and lists could be saved on this device.';
+    const done = allSaved ? 'Imported.' : 'Settings imported, but not all notes and lists could be saved on this device.';
     const said = result.regexOff ? `${done} ${regexNotice(result.regexOff)}` : done;
     ctx.toast(said, undo);
     await giveBack(ctx);
