@@ -203,6 +203,19 @@ describe('pause chat', () => {
     f.stop!();
   });
 
+  it('does not count lines judged again after a settings change as new', () => {
+    const f = chatPause();
+    const c = fctx();
+    f.start!(c);
+    over(chatList().firstElementChild!);
+    const row = chatList().firstElementChild!;
+    f.message!(row, { sender: null, login: 'a', text: 'one', at: c.now() - 60_000 });
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe('Chat paused');
+    f.message!(row, { sender: null, login: 'a', text: 'two', at: c.now() });
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe('1 new message');
+    f.stop!();
+  });
+
   it('explicit resume clears a manual scroll and Twitch pause together, even on empty chat', () => {
     const viewport = document.createElement('div');
     viewport.className = 'chat-list--default';

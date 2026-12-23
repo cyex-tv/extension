@@ -83,6 +83,8 @@ export function chatPause(): Feature {
   const reasons = new Set<string>();
   let box: HTMLElement | null = null;
   let pinned = false;
+  /** Lines from before this were on the page already: judged again after a settings change, not new. */
+  let startedAt = 0;
   let savedTop = 0;
   let anchor: HTMLElement | null = null;
   let anchorTop = 0;
@@ -371,6 +373,7 @@ export function chatPause(): Feature {
     start(c) {
       ctx = c;
       current = { set };
+      startedAt = c.now();
       hoverOff = false;
       touch = false;
       // Capture: the pointer's kind is known before the mouse events that follow it.
@@ -389,7 +392,7 @@ export function chatPause(): Feature {
       c.doc.defaultView?.addEventListener('blur', onBlur);
     },
     message(_m, info) {
-      if (!pinned || info.at === 0) return;
+      if (!pinned || info.at === 0 || info.at < startedAt) return;
       count++;
       flagJump();
       // Read geometry once after the batch of message writes.
