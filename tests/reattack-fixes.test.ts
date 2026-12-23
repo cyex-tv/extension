@@ -363,6 +363,9 @@ describe('two pages saving', () => {
 
 describe('rapid toggles', () => {
   it('300 clicks in a row become a couple of writes, the last value wins, and the page matches storage', async () => {
+    // The save timer waits until the clicks are done: a busy test machine can take
+    // longer than the save gap to run 301 of them, which a person clicking doesn't.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const a = area();
     let shown = DEFAULTS;
     const saver = createSaver({ area: a, initial: DEFAULTS, show: (s) => (shown = s), fail: () => {} });
@@ -372,6 +375,8 @@ describe('rapid toggles', () => {
       void saver.update({ ...shown, tooltips: on });
       await Promise.resolve();
     }
+    await vi.advanceTimersByTimeAsync(SAVE_GAP_MS * 4);
+    vi.useRealTimers();
     await wait();
     expect(a.writes).toBeLessThanOrEqual(3);
     expect(stored(a).tooltips).toBe(on);
