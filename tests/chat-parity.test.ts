@@ -315,9 +315,11 @@ describe('badge highlights', () => {
     expect(vip.hasAttribute('data-cyextv-hl')).toBe(false);
   });
 
-  it('draw highlights as a bar only, nothing, or a stronger tint', () => {
-    expect(highlightLookCss({ style: 'minimal', opacity: 18 })).toContain('background:none');
-    expect(highlightLookCss({ style: 'none', opacity: 18 })).toContain('box-shadow:none');
+  it('draw highlights as a light tint, nothing, or a stronger tint', () => {
+    // On Kick the line's own block has the tint, so the look must reach that one.
+    expect(highlightLookCss({ style: 'none', opacity: 18 })).toContain('#chatroom-messages [data-index][data-cyextv-line] > div > div:first-child');
+    expect(highlightLookCss({ style: 'minimal', opacity: 18 })).toContain(' 9%');
+    expect(highlightLookCss({ style: 'none', opacity: 18 })).toContain('background:none');
     expect(highlightLookCss({ style: 'standard', opacity: 40 })).toContain('40%');
   });
 });

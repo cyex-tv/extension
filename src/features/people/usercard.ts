@@ -1,3 +1,4 @@
+import { slimScroll } from '../../ui/scrollbar';
 import { arrangeCard, cardBody, cardTabClick, nativeTabs } from './card-layout';
 import { kickLineBadges } from './kick-card';
 // Usercard messages: the latest messages of whoever's card is open, added to the site's own card.
@@ -122,7 +123,7 @@ const CSS = `
 [${SECTION}]{color:inherit;font-size:13px;padding:10px 12px;border-top:1px solid ${BORDER};text-align:left}
 [${SECTION}] .cyextv-uc-head{display:flex;align-items:center;gap:6px;font-weight:600;margin-bottom:6px}
 [${SECTION}] .cyextv-uc-count{font-weight:400;padding:0 6px;border:1px solid ${BORDER};border-radius:3px;font-variant-numeric:tabular-nums}
-[${SECTION}] .cyextv-uc-list{max-height:clamp(84px,17dvh,158px);scrollbar-width:thin;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:3px}
+[${SECTION}] .cyextv-uc-list{max-height:clamp(84px,17dvh,158px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:3px}${slimScroll(`[${SECTION}] .cyextv-uc-list`)}
 [${SECTION}] .cyextv-uc-row{flex:none;display:flex;gap:7px;line-height:1.4;padding:2px 0}
 [${SECTION}] .cyextv-uc-row + .cyextv-uc-row{border-top:1px solid color-mix(in srgb,currentColor 6%, transparent)}
 [${SECTION}] .cyextv-uc-time{flex:none;opacity:.7;font-size:12px;font-variant-numeric:tabular-nums}

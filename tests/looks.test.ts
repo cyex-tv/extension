@@ -209,6 +209,14 @@ describe('lineStyles', () => {
     expect(css).toContain('border-bottom:1px solid color-mix(in srgb,currentColor 12%');
     expect(css).toContain('[data-cyextv-odd]');
   });
+  it('never stripes over a line tinted for another reason', () => {
+    document.head.innerHTML = '';
+    const css = lineCss('.m', { alternate: true, separators: false, fontSize: 0 });
+    const sel = css.slice(0, css.indexOf('{'));
+    document.body.innerHTML = '<p class="m" data-cyextv-odd=""></p><p class="m" data-cyextv-odd="" data-cyextv-line=""></p><p class="m" data-cyextv-odd="" data-cyextv-modflag="held"></p><p class="m" data-cyextv-odd="" data-cyextv-lastread=""></p>';
+    expect([...document.querySelectorAll('.m')].map((e) => e.matches(sel))).toEqual([true, false, false, false]);
+  });
+
   it('stripes by a running counter and cleans up', () => {
     document.body.innerHTML = twitchList(twitchLine(), twitchLine(), twitchLine(), twitchLine());
     const f = lineStyles();

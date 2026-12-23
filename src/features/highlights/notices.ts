@@ -15,7 +15,7 @@ const KIND: Record<NoticeKind, string> = { sub: 'sub', announcement: 'announceme
 /** How often the chat list is looked for again (the site can swap it). */
 export const NOTICE_ROOT_MS = 1000;
 const STYLE_ID = 'cyextv-notice-hl';
-const CSS = '[data-cyextv-line] { background: color-mix(in srgb, var(--cyextv-hl) 18%, transparent); box-shadow: inset 3px 0 var(--cyextv-hl); }';
+const CSS = '[data-cyextv-line] { background: color-mix(in srgb, var(--cyextv-hl) 18%, transparent); }';
 
 /** The notice's own words, for the mentions list and the notification. */
 const words = (row: Element) => (row.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);

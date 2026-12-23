@@ -1,3 +1,4 @@
+import { slimScroll } from '../../ui/scrollbar';
 import { API_ORIGIN } from '../../env';
 import { cardDrag } from './card-drag';
 import { imageUrl } from '../../cosmetics/cyextv';
@@ -167,13 +168,7 @@ export const HEADER_CSS = `
 .cyextv-badge-tip strong{display:block;color:#efeff1;font-size:13px}
 .viewer-card .cyextv-native-badges button{cursor:default}
 .viewer-card .cyextv-badge-more{display:none!important}
-.viewer-card :is(.cyextv-native-badges,:has(> .cyextv-native-badges)),.viewer-card{scrollbar-width:thin;scrollbar-color:#8888 transparent}
-@supports selector(::-webkit-scrollbar){
-.viewer-card,.viewer-card :is(.cyextv-native-badges,:has(> .cyextv-native-badges)){scrollbar-width:auto;scrollbar-color:auto}
-.viewer-card::-webkit-scrollbar,.viewer-card *::-webkit-scrollbar{width:4px}
-.viewer-card::-webkit-scrollbar-thumb,.viewer-card *::-webkit-scrollbar-thumb{background:#8888;border-radius:4px}
-.viewer-card *::-webkit-scrollbar-button{display:none}
-}
+${slimScroll(':is(.viewer-card,[data-a-target="viewer-card"],[data-test-selector="viewer-card"],.viewer-card :is(.cyextv-native-badges,:has(> .cyextv-native-badges)))')}
 .viewer-card .cyextv-cf-badges{display:flex;gap:3px;flex-wrap:wrap;padding:4px 9px}
 .viewer-card .cyextv-native-badges .cyextv-cf-badges{display:contents}
 .viewer-card .cyextv-cf-badges img{width:17px;height:17px;object-fit:contain}

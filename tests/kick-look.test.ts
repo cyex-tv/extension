@@ -413,8 +413,8 @@ describe('highlights and mentions on Kick', () => {
     expect((line as HTMLElement).dataset.cyextvHl).toBe('reply');
     const css = document.getElementById('cyextv-highlights')!.textContent!;
     expect(css).toContain('#chatroom-messages [data-index][data-cyextv-line] > div > div:first-child');
-    // Contrast themes drop the tint and the shadow rail: a border in the system colour stays.
-    expect(css).toMatch(/@media \(forced-colors: active\)[\s\S]*div:first-child \{ border-inline-start: 3px solid Highlight; margin-inline-start: -3px; \}/);
+    // Contrast themes drop the tint: an even outline in the system colour takes its place.
+    expect(css).toMatch(/@media \(forced-colors: active\)[\s\S]*div:first-child \{ outline: 1px solid Highlight; outline-offset: -1px; \}/);
     f.stop!();
   });
 

@@ -2,7 +2,7 @@
 // (moderator, vip, subscriber, founder, broadcaster, or any badge by its name) get that rule's
 // colour and, if asked, the chime. A line another highlight already took keeps that one. Badge
 // names come from `site.badges()` (Twitch's message data or badge pictures; Kick's props).
-// Also here: how every highlight looks (standard tint and bar, a bar only, or nothing) and how
+// Also here: how every highlight looks (a tint, a light tint, or nothing) and how
 // strong the tint is.
 import type { BadgeRule, HighlightSettings } from '../chat-settings';
 import type { Feature, FeatureContext } from '../types';
@@ -15,7 +15,7 @@ import { type WhenEnv, WhenSense, holds, isSilent } from './when';
 export const BADGE_COLOR = '#d9822b';
 const STYLE_ID = 'cyextv-badge-hl';
 const LOOK_ID = 'cyextv-hl-look';
-const LINE_CSS = '[data-cyextv-line] { background: color-mix(in srgb, var(--cyextv-hl) 18%, transparent); box-shadow: inset 3px 0 var(--cyextv-hl); }';
+const LINE_CSS = '[data-cyextv-line] { background: color-mix(in srgb, var(--cyextv-hl) 18%, transparent); }';
 
 /** Rules that cover more than one badge name: `moderator` (or `mod`) also finds lead moderators, `sub` subscribers. */
 const SAME: Record<string, string[]> = { moderator: ['moderator', 'lead_moderator'], mod: ['moderator', 'lead_moderator'], sub: ['subscriber'] };
@@ -31,12 +31,13 @@ export function badgeMatch(rules: readonly BadgeRule[], badges: readonly string[
   return null;
 }
 
-/** The rules that draw highlights another way than the standard tint and bar. */
+/** The rules that draw highlights another way than the standard tint. */
 export function highlightLookCss(h: Pick<HighlightSettings, 'style' | 'opacity'>): string {
   // `html` in front: wins over the highlight features' own rule, whichever loaded first.
-  const sel = 'html [data-cyextv-line]';
-  if (h.style === 'none') return `${sel}{background:none!important;box-shadow:none!important}`;
-  if (h.style === 'minimal') return `${sel}{background:none!important;box-shadow:inset 3px 0 var(--cyextv-hl)!important}`;
+  // On Kick the tint is on the line's own block, not the row (highlights.ts).
+  const sel = 'html :is([data-cyextv-line]:not(#chatroom-messages [data-index]),#chatroom-messages [data-index][data-cyextv-line] > div > div:first-child)';
+  if (h.style === 'none') return `${sel}{background:none!important}`;
+  if (h.style === 'minimal') return `${sel}{background:color-mix(in srgb,var(--cyextv-hl) ${h.opacity / 2}%,transparent)!important}`;
   return `${sel}{background:color-mix(in srgb,var(--cyextv-hl) ${h.opacity}%,transparent)!important}`;
 }
 

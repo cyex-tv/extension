@@ -2,7 +2,7 @@
 import type { Feature, FeatureContext } from '../types';
 
 const ATTR = 'data-cyextv-lastread';
-const CSS = `[${ATTR}]{box-shadow:inset 0 -2px 0 color-mix(in srgb,#ff6b6b 70%,transparent)}`;
+const CSS = `[${ATTR}]{background:color-mix(in srgb,#ff6b6b 14%,transparent)}`;
 
 export function lastRead(): Feature {
   let ctx: FeatureContext | null = null;

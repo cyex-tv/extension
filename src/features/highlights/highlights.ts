@@ -1,6 +1,6 @@
 // Highlights: one colour per message (your name, then people, words, first messages, your own),
-// an optional chime, and "words only" marks. Looks follow cyex deck: a tinted line with a bar on
-// its left edge. Everything is classes, attributes and our own nodes; the site's are never replaced.
+// an optional chime, and "words only" marks. A highlighted line is a tint over
+// the whole line, never a bar on an edge. Everything is classes, attributes and our own nodes; the site's are never replaced.
 import { textNodes } from '../../chat/render';
 import type { Feature, FeatureContext } from '../types';
 import { CHIME_WARMUP_MS, Chime } from './chime';
@@ -11,18 +11,18 @@ import { WhenSense, isSilent } from './when';
 
 const STYLE_ID = 'cyextv-highlights';
 const CSS = `
-[data-cyextv-line] { background: color-mix(in srgb, var(--cyextv-hl) 18%, transparent); box-shadow: inset 3px 0 var(--cyextv-hl); }
+[data-cyextv-line] { background: color-mix(in srgb, var(--cyextv-hl) 18%, transparent); }
 .cyextv-context { color: color-mix(in srgb, currentColor 60%, transparent); font-size: .75em; font-weight: 600; }
 .cyextv-word { background: color-mix(in srgb, var(--cyextv-hl) 38%, transparent); color: inherit; border-radius: 2px; }
 /* Kick: the row spans the whole list and is padded; the tint goes on the line's own rounded block
    (the one Kick tints on hover), so it lines up with Kick's hover and keeps its corners. */
-#chatroom-messages [data-index][data-cyextv-line] { background: none; box-shadow: none; }
-#chatroom-messages [data-index][data-cyextv-line] > div > div:first-child { background: color-mix(in srgb, var(--cyextv-hl) 18%, transparent); box-shadow: inset 3px 0 var(--cyextv-hl); }
+#chatroom-messages [data-index][data-cyextv-line] { background: none; }
+#chatroom-messages [data-index][data-cyextv-line] > div > div:first-child { background: color-mix(in srgb, var(--cyextv-hl) 18%, transparent); }
 @media (hover: hover) { #chatroom-messages [data-index][data-cyextv-line]:hover > div > div:first-child { background: color-mix(in srgb, var(--cyextv-hl) 26%, transparent); } }
 #chatroom-messages [data-index] > .cyextv-context { padding: 2px 12px 0; }
-/* Contrast themes drop shadows and tints: a highlighted line keeps a rail in the system colour. */
+/* Contrast themes drop tints: a highlighted line gets an even outline in the system colour. */
 @media (forced-colors: active) {
-  [data-cyextv-line]:not(#chatroom-messages [data-index]), #chatroom-messages [data-index][data-cyextv-line] > div > div:first-child { border-inline-start: 3px solid Highlight; margin-inline-start: -3px; } /* the rail sits in the margin: text stays in line with other lines */
+  [data-cyextv-line]:not(#chatroom-messages [data-index]), #chatroom-messages [data-index][data-cyextv-line] > div > div:first-child { outline: 1px solid Highlight; outline-offset: -1px; }
   .cyextv-word { outline: 1px solid Highlight; }
 }
 `;

@@ -27,7 +27,7 @@ export const KICK_PIN = ':is(button[aria-label="Pin message" i],button[aria-labe
 export function modCss(m: ModSettings): string {
   const flags = MOD_FLAGS.map((f) => {
     const c = m.flagColors[f];
-    return `[data-cyextv-modflag="${f}"]{box-shadow:inset 3px 0 0 ${c};background:color-mix(in srgb,${c} 12%,transparent)}[data-cyextv-modflag="${f}"] .cyextv-mod-flag{border-color:${c}}`;
+    return `[data-cyextv-modflag="${f}"]{background:color-mix(in srgb,${c} 12%,transparent)}[data-cyextv-modflag="${f}"] .cyextv-mod-flag{border-color:${c}}`;
   }).join('');
   return `
 .cyextv-mod{display:inline-flex;align-items:center;gap:1px;margin-right:4px;vertical-align:middle;user-select:none}
@@ -55,9 +55,9 @@ ${KICK_LINE}:has(> [data-cyextv-pin]) :is(${KICK_PIN}):not([data-cyextv]){displa
 .cyextv-mod-grip:hover{opacity:1;background:${HAIR}}
 .cyextv-mod-grip svg{stroke-width:3}
 [data-cyextv-sliding]{position:relative}
-.cyextv-mod-slide{position:absolute;inset:0 auto 0 0;z-index:2;display:flex;align-items:center;justify-content:flex-end;padding:0 8px;box-sizing:border-box;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;border-radius:0 3px 3px 0;background:color-mix(in srgb,currentColor 22%,transparent);box-shadow:inset -2px 0 0 currentColor;font:600 12px/1 ${FONT};color:inherit;pointer-events:none}
-.cyextv-mod-slide[data-pick="ban"]{background:color-mix(in srgb,${DANGER} 35%,transparent);box-shadow:inset -2px 0 0 ${DANGER}}
-.cyextv-mod-slide[data-pick="none"]{background:${HAIR};box-shadow:none}
+.cyextv-mod-slide{position:absolute;inset:0 auto 0 0;z-index:2;display:flex;align-items:center;justify-content:flex-end;padding:0 8px;box-sizing:border-box;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;border-radius:0 3px 3px 0;background:color-mix(in srgb,currentColor 22%,transparent);font:600 12px/1 ${FONT};color:inherit;pointer-events:none}
+.cyextv-mod-slide[data-pick="ban"]{background:color-mix(in srgb,${DANGER} 35%,transparent)}
+.cyextv-mod-slide[data-pick="none"]{background:${HAIR}}
 .cyextv-mod-note{margin-left:4px;font-size:.85em;color:color-mix(in srgb,currentColor 55%,transparent)}
 .cyextv-mod-flag{display:inline-block;margin-right:4px;padding:0 4px;border:1px solid ${HAIR};border-radius:3px;font-size:.75em;line-height:1.5;vertical-align:middle;color:inherit}
 [data-cyextv-carded]{background:color-mix(in srgb,currentColor 10%,transparent)}

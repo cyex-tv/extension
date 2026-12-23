@@ -31,7 +31,8 @@ export function lineCss(sel: string, o: LineOptions, platform?: Platform): strin
     css.push(`${sel} .${EMOTE_CLASS}>img{max-height:none;height:calc(var(--cyextv-h,28px)*${scale / 100});width:auto}`);
   } else if (scale) css.push(`${sel} .${EMOTE_CLASS}>img{max-height:${Math.round(28 * scale) / 100}px}`);
   if (o.separators) css.push(`${sel}{border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}`);
-  if (o.alternate) css.push(`${sel}[data-cyextv-odd]{background:color-mix(in srgb,currentColor 4%,transparent)}`);
+  // A line tinted for another reason (a highlight, a mod flag, the last one read) keeps that tint.
+  if (o.alternate) css.push(`${sel}[data-cyextv-odd]:not([data-cyextv-line],[data-cyextv-modflag],[data-cyextv-lastread]){background:color-mix(in srgb,currentColor 4%,transparent)}`);
   return css.join('\n');
 }
 

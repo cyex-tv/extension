@@ -219,7 +219,7 @@ export const CATEGORIES: Category[] = [
               { kind: 'toggle', key: 'chat.alternate', label: 'Alternate line backgrounds' },
               { kind: 'toggle', key: 'chat.separators', label: 'Lines between messages' },
               { kind: 'toggle', key: 'chat.compact', label: 'Compact lines', hint: 'Less space above and below each message.' },
-              { kind: 'toggle', key: 'chat.lastRead', label: 'Last-read line', hint: 'Marks where you were when you switched away.' },
+              { kind: 'toggle', key: 'chat.lastRead', label: 'Last-read line', hint: 'Tints the last message you saw before you switched away.' },
             ],
           },
           PARITY.lines,

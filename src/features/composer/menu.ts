@@ -2,6 +2,7 @@
 // site's own emotes (Twitch: the ones you can use in this channel; Kick: the channel's and
 // Kick's, see src/site-emotes.ts), a tab per provider, favourites and the most used emotes.
 // With the site's emotes in it, the site's own emote button can be hidden.
+import { slimScroll } from '../../ui/scrollbar';
 import type { Emote, EmoteImage, ProviderId } from '../../providers/types';
 import { cdnUrl } from '../../providers/cdn';
 import { PROVIDER_LABEL } from '../../popup/model';
@@ -43,13 +44,13 @@ const CSS = `
 .cyextv-em-search{margin:8px 8px 0;height:30px;padding:0 8px;background:#26272c;color:#e8e8ea;border:1px solid #34353c;border-radius:3px;font:inherit;outline:none}
 .cyextv-em-search::placeholder{color:#9fa1a9}
 .cyextv-em-search:focus{border-color:#9fa1a9}
-.cyextv-em-tabs{display:flex;flex-wrap:nowrap;gap:2px;padding:6px 8px 0;border-bottom:1px solid #34353c;flex:none;overflow-x:auto;scrollbar-width:thin}
-.cyextv-em-tab{all:unset;box-sizing:border-box;flex:1 0 auto;text-align:center;padding:6px 4px;color:#b4b5bd;cursor:pointer;border-radius:6px 6px 0 0;border-bottom:2px solid transparent;white-space:nowrap;font:inherit}
+.cyextv-em-tabs{display:flex;flex-wrap:nowrap;gap:2px;padding:6px 8px;border-bottom:1px solid #34353c;flex:none;overflow-x:auto}${slimScroll('.cyextv-em-tabs')}
+.cyextv-em-tab{all:unset;box-sizing:border-box;flex:1 0 auto;text-align:center;padding:6px 4px;color:#b4b5bd;cursor:pointer;border-radius:6px;white-space:nowrap;font:inherit}
 .cyextv-em-tab:first-child{flex:0 0 30px}
 .cyextv-em-tab:hover{color:#e8e8ea;background:#26272c}
-.cyextv-em-tab[aria-selected="true"]{color:#e8e8ea;border-bottom-color:#e8e8ea}
+.cyextv-em-tab[aria-selected="true"]{color:#e8e8ea;background:#34353c}
 .cyextv-em-tab:focus-visible{outline:2px solid #e8e8ea;outline-offset:-2px}
-.cyextv-em-body{flex:1;overflow-y:auto;padding:4px 8px 8px;min-height:0;scrollbar-width:thin;scrollbar-color:#43454d transparent}
+.cyextv-em-body{flex:1;overflow-y:auto;padding:4px 8px 8px;min-height:0}${slimScroll('.cyextv-em-body')}
 .cyextv-em-title{margin:10px 0 4px;color:#9fa1a9;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .cyextv-em-grid{display:flex;flex-wrap:wrap;gap:2px}
 .cyextv-em-cell{all:unset;box-sizing:border-box;position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:3px;cursor:pointer}

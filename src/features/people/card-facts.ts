@@ -1,3 +1,4 @@
+import { slimScroll } from '../../ui/scrollbar';
 import { arrangeCard, cardBody } from './card-layout';
 // More on the site's user card (Twitch), as cyex deck's usercard shows it, each item with its own
 // switch (Settings > Users > Usercard): Staff / Partner / Affiliate and Verified bot chips, the
@@ -44,7 +45,7 @@ const CSS = `
 ${HEADER_CSS}
 ${KICK_CSS}
 :is([data-a-target="viewer-card"],[data-test-selector="viewer-card"],.viewer-card):has(> [${ATTR}]){
-  max-height:min(76dvh,660px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  max-height:min(76dvh,660px);overflow-y:auto;overscroll-behavior:contain;
 }
 [${ATTR}][hidden]{display:none}
 [${ATTR}]{color:inherit;font-size:13px;line-height:1.3;padding:7px 10px;border-top:1px solid ${BORDER};text-align:left;display:grid;gap:4px}
@@ -72,7 +73,7 @@ ${KICK_CSS}
 [${ATTR}] [data-role][aria-expanded=true]::after{content:" ▴"}
 [${ATTR}] .cyextv-cf-list a{display:block;padding:4px 7px;color:inherit}
 [${ATTR}] .cyextv-cf-list a:hover{background:#8883}
-[${ATTR}] .cyextv-cf-list{max-height:120px;border:1px solid #8885;padding:3px;scrollbar-width:thin;overflow-y:auto;overscroll-behavior:contain}
+[${ATTR}] .cyextv-cf-list{max-height:120px;border:1px solid #8885;padding:3px;overflow-y:auto;overscroll-behavior:contain}${slimScroll(`[${ATTR}] .cyextv-cf-list`)}
 [${ATTR}] .cyextv-cf-off{opacity:.5;text-decoration:line-through}
 `;
 

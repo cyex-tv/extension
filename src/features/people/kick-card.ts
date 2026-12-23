@@ -2,6 +2,7 @@
 // centred and overlapping it, the name centred under it, Kick's badge row, its facts grid
 // ("Joined", "Followed") and Follow / Mute. Every Kick card selector lives here. Kick's parts are
 // only marked (`data-cyextv-kc`) and decorated, never moved or replaced; ours go next to them.
+import { slimScroll } from '../../ui/scrollbar';
 import type { CardShape } from './card-header';
 import type { CardBadge, Facts, FactsHooks } from './card-facts';
 import type { CardSettings } from '../tools-settings';
@@ -151,12 +152,13 @@ export function markKick(parts: KickParts, f: Facts, now: number): void {
   };
   mark(parts.card, 'card');
   if (parts.panel !== parts.card) mark(parts.panel, 'panel');
-  // The panel scrolls inside the room below its top, so its end is never past the window's.
+  // The card scrolls inside the room below its top, so its end is never past the window's. The
+  // card, not the panel in it: Kick's header (the skin's frame) reaches past the panel's edges.
   // (Dragging keeps the whole card inside the window, so a later move never needs more.)
-  const win = parts.panel.ownerDocument.defaultView;
-  if (win && parts.panel !== parts.card) {
-    const room = `${Math.max(200, Math.floor(win.innerHeight - parts.panel.getBoundingClientRect().top - 8))}px`;
-    if (parts.panel.style.getPropertyValue('--cx-room') !== room) parts.panel.style.setProperty('--cx-room', room);
+  const win = parts.card.ownerDocument.defaultView;
+  if (win) {
+    const room = `${Math.max(200, Math.floor(win.innerHeight - parts.card.getBoundingClientRect().top - 8))}px`;
+    if (parts.card.style.getPropertyValue('--cx-room') !== room) parts.card.style.setProperty('--cx-room', room);
   }
   mark(parts.banner, 'banner');
   mark(parts.avatar, 'avatar');
@@ -356,7 +358,7 @@ const K = `[${MARK}="card"]`;
 
 /** Our layer on Kick's card, in Kick's dark surfaces; rounded by default, sharp on request. */
 export const KICK_CSS = `
-${K} [${MARK}="panel"]{max-height:min(82dvh,760px,var(--cx-room,82dvh));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#fff3 transparent}
+${K}{max-height:min(82dvh,760px,var(--cx-room,82dvh));overflow-y:auto;overscroll-behavior:contain}${slimScroll(K)}
 ${K} [${MARK}="banner"]:not(.absolute,.fixed){position:relative}
 ${K} [${MARK}="banner"]{cursor:grab;touch-action:none}
 ${K} [${MARK}="banner"]:active{cursor:grabbing}
@@ -395,7 +397,6 @@ ${K} :is([data-cyextv-cardfacts],[data-cyextv-usercard],[data-cyextv-usercard-no
 ${K} :is(.cyextv-cf-btn,.cyextv-uc-btn):hover{background:rgb(255 255 255 / .1)}
 ${K} [data-cyextv-usercard]{border-top:1px solid ${LINE};padding:8px 4px;color:#fff}
 ${K} [data-cyextv-usercard] .cyextv-uc-time{color:${SUBTLE};opacity:1}
-${K} [data-cyextv-usercard] .cyextv-uc-list{scrollbar-color:#fff3 transparent}
 /* Kick's own radii: 8px on groups, 4px on the controls in them. */
 ${ROUND} ${K} .cyextv-tools{border-radius:8px}
 ${ROUND} ${K} :is(.cyextv-tools :is(button,a),.cyextv-name-copy,.cyextv-cf-btn,.cyextv-uc-btn,.cyextv-uc-count,[data-cyextv-usercard-notes] :is(input,textarea,.cyextv-nc-clear)){border-radius:4px}

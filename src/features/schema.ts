@@ -127,8 +127,8 @@ const highlightLook: Section = {
       key: 'highlight.style',
       label: 'Highlights show as',
       options: [
-        ['standard', 'Tint and bar'],
-        ['minimal', 'Bar only'],
+        ['standard', 'Tint'],
+        ['minimal', 'Light tint'],
         ['none', 'Nothing'],
       ],
     },
