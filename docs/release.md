@@ -2,7 +2,7 @@
 
 From `main` to the Chrome Web Store and Firefox Add-ons. Scripts and the workflow build; only the owner uploads. Nothing here publishes by itself.
 
-Firefox Add-ons already lists `extension@cyex.tv` 0.1.2 publicly. Its description says things that are not true for 0.1.3 (among them the recent history claim), so replace the description and the privacy policy with the texts below when 0.1.3 goes up.
+Both stores already list the extension publicly: Firefox Add-ons (`extension@cyex.tv`, https://addons.mozilla.org/en-US/firefox/addon/cyex-tv/) and the Chrome Web Store. The Firefox description says things that are not true for 0.1.3 (among them the recent history claim), so replace the description and the privacy policy with the texts below when 0.1.3 goes up.
 
 ## 1. Before the tag (owner)
 
@@ -31,15 +31,15 @@ Five at 1280×800, dark and light, made-up names where people show, plus a 440×
 
 ## 4. Chrome Web Store (owner)
 
-Needs a developer account with the fee paid and two-step verification. Check first whether a cyex.tv item already exists; if it does, upload to it.
+The item exists: https://chromewebstore.google.com/detail/cyextv/eaolhlilodknkmbjjfhnmbfhigbnamen. Every version goes there, never to a new item.
 
-1. Developer dashboard → Items → New item (or the existing item → Package → Upload new package). Upload `cyex-tv-0.1.3-chrome.zip`.
+1. Developer dashboard → Items → cyex.tv → Package → Upload new package. Upload `cyex-tv-0.1.3-chrome.zip`.
 2. Store listing: name, summary, description and category from `docs/store-listing.md`. Add the screenshots and the promo tile. Homepage https://cyex.tv, support https://github.com/cyex-tv/extension/issues.
 3. Privacy practices: paste the texts below.
 4. Distribution: public, all regions.
 5. Submit for review.
 
-The update adds all of twitch.tv and cyex.tv to the sites the extension runs on. Chrome switches an installed extension off until its user accepts new sites, so say so in the release note if anyone already has it.
+The update adds all of twitch.tv and cyex.tv to the sites the extension runs on. Chrome switches an installed extension off until its user accepts new sites, so say so in the release note.
 
 ### Single purpose
 
@@ -107,4 +107,4 @@ The policy needs this sentence:
 ## 6. After approval
 
 - [ ] Install from each store into a fresh profile and open a Twitch and a Kick chat.
-- [ ] Put the listing addresses into `apps/web/src/lib/home/stores.ts` in the platform repo (Brave uses the Chrome one) and check `/download`.
+- [ ] Check that the download menu on https://cyex.tv shows the new version.
