@@ -7,7 +7,7 @@ import { EMOTE_CDN_HOSTS, cdnUrl } from '../../providers/cdn';
 import { EMOTE_CLASS } from '../../chat/render';
 import { DEFAULT_ORDER } from '../../providers';
 import type { ProviderId } from '../../providers/types';
-import { resolveTheme } from '../../ui/theme';
+import { siteLook } from '../../ui/site-tokens';
 import type { Feature, FeatureContext } from '../types';
 import { ALIAS_LENGTH, localLists } from '../composer/lists';
 import { setAlias } from '../emotes/aliases';
@@ -112,20 +112,20 @@ export function hiddenEmoteCss(list: readonly HiddenEmote[], style: 'text' | 'no
 const HOST_ID = 'cyextv-emote-menu';
 const MENU_CSS = `
 :host { all: initial; position: fixed; z-index: 2147483000; }
-:host { --surface:#26272c; --hover:#2d2e34; --border:#43454d; --text:#e8e8ea; --dim:#9fa1a9; --accent-text:#e8e8ea; --font:Inter,system-ui,sans-serif; }
-:host([data-theme='light']) { --surface:#fff; --hover:#f6f6f7; --border:#c4c6cc; --text:#1b1c20; --dim:#6b6d76; --accent-text:#1b1c20; }
+:host { --surface:var(--cx-surface); --hover:var(--cx-over); --border:var(--cx-border); --text:var(--cx-text); --dim:var(--cx-dim); --font:Inter,system-ui,sans-serif; }
 * { box-sizing: border-box; }
-.menu { min-width: 190px; max-width: 260px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.35); font: 13px/1.4 var(--font); overflow: hidden; }
+.menu { min-width: 190px; max-width: 260px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--cx-r-s); box-shadow: var(--cx-lift); font: 13px/1.4 var(--font); overflow: hidden; padding-bottom: 4px; }
 .head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .head img { height: 28px; width: auto; max-width: 56px; object-fit: contain; }
 .who { display: grid; min-width: 0; }
 .who b { font-weight: 600; overflow-wrap: anywhere; }
 .who span { color: var(--dim); font-size: .75rem; }
-button { display: block; width: 100%; height: 34px; padding: 0 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-button:hover, button:focus-visible { background: var(--hover); outline: none; }
-button:focus-visible { font-weight: 600; }
-input { display: block; width: calc(100% - 16px); height: 30px; margin: 6px 8px 8px; padding: 0 8px; background: var(--hover); color: var(--text); border: 1px solid var(--border); border-radius: 3px; font: inherit; outline: none; }
-input:focus { border-color: var(--dim); }
+button { display: block; width: calc(100% - 8px); height: 34px; margin: 4px 4px 0; padding: 0 6px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+button:hover { background: var(--hover); }
+button:focus-visible { background: var(--hover); outline: 2px solid currentColor; outline-offset: -2px; }
+button:active { opacity: .6; }
+input { display: block; width: calc(100% - 16px); height: 30px; margin: 6px 8px 4px; padding: 0 8px; background: var(--hover); color: var(--text); border: 1px solid var(--cx-field); border-radius: var(--cx-r-c); font: inherit; outline: none; }
+input:focus { border-color: var(--text); }
 `;
 const PROVIDER_NAME: Record<ProviderId, string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 
@@ -172,7 +172,7 @@ export function hideEmotes(store: HiddenEmotesStore = hiddenEmotes): Feature {
     const host = doc.createElement('div');
     host.id = HOST_ID;
     host.setAttribute('data-cyextv', '');
-    host.dataset.theme = resolveTheme(ctx.settings.theme, doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)').matches ?? false);
+    siteLook(doc, ctx.settings.theme);
     const root = host.attachShadow({ mode: 'open' });
     const css = doc.createElement('style');
     css.textContent = MENU_CSS;

@@ -9,13 +9,13 @@ const GAP = 8;
 
 export const CSS = `
 .cyextv-tip { position: fixed; z-index: 2147483000; pointer-events: none; box-sizing: border-box; overflow:hidden; width:max-content; max-width: min(260px, 100vw - 8px); padding: 8px;
-  background: #26272c; color: #e8e8ea; border: 1px solid #43454d; border-radius: 3px; box-shadow: 0 6px 20px rgba(0,0,0,.4);
+  background: var(--cx-surface); color: var(--cx-text); border: 1px solid var(--cx-border); border-radius: var(--cx-r-s); box-shadow: var(--cx-lift);
   font: 12px/1.4 Inter,system-ui,sans-serif; opacity: 0; transition: opacity 120ms linear; }
 .cyextv-tip[data-shown] { opacity: 1; }
 .cyextv-tip img { display: block; max-height: 112px; max-width: 100%; width: auto; height: auto; margin: 0 0 6px; }
 .cyextv-tip-name { font-weight: 600; overflow-wrap: anywhere; }
-.cyextv-tip-by { color: #9fa1a9; overflow-wrap: anywhere; }
-.cyextv-tip-part + .cyextv-tip-part { margin-top: 8px; padding-top: 8px; border-top: 1px solid #43454d; }
+.cyextv-tip-by { color: var(--cx-dim); overflow-wrap: anywhere; }
+.cyextv-tip-part + .cyextv-tip-part { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--cx-border); }
 @media (prefers-reduced-motion: reduce) { .cyextv-tip { transition: none; } }
 `;
 

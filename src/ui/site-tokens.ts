@@ -1,0 +1,60 @@
+// The shared look of everything we draw on Twitch and Kick: one set of custom properties on the
+// site's <html>. They reach our panels in the page and inside our shadow roots (`all: initial`
+// leaves custom properties alone), so the theme and the corner setting are settled here only.
+import type { Theme } from '../settings';
+import { resolveTheme } from './theme';
+
+export const SITE_TOKENS_ID = 'cyextv-tokens';
+
+export const SITE_TOKENS_CSS = `
+html{--cx-r-s:8px;--cx-r-c:6px;--cx-r-i:50%;
+--cx-surface:#1e1f23;--cx-raised:#26272c;--cx-over:#2d2e34;--cx-pick:#44454f;--cx-border:#43454d;--cx-field:#74767f;--cx-well:#18181b;
+--cx-text:#e8e8ea;--cx-muted:#c5c6cc;--cx-dim:#a6a8b0;--cx-warn:#f0b35a;--cx-danger:#ff8589;--cx-danger-fill:#c9353a;--cx-live:#3fb27f;--cx-accent:#145aff;
+--cx-lift:0 8px 24px rgba(0,0,0,.4)}
+html[data-cyextv-site="kick"]{--cx-surface:rgb(24,27,31);--cx-raised:rgb(35,39,43);--cx-over:rgb(46,50,55);--cx-pick:rgb(68,73,80);--cx-border:rgba(255,255,255,.14);--cx-well:rgb(9,11,15);--cx-text:#ffffff;--cx-muted:#d0d3d9;--cx-dim:#a9adb5}
+html[data-cyextv-theme="light"]{--cx-surface:#ffffff;--cx-raised:#f4f4f6;--cx-over:#ececee;--cx-pick:#d5d6dd;--cx-border:#c4c6cc;--cx-field:#85878f;--cx-well:#ececee;
+--cx-text:#1b1c20;--cx-muted:#3b3d44;--cx-dim:#5c5e67;--cx-warn:#8a5a00;--cx-danger:#b3261e;--cx-danger-fill:#c1352f;--cx-live:#1d7a52;
+--cx-lift:0 8px 24px rgba(20,22,30,.18)}
+html[data-cyextv-corners="sharp"]{--cx-r-s:3px;--cx-r-c:3px;--cx-r-i:3px}
+`;
+
+/** The icon buttons beside the message box: one rule for all of them. */
+export const iconButtonCss = (sel: string): string => `
+${sel}{all:unset;box-sizing:border-box;width:30px;height:30px;display:inline-flex;flex:none;align-self:center;vertical-align:middle;align-items:center;justify-content:center;border-radius:var(--cx-r-i);cursor:pointer;color:inherit;opacity:.8}
+${sel}:hover,${sel}[aria-expanded="true"]{background:color-mix(in srgb,currentColor 14%,transparent);opacity:1}
+${sel}:focus-visible{outline:2px solid currentColor;outline-offset:-2px;opacity:1}
+${sel}:active{opacity:.6}
+${sel} svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+`;
+
+type Platform = 'twitch' | 'kick';
+
+/** Kick has no light theme of its own, so there only an explicit "light" turns our parts light. */
+export function siteTheme(theme: Theme, platform: Platform, prefersLight: boolean): 'dark' | 'light' {
+  if (platform === 'kick') return theme === 'light' ? 'light' : 'dark';
+  return resolveTheme(theme, prefersLight);
+}
+
+/** The theme last asked for in a document; its listener follows the OS while that is "system". */
+const chosen = new WeakMap<Document, Theme>();
+
+/** Puts the properties on the page and sets the site and theme they are read for. */
+export function siteLook(doc: Document, theme: Theme, platform?: Platform): void {
+  const root = doc.documentElement;
+  if (!doc.getElementById(SITE_TOKENS_ID)) {
+    const style = doc.createElement('style');
+    style.id = SITE_TOKENS_ID;
+    style.textContent = SITE_TOKENS_CSS;
+    (doc.head ?? root).append(style);
+  }
+  const kick = /(^|\.)kick\.com$/.test(doc.location?.hostname ?? '');
+  root.dataset.cyextvSite = platform ?? root.dataset.cyextvSite ?? (kick ? 'kick' : 'twitch');
+  const mq = doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)');
+  const set = () => {
+    root.dataset.cyextvTheme = siteTheme(chosen.get(doc) ?? 'system', root.dataset.cyextvSite as Platform, mq?.matches ?? false);
+  };
+  const first = !chosen.has(doc);
+  chosen.set(doc, theme);
+  set();
+  if (first) mq?.addEventListener?.('change', set);
+}

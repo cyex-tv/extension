@@ -397,7 +397,7 @@ export class Menu {
       const animation = list.animate([
         { height: from + 'px', opacity: from / (full || 1), overflow: 'hidden' },
         { height: (opening ? full : 0) + 'px', opacity: opening ? 1 : 0, overflow: 'hidden' },
-      ], { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+      ], { duration: 200, easing: 'cubic-bezier(.16, 1, .3, 1)' });
       if (!opening) animation.onfinish = () => list.remove();
     }
   }

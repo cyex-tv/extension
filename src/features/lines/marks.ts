@@ -10,7 +10,6 @@
 // The ticks are one Tab stop (the last focused, else the newest); the arrows walk them.
 // Off on Kick for now: its list is virtualised (rows out of view are unmounted), so only lines near
 // the view could ever have a tick, which is no use on a scrollbar.
-import { resolveTheme } from '../../ui/theme';
 import type { Feature, FeatureContext } from '../types';
 
 export const MARKS_MAX = 60;
@@ -139,7 +138,6 @@ export function scrollMarks(): Feature {
       root.addEventListener('keydown', walk as EventListener);
       root.addEventListener('focusin', focused);
     }
-    host.dataset.theme = resolveTheme(ctx.settings.theme, ctx.doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)').matches ?? false);
     frame = parent;
     box.after(host);
     const view = ctx.doc.defaultView;

@@ -2,36 +2,36 @@
 // site's styles can't reach it and it adds nothing to the site's own UI. It lists every hook and
 // every "Hide on ..." part with found / not found and a count, and copies a JSON report.
 import type { Theme } from '../settings';
-import { resolveTheme } from '../ui/theme';
+import { siteLook } from '../ui/site-tokens';
 import { type HealthReport, type HideResult, type HookResult, reportJson } from './check';
 
 export const PANEL_ID = 'cyextv-health';
 
 const CSS = `
 :host { all: initial; position: fixed; top: 12px; right: 12px; z-index: 2147483000; }
-:host { --bg:#1e1f23; --surface:#26272c; --hover:#2d2e34; --border:#34353c; --strong:#43454d; --text:#e8e8ea; --muted:#b4b5bb; --dim:#9fa1a9; --accent:#145aff; --accent-text:#e8e8ea; --accent-ink:#fff;
+:host { --bg:var(--cx-surface); --surface:var(--cx-raised); --hover:var(--cx-over); --border:var(--cx-border); --strong:var(--cx-border); --text:var(--cx-text); --muted:var(--cx-muted); --dim:var(--cx-dim); --accent:var(--cx-accent);
   --font: 'IBM Plex Sans','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; --mono: 'IBM Plex Mono',ui-monospace,Consolas,monospace; }
-:host([data-theme='light']) { --bg:#f3f3f4; --surface:#fff; --hover:#f6f6f7; --border:#dcdde1; --strong:#c4c6cc; --text:#1b1c20; --muted:#4f515a; --dim:#6b6d76; --accent:#145aff; --accent-text:#1b1c20; --accent-ink:#00232b; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .panel { display: flex; flex-direction: column; width: min(380px, calc(100vw - 24px)); max-height: min(640px, calc(100vh - 24px)); background: var(--bg); color: var(--text);
-  border: 1px solid var(--strong); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.35); font: 13px/1.45 var(--font); }
+  border: 1px solid var(--strong); border-radius: var(--cx-r-s); box-shadow: var(--cx-lift); font: 13px/1.45 var(--font); }
 .panel:focus { outline: none; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 button { font: inherit; color: inherit; }
 header { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border); flex: none; }
 header .mark .b { fill: var(--text); } header .mark .l { fill: var(--accent); }
 h2 { margin: 0; flex: 1; font-size: .95rem; font-weight: 700; }
-.x { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 3px; background: none; color: var(--muted); cursor: pointer; }
+.x { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--muted); cursor: pointer; }
 .x:hover { background: var(--border); color: var(--text); }
 .x svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .top { display: grid; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); flex: none; }
 .sum { margin: 0; color: var(--muted); font-size: .8rem; }
 .sum b { color: var(--text); font-weight: 700; }
-.seg { display: flex; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--strong); border-radius: 3px; }
-.seg button { flex: 1; height: 26px; border: 0; border-radius: 2px; background: none; color: var(--muted); font-size: .8rem; font-weight: 600; cursor: pointer; }
+.seg { display: flex; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--strong); border-radius: var(--cx-r-c); }
+.seg button { flex: 1; height: 26px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--muted); font-size: .8rem; font-weight: 600; cursor: pointer; }
 .seg button:hover { background: var(--hover); color: var(--text); }
-.seg button[aria-pressed='true'] { background: var(--hover); color: var(--text); }
+.seg button[aria-pressed='true'] { background: var(--cx-pick); color: var(--text); }
+.x:active, .seg button:active, .btn:active { opacity: .6; }
 .list { overflow: auto; overscroll-behavior: contain; flex: 1; min-height: 0; }
 .group { margin: 0; padding: 10px 14px 4px; font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); position: sticky; top: 0; background: var(--bg); }
 ul { margin: 0; padding: 0; list-style: none; background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
@@ -43,12 +43,12 @@ li:hover { background: var(--hover); }
 .s { color: var(--dim); font-size: .75rem; overflow-wrap: anywhere; }
 .s code { font-family: var(--mono); font-size: .72rem; }
 .st { flex: none; text-align: right; font-size: .8rem; color: var(--dim); white-space: nowrap; }
-.st.ok { color: var(--accent-text); font-weight: 700; }
+.st.ok { color: var(--text); font-weight: 700; }
 .empty { margin: 0; padding: 18px 14px; color: var(--dim); text-align: center; }
 footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); flex: none; }
-.btn { height: 30px; padding: 0 12px; white-space: nowrap; border: 1px solid var(--strong); border-radius: 3px; background: var(--surface); font-weight: 600; font-size: .8rem; cursor: pointer; }
+.btn { height: 30px; padding: 0 12px; white-space: nowrap; border: 1px solid var(--strong); border-radius: var(--cx-r-c); background: var(--surface); font-weight: 600; font-size: .8rem; cursor: pointer; }
 .btn:hover { background: var(--hover); }
-.btn.go { color: var(--accent-text); }
+.btn.go { color: var(--text); }
 /* One line of its own when the buttons leave no room (a narrow panel): never three. */
 .fine { flex: 1 0 auto; text-align: right; white-space: nowrap; color: var(--dim); font-size: .72rem; }
 @media (prefers-reduced-motion: no-preference) { .btn, .x, .seg button { transition: background-color .12s, color .12s; } }
@@ -114,7 +114,7 @@ export class HealthPanel {
     this.opener = doc.activeElement;
     this.host = h(doc, 'div', { id: PANEL_ID });
     this.host.setAttribute('data-cyextv', '');
-    this.host.dataset.theme = resolveTheme(this.deps.theme, doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)').matches ?? false);
+    siteLook(doc, this.deps.theme);
     this.root = this.host.attachShadow({ mode: 'open' });
     (doc.body ?? doc.documentElement).append(this.host);
     this.refresh();

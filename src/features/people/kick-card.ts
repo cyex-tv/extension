@@ -7,7 +7,7 @@ import type { CardShape } from './card-header';
 import type { CardBadge, Facts, FactsHooks } from './card-facts';
 import type { CardSettings } from '../tools-settings';
 import { type KickUser, ago, count } from './card-data';
-import { day } from './card-logs';
+import { day, hm } from './card-logs';
 
 export const KICK_CARD = '#user-identity';
 const MARK = 'data-cyextv-kc';
@@ -187,7 +187,7 @@ export function markKick(parts: KickParts, f: Facts, now: number): void {
     if (!Number.isFinite(when) || when > now + 86_400_000) return;
     const text = ago(when, now);
     if (value.getAttribute(AGE) !== text) value.setAttribute(AGE, text);
-    const title = `${new Date(when).toLocaleString()} · ${text} ago`;
+    const title = `${day(when)} ${hm(when)} · ${text} ago`;
     if (value.title !== title) value.title = title;
   };
   age(cellFor(cells, JOINED), user?.createdAt ?? null);
@@ -308,7 +308,7 @@ export function fillKickFacts(root: HTMLElement, f: Facts, c: CardSettings, hook
     fact('Chat colour', sw, f.color, copy('chat colour', f.color));
   }
   if (user) {
-    const when = (ms: number) => `${new Date(ms).toLocaleString()} · ${ago(ms, hooks.now)} ago`;
+    const when = (ms: number) => `${day(ms)} ${hm(ms)} · ${ago(ms, hooks.now)} ago`;
     if (s.created && user.createdAt !== null && !has(JOINED)) fact('Created', `${day(user.createdAt)} (${ago(user.createdAt, hooks.now)})`).title = when(user.createdAt);
     if (!f.self) {
       if (s.sub && !has(SUBBED)) fact('Sub', user.subMonths ? months(user.subMonths) : 'Not subscribed');
@@ -391,7 +391,7 @@ ${K} [${MARK}="nameline"] > a{min-width:0;overflow:hidden;text-overflow:ellipsis
 ${K} [${MARK}="namestack"]{flex-flow:row wrap;justify-content:center}
 ${K} [${MARK}="namestack"] > :not(a,.cyextv-name-copy){flex-basis:100%}
 ${K} [${MARK}="namestack"] > a{max-width:min(280px,calc(100% - 26px))}
-${K} .cyextv-name-copy{flex:none;width:22px;height:22px;color:${SUBTLE}}
+${K} .cyextv-name-copy{flex:none;width:24px;height:24px;margin-block:-2px;color:${SUBTLE}}
 ${K} .cyextv-name-copy:hover{color:#fff;background:rgb(255 255 255 / .1)}
 ${K} a.cyextv-card-painted,${K}.cyextv-log-paint .cyextv-uc-name{background-image:var(--cx-art);background-size:var(--cx-size,cover);background-repeat:var(--cx-repeat,no-repeat);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:var(--cx-ink);filter:var(--cx-shadow)}
 ${K} .cyextv-identity{flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;margin:0 auto;max-width:100%}

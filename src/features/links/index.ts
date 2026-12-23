@@ -2,7 +2,7 @@
 // a few lines, the picture and, first and largest, the host the link really goes to (a look-alike
 // or a shortener can't hide it). The card is ours, in its own shadow root, built with textContent
 // only; the background asks the chosen link resolver and hands back text and a data: picture.
-import { resolveTheme } from '../../ui/theme';
+import { siteLook } from '../../ui/site-tokens';
 import type { Thumbnails } from '../../settings';
 import type { Feature, FeatureContext } from '../types';
 import type { Piece } from './parse';
@@ -35,10 +35,9 @@ const KIND_LABEL: Record<string, string> = { clip: 'Twitch clip', vod: 'Twitch v
 
 const CSS = `
 :host { all: initial; position: fixed; z-index: 2147483000; pointer-events: auto; }
-:host { --surface:#26272c; --border:#43454d; --text:#e8e8ea; --muted:#c5c6cc; --dim:#9fa1a9; --warn:#f0b35a; --font:Inter,system-ui,sans-serif; }
-:host([data-theme='light']) { --surface:#fff; --border:#c4c6cc; --text:#1b1c20; --muted:#3b3d44; --dim:#6b6d76; --warn:#8a5a00; }
+:host { --surface:var(--cx-surface); --border:var(--cx-border); --text:var(--cx-text); --muted:var(--cx-muted); --dim:var(--cx-dim); --warn:var(--cx-warn); --font:Inter,system-ui,sans-serif; }
 * { box-sizing: border-box; }
-.card { width: max-content; min-width: 220px; max-width: 340px; padding: 10px 12px; display: grid; gap: 6px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 3px; box-shadow: 0 8px 24px rgba(0,0,0,.35); font: 13px/1.4 var(--font); animation: in .2s ease; }
+.card { width: max-content; min-width: 220px; max-width: 340px; padding: 10px 12px; display: grid; gap: 6px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--cx-r-s); box-shadow: var(--cx-lift); font: 13px/1.4 var(--font); animation: in .2s ease; }
 @keyframes in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 @media (prefers-reduced-motion: reduce) { .card { animation: fade .2s ease; } @keyframes fade { from { opacity: 0; } } }
 .host { font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
@@ -48,7 +47,7 @@ const CSS = `
 .line { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .line b { color: var(--text); font-weight: 600; }
 .rule { border-top: 1px solid var(--border); }
-img { display: block; max-width: 100%; height: auto; border-radius: 3px; object-fit: contain; background: rgba(127,127,127,.12); }
+img { display: block; max-width: 100%; height: auto; border-radius: var(--cx-r-c); object-fit: contain; background: rgba(127,127,127,.12); }
 img.nsfw { filter: blur(14px); }
 .empty { color: var(--dim); font-size: 12px; }
 `;
@@ -151,7 +150,7 @@ export function linkPreviews(): Feature {
     const h = c.doc.createElement('div');
     h.id = HOST_ID;
     h.setAttribute('data-cyextv', '');
-    h.dataset.theme = resolveTheme(c.settings.theme, c.doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)').matches ?? false);
+    siteLook(c.doc, c.settings.theme);
     const root = h.attachShadow({ mode: 'open' });
     const style = c.doc.createElement('style');
     style.textContent = CSS;

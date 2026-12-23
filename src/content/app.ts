@@ -27,6 +27,7 @@ import { type Feature, type FeatureContext, type Other, shouldRun } from '../fea
 import type { Settings } from '../settings';
 import { twitchChatCss, twitchLayoutCss } from '../sites/twitch-appearance';
 import { kickCss } from '../sites/kick-appearance';
+import { siteLook } from '../ui/site-tokens';
 import type { Channel, Site } from '../sites/index';
 
 const PERSONAL_BATCH_MS = 400;
@@ -1035,6 +1036,7 @@ export class App {
   /** Starts watching chat: existing messages now, new ones as they arrive. */
   start() {
     this.stopped = false;
+    siteLook(this.doc, this.settings.theme, this.deps.site.platform);
     this.doc.documentElement.dataset.cyextvCorners = this.settings.corners;
     this.styleAppearance();
     this.startFeatures();

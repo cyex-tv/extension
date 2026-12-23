@@ -156,17 +156,19 @@ const ACTION = '.viewer-card :is(' + [
 /** Our own parts of a card's header, the same on both sites. */
 export const LAYER_CSS = `
 .cyextv-card-roles{display:flex;gap:3px;margin:2px 0;max-width:100%;overflow:hidden}
-.cyextv-card-roles .cyextv-cf-chip{font:600 11px/16px Inter,system-ui,sans-serif;background:#18181bd9;color:#efeff1;padding:0 4px;border:1px solid #ffffff38;border-radius:3px;white-space:nowrap}
+.cyextv-card-roles .cyextv-cf-chip{font:600 11px/16px Inter,system-ui,sans-serif;background:#18181bd9;color:#efeff1;padding:0 4px;border:1px solid #ffffff38;border-radius:var(--cx-r-c);white-space:nowrap}
 .cyextv-identity{display:flex;align-items:flex-start;flex-direction:column;max-width:100%}
 .cyextv-identity:empty{display:none}
-.cyextv-paint-hint{display:block;margin:2px 0;max-width:155px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:3px;background-size:cover;color:white;font:600 11px/19px Inter,system-ui,sans-serif;padding:0 6px;text-shadow:0 1px 3px #000;box-shadow:inset 0 0 0 20px #0005}
+.cyextv-paint-hint{display:block;margin:2px 0;max-width:155px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:var(--cx-r-c);background-size:cover;color:white;font:600 11px/19px Inter,system-ui,sans-serif;padding:0 6px;text-shadow:0 1px 3px #000;box-shadow:inset 0 0 0 20px #0005}
 .cyextv-tools svg.cyextv-seven-logo,.cyextv-pic-switch svg.cyextv-seven-logo{width:16px;height:13px;stroke:none;fill:currentColor}
-.cyextv-badge-tip{position:fixed;z-index:2147482999;background:#343436;border:1px solid #ffffff24;box-shadow:0 4px 14px #0005;box-sizing:border-box;width:max-content;max-width:min(260px,100vw - 8px);border-radius:3px;padding:7px 9px;color:#c5c5ca;pointer-events:none;text-align:left;font:12px/1.45 Inter,system-ui,sans-serif;overflow:hidden;overflow-wrap:anywhere}
-.cyextv-badge-tip strong{display:block;color:#efeff1;font-size:13px}
+.cyextv-badge-tip{position:fixed;z-index:2147482999;background:var(--cx-surface);border:1px solid var(--cx-border);box-shadow:var(--cx-lift);box-sizing:border-box;width:max-content;max-width:min(260px,100vw - 8px);border-radius:var(--cx-r-s);padding:7px 9px;color:var(--cx-muted);pointer-events:none;text-align:left;font:12px/1.45 Inter,system-ui,sans-serif;overflow:hidden;overflow-wrap:anywhere}
+.cyextv-badge-tip strong{display:block;color:var(--cx-text);font-size:13px}
 .cyextv-tools{position:absolute;right:8px;bottom:4px;display:flex;align-items:center;gap:1px;z-index:2}
-.cyextv-name-copy,.cyextv-tools :is(button,a),.cyextv-pic-switch{display:grid;place-items:center;width:20px;height:21px;padding:0;border:0;background:transparent;color:#efeff1;font:600 11px/1 sans-serif;cursor:pointer;border-radius:3px;text-decoration:none}
+.cyextv-name-copy,.cyextv-tools :is(button,a),.cyextv-pic-switch{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;background:transparent;color:#efeff1;font:600 11px/1 sans-serif;cursor:pointer;border-radius:var(--cx-r-c);text-decoration:none}
+.cyextv-name-copy{margin-block:-3px}
 .cyextv-tools :is(button,a):hover,.cyextv-pic-switch:hover{color:white;background:#ffffff30}
-.cyextv-tools :is(button,a):focus-visible,.cyextv-pic-switch:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.cyextv-tools :is(button,a):active,.cyextv-name-copy:active,.cyextv-pic-switch:active{opacity:.6}
+.cyextv-tools :is(button,a):focus-visible,.cyextv-name-copy:focus-visible,.cyextv-pic-switch:focus-visible{outline:2px solid currentColor;outline-offset:1px}
 .cyextv-pic-switch svg,.cyextv-name-copy svg,.cyextv-tools svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
 .cyextv-streamer-avatars :is(.cyextv-picture,.cyextv-pic-switch){display:none!important}
 `;

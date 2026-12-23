@@ -1,9 +1,10 @@
 // Shared bits of the page features (player, side bar, drops, streamer mode): finding the site's
 // page parts, one shared slow tick instead of an observer per feature, and the floating surfaces
-// (stats overlay, side bar preview, short notices) in their own shadow roots, in cyex tokens.
+// (stats overlay, side bar preview) in their own shadow roots, and the short notices.
 import type { Settings } from '../../settings';
 import { firstOf, type PagePart, type Site } from '../../sites/index';
-import { resolveTheme } from '../../ui/theme';
+import { siteLook } from '../../ui/site-tokens';
+import { siteToast } from '../../ui/site-toast';
 
 /** The first element of a page part, or null (the site has no such part, or it isn't drawn). */
 export function part(site: Site, doc: ParentNode, name: PagePart): Element | null {
@@ -64,11 +65,10 @@ export function onTick(doc: Document, fn: () => void): () => void {
   };
 }
 
-/** The cyex tokens for our floating surfaces (as the link preview card), dark and light. */
+/** The shared site properties under the names our floating surfaces use. */
 export const TOKENS = `
-:host { all: initial; --surface:#26272c; --elevated:#2e2f35; --border:#43454d; --text:#e8e8ea; --muted:#c5c6cc; --dim:#9fa1a9; --live:#3fb27f; --warn:#f0b35a;
+:host { all: initial; --surface:var(--cx-surface); --elevated:var(--cx-raised); --border:var(--cx-border); --text:var(--cx-text); --muted:var(--cx-muted); --dim:var(--cx-dim); --live:var(--cx-live); --warn:var(--cx-warn);
   --font:Inter,system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,'Cascadia Mono',monospace; }
-:host([data-theme='light']) { --surface:#fff; --elevated:#f4f4f6; --border:#c4c6cc; --text:#1b1c20; --muted:#3b3d44; --dim:#6b6d76; --live:#1d7a52; --warn:#8a5a00; }
 * { box-sizing: border-box; }
 `;
 
@@ -77,7 +77,7 @@ export function shadowHost(doc: Document, id: string, settings: Settings, css: s
   const host = doc.createElement('div');
   host.id = id;
   host.setAttribute('data-cyextv', '');
-  host.dataset.theme = resolveTheme(settings.theme, doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)').matches ?? false);
+  siteLook(doc, settings.theme);
   const root = host.attachShadow({ mode: 'open' });
   const style = doc.createElement('style');
   style.textContent = TOKENS + css;
@@ -94,29 +94,11 @@ export function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K,
 
 const NOTICE_ID = 'cyextv-notice';
 const NOTICE_MS = 2200;
-const NOTICE_CSS = `
-:host { position: fixed; top: 64px; left: 50%; translate: -50% 0; z-index: 2147483000; pointer-events: none; }
-.note { padding: 6px 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 3px;
-  box-shadow: 0 8px 24px rgba(0,0,0,.35); font: 600 13px/1.3 var(--font); animation: in .12s ease; }
-@keyframes in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .note { animation: none; } }
-`;
-const noticeTimers = new WeakMap<Document, ReturnType<typeof setTimeout>>();
 
-/** A short note at the top of the page (a keyboard shortcut's result), read out by screen readers. */
+/** A short note (a keyboard shortcut's result), read out by screen readers. */
 export function notice(doc: Document, settings: Settings, text: string): void {
-  doc.getElementById(NOTICE_ID)?.remove();
-  const { host, root } = shadowHost(doc, NOTICE_ID, settings, NOTICE_CSS);
-  const note = el(doc, 'div', 'note', text);
-  note.setAttribute('role', 'status');
-  root.append(note);
-  (doc.body ?? doc.documentElement).append(host);
-  const before = noticeTimers.get(doc);
-  if (before) clearTimeout(before);
-  noticeTimers.set(
-    doc,
-    setTimeout(() => host.remove(), NOTICE_MS),
-  );
+  siteLook(doc, settings.theme);
+  siteToast(doc, NOTICE_ID, text, { ms: NOTICE_MS });
 }
 
 /** A stylesheet of our own, by id, replaced when it is there already. */

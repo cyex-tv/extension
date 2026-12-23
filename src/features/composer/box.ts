@@ -4,6 +4,7 @@
 // `:flag_ch:` into the flag. Text goes through the site's own box (moderation/send.ts). One small
 // chip above the box's corner shows the count and the countdown; the cheer question is a card.
 import { ownNames } from '../highlights/match';
+import { count } from '../people/card-data';
 import { boxText, setBox, submit } from '../moderation/send';
 import type { Feature, FeatureContext } from '../types';
 
@@ -82,12 +83,14 @@ export function readNotice(text: string): { slow: number } | { timeout: number }
 const EXEMPT = new Set(['broadcaster', 'moderator', 'lead_moderator', 'vip', 'staff', 'admin', 'global_mod']);
 
 const CSS = `
-.cyextv-boxinfo{position:fixed;z-index:2147483000;pointer-events:none;padding:1px 6px;border-radius:3px;background:#1e1f23;color:#e8e8ea;border:1px solid #43454d;font:11px/1.5 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
-.cyextv-boxinfo[data-over]{border-color:#e5484d;color:#ff9a9d}
-.cyextv-cheer-ask{position:fixed;z-index:2147483000;display:grid;gap:8px;max-width:min(320px,calc(100vw - 16px));padding:10px 12px;border-radius:3px;background:#1e1f23;color:#e8e8ea;border:1px solid #43454d;box-shadow:0 8px 24px rgba(0,0,0,.45);font:13px/1.45 Inter,system-ui,sans-serif}
+.cyextv-boxinfo{position:fixed;z-index:2147483000;pointer-events:none;padding:1px 6px;border-radius:var(--cx-r-c);background:var(--cx-surface);color:var(--cx-text);border:1px solid var(--cx-border);font:11px/1.5 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cyextv-boxinfo[data-over]{border-color:var(--cx-danger);color:var(--cx-danger)}
+.cyextv-cheer-ask{position:fixed;z-index:2147483000;display:grid;gap:8px;max-width:min(320px,calc(100vw - 16px));padding:10px 12px;border-radius:var(--cx-r-s);background:var(--cx-surface);color:var(--cx-text);border:1px solid var(--cx-border);box-shadow:var(--cx-lift);font:13px/1.45 Inter,system-ui,sans-serif}
 .cyextv-cheer-ask div{display:flex;gap:6px}
-.cyextv-cheer-ask button{font:inherit;color:inherit;background:transparent;border:1px solid #43454d;border-radius:3px;padding:3px 10px;cursor:pointer}
-.cyextv-cheer-ask button.cyextv-cheer-yes{background:var(--color-text-base,#efeff1);border-color:var(--color-text-base,#efeff1);color:var(--color-background-base,#0e0e10)}
+.cyextv-cheer-ask button{font:inherit;color:inherit;background:transparent;border:1px solid var(--cx-border);border-radius:var(--cx-r-c);min-height:28px;padding:3px 10px;cursor:pointer}
+.cyextv-cheer-ask button:hover{background:var(--cx-over)}
+.cyextv-cheer-ask button.cyextv-cheer-yes{background:var(--cx-text);border-color:var(--cx-text);color:var(--cx-surface)}
+.cyextv-cheer-ask button:active{opacity:.6}
 .cyextv-cheer-ask button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 `;
 
@@ -218,7 +221,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     card.setAttribute('role', 'alertdialog');
     card.setAttribute('aria-label', `Send ${bits} Bits?`);
     const q = c.doc.createElement('span');
-    q.textContent = `This cheers ${String(bits).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} Bits. Send it?`;
+    q.textContent = `This cheers ${count(bits)} Bits. Send it?`;
     const row = c.doc.createElement('div');
     const mk = (text: string, fn: () => void, cls = '') => {
       const b = c.doc.createElement('button');

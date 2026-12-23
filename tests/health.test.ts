@@ -217,7 +217,7 @@ describe('the panel', () => {
   it('follows the theme', () => {
     const p = make({ theme: 'light' });
     p.open();
-    expect(document.getElementById(PANEL_ID)!.dataset.theme).toBe('light');
+    expect(document.documentElement.dataset.cyextvTheme).toBe('light');
     p.close();
   });
 });
