@@ -4,6 +4,7 @@
 // the cross removes one (with the rest editable on the settings page, Writing → Quick replies).
 import { boxText } from '../moderation/send';
 import { svg } from '../moderation/style';
+import { orToast } from '../../ui/not-saved';
 import { iconButtonCss } from '../../ui/site-tokens';
 import type { Feature, FeatureContext } from '../types';
 import { insertAtCaret, restoreCaret, saveCaret, type Saved } from './editor';
@@ -106,7 +107,7 @@ export function quickReplies(lists: LocalLists = localLists): Feature {
       x.append(svg(doc, 'M18 6 6 18M6 6l12 12'));
       x.title = 'Remove';
       x.setAttribute('aria-label', `Remove “${text.slice(0, 40)}”`);
-      x.addEventListener('click', () => void lists.quickReplies.set(lists.quickReplies.list().filter((t) => t !== text)));
+      x.addEventListener('click', () => void orToast(doc, lists.quickReplies.set(lists.quickReplies.list().filter((t) => t !== text))));
       row.append(item, x);
       list.append(row);
     }
@@ -121,7 +122,7 @@ export function quickReplies(lists: LocalLists = localLists): Feature {
     save.textContent = 'Save this message';
     save.disabled = !current || items.length >= QUICK_MAX || items.includes(current.slice(0, QUICK_LENGTH));
     save.title = items.length >= QUICK_MAX ? `Up to ${QUICK_MAX} replies` : 'Keeps what the message box holds';
-    save.addEventListener('click', () => void lists.quickReplies.set([...lists.quickReplies.list(), current]));
+    save.addEventListener('click', () => void orToast(doc, lists.quickReplies.set([...lists.quickReplies.list(), current])));
     foot.append(save);
     panel.append(foot);
   };

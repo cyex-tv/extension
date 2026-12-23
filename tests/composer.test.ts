@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
 import { emoteMenu, MENU_EVENT } from '../src/features/composer';
+import { panelBox, spanOf } from '../src/features/composer/menu';
 import { INSERT_EVENT, readInsert } from '../src/features/composer/insert-event';
 import { insertion, MAX_CHATTERS, tabComplete } from '../src/features/composer/tab';
 import { complete, fold, rank, search, type Cand } from '../src/features/composer/rank';
@@ -498,12 +499,12 @@ describe('emote menu', () => {
   let f: Feature;
   const panel = () => document.querySelector('.cyextv-em') as HTMLElement | null;
   const cellEls = () => [...document.querySelectorAll<HTMLElement>('.cyextv-em-cell')];
-  const cellNames = () => cellEls().map((c) => c.title);
+  const cellNames = () => cellEls().map((c) => c.getAttribute('aria-label'));
   const tabEls = () => [...document.querySelectorAll<HTMLElement>('.cyextv-em-tab')];
   const titles = () => [...document.querySelectorAll('.cyextv-em-title')].map((t) => t.textContent);
   const flush = () => new Promise((r) => setTimeout(r, 0));
   const toggle = (detail?: { open?: boolean }) => document.dispatchEvent(new CustomEvent(MENU_EVENT, { detail }));
-  const cell = (name: string) => cellEls().find((c) => c.title === name)!;
+  const cell = (name: string) => cellEls().find((c) => c.getAttribute('aria-label') === name)!;
   const searchFor = (q: string) => {
     const box = document.querySelector<HTMLInputElement>('.cyextv-em-search')!;
     box.value = q;
@@ -600,7 +601,7 @@ describe('emote menu', () => {
     f.start!(context(twitch, {}, { ...DEFAULTS, animations: 'off' }));
     toggle();
     tabEls()[1]!.click();
-    const img = document.querySelector<HTMLImageElement>('.cyextv-em-cell[title="Kappa"] img')!;
+    const img = document.querySelector<HTMLImageElement>('.cyextv-em-cell[aria-label="Kappa"] img')!;
     expect(img.src).toContain('still.webp');
     expect(img.loading).toBe('lazy');
   });
@@ -679,6 +680,119 @@ describe('emote menu', () => {
     expect(document.querySelector('.cyextv-em-empty')!.textContent).toContain('Right-click');
   });
 
+  const picked = () => document.querySelector('.cyextv-em-tab[aria-selected="true"]')?.textContent ?? null;
+  const many = (provider: ProviderId, scope: 'channel' | 'global', n: number): EmoteSet => ({ provider, scope, emotes: Array.from({ length: n }, (_, i) => emote(`${provider}${scope}${i}`, provider)) });
+
+  it('opens where the channel has the most emotes, not on the first provider', () => {
+    f.start!(context(twitch, { index: makeIndex([many('cyextv', 'global', 9), many('bttv', 'channel', 2), many('7tv', 'channel', 5)]) }));
+    toggle();
+    expect(picked()).toBe('7TV');
+  });
+
+  it('opens on the tab or the emotes saved, but only when they have something to show here', async () => {
+    const index = makeIndex([many('bttv', 'channel', 2), many('7tv', 'channel', 5)]);
+    const openWith = async (data: Record<string, unknown>) => {
+      f.stop!();
+      f = emoteMenu();
+      f.start!(context(twitch, { index, local: fakeArea(data).area }));
+      toggle();
+      await flush();
+      return picked();
+    };
+    expect(await openWith({ emoteMenuTab: 'bttv' })).toBe('BTTV');
+    expect(await openWith({ emoteMenuTab: 'ffz' })).toBe('7TV');
+    expect(await openWith({ emoteMenuTab: 'fav' })).toBe('7TV');
+    expect(await openWith({ emoteFavorites: ['ffz:gone'] })).toBe('7TV');
+    expect(await openWith({ emoteFavorites: ['bttv:bttv-bttvchannel0'] })).toBe('★');
+    expect(await openWith({ emoteUsage: { 'bttv:bttv-bttvchannel0': 2 } })).toBe('★');
+  });
+
+  it('shows no tab as picked while searching, and a tab picked then ends the search', () => {
+    f.start!(context(twitch));
+    toggle();
+    const box = searchFor('kappa');
+    expect(picked()).toBeNull();
+    // Still one Tab stop.
+    expect(tabEls().filter((t) => t.tabIndex === 0)).toHaveLength(1);
+    searchFor('');
+    expect(picked()).toBe('7TV');
+    searchFor('kappa');
+    tabEls()[2]!.click();
+    expect(box.value).toBe('');
+    expect(picked()).toBe('BTTV');
+    expect(titles()).toEqual(['Global']);
+  });
+
+  it('shows the emote pointed at or focused, with its set and provider, in one fixed place', () => {
+    vi.useFakeTimers();
+    try {
+      f.start!(context(twitch));
+      toggle();
+      const view = document.querySelector<HTMLElement>('.cyextv-em-view')!;
+      const text = () => [view.querySelector('.cyextv-em-name')!.textContent, view.querySelector('.cyextv-em-from')!.textContent];
+      expect(view.hasAttribute('data-empty')).toBe(true);
+      expect(text()[1]).toContain('Right-click');
+      cell('catJAM').querySelector('img')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      expect(view.hasAttribute('data-empty')).toBe(false);
+      expect(text()).toEqual(['catJAM', 'Channel · 7TV']);
+      expect(view.querySelector('img')!.src).toContain('/catJAM/');
+      cell('peepoHappy').focus();
+      expect(text()[0]).toBe('peepoHappy');
+      // No second name from the browser over the preview.
+      expect(cellEls().every((c) => !c.title)).toBe(true);
+      // The space is the panel's own, whatever it holds.
+      const css = document.getElementById('cyextv-emoteMenu')!.textContent!;
+      expect(css).toMatch(/\.cyextv-em-view\{flex:none;[^}]*height:72px/);
+      // A search shows what Enter puts in.
+      searchFor('monka');
+      expect(text()).toEqual(['monkaS', 'Global · BetterTTV']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives a wide emote more columns, up to four', () => {
+    const at = (width: number, height = 32) => spanOf([{ scale: 1, url: '', width, height }]);
+    expect([at(32), at(40), at(64), at(96), at(400), at(20), at(0)]).toEqual([1, 1, 2, 3, 4, 1, 1]);
+    expect(spanOf(undefined)).toBe(1);
+    const wide = emote('Wide', '7tv', { images: [{ scale: 1, url: 'https://cdn.7tv.app/w/1x.webp', width: 96, height: 32 }] });
+    f.start!(context(twitch, { index: makeIndex([{ provider: '7tv', scope: 'channel', emotes: [wide, emote('Square')] }]) }));
+    toggle();
+    expect(cell('Wide').style.gridColumn).toContain('span 3');
+    expect(cell('Square').style.gridColumn).toBe('');
+  });
+
+  it('sits on the edges of the message box and inside the window', () => {
+    const view = { width: 1920, height: 1080 };
+    expect(panelBox({ left: 1589, right: 1912, top: 936 }, view)).toEqual({ left: 1589, top: 470, width: 323, height: 460 });
+    // A popout chat as wide as a screen, one narrower than the panel, and one with little room.
+    expect(panelBox({ left: 8, right: 1912, top: 936 }, view)).toMatchObject({ left: 1492, width: 420 });
+    expect(panelBox({ left: 8, right: 252, top: 600 }, { width: 260, height: 700 })).toMatchObject({ left: 8, width: 244 });
+    expect(panelBox({ left: 8, right: 332, top: 330 }, { width: 340, height: 420 })).toMatchObject({ top: 8, height: 316 });
+    expect(panelBox({ left: 8, right: 332, top: 120 }, { width: 340, height: 200 })).toMatchObject({ top: 8, height: 184 });
+    expect(panelBox(null, view)).toMatchObject({ width: 280, left: 1632 });
+  });
+
+  it('moves along when the window changes, and stops listening once closed', () => {
+    f.start!(context(twitch));
+    const input = twitch.chatInput(document)!;
+    let right = 900;
+    let box: Element = input;
+    const btn = document.querySelector('.cyextv-em-btn')!;
+    while (!box.contains(btn)) box = box.parentElement!;
+    box.getBoundingClientRect = () => ({ left: right - 324, right, top: 700, width: 324 }) as DOMRect;
+    toggle();
+    const p = panel()!;
+    expect(p.style.left).toBe('576px');
+    right = 700;
+    window.dispatchEvent(new Event('resize'));
+    expect(p.style.left).toBe('376px');
+    toggle();
+    right = 600;
+    window.dispatchEvent(new Event('resize'));
+    expect(p.style.left).toBe('376px');
+  });
+
   it('moves in the grid with arrows and closes on Escape', () => {
     f.start!(context(twitch));
     const { input } = type(twitch, '');
@@ -742,6 +856,31 @@ describe('emote menu', () => {
     expect(document.activeElement).not.toBe(input);
     press(document.activeElement!, 'Escape');
     expect(document.activeElement).toBe(input);
+  });
+
+  it('gives focus to its button on Escape when nothing, or something else on the page, had it', () => {
+    f.start!(context(twitch));
+    const btn = document.querySelector<HTMLButtonElement>('.cyextv-em-btn')!;
+    const link = document.body.appendChild(document.createElement('button'));
+    // The mouse leaves focus where it was (the button's mousedown is ours).
+    for (const before of [() => (document.activeElement as HTMLElement).blur(), () => link.focus()]) {
+      before();
+      btn.click();
+      press(document.activeElement!, 'Escape');
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(btn);
+    }
+    // Opened with the shortcut, and what had focus is gone.
+    link.focus();
+    toggle();
+    link.remove();
+    press(document.activeElement!, 'Escape');
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('marks the picked tab with the system colors in forced colors', () => {
+    f.start!(context(twitch));
+    expect(document.getElementById('cyextv-emoteMenu')!.textContent).toMatch(/@media \(forced-colors:active\)\{\.cyextv-em-tab\[aria-selected="true"\]\{forced-color-adjust:none;background:Highlight;color:HighlightText\}/);
   });
 
   it('inserts the focused emote on click via keyboard activation target', () => {

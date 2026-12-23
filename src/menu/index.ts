@@ -7,9 +7,11 @@ import { ext } from '../ext';
 import { channelKey } from '../popup/model';
 import type { Theme } from '../settings';
 import popupCss from '../popup/popup.css?raw';
+import { siteTheme } from '../ui/site-tokens';
 import { resolveTheme } from '../ui/theme';
+import { send } from '../content/storage';
 import { HAS_PERMISSION_MESSAGE, RELEASE_UNUSED_MESSAGE } from '../permissions';
-import { OPEN_PAGE_MESSAGE } from './button';
+import { BUTTON_ID, OPEN_PAGE_MESSAGE, focusQuietly } from './button';
 import menuCss from './menu.css?raw';
 import { Menu } from './view';
 import { parseOthers } from './compat';
@@ -46,9 +48,17 @@ let current: Open | null = null;
 let built: Promise<Open> | null = null;
 let theme: Theme = 'system';
 
+/** The site this page is on, or null on the extension's own pages. */
+function siteOf(doc: Document): 'twitch' | 'kick' | null {
+  const m = /(?:^|\.)(twitch\.tv|kick\.com)$/.exec(doc.location?.hostname ?? '');
+  return m ? (m[1] === 'kick.com' ? 'kick' : 'twitch') : null;
+}
+
+/** On "system" the menu matches the site it lies over, like the cards and the emote menu; on our own pages it follows the OS. */
 function applyTheme(o: Pick<Open, 'cx'>, doc: Document) {
   const light = doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)').matches ?? false;
-  o.cx.dataset.theme = resolveTheme(theme, light);
+  const site = siteOf(doc);
+  o.cx.dataset.theme = site ? siteTheme(theme, site, light, doc.documentElement) : resolveTheme(theme, light);
 }
 
 /** Every focusable part of the dialog that is drawn (a collapsed rail's labels aren't). */
@@ -85,15 +95,13 @@ async function build(doc: Document): Promise<Open> {
     version: ext().runtime.getManifest().version,
     channel: () => channelKey(doc.location?.href),
     others: () => parseOthers(doc.documentElement.dataset.cyextvOthers),
-    openPage: (page) => void ext().runtime.sendMessage({ type: OPEN_PAGE_MESSAGE, page }).catch(() => {}),
+    openPage: (page) => void send({ type: OPEN_PAGE_MESSAGE, page }).catch(() => {}),
     hasPermission: (key, next, ask) =>
-      ext()
-        .runtime.sendMessage({ type: HAS_PERMISSION_MESSAGE, key, settings: next, ask })
-        .then((r) => {
-          const token = (r as { token?: unknown } | null)?.token;
-          return typeof token === 'string' ? { token } : r === true;
-        }, () => false),
-    releaseUnused: () => void ext().runtime.sendMessage({ type: RELEASE_UNUSED_MESSAGE }).catch(() => {}),
+      send({ type: HAS_PERMISSION_MESSAGE, key, settings: next, ask }).then((r) => {
+        const token = (r as { token?: unknown } | null)?.token;
+        return typeof token === 'string' ? { token } : r === true;
+      }, () => false),
+    releaseUnused: () => void send({ type: RELEASE_UNUSED_MESSAGE }).catch(() => {}),
     close: () => closeMenu(),
     onTheme: (t, corners) => {
       cx.dataset.corners = corners;
@@ -143,6 +151,8 @@ async function build(doc: Document): Promise<Open> {
   });
 
   doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)').addEventListener?.('change', () => applyTheme({ cx }, doc));
+  // Twitch says its theme in a class on <html>.
+  if (siteOf(doc)) new MutationObserver(() => applyTheme({ cx }, doc)).observe(doc.documentElement, { attributes: true, attributeFilter: ['class'] });
   ext().storage.onChanged.addListener((changes, area) => menu.storageChanged(changes, area));
   await menu.start();
   return { host, root, cx, dialog, menu, opener: null };
@@ -182,7 +192,10 @@ export function closeMenu(): void {
   current = null;
   o.host.remove();
   const back = o.opener;
-  if (back?.isConnected) back.focus();
+  if (!back?.isConnected) return;
+  const root = back.getRootNode();
+  if (root instanceof ShadowRoot && root.host.id === BUTTON_ID) focusQuietly(back);
+  else back.focus();
 }
 
 /** For the tests: forget the built dialog. */

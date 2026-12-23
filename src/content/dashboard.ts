@@ -1,5 +1,5 @@
-import { ext } from '../ext';
 import { USAGE } from '../usage';
+import { send } from './storage';
 
 // Loaded on cyex.tv for client-side navigation. Only the settings dashboard may ask.
 window.addEventListener('message', (event) => {
@@ -8,6 +8,6 @@ window.addEventListener('message', (event) => {
       !/^\/me\/settings\/dashboard\/?$/.test(location.pathname) || m?.type !== USAGE ||
       !['read', 'start', 'pause', 'clear'].includes(m.action) || !event.ports[0]) return;
   const port = event.ports[0];
-  void ext().runtime.sendMessage({ type: USAGE, channel: m.channel, action: m.action })
+  void send({ type: USAGE, channel: m.channel, action: m.action })
     .then((book) => port.postMessage(book)).catch(() => port.postMessage(null));
 });

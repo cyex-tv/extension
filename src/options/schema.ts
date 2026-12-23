@@ -787,7 +787,7 @@ export const CATEGORIES: Category[] = [
                 kind: 'choice',
                 key: 'theme',
                 label: 'Theme',
-                hint: 'Applies to this menu, the popup and setup.',
+                hint: 'Applies to everything the extension draws. System follows the site on Twitch and Kick, and your device elsewhere.',
                 options: [
                   ['dark', 'Dark'],
                   ['light', 'Light'],

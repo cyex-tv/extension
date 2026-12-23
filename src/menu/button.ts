@@ -47,9 +47,23 @@ button:active { background: var(--active); }
 button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 svg { width: 20px; height: 20px; display: block; }
 .tip { position: absolute; left: 50%; translate: -50% 0; z-index: 10; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; }
-button:hover + .tip, button:focus-visible + .tip { opacity: 1; visibility: visible; transition: opacity .12s .15s, visibility 0s .15s; }
+button:hover + .tip, button:focus-visible:not([data-quiet]) + .tip { opacity: 1; visibility: visible; transition: opacity .12s .15s, visibility 0s .15s; }
 @media (prefers-reduced-motion: reduce) { button:hover + .tip, button:focus-visible + .tip { transition: none; } }
 `;
+
+/** Focus given back by us (the menu closed), not by the Tab key: the ring shows, the tooltip stays away until focus moves on. */
+export function focusQuietly(button: HTMLElement): void {
+  button.dataset.quiet = '';
+  button.focus();
+  const root = button.getRootNode() as Document | ShadowRoot;
+  const left = () => {
+    // The window losing focus isn't focus moving on: it comes back to the button by itself.
+    if (root.activeElement === button) return;
+    delete button.dataset.quiet;
+    button.removeEventListener('blur', left);
+  };
+  button.addEventListener('blur', left);
+}
 
 /** The button (its shadow host), ready to put into the bar. */
 export function menuButton(doc: Document, platform: Site['platform'], onpress: (button: HTMLElement) => void): HTMLElement {

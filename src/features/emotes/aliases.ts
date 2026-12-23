@@ -3,6 +3,7 @@
 // settings page. The alias shows in the emote's tooltip, and Tab and the suggestions find the
 // emote by it; what goes into your message is still the real name, so everyone sees the emote.
 import { EMOTE_CLASS } from '../../chat/render';
+import { orToast } from '../../ui/not-saved';
 import { ALIAS_LENGTH, type EmoteAlias, type LocalLists, localLists } from '../composer/lists';
 import type { Feature, FeatureContext } from '../types';
 
@@ -14,10 +15,10 @@ export function aliasTitle(title: string, alias: string): string {
 }
 
 /** Saves (or with an empty alias, removes) your alias for an emote. */
-export async function setAlias(lists: LocalLists, emote: Omit<EmoteAlias, 'alias'>, alias: string): Promise<void> {
+export async function setAlias(lists: LocalLists, emote: Omit<EmoteAlias, 'alias'>, alias: string, doc: Document = document): Promise<void> {
   const clean = alias.replace(/\s+/g, '').slice(0, ALIAS_LENGTH);
   const rest = lists.aliases.list().filter((a) => !(a.provider === emote.provider && a.id === emote.id));
-  await lists.aliases.set(clean && clean !== emote.name ? [...rest, { ...emote, alias: clean }] : rest);
+  await orToast(doc, lists.aliases.set(clean && clean !== emote.name ? [...rest, { ...emote, alias: clean }] : rest));
 }
 
 export function emoteAliases(lists: LocalLists = localLists): Feature {

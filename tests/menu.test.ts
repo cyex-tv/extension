@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { BUTTON_ID, BUTTON_LABEL, HYDRATE_MAX_MS, HYDRATE_MS, RECHECK_MS, buttonOf, menuButton, startMenuButton } from '../src/menu/button';
 import { closeMenu, isOpen, MENU_ID, openMenu, resetMenuForTests, shadowCss } from '../src/menu/index';
 import { Menu, pickInView } from '../src/menu/view';
+import { NOT_SAVED } from '../src/ui/not-saved';
 import { STORAGE_KEY, merge } from '../src/settings';
 import { kick } from '../src/sites/kick';
 import { twitch } from '../src/sites/twitch';
@@ -292,6 +293,54 @@ describe('the dialog', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('gives focus back to the button in the bar without its tooltip, until focus moves on', async () => {
+    stubChrome();
+    const host = menuButton(document, 'twitch', () => {});
+    document.body.append(host);
+    const b = buttonOf(host)!;
+    expect(host.shadowRoot!.querySelector('style')!.textContent).toContain('button:focus-visible:not([data-quiet]) + .tip');
+    await openMenu({ opener: b });
+    closeMenu();
+    expect(host.shadowRoot!.activeElement).toBe(b);
+    expect('quiet' in b.dataset).toBe(true);
+    // The window loses focus and gets it back: still quiet.
+    b.dispatchEvent(new FocusEvent('blur'));
+    expect('quiet' in b.dataset).toBe(true);
+    opener.focus();
+    expect('quiet' in b.dataset).toBe(false);
+    // Tab comes back to it: the tooltip may show.
+    b.focus();
+    expect('quiet' in b.dataset).toBe(false);
+  });
+
+  it('answers quietly in a tab left open over an update', async () => {
+    stubChrome();
+    await openMenu({ opener });
+    const lost = () => { throw new Error('Extension context invalidated.'); };
+    (chrome as unknown as { runtime: { sendMessage: unknown } }).runtime.sendMessage = lost;
+    const thrown = vi.fn();
+    window.addEventListener('error', thrown);
+    onTestFinished(() => window.removeEventListener('error', thrown));
+    [...shadow().querySelectorAll<HTMLButtonElement>('#page button')].find((b) => b.textContent === 'Run setup again')!.click();
+    await flush();
+    expect(thrown).not.toHaveBeenCalled();
+  });
+
+  it('says so in one line when something kept on this device could not be saved', async () => {
+    const local: Data = { quickReplies: ['hello'] };
+    stubChrome({}, local);
+    await openMenu({ opener });
+    const box = shadow().querySelector<HTMLInputElement>('#search')!;
+    box.value = 'quick replies';
+    box.dispatchEvent(new Event('input'));
+    const reply = shadow().querySelector<HTMLInputElement>('[aria-label="Quick reply 1"]')!;
+    chrome!.storage.local.set = async () => { throw new Error('full'); };
+    reply.value = 'changed';
+    reply.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(shadow().querySelector('#toast')!.textContent).toBe(NOT_SAVED));
+    expect(shadow().querySelector<HTMLInputElement>('[aria-label="Quick reply 1"]')!.value).toBe('hello');
+  });
+
   it('Escape in a search with text clears it first', async () => {
     stubChrome();
     await openMenu({ opener });
@@ -379,6 +428,67 @@ describe('the dialog', () => {
     expect([...shadow().querySelectorAll('#page .sub-head h2')].map((h) => h.textContent)).toEqual(['Notifications', 'Twitch', 'Kick', 'Streamer mode']);
     expect(shadow().querySelectorAll('#page .switch').length).toBeGreaterThan(3);
     closeMenu();
+  });
+});
+
+describe('the rail', () => {
+  const css = (globalThis as unknown as { process: { getBuiltinModule(id: 'node:fs'): { readFileSync(path: string, encoding: 'utf8'): string } } }).process.getBuiltinModule('node:fs').readFileSync('src/menu/menu.css', 'utf8');
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function inWindow(start: 'wide' | 'narrow') {
+    stubChrome();
+    let narrow = start === 'narrow';
+    const heard: ((e: { matches: boolean }) => void)[] = [];
+    vi.stubGlobal('matchMedia', (q: string) => ({ get matches() { return q.includes('640') && narrow; }, addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => q.includes('640') && heard.push(fn) }));
+    document.body.replaceChildren();
+    const menu = new Menu({ doc: document, root: document, mode: 'page', storage: chrome!.storage, version: '0.1.0', channel: () => null, openPage: () => {}, onTheme: () => {} });
+    document.body.append(menu.element);
+    await menu.start();
+    return {
+      menu,
+      collapsed: () => menu.element.hasAttribute('data-collapsed'),
+      press: () => menu.element.querySelector<HTMLButtonElement>('.collapse')!.click(),
+      size: (to: 'wide' | 'narrow') => { narrow = to === 'narrow'; heard.forEach((fn) => fn({ matches: narrow })); },
+    };
+  }
+
+  it('comes back when a narrow window gets wide again', async () => {
+    const w = await inWindow('wide');
+    expect(w.collapsed()).toBe(false);
+    w.size('narrow');
+    expect(w.collapsed()).toBe(true);
+    // Opened over the content and shut again: that is no choice for a wide window.
+    w.press();
+    w.press();
+    w.size('wide');
+    expect(w.collapsed()).toBe(false);
+    expect((await inWindow('narrow')).collapsed()).toBe(true);
+  });
+
+  it('stays collapsed when it was collapsed by hand', async () => {
+    const w = await inWindow('wide');
+    w.press();
+    w.size('narrow');
+    w.press();
+    w.size('wide');
+    expect(w.collapsed()).toBe(true);
+  });
+
+  it('keeps focus in the rail when the search button makes way for the search', async () => {
+    const w = await inWindow('narrow');
+    w.menu.element.querySelector<HTMLButtonElement>('.search-btn')!.focus();
+    w.size('wide');
+    expect(document.activeElement).toBe(w.menu.search);
+  });
+
+  it('has a place for its scroll bar beside the items, not in them', () => {
+    expect(css).toMatch(/\.rail-nav \{ padding-right: 0; scrollbar-gutter: stable; scrollbar-width: auto;/);
+    expect(css).toContain('.rail-nav::-webkit-scrollbar { width: 4px; }');
+  });
+
+  it('draws no focus ring around a title, and puts a button below its text when there is no room', () => {
+    expect(css).toContain('.view-head h1:focus { outline: none; }');
+    expect(css.slice(css.indexOf('@media (max-width: 640px)'))).toContain('.row.static > .text:has(+ .btn) { flex-basis: 160px; }');
   });
 });
 

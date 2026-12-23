@@ -2,6 +2,7 @@ import { arrangeCard, cardBody } from './card-layout';
 // Nickname and note fields on the site's user card. Drawn once per person shown, so typing is
 // never interrupted by chat; saved when a field loses focus, on Enter (in the nickname) or on Esc.
 import { watchCard } from './card-watch';
+import { orToast } from '../../ui/not-saved';
 import type { Feature, FeatureContext } from '../types';
 import { NICK_MAX, NOTE_MAX, type NotePlatform, type NotesStore, notes } from './notes';
 
@@ -80,7 +81,7 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
   let typed = false;
   const save = () => {
     typed = false;
-    void store.set(platform, login, { nick: nick.value, note: note.value, color: colorValue() });
+    void orToast(doc, store.set(platform, login, { nick: nick.value, note: note.value, color: colorValue() }));
   };
   // The site's own keys (chat shortcuts) stay out of the fields, except Esc, which closes the
   // card as it does anywhere else on it. Saved first: a card that goes away may never fire `change`.
