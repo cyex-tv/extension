@@ -13,7 +13,7 @@ import { DEFAULT_ORDER } from '../src/providers';
 import { DEFAULTS, HISTORY_MAX, type Settings, compact, hiddenInRule, merge, personRule } from '../src/settings';
 import type { Site } from '../src/sites/index';
 import { chatPause, holdChat, pausedText } from '../src/features/scroll/pause';
-import { RECENT_URL, loadHistory, trim } from '../src/features/history/index';
+import { NOT_NOW_KEY, RECENT_URL, history, loadHistory, trim } from '../src/features/history/index';
 import { compileIgnores, compilePattern, compileRules } from '../src/features/highlights/match';
 import { fold, foldMap } from '../src/features/highlights/lookalike';
 import { WhenSense, holds, readWhen } from '../src/features/highlights/when';
@@ -475,6 +475,40 @@ describe('history cap and messages kept', () => {
     // Without gap filling: what the service has.
     const only = await loadHistory(fetch, 'chan', 1000, false, 3_000_000);
     expect(only.lines).toHaveLength(800);
+  });
+
+  it('offers recent history once: "Not now" is kept on this device, without moving chat', async () => {
+    const data: Record<string, unknown> = {};
+    const fetch = vi.fn(async () => { throw new Error('no_permission'); });
+    const open = vi.fn();
+    const start = async () => {
+      document.body.innerHTML = LIST;
+      const f = history();
+      f.start!(fctx(DEFAULTS, twitch, { fetch, local: memory(data), openUsercardSettings: open }));
+      await vi.waitFor(() => expect(document.querySelector('.cyextv-history')).not.toBeNull());
+      return { f, block: document.querySelector<HTMLElement>('.cyextv-history')! };
+    };
+    const first = await start();
+    expect(first.block.hidden).toBe(false);
+    const [allow, later] = [...first.block.querySelectorAll('button')];
+    expect(allow!.textContent).toBe('Allow recent chat history');
+    allow!.click();
+    expect(open).toHaveBeenCalledWith('history.enabled');
+    later!.click();
+    // Its room stays while this chat is open.
+    expect(first.block.isConnected && !first.block.hidden).toBe(true);
+    expect(first.block.style.visibility).toBe('hidden');
+    expect(data[NOT_NOW_KEY]).toBe(true);
+    first.f.stop!();
+    await Promise.resolve();
+    const next = await start();
+    expect(next.block.hidden).toBe(true);
+    // The hidden block stands for this chat: the service isn't asked again on every look.
+    const asked = fetch.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(fetch.mock.calls.length).toBe(asked);
+    next.f.stop!();
+    await Promise.resolve();
   });
 
   it('the History block gives up its oldest lines first', () => {
