@@ -5,7 +5,8 @@ import type { Feature, FeatureContext } from '../types';
 const ATTR = 'data-cyextv-lastread';
 /** The marked line. */
 const handover = new Handover<Element | null>();
-const CSS = `[${ATTR}]{background:color-mix(in srgb,#ff6b6b 14%,transparent)}`;
+// Neutral, so it doesn't read as a mention or a warning; four times as strong as alternating lines.
+const CSS = `[${ATTR}]{background:color-mix(in srgb,currentColor 16%,transparent)}`;
 
 export function lastRead(): Feature {
   let ctx: FeatureContext | null = null;

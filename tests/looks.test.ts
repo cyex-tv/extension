@@ -288,6 +288,13 @@ describe('lastRead', () => {
     setHidden(true);
     expect(document.querySelector('[data-cyextv-lastread]')).toBeNull();
   });
+  it('is a neutral fill, clearly stronger than the alternating lines', () => {
+    const f = lastRead();
+    f.start!(ctxFor(twitch, {}));
+    const share = /\[data-cyextv-lastread\]\{background:color-mix\(in srgb,currentColor (\d+)%,transparent\)\}/.exec(document.getElementById('cyextv-lastRead')!.textContent!);
+    expect(Number(share?.[1])).toBeGreaterThanOrEqual(12);
+    f.stop!();
+  });
   it('reacts to window blur on kick; empty chat is fine', () => {
     document.body.innerHTML = kickList();
     const f = lastRead();

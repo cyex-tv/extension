@@ -342,6 +342,36 @@ describe('the user card', () => {
     } finally { create.mockRestore(); }
   });
 
+  it('keeps a place for every detail on its way, and offers the lookup only once one is known to be missing', async () => {
+    running = cardFacts({ lists: lists() });
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1)) + `<div class="viewer-card"><div class="viewer-card-header__banner">
+      <div class="viewer-card-header__display-name"><h4><a href="/nora">Nora</a></h4></div></div></div>`;
+    const link = document.querySelector('.viewer-card-header__display-name a')!;
+    const answer = (more: object) => link.dispatchEvent(new CustomEvent('cyextv-profile-answer', { detail: JSON.stringify({ login: 'nora', id: '701', roles: {}, ...more }) }));
+    const open = vi.fn();
+    running.start!(ctx(with_({}), { openUsercardSettings: open }));
+    await tick(2);
+    const root = document.querySelector('[data-cyextv-cardfacts]')!;
+    const keys = () => [...root.querySelectorAll('.cyextv-cf-key')].map((k) => k.textContent);
+    const all = ['User ID', 'Chat color', 'Created', 'Followers', 'Last live'];
+    expect(keys()).toEqual(all);
+    expect(root.textContent).toContain('Created…Followers…Last live…');
+    expect(root.textContent).not.toContain('Enable account details');
+    const parts = root.childElementCount;
+    answer({ createdAt: '2020-04-02T12:00:00Z' });
+    await tick(2);
+    expect(keys()).toEqual(all);
+    expect(root.childElementCount).toBe(parts);
+    expect(root.textContent).toContain('Created2020/04/02');
+    expect(root.textContent).toContain('Last liveNo recent stream found');
+    // Followers is the one missing: the offer stands in its place.
+    const offers = [...root.querySelectorAll('button')].filter((b) => b.textContent === 'Enable account details');
+    expect(offers).toHaveLength(1);
+    expect(offers[0]!.parentElement!.previousElementSibling!.textContent).toBe('Followers');
+    offers[0]!.click();
+    expect(open).toHaveBeenCalledWith('card.ivr');
+  });
+
   it('shows what the page knows without asking anyone, when lookups are off', async () => {
     const fetch = fetchFor();
     running = cardFacts({ lists: lists() });

@@ -13,7 +13,7 @@ import { DEFAULT_ORDER } from '../src/providers';
 import { DEFAULTS, HISTORY_MAX, type Settings, compact, hiddenInRule, merge, personRule } from '../src/settings';
 import type { Site } from '../src/sites/index';
 import { chatPause, holdChat, pausedText } from '../src/features/scroll/pause';
-import { RECENT_URL, loadHistory, trim } from '../src/features/history/index';
+import { NOT_NOW_KEY, RECENT_URL, history, loadHistory, trim } from '../src/features/history/index';
 import { compileIgnores, compilePattern, compileRules } from '../src/features/highlights/match';
 import { fold, foldMap } from '../src/features/highlights/lookalike';
 import { WhenSense, holds, readWhen } from '../src/features/highlights/when';
@@ -201,6 +201,83 @@ describe('pause chat', () => {
     expect(document.querySelector('.cyextv-paused')).toBeNull();
     expect(top).toBe(500);
     f.stop!();
+  });
+
+  /** Twitch's list: keeps `max` lines, scrolls to the newest unless paused, pauses on a wheel turn off the bottom. */
+  const fakeTwitch = (f: Feature, max: number, canPause = true) => {
+    const list = chatList() as HTMLElement;
+    const paused = 'chat-scrollable-area__message-container--paused';
+    const state = { asks: 0, held: false, unread: 0 };
+    const viewport = document.createElement('div');
+    viewport.className = 'chat-list--default';
+    document.body.append(viewport);
+    viewport.append(box);
+    viewport.insertAdjacentHTML('beforeend', '<div class="chat-paused-footer"><button>Chat paused due to scroll</button></div>');
+    document.querySelector<HTMLElement>('.chat-paused-footer button')!.onclick = () => { state.held = false; list.classList.remove(paused); };
+    // 25px a line, in a 500px view.
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => list.childElementCount * 25 });
+    Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => void (top = Math.max(0, Math.min(list.childElementCount * 25 - 500, v))) });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const at = this.parentElement === list ? [...list.children].indexOf(this) * 25 - top : 0;
+      return new DOMRect(0, at, 300, this.parentElement === list ? 25 : 500);
+    });
+    box.addEventListener('wheel', () => {
+      if (list.childElementCount * 25 - top - 500 <= 10) return;
+      state.asks++;
+      if (canPause) { state.held = true; list.classList.add(paused); }
+    });
+    const arrive = async (n: number) => {
+      for (let i = 0; i < n; i++) {
+        if (state.held) { state.unread++; continue; }
+        say(f, `m${i}`);
+        while (list.childElementCount > max) list.firstElementChild!.remove();
+        box.scrollTop = 1e6;
+        await Promise.resolve();
+      }
+    };
+    return { list, state, arrive };
+  };
+  const firstShown = (list: Element) => list.children[Math.round(top / 25)];
+
+  it('keeps the same line in view in a fast chat: Twitch’s own pause takes over before that line is trimmed', async () => {
+    const f = chatPause();
+    const { list, state, arrive } = fakeTwitch(f, 150);
+    f.start!(fctx());
+    await arrive(200);
+    over(list.lastElementChild!);
+    const held = firstShown(list)!;
+    await arrive(60);
+    // Far from being trimmed: chat goes on drawing, and counting, new lines.
+    expect(state.asks).toBe(0);
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe('60 new messages');
+    await arrive(400);
+    expect(state.held).toBe(true);
+    expect(held.isConnected).toBe(true);
+    expect(firstShown(list)).toBe(held);
+    await vi.waitFor(() => expect(document.querySelector('.cyextv-paused')!.textContent).toMatch(/^\d+\+ new messages$/));
+    // Leaving lets Twitch go on, at the newest line.
+    leave();
+    expect(state.held).toBe(false);
+    expect(top).toBe(list.childElementCount * 25 - 500);
+    f.stop!();
+    vi.restoreAllMocks();
+  });
+
+  it('holds what shows now, and counts from there, when the held line is trimmed after all', async () => {
+    const f = chatPause();
+    const { list, arrive } = fakeTwitch(f, 150, false);
+    f.start!(fctx());
+    await arrive(200);
+    over(list.lastElementChild!);
+    const first = firstShown(list)!;
+    await arrive(131);
+    expect(first.isConnected).toBe(false);
+    const held = firstShown(list)!;
+    await arrive(20);
+    expect(firstShown(list)).toBe(held);
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe('20 new messages');
+    f.stop!();
+    vi.restoreAllMocks();
   });
 
   it('does not count lines judged again after a settings change as new', () => {
@@ -398,6 +475,40 @@ describe('history cap and messages kept', () => {
     // Without gap filling: what the service has.
     const only = await loadHistory(fetch, 'chan', 1000, false, 3_000_000);
     expect(only.lines).toHaveLength(800);
+  });
+
+  it('offers recent history once: "Not now" is kept on this device, without moving chat', async () => {
+    const data: Record<string, unknown> = {};
+    const fetch = vi.fn(async () => { throw new Error('no_permission'); });
+    const open = vi.fn();
+    const start = async () => {
+      document.body.innerHTML = LIST;
+      const f = history();
+      f.start!(fctx(DEFAULTS, twitch, { fetch, local: memory(data), openUsercardSettings: open }));
+      await vi.waitFor(() => expect(document.querySelector('.cyextv-history')).not.toBeNull());
+      return { f, block: document.querySelector<HTMLElement>('.cyextv-history')! };
+    };
+    const first = await start();
+    expect(first.block.hidden).toBe(false);
+    const [allow, later] = [...first.block.querySelectorAll('button')];
+    expect(allow!.textContent).toBe('Allow recent chat history');
+    allow!.click();
+    expect(open).toHaveBeenCalledWith('history.enabled');
+    later!.click();
+    // Its room stays while this chat is open.
+    expect(first.block.isConnected && !first.block.hidden).toBe(true);
+    expect(first.block.style.visibility).toBe('hidden');
+    expect(data[NOT_NOW_KEY]).toBe(true);
+    first.f.stop!();
+    await Promise.resolve();
+    const next = await start();
+    expect(next.block.hidden).toBe(true);
+    // The hidden block stands for this chat: the service isn't asked again on every look.
+    const asked = fetch.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(fetch.mock.calls.length).toBe(asked);
+    next.f.stop!();
+    await Promise.resolve();
   });
 
   it('the History block gives up its oldest lines first', () => {

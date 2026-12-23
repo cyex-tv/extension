@@ -186,6 +186,9 @@ ${slimScroll(':is(.viewer-card,[data-a-target="viewer-card"],[data-test-selector
 .viewer-card .cyextv-native-badges .cyextv-cf-badges{display:contents}
 .viewer-card .cyextv-cf-badges img{width:17px;height:17px;object-fit:contain}
 .viewer-card-header__banner:has(.cyextv-tools) .viewer-card-header__display-name{min-width:0}
+/* On its own dark ground: banners can be any picture. */
+.viewer-card-header__banner .cyextv-tools{padding:1px 2px;background:#0e0e10db;border-radius:var(--cx-r-c)}
+.viewer-card-header__banner .cyextv-name-copy svg{filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000)}
 .viewer-card-header__banner:has(.cyextv-tools) h4{margin:0!important;display:flex;align-items:center;gap:4px}
 .viewer-card-header__banner:has(.cyextv-tools) h4 a{max-width:188px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .tw-avatar:has(.cyextv-picture){position:relative}
@@ -336,7 +339,7 @@ export class CardHeader {
       const path = doc.createElementNS(svg.namespaceURI,'path');
       path.setAttribute('d',icons[glyph]);
       if (glyph === 'twitch' || glyph === 'kick') {
-        path.setAttribute('fill',glyph === 'kick' ? '#53fc18' : '#9147ff');
+        path.setAttribute('fill',glyph === 'kick' ? '#53fc18' : '#a970ff');
         path.setAttribute('stroke','none');
       }
       svg.append(path);

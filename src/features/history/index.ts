@@ -22,6 +22,8 @@ export const LOGS_URL = 'https://logs.cyex.app/channel';
 const LOGIN = /^[a-z0-9_]{2,25}$/;
 const POLL_MS = 500;
 const STYLE_ID = 'cyextv-history-style';
+/** On this device: "Not now" was pressed on the offer to allow recent history (the settings page still has it). */
+export const NOT_NOW_KEY = 'historyNotNow';
 /** Logs are asked for the last day only. */
 const LOGS_SPAN_MS = 24 * 60 * 60_000;
 
@@ -197,7 +199,8 @@ export function history(): Feature {
     lastLive = lastHistory = -1;
     kept?.block.remove();
     kept = null;
-    void loadHistory(ctx.fetch!, ch.login, s.lines, s.fromLogs, ctx.now()).then(({ lines, source, permission }) => {
+    void loadHistory(ctx.fetch!, ch.login, s.lines, s.fromLogs, ctx.now()).then(async ({ lines, source, permission }) => {
+      const notNow = permission && !!(await ctx.local?.get(NOT_NOW_KEY).catch(() => null))?.[NOT_NOW_KEY];
       if (stopped || loading !== key) return;
       loading = '';
       if (ctx.channel()?.login !== ch.login) return;
@@ -208,7 +211,16 @@ export function history(): Feature {
         button.type = 'button';
         button.textContent = 'Allow recent chat history';
         button.onclick = () => ctx.openUsercardSettings?.('history.enabled');
-        block.firstElementChild?.replaceChildren(button);
+        const later = ctx.doc.createElement('button');
+        later.type = 'button';
+        later.textContent = 'Not now';
+        // Out of sight at once, its room kept so chat doesn't move; from the next chat on it is gone.
+        later.onclick = () => {
+          block.style.visibility = 'hidden';
+          void ctx.local?.set({ [NOT_NOW_KEY]: true }).catch(() => {});
+        };
+        block.firstElementChild?.replaceChildren(button, later);
+        block.hidden = !!notNow;
       }
       if (s.fromLogs && lines[0]?.at) older(ctx, block, ch.login, lines[0].at);
       if (place(ctx, block)) kept = { block, key };

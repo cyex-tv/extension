@@ -239,6 +239,43 @@ describe('emote clicks', () => {
     expect(document.documentElement.hasAttribute('data-cx-width')).toBe(false);
   });
 
+  it('starts without asking the page for sizes, and keeps the newest line in view when chat gets shorter', () => {
+    let report: () => void = () => {};
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { report = cb; } observe() {} disconnect() {} });
+    document.body.innerHTML = '<div id="live-page-chat"><div class="channel-root__right-column channel-root__right-column--expanded"></div></div><div class="chat-list--default"><div data-a-target="chat-scroller"><div data-test-selector="chat-scrollable-area__message-container"></div></div></div>';
+    const box = document.querySelector('[data-a-target="chat-scroller"]')!;
+    let height = 300, reads = 0;
+    Object.defineProperty(box, 'clientHeight', { get: () => { reads++; return height; } });
+    Object.defineProperty(box, 'scrollHeight', { get: () => 1000 });
+    const inner = vi.spyOn(window, 'innerWidth', 'get').mockImplementation(() => { reads++; return 1600; });
+    const f = chatLayout();
+    f.start!(ctx(DEFAULTS));
+    expect(reads).toBe(0);
+    box.scrollTop = 700;
+    report();
+    height = 260;
+    report();
+    expect(box.scrollTop).toBe(1000);
+    const grip = document.querySelector<HTMLElement>('.cyextv-chat-grip')!;
+    grip.focus();
+    expect(grip.getAttribute('aria-valuemax')).toBe('720');
+    f.stop!();
+    inner.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it('lets the whole width grip take the pointer, and moves Twitch’s arrow with the chat, in theatre mode too', () => {
+    document.body.innerHTML = '<div id="live-page-chat"><div class="channel-root__right-column channel-root__right-column--expanded"></div></div>';
+    const f = chatLayout();
+    f.start!(ctx(DEFAULTS));
+    const css = document.getElementById('cyextv-chat-layout')!.textContent!;
+    // Twitch's chat has z-index 10 beside the grip.
+    expect(Number(/cursor:ew-resize;z-index:(\d+)/.exec(css)![1])).toBeGreaterThan(10);
+    expect(css).toMatch(/\.toggle-visibility__right-column--expanded\{\s*transform:translateX\(calc\(-1 \* var\(--cx-chat\)\)\)/);
+    expect(css).toMatch(/\.persistent-player--theatre\{width:calc\(100% - var\(--cx-chat\)\)/);
+    f.stop!();
+  });
+
   it('finds our emote inside a chat message only', () => {
     const { f, img } = setup('insert');
     expect(clickedEmote(img, twitch.messageSelector)).toBe('catJAM');
