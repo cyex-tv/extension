@@ -4,6 +4,7 @@
 // `:flag_ch:` into the flag. Text goes through the site's own box (moderation/send.ts). One small
 // chip above the box's corner shows the count and the countdown; the cheer question is a card.
 import { ownNames } from '../highlights/match';
+import { formatDuration } from '../moderation/commands';
 import { count } from '../people/card-data';
 import { loginFromPath } from '../../sites/index';
 import { boxText, setBox, submit } from '../moderation/send';
@@ -88,7 +89,8 @@ const EXEMPT = new Set(['broadcaster', 'moderator', 'lead_moderator', 'vip', 'st
 
 const CSS = `
 .cyextv-boxinfo{position:fixed;z-index:2147483000;pointer-events:none;padding:1px 6px;border-radius:var(--cx-r-c);background:var(--cx-surface);color:var(--cx-text);border:1px solid var(--cx-border);font:11px/1.5 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
-.cyextv-boxinfo[data-over]{border-color:var(--cx-danger);color:var(--cx-danger)}
+.cyextv-boxinfo[data-over]{border-color:var(--cx-danger)}
+.cyextv-boxinfo[data-over] [data-count]{color:var(--cx-danger)}
 .cyextv-cheer-ask{position:fixed;z-index:2147483000;display:grid;gap:8px;max-width:min(320px,calc(100vw - 16px));padding:10px 12px;border-radius:var(--cx-r-s);background:var(--cx-surface);color:var(--cx-text);border:1px solid var(--cx-border);box-shadow:var(--cx-lift);font:13px/1.45 Inter,system-ui,sans-serif}
 .cyextv-cheer-ask div{display:flex;gap:6px}
 .cyextv-cheer-ask button{font:inherit;color:inherit;background:transparent;border:1px solid var(--cx-border);border-radius:var(--cx-r-c);min-height:28px;padding:3px 10px;cursor:pointer}
@@ -185,14 +187,17 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     if (!c) return;
     const b = c.settings.box;
     const box = c.site.chatInput(c.doc);
-    const parts: string[] = [];
+    const parts: Node[] = [];
     let over = false;
     const left = Math.ceil((waitUntil - c.now()) / 1000);
-    if (b.countdown && left > 0) parts.push(waitWhy === 'timeout' ? `Timed out: ${left}s` : `Slow mode: ${left}s`);
+    if (b.countdown && left > 0) parts.push(c.doc.createTextNode(`${waitWhy === 'timeout' ? 'Timed out' : 'Slow mode'}: ${formatDuration(left)}`));
     if (b.counter && box) {
       const m = measure(boxText(box));
       if (m && m.used >= m.limit * COUNT_FROM) {
-        parts.push(`${m.used}/${m.limit}`);
+        const used = c.doc.createElement('span');
+        used.dataset.count = '';
+        used.textContent = `${m.used}/${m.limit}`;
+        parts.push(used);
         over = m.used > m.limit;
       }
     }
@@ -205,11 +210,11 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       chip = c.doc.createElement('div');
       chip.className = 'cyextv-boxinfo';
       chip.setAttribute('data-cyextv', '');
-      chip.setAttribute('role', 'status');
-      chip.setAttribute('aria-live', 'polite');
+      // Changes each second or with each key: read when looked for, never announced.
+      chip.setAttribute('role', 'timer');
       c.doc.body.append(chip);
     }
-    chip.textContent = parts.join(' · ');
+    chip.replaceChildren(...parts.flatMap((p, i) => (i ? [' · ', p] : [p])));
     chip.toggleAttribute('data-over', over);
     const r = box.getBoundingClientRect();
     const vw = c.doc.defaultView?.innerWidth ?? 1024;

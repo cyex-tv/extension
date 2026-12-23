@@ -423,7 +423,7 @@ describe('slow mode and timeouts on Kick', () => {
     expect(chip()).toBeNull();
     list().insertAdjacentHTML('beforeend', notice('You are timed out for 2 minutes.'));
     await Promise.resolve();
-    expect(chip()).toBe('Timed out: 120s');
+    expect(chip()).toBe('Timed out: 2m');
   });
 
   it('reads a notice whose words Kick draws after its row', async () => {
@@ -433,7 +433,7 @@ describe('slow mode and timeouts on Kick', () => {
     await Promise.resolve();
     list().lastElementChild!.querySelector('span')!.insertAdjacentHTML('beforeend', '<span>You are timed out for 1 minute.</span>');
     await Promise.resolve();
-    expect(chip()).toBe('Timed out: 60s');
+    expect(chip()).toBe('Timed out: 1m');
   });
 
   it('ignores an old notice Kick draws again when you scroll back up', async () => {
@@ -444,7 +444,7 @@ describe('slow mode and timeouts on Kick', () => {
     expect(chip()).toBeNull();
     list().insertAdjacentHTML('beforeend', notice('You are timed out for 2 minutes.', 42));
     await Promise.resolve();
-    expect(chip()).toBe('Timed out: 120s');
+    expect(chip()).toBe('Timed out: 2m');
   });
 
   it('still reads new notices once Kick’s list is full and every new row takes the last index', async () => {
@@ -453,7 +453,7 @@ describe('slow mode and timeouts on Kick', () => {
     for (const r of list().querySelectorAll('[data-index]')) r.setAttribute('data-index', String(Number(r.getAttribute('data-index')) - 1));
     list().insertAdjacentHTML('beforeend', notice('You are timed out for 1 minute.', 299));
     await Promise.resolve();
-    expect(chip()).toBe('Timed out: 60s');
+    expect(chip()).toBe('Timed out: 1m');
   });
 
   it('follows a chat list that mounts after it started', async () => {

@@ -159,8 +159,10 @@ export function quickReplies(lists: LocalLists = localLists): Feature {
     };
     doc.addEventListener('pointerdown', outside, true);
     host.addEventListener('keydown', key);
-    doc.defaultView?.addEventListener('resize', () => close(false), { once: true });
+    const resized = () => close(false);
+    doc.defaultView?.addEventListener('resize', resized);
     cleanup = () => {
+      doc.defaultView?.removeEventListener('resize', resized);
       doc.removeEventListener('pointerdown', outside, true);
       host.removeEventListener('keydown', key);
     };

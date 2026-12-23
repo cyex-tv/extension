@@ -6,7 +6,7 @@ import type { Other } from '../features/types';
 import { type Settings, merge } from '../settings';
 import { RUN_ALONGSIDE, RUN_ALONGSIDE_HINT } from '../popup/model';
 import { el, toggle } from '../ui/dom';
-import type { ItemCtx } from './items';
+import { type ItemCtx, field } from './items';
 
 export const OTHER_LABEL: Record<Other, string> = { '7tv': '7TV', bttv: 'BetterTTV', ffz: 'FrankerFaceZ' };
 export const OTHERS: readonly Other[] = ['7tv', 'bttv', 'ffz'];
@@ -56,14 +56,12 @@ export function compatItem(ctx: ItemCtx): HTMLElement {
   const panel = el('div', { className: 'panel' });
   panel.append(el('p', { className: 'hint pad' }, compatSummary(found, s)));
   if (found) {
-    const list = el('ul', { className: 'changes' });
     for (const o of OTHERS) {
       const here = found.includes(o);
       const left = here ? leftTo(o, s) : [];
-      const text = !here ? `${OTHER_LABEL[o]}: not on this page.` : left.length ? `${OTHER_LABEL[o]}: left to it: ${left.join(', ')}.` : `${OTHER_LABEL[o]}: on this page; cyex.tv draws everything anyway.`;
-      list.append(el('li', {}, text));
+      const text = !here ? 'Not on this page.' : left.length ? `Found. It takes care of: ${left.join(', ')}.` : 'Found. cyex.tv draws everything anyway.';
+      panel.append(field(OTHER_LABEL[o], text, ''));
     }
-    panel.append(list);
   }
   panel.append(
     toggle(
