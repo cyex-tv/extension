@@ -138,6 +138,7 @@ export function emoteMenu(): Feature {
   let viewed: string | null = null;
   let bigTimer: ReturnType<typeof setTimeout> | null = null;
   let unplace: (() => void) | null = null;
+  let storeRead = false;
   /** What had focus when the menu opened: closing it with a key goes back there. */
   let from: HTMLElement | null = null;
   let saved: Saved = null;
@@ -228,7 +229,7 @@ export function emoteMenu(): Feature {
       button.append(svg(ctx.doc, ICON));
       // Keep the message box focused and its caret where it was.
       button.addEventListener('mousedown', (e) => e.preventDefault());
-      button.addEventListener('click', () => toggle());
+      button.addEventListener('click', () => (panel ? close() : open(true)));
     }
     slot.parentNode.insertBefore(button, slot);
     alignedInput = null;
@@ -649,12 +650,14 @@ export function emoteMenu(): Feature {
     if (it) preview(it);
   };
 
-  function open() {
+  /** `pressed`: with our button, which then gets the focus back unless the message box had it. */
+  function open(pressed = false) {
     if (!ctx || panel) return;
     const f = field();
     const doc = ctx.doc;
     const win = doc.defaultView!;
-    from = doc.activeElement instanceof HTMLElement && doc.activeElement !== doc.body ? doc.activeElement : null;
+    const active = doc.activeElement instanceof HTMLElement && doc.activeElement !== doc.body ? doc.activeElement : null;
+    from = pressed && !(active && f?.contains(active)) ? button : active;
     saved = f ? saveCaret(doc, f) : null;
     panel = el(doc, 'div', 'cyextv-em');
     panel.setAttribute('role', 'dialog');
@@ -710,8 +713,8 @@ export function emoteMenu(): Feature {
     doc.addEventListener('mousedown', onOutside, true);
     doc.addEventListener('keydown', onDocKey, true);
     render();
-    // What was saved last time arrives a moment after the first draw.
-    void store.ready.then(() => {
+    // Opened before what was saved last time is read: drawn again once it is.
+    if (!storeRead) void store.ready.then(() => {
       if (!panel) return;
       if (!picked) tab = startTab();
       render();
@@ -737,8 +740,10 @@ export function emoteMenu(): Feature {
     const back = from;
     from = null;
     if (!refocus) return;
-    if (back?.isConnected && !f?.contains(back)) back.focus({ preventScroll: true });
-    else if (f && back) restoreCaret(doc, f, saved);
+    if (f && back && f.contains(back)) return void restoreCaret(doc, f, saved);
+    if (back?.isConnected) back.focus({ preventScroll: true });
+    // What had it is gone or takes none: our button, never the page itself.
+    if (!back?.isConnected || doc.activeElement !== back) button?.focus({ preventScroll: true });
   }
 
   function toggle(want?: boolean) {
@@ -754,7 +759,11 @@ export function emoteMenu(): Feature {
     enabled: (s) => s.chat.emoteMenu,
     start(c) {
       ctx = c;
-      store = storeFor(c.local);
+      const s = (store = storeFor(c.local));
+      storeRead = false;
+      void s.ready.then(() => {
+        if (s === store) storeRead = true;
+      });
       style = c.doc.createElement('style');
       style.id = 'cyextv-emoteMenu';
       style.textContent = CSS;

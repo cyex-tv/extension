@@ -858,6 +858,31 @@ describe('emote menu', () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it('gives focus to its button on Escape when nothing, or something else on the page, had it', () => {
+    f.start!(context(twitch));
+    const btn = document.querySelector<HTMLButtonElement>('.cyextv-em-btn')!;
+    const link = document.body.appendChild(document.createElement('button'));
+    // The mouse leaves focus where it was (the button's mousedown is ours).
+    for (const before of [() => (document.activeElement as HTMLElement).blur(), () => link.focus()]) {
+      before();
+      btn.click();
+      press(document.activeElement!, 'Escape');
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(btn);
+    }
+    // Opened with the shortcut, and what had focus is gone.
+    link.focus();
+    toggle();
+    link.remove();
+    press(document.activeElement!, 'Escape');
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('marks the picked tab with the system colors in forced colors', () => {
+    f.start!(context(twitch));
+    expect(document.getElementById('cyextv-emoteMenu')!.textContent).toMatch(/@media \(forced-colors:active\)\{\.cyextv-em-tab\[aria-selected="true"\]\{forced-color-adjust:none;background:Highlight;color:HighlightText\}/);
+  });
+
   it('inserts the focused emote on click via keyboard activation target', () => {
     f.start!(context(twitch));
     const { input } = type(twitch, '');
