@@ -11,6 +11,8 @@ import { day, hm } from './card-logs';
 
 const MARK = 'data-cyextv-kc';
 const AGE = 'data-cyextv-age';
+/** Kick's card on a phone-width page: a sheet that Kick sizes, scrolls and drags itself. */
+const SHEET = '[data-vaul-drawer]';
 
 export type KickParts = {
   card: HTMLElement;
@@ -116,7 +118,7 @@ export function kickShape(card: HTMLElement, parts: KickParts): CardShape {
   return {
     platform: 'kick',
     banner,
-    layer: card,
+    layer: card.matches(SHEET) ? null : card,
     card: () => card,
     avatar: () => (parts.avatar?.isConnected ? parts.avatar : (parts.avatar = kickParts(card).avatar)),
     name,
@@ -167,7 +169,7 @@ export function markKick(parts: KickParts, f: Facts, now: number): void {
   // card, not the panel in it: Kick's header (the skin's frame) reaches past the panel's edges.
   // (Dragging keeps the whole card inside the window, so a later move never needs more.)
   const win = parts.card.ownerDocument.defaultView;
-  if (win) {
+  if (win && !parts.card.matches(SHEET)) {
     const room = `${Math.max(200, Math.floor(win.innerHeight - parts.card.getBoundingClientRect().top - 8))}px`;
     if (parts.card.style.getPropertyValue('--cx-room') !== room) parts.card.style.setProperty('--cx-room', room);
   }
@@ -369,10 +371,10 @@ const K = `[${MARK}="card"]`;
 
 /** Our layer on Kick's card, in Kick's dark surfaces; rounded by default, sharp on request. */
 export const KICK_CSS = `
-${K}{max-height:min(82dvh,760px,var(--cx-room,82dvh));overflow-y:auto;overscroll-behavior:contain}${slimScroll(K)}
+${K}:not(${SHEET}){max-height:min(82dvh,760px,var(--cx-room,82dvh));overflow-y:auto;overscroll-behavior:contain}${slimScroll(K)}
 ${K} [${MARK}="banner"]:not(.absolute,.fixed){position:relative}
-${K} [${MARK}="banner"]{cursor:grab;touch-action:none}
-${K} [${MARK}="banner"]:active{cursor:grabbing}
+${K}:not(${SHEET}) [${MARK}="banner"]{cursor:grab;touch-action:none}
+${K}:not(${SHEET}) [${MARK}="banner"]:active{cursor:grabbing}
 ${K} [${MARK}="banner"] > .cyextv-tools{top:8px;bottom:auto;right:8px;gap:2px;padding:2px;background:rgb(9 11 15 / .72);backdrop-filter:blur(6px);box-shadow:0 0 0 1px ${LINE}}
 /* Kick's Close sits at the card's top right, in the banner or above it: the tools keep clear of it. */
 ${K}:has(button[aria-label="Close" i]:not(.cyextv-tools *)) [${MARK}="banner"] > .cyextv-tools{right:48px}

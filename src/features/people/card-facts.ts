@@ -441,7 +441,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     else (header.banner.closest('.viewer-card-header__background') ?? header.banner).after(row);
   }
 
-  const cardOf = (el: Element) => el.closest('#user-identity') ?? el.parentElement ?? el;
+  const cardOf = (el: Element) => el.closest('#user-identity,[data-vaul-drawer]') ?? el.parentElement ?? el;
 
   const signature = (f: Facts) => JSON.stringify([f.id, f.native, f.color, f.badges, f.earned, f.localRoles, f.toolbar, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state, f.kick?.state, f.nativeCells]);
 

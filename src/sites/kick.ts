@@ -9,6 +9,7 @@ import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, firstOf, loginFrom
 
 const LIST = '#chatroom-messages';
 const MESSAGE = `${LIST} [data-index]`;
+const SHEET = '[data-vaul-drawer]';
 
 // Finding what is drawn walks the styles, and these are asked for on every message and keystroke:
 // an answer is kept while its element is in the page and not marked hidden, until the window is resized (Kick switches
@@ -256,7 +257,7 @@ export const kick: Site = {
     }
     return null;
   },
-  userCardSelector: '#user-identity',
+  userCardSelector: `#user-identity, ${SHEET}`,
   nativeEmote(el) {
     const emote = el.closest('[data-emote-id]');
     const id = emote?.getAttribute('data-emote-id') ?? '';
@@ -306,6 +307,13 @@ export const kick: Site = {
       const link = [...identity.querySelectorAll('a[title]')].find((a) => !a.closest('[data-cyextv]'));
       const login = loginOf(link?.getAttribute('title'));
       return login ? { card: identity, login } : null;
+    }
+    // On a phone-width page the card is a sheet from the bottom, one of several Kick opens: this one has
+    // a person's name as a titled link.
+    for (const card of doc.querySelectorAll(SHEET)) {
+      const link = [...card.querySelectorAll('a[title][href*="kick.com/"]')].find((a) => !a.closest(`[data-cyextv], ${LIST}`));
+      const login = loginOf(link?.getAttribute('title'));
+      if (login) return { card, login };
     }
     for (const card of doc.querySelectorAll('[data-testid*="user-card"], [data-testid*="user-info"], [role="dialog"], [data-radix-popper-content-wrapper]')) {
       if (card.closest(LIST)) continue;
