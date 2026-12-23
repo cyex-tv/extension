@@ -74,11 +74,13 @@ export function scrollMarks(): Feature {
 
   const draw = () => {
     queued = false;
-    if (!ctx || !root || !host) return;
+    if (!ctx) return;
+    // Lines the site removed go first, so the list never holds on to them.
     for (let i = marked.length - 1; i >= 0; i--) if (!marked[i]!.isConnected) marked.splice(i, 1);
-    if (!attach() || !box || !marked.length) {
-      root.querySelectorAll('.tick').forEach((t) => t.remove());
-      host.style.display = 'none';
+    // (The host is made by `attach`, so it comes before any use of it.)
+    if (!marked.length || !attach() || !box || !root || !host) {
+      root?.querySelectorAll('.tick').forEach((t) => t.remove());
+      if (host) host.style.display = 'none';
       return;
     }
     // All the reads first, then all the writes.

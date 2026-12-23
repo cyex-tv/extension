@@ -233,6 +233,28 @@ describe('scroll marks', () => {
   });
 });
 
+describe('scroll marks drawing', () => {
+  it('draws a tick for a highlighted line, and lets go of lines the site removed', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'] });
+    document.body.innerHTML = '<div style="overflow-y:auto"><div data-test-selector="chat-scrollable-area__message-container"></div></div>';
+    const f = scrollMarks();
+    f.start!(ctx(twitch));
+    const m = say(f, 'hi', 'nora', { extra: 'data-cyextv-hl="mention"' });
+    vi.runAllTimers();
+    const host = document.getElementById('cyextv-scroll-marks')!;
+    expect(host).not.toBeNull();
+    expect(host.shadowRoot!.querySelectorAll('.tick')).toHaveLength(1);
+    expect(host.shadowRoot!.querySelector('.tick')!.getAttribute('aria-label')).toBe('Mention from nora');
+    m.remove();
+    say(f, 'another', 'ivy', { extra: 'data-cyextv-hl="word"' }).remove();
+    vi.runAllTimers();
+    expect(host.shadowRoot!.querySelectorAll('.tick')).toHaveLength(0);
+    expect(host.style.display).toBe('none');
+    f.stop!();
+    vi.useRealTimers();
+  });
+});
+
 describe('similar messages', () => {
   it('measures how alike two texts are', () => {
     expect(distance('kitten', 'sitting')).toBe(3);
