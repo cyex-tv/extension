@@ -33,7 +33,7 @@ export function clickKey(e: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 
 
 const BAN_STYLE = 'cyextv-ban-ask-style';
 // The mod panels' look (moderation/style.ts): dark card, 3px corners, the danger red only on the button that bans.
-const BAN_CSS = `.cyextv-ban-ask{position:fixed;z-index:2147483000;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:3px;background:#1e1f23;color:#e8e8ea;border:1px solid #43454d;font:12px/1.3 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+const BAN_CSS = `.cyextv-ban-ask{position:fixed;z-index:2147483000;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:3px;background:#1e1f23;color:#e8e8ea;border:1px solid #43454d;font:12px/1.3 Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .cyextv-ban-ask button{font:inherit;color:inherit;background:transparent;border:1px solid #43454d;border-radius:3px;padding:2px 8px;cursor:pointer}
 .cyextv-ban-ask button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .cyextv-ban-ask .cyextv-ban-yes{background:#e5484d;border-color:#e5484d;color:#fff}`;

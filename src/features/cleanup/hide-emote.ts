@@ -112,7 +112,7 @@ export function hiddenEmoteCss(list: readonly HiddenEmote[], style: 'text' | 'no
 const HOST_ID = 'cyextv-emote-menu';
 const MENU_CSS = `
 :host { all: initial; position: fixed; z-index: 2147483000; }
-:host { --surface:#26272c; --hover:#2d2e34; --border:#43454d; --text:#e8e8ea; --dim:#9fa1a9; --accent-text:#e8e8ea; --font:'IBM Plex Sans','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; }
+:host { --surface:#26272c; --hover:#2d2e34; --border:#43454d; --text:#e8e8ea; --dim:#9fa1a9; --accent-text:#e8e8ea; --font:Inter,system-ui,sans-serif; }
 :host([data-theme='light']) { --surface:#fff; --hover:#f6f6f7; --border:#c4c6cc; --text:#1b1c20; --dim:#6b6d76; --accent-text:#1b1c20; }
 * { box-sizing: border-box; }
 .menu { min-width: 190px; max-width: 260px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.35); font: 13px/1.4 var(--font); overflow: hidden; }

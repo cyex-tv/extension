@@ -39,7 +39,7 @@ const CSS = `
 .cyextv-em-btn:hover,.cyextv-em-btn[aria-expanded="true"]{background:color-mix(in srgb,currentColor 14%,transparent);opacity:1}
 .cyextv-em-btn:focus-visible{outline:2px solid #e8e8ea;outline-offset:-2px}
 .cyextv-em-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
-.cyextv-em{position:fixed;z-index:2147483000;display:flex;flex-direction:column;background:#1e1f23;color:#e8e8ea;border:1px solid #34353c;border-radius:3px;box-shadow:0 8px 24px rgba(0,0,0,.45);font:13px/1.4 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+.cyextv-em{position:fixed;z-index:2147483000;display:flex;flex-direction:column;background:#1e1f23;color:#e8e8ea;border:1px solid #34353c;border-radius:3px;box-shadow:0 8px 24px rgba(0,0,0,.45);font:13px/1.4 Inter,system-ui,sans-serif;overflow:hidden}
 .cyextv-em *{box-sizing:border-box}
 .cyextv-em-search{margin:8px 8px 0;height:30px;padding:0 8px;background:#26272c;color:#e8e8ea;border:1px solid #34353c;border-radius:3px;font:inherit;outline:none}
 .cyextv-em-search::placeholder{color:#9fa1a9}

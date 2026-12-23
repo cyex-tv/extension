@@ -10,7 +10,7 @@ const SURFACE = '#26272c';
 const STRONG = '#43454d';
 const TEXT = '#e8e8ea';
 const MUTED = '#9fa1a9';
-const FONT = `"IBM Plex Sans","Segoe UI",system-ui,sans-serif`;
+const FONT = `Inter,system-ui,sans-serif`;
 const HAIR = 'color-mix(in srgb,currentColor 18%,transparent)';
 
 /**

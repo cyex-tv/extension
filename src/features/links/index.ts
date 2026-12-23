@@ -35,7 +35,7 @@ const KIND_LABEL: Record<string, string> = { clip: 'Twitch clip', vod: 'Twitch v
 
 const CSS = `
 :host { all: initial; position: fixed; z-index: 2147483000; pointer-events: auto; }
-:host { --surface:#26272c; --border:#43454d; --text:#e8e8ea; --muted:#c5c6cc; --dim:#9fa1a9; --warn:#f0b35a; --font:'IBM Plex Sans','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; }
+:host { --surface:#26272c; --border:#43454d; --text:#e8e8ea; --muted:#c5c6cc; --dim:#9fa1a9; --warn:#f0b35a; --font:Inter,system-ui,sans-serif; }
 :host([data-theme='light']) { --surface:#fff; --border:#c4c6cc; --text:#1b1c20; --muted:#3b3d44; --dim:#6b6d76; --warn:#8a5a00; }
 * { box-sizing: border-box; }
 .card { width: max-content; min-width: 220px; max-width: 340px; padding: 10px 12px; display: grid; gap: 6px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 3px; box-shadow: 0 8px 24px rgba(0,0,0,.35); font: 13px/1.4 var(--font); animation: in .2s ease; }

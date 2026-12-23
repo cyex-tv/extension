@@ -10,7 +10,7 @@ const GAP = 8;
 export const CSS = `
 .cyextv-tip { position: fixed; z-index: 2147483000; pointer-events: none; box-sizing: border-box; overflow:hidden; width:max-content; max-width: min(260px, 100vw - 8px); padding: 8px;
   background: #26272c; color: #e8e8ea; border: 1px solid #43454d; border-radius: 3px; box-shadow: 0 6px 20px rgba(0,0,0,.4);
-  font: 12px/1.4 "IBM Plex Sans", system-ui, sans-serif; opacity: 0; transition: opacity 120ms linear; }
+  font: 12px/1.4 Inter,system-ui,sans-serif; opacity: 0; transition: opacity 120ms linear; }
 .cyextv-tip[data-shown] { opacity: 1; }
 .cyextv-tip img { display: block; max-height: 112px; max-width: 100%; width: auto; height: auto; margin: 0 0 6px; }
 .cyextv-tip-name { font-weight: 600; overflow-wrap: anywhere; }

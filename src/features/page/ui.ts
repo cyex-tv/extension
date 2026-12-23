@@ -67,7 +67,7 @@ export function onTick(doc: Document, fn: () => void): () => void {
 /** The cyex tokens for our floating surfaces (as the link preview card), dark and light. */
 export const TOKENS = `
 :host { all: initial; --surface:#26272c; --elevated:#2e2f35; --border:#43454d; --text:#e8e8ea; --muted:#c5c6cc; --dim:#9fa1a9; --live:#3fb27f; --warn:#f0b35a;
-  --font:'IBM Plex Sans','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,'Cascadia Mono',monospace; }
+  --font:Inter,system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,'Cascadia Mono',monospace; }
 :host([data-theme='light']) { --surface:#fff; --elevated:#f4f4f6; --border:#c4c6cc; --text:#1b1c20; --muted:#3b3d44; --dim:#6b6d76; --live:#1d7a52; --warn:#8a5a00; }
 * { box-sizing: border-box; }
 `;
