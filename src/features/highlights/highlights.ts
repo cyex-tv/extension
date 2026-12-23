@@ -2,6 +2,7 @@
 // an optional chime, and "words only" marks. A highlighted line is a tint over
 // the whole line, never a bar on an edge. Everything is classes, attributes and our own nodes; the site's are never replaced.
 import { textNodes } from '../../chat/render';
+import { swap, unswap } from '../../chat/text';
 import type { Feature, FeatureContext } from '../types';
 import { CHIME_WARMUP_MS, Chime } from './chime';
 import { Inbox } from './inbox';
@@ -34,10 +35,9 @@ const CSS = `
 const inboxed = new WeakSet<Element>();
 
 /** One text node that was split into plain and marked pieces: the original goes back on stop. */
-type Split = { original: Text; pieces: Node[] };
 
 export function highlights(): Feature {
-  let splits: Split[] = [];
+  let marks: HTMLElement[] = [];
   let ctx: FeatureContext | null = null;
   let rules: Rules | null = null;
   let chime: Chime | null = null;
@@ -89,9 +89,9 @@ export function highlights(): Feature {
       if (v.wordsOnly && v.matcher) {
         const body = ctx.site.body(message);
         if (body) {
-          splits.push(...markWords(body, ctx.site.skip, v.matcher));
+          marks.push(...markWords(body, ctx.site.skip, v.matcher));
           // Drop the ones chat has scrolled away.
-          if (splits.length > 500) splits = splits.filter((x) => x.pieces[0]?.isConnected);
+          if (marks.length > 500) marks = marks.filter((m) => m.isConnected);
         }
       }
       // Silent chats (deck's): no sound and no notification there.
@@ -122,12 +122,8 @@ export function highlights(): Feature {
         });
       }
       // The exact text nodes the page gave us go back; nothing is merged or recreated.
-      for (const { original, pieces } of splits) {
-        const first = pieces[0];
-        if (first?.parentNode) first.parentNode.insertBefore(original, first);
-        for (const n of pieces) n.parentNode?.removeChild(n);
-      }
-      splits = [];
+      for (const m of marks) if (m.isConnected) unswap(m, m.textContent ?? '');
+      marks = [];
       chime?.close();
       chime = null;
       inbox?.close();
@@ -141,28 +137,25 @@ export function highlights(): Feature {
 }
 
 /** Wraps each match in `<mark class="cyextv-word">`, inside plain text nodes only. */
-function markWords(body: Element, skip: string, re: Matcher): Split[] {
+function markWords(body: Element, skip: string, re: Matcher): HTMLElement[] {
   const doc = body.ownerDocument;
-  const done: Split[] = [];
+  const done: HTMLElement[] = [];
   for (const node of textNodes(body, skip)) {
     const text = node.nodeValue ?? '';
     const found = ranges(re, text);
     if (!found.length) continue;
-    const frag = doc.createDocumentFragment();
-    const pieces: Node[] = [];
+    const parts: (ChildNode | string)[] = [];
     let at = 0;
     for (const [a, b] of found) {
-      if (a > at) pieces.push(doc.createTextNode(text.slice(at, a)));
+      parts.push(text.slice(at, a));
       const mark = doc.createElement('mark');
       mark.className = 'cyextv-word';
       mark.textContent = text.slice(a, b);
-      pieces.push(mark);
+      parts.push(mark);
+      done.push(mark);
       at = b;
     }
-    if (at < text.length) pieces.push(doc.createTextNode(text.slice(at)));
-    frag.append(...pieces);
-    node.replaceWith(frag);
-    done.push({ original: node, pieces });
+    swap(node, ...parts, text.slice(at));
   }
   return done;
 }

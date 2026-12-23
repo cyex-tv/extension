@@ -5,6 +5,7 @@
 // - hide shared chat: Twitch lines from the other channels of a shared chat session.
 // Only our own nodes, attributes, inline custom properties and CSS: the site's text is untouched.
 import { EMOTE_CLASS } from '../../chat/render';
+import { swap, unswap } from '../../chat/text';
 import type { MeStyle } from '../chat-settings';
 import type { Feature, FeatureContext } from '../types';
 
@@ -115,7 +116,7 @@ export function linkMentions(body: Element) {
     if (node.nodeValue?.includes('@') && !node.parentElement?.closest('a,button,[role="button"],[data-cyextv],code,.cyextv-zw')) nodes.push(node as Text);
   }
   for (const node of nodes) {
-    const fragment = doc.createDocumentFragment();
+    const parts: (ChildNode | string)[] = [];
     let offset = 0;
     for (const match of node.data.matchAll(/(?:^|[\s([,>])@([a-z0-9_]{1,25})(?![\p{L}\p{N}_])/giu)) {
       const login = match[1]!;
@@ -124,13 +125,10 @@ export function linkMentions(body: Element) {
       button.type = 'button';
       button.dataset.cyextvAt = login.toLowerCase();
       button.textContent = '@' + login;
-      fragment.append(node.data.slice(offset, end - login.length - 1), button);
+      parts.push(node.data.slice(offset, end - login.length - 1), button);
       offset = end;
     }
-    if (offset) {
-      fragment.append(node.data.slice(offset));
-      node.replaceWith(fragment);
-    }
+    if (offset) swap(node, ...parts, node.data.slice(offset));
   }
 }
 
@@ -162,7 +160,7 @@ export function wrapMentions(body: Element, skip: string) {
     if (node.nodeValue?.includes('@') && !parent?.closest(`${skip},[data-cyextv],[${AT}],code,.cyextv-zw`)) nodes.push(node as Text);
   }
   for (const node of nodes) {
-    const fragment = doc.createDocumentFragment();
+    const parts: (ChildNode | string)[] = [];
     let offset = 0;
     for (const match of node.data.matchAll(/(?:^|[\s([,>])(@[a-z0-9_]{1,25})(?![\p{L}\p{N}_])/giu)) {
       const word = match[1]!;
@@ -170,13 +168,10 @@ export function wrapMentions(body: Element, skip: string) {
       const span = doc.createElement('span');
       span.setAttribute(AT, word.slice(1).toLowerCase());
       span.textContent = word;
-      fragment.append(node.data.slice(offset, start), span);
+      parts.push(node.data.slice(offset, start), span);
       offset = start + word.length;
     }
-    if (offset) {
-      fragment.append(node.data.slice(offset));
-      node.replaceWith(fragment);
-    }
+    if (offset) swap(node, ...parts, node.data.slice(offset));
   }
 }
 
@@ -229,8 +224,8 @@ export function mentionStyle(): Feature {
       }
     },
     stop() {
-      ctx?.doc.querySelectorAll('button[data-cyextv-at]').forEach(n => n.replaceWith(n.textContent ?? ''));
-      ctx?.doc.querySelectorAll(`span[${AT}]`).forEach((n) => n.replaceWith(n.textContent ?? ''));
+      ctx?.doc.querySelectorAll('button[data-cyextv-at]').forEach(n => unswap(n, n.textContent ?? ''));
+      ctx?.doc.querySelectorAll(`span[${AT}]`).forEach((n) => unswap(n, n.textContent ?? ''));
       ctx?.doc.querySelectorAll<HTMLElement>(`[${MENTION}]`).forEach((n) => {
         n.removeAttribute(MENTION);
         for (const p of ['--cyextv-mc', '--cyextv-mp', '--cyextv-mf']) n.style.removeProperty(p);

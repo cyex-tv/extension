@@ -417,8 +417,9 @@ describe('the user card', () => {
   it('runs on Kick and draws nothing without a card (Kick cards: tests/kick-card.test.ts)', () => {
     running = cardFacts();
     running.start!(ctx(DEFAULTS, {}, kick));
-    expect(document.getElementById('cyextv-cardfacts')).not.toBeNull();
     expect(document.querySelector('[data-cyextv-cardfacts]')).toBeNull();
+    // Its styles cost every new chat line, so they come and go with a card.
+    expect(document.getElementById('cyextv-cardfacts')).toBeNull();
   });
 });
 

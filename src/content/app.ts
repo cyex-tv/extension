@@ -18,6 +18,7 @@ import { isActive, placeMotion, setPaused } from '../chat/motion';
 import type { ModifierMode } from '../chat/modifiers';
 import { UsageCounter } from './usage';
 import { EMOTE_CLASS, STYLES, type RenderOptions, renderEmotes } from '../chat/render';
+import { dropParts, unswap } from '../chat/text';
 import { PROVIDERS } from '../providers';
 import { EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, cyexChannel, chatterSets, eventSetsById } from '../providers/cyextv';
 import type { EmoteSet, FetchJson, ProviderId } from '../providers/types';
@@ -30,6 +31,8 @@ import { kickCss } from '../sites/kick-appearance';
 import { siteLook } from '../ui/site-tokens';
 import type { Channel, Site } from '../sites/index';
 
+/** The waits before asking a provider that didn't answer again; the last one repeats. */
+const RETRY_MS = [5_000, 15_000, 60_000, 300_000];
 /** Chatters are looked up in batches: soon after the first new one, then on a slower beat so a busy chat fills each request. */
 const FIRST_BATCH_MS = 250;
 const NEXT_BATCH_MS = 1500;
@@ -327,16 +330,67 @@ export class App {
   }
 
   /** Global sets, each provider on its own: chat runs meanwhile and is redrawn as each one arrives. */
-  async loadGlobals() {
+  async loadGlobals(ids = this.enabled()) {
     await Promise.allSettled(
-      this.enabled().map(async (id) => {
-        const set = await PROVIDERS[id].global(this.deps.fetch);
+      ids.map(async (id) => {
+        const set = await this.orRetry(`global:${id}`, () => PROVIDERS[id].global(this.deps.fetch));
         if (this.stopped) return;
         this.globals.set(id, set);
         this.setsArrived();
       }),
     );
   }
+
+  /** Loads that failed (`global:<provider>` or `channel:<provider>`), tried again until they answer. */
+  private failed = new Set<string>();
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retries = 0;
+  private retriedAt = -Infinity;
+
+  /** Runs a load and notes whether it failed, for the next try. */
+  private async orRetry<T>(key: string, load: () => Promise<T>, current = () => !this.stopped): Promise<T> {
+    try {
+      const got = await load();
+      if (current()) this.failed.delete(key);
+      return got;
+    } catch (e) {
+      if (current()) {
+        this.failed.add(key);
+        this.retrySoon();
+      }
+      throw e;
+    }
+  }
+
+  private retrySoon() {
+    if (this.retryTimer || this.stopped) return;
+    const wait = RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)]!;
+    // Spread out, so a provider that comes back isn't met by everyone at once.
+    this.retryTimer = setTimeout(() => void this.retry(), wait * (0.8 + Math.random() * 0.4));
+  }
+
+  /** Asks only the providers that failed again. */
+  private async retry() {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    if (this.stopped || !this.failed.size) return;
+    this.retriedAt = this.now();
+    const on = this.enabled();
+    const of = (kind: string) => on.filter((id) => this.failed.has(`${kind}:${id}`));
+    const [globals, channels, ch] = [of('global'), of('channel'), this.channel];
+    this.failed.clear();
+    const globalsDone = this.loadGlobals(globals);
+    const sets = () => `${this.channelSets.get('7tv')?.setId} ${this.channelSets.get('cyextv')?.setId}`;
+    const before = sets();
+    if (ch && channels.length && (await this.loadChannel(ch, false, channels)) && sets() !== before) this.watchLive(ch);
+    await globalsDone;
+    if (!this.failed.size) this.retries = 0;
+  }
+
+  /** Back online, or the tab is looked at again: no need to sit out the wait. */
+  private retryNow = () => {
+    if (this.failed.size && !this.doc.hidden && this.now() - this.retriedAt > RETRY_MS[0]!) void this.retry();
+  };
 
   /** The channel's sets being loaded (see `syncChannel`); tests await it. */
   channelLoad: Promise<void> = Promise.resolve();
@@ -352,6 +406,8 @@ export class App {
     if (this.stopped || request !== this.channelRequest) return false;
     if (!ch || (this.channel && ch.id === this.channel.id && ch.platform === this.channel.platform)) return false;
     this.channel = ch;
+    for (const key of this.failed) if (key.startsWith('channel:')) this.failed.delete(key);
+    this.retries = 0;
     // Standalone channel sync can precede the chat observer and the first draw.
     if (!this.observer) for (const line of this.doc.querySelectorAll('[data-cyextv-uid]')) {
       this.indexLine(line, this.deps.site.sender(line) ?? undefined);
@@ -393,20 +449,21 @@ export class App {
   }
 
   /** (Re)loads the current channel's sets, each provider as it answers; false when the channel changed meanwhile. */
-  private async loadChannel(ch: Channel, fresh: boolean): Promise<boolean> {
-    const request = ++this.setRequest;
+  private async loadChannel(ch: Channel, fresh: boolean, only?: ProviderId[]): Promise<boolean> {
+    // Asking a few again leaves the others' answers under way alone.
+    const request = only ? this.setRequest : ++this.setRequest;
     const current = () => request === this.setRequest && this.channel === ch && !this.stopped;
     await Promise.allSettled(
-      this.enabled().map(async (id) => {
-        const set = id === 'cyextv'
-          ? await cyexChannel(this.deps.fetch, ch.platform, ch.id, fresh, (allow, mode) => {
+      (only ?? this.enabled()).map(async (id) => {
+        const set = await this.orRetry(`channel:${id}`, () => id === 'cyextv'
+          ? cyexChannel(this.deps.fetch, ch.platform, ch.id, fresh, (allow, mode) => {
               if (!current() || (allow === this.allowPersonal && mode === this.modifierMode)) return;
               if (!allow) this.clearPersonal();
               this.allowPersonal = allow;
               this.modifierMode = mode;
               if (fresh) this.setsArrived();
             })
-          : await PROVIDERS[id].channel(this.deps.fetch, ch.platform, ch.id, fresh);
+          : PROVIDERS[id].channel(this.deps.fetch, ch.platform, ch.id, fresh), current);
         if (!current()) return;
         // A live reload: tell chat what changed (the emote changes feature draws a line).
         const before = this.channelSets.get(id);
@@ -1049,6 +1106,8 @@ export class App {
 
   /** Starts watching chat: existing messages now, new ones as they arrive. */
   start() {
+    this.doc.defaultView?.addEventListener('online', this.retryNow);
+    this.doc.addEventListener('visibilitychange', this.retryNow);
     this.stopped = false;
     siteLook(this.doc, this.settings.theme, this.deps.site.platform);
     this.doc.documentElement.dataset.cyextvCorners = this.settings.corners;
@@ -1105,8 +1164,15 @@ export class App {
     this.pendingSize = () => pending.size;
     this.unwatchVisibility = () => this.doc.removeEventListener('visibilitychange', visibility);
     const lineSelector = this.deps.site.messageSelector;
+    const redraw = (line: Element) => later(this.doc, () => line.isConnected && !this.stopped && this.draw([line]));
     const handle = (records: MutationRecord[]) => {
       for (const r of records) {
+        if (r.type === 'characterData') {
+          // The site wrote new words into a text node we stand in for.
+          const line = (r.target as Text).data && dropParts(r.target) && r.target.parentElement?.closest(lineSelector);
+          if (line) redraw(line);
+          continue;
+        }
         if (r.type === 'attributes') {
           // The page script tagged a sender, or the channel changed.
           if (r.target instanceof Element && r.attributeName === 'data-cyextv-uid') add(r.target);
@@ -1116,8 +1182,13 @@ export class App {
         }
         // Only new rows count: a node added inside a row already seen (Kick re-rendering a tooltip,
         // our own badges and emotes) is skipped before the site adapter queries anything.
-        const inLine = r.target instanceof Element && !!r.target.closest(lineSelector);
-        if (inLine) continue;
+        const line = r.target instanceof Element && r.target.closest(lineSelector);
+        if (line) {
+          let changed = false;
+          for (const n of r.removedNodes) changed = dropParts(n) || changed;
+          if (changed) redraw(line);
+          continue;
+        }
         r.addedNodes.forEach((n) => {
           if (n instanceof Element && !n.hasAttribute('data-cyextv') && !n.classList.contains(EMOTE_CLASS) && !n.classList.contains('cyextv-badges')) this.deps.site.messages(n).forEach(add);
         });
@@ -1186,12 +1257,12 @@ export class App {
     this.broad = roots.length === 0;
     const meta = ['data-cyextv-channel', 'data-cyextv-others', 'data-cyextv-self'];
     if (this.broad) {
-      obs.observe(this.doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-cyextv-uid', ...meta] });
+      obs.observe(this.doc.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-cyextv-uid', ...meta] });
       return true;
     }
     obs.observe(this.doc.documentElement, { attributes: true, attributeFilter: meta });
     for (const r of roots) {
-      obs.observe(r, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-cyextv-uid'] });
+      obs.observe(r, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-cyextv-uid'] });
       // Lines the new list already has (it was drawn before we looked).
       for (const m of this.deps.site.messages(r)) if (!this.seen.has(m)) add(m);
     }
@@ -1332,7 +1403,7 @@ export class App {
     // app may have a different provider order, or the channel may now be off.
     if (restoreText) {
       this.doc.querySelectorAll<HTMLElement>(`.${EMOTE_CLASS}[data-provider][data-text], .cyextv-zw[data-text]`).forEach((el) => {
-        el.replaceWith(this.doc.createTextNode(el.dataset.text!));
+        unswap(el, el.dataset.text!);
       });
     }
     // Our badges and paints go too, so a new App places them again under its settings.
@@ -1347,6 +1418,11 @@ export class App {
     this.observer = null;
     if (this.rootTimer) clearInterval(this.rootTimer);
     this.rootTimer = null;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.failed.clear();
+    this.doc.defaultView?.removeEventListener('online', this.retryNow);
+    this.doc.removeEventListener('visibilitychange', this.retryNow);
     this.roots = [];
     this.broad = false;
     this.unwatchVisibility?.();

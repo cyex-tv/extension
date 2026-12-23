@@ -6,6 +6,7 @@ import type { Emote, EmoteImage } from '../providers/types';
 import { cdnUrl } from '../providers/cdn';
 import { newBudget, namesOf, type ModifierMode } from './modifiers';
 import { placeMotion } from './motion';
+import { swap, unswap } from './text';
 import { type Find, type Token, tokenize } from './tokenize';
 
 export const EMOTE_CLASS = 'cyextv-emote';
@@ -244,7 +245,7 @@ export function renderEmotes(body: Element, find: Find, skip: string, opts: Rend
         alignOverlay(next, wrap);
       } else {
         anchors.delete(wrap);
-        wrap.replaceWith(body.ownerDocument.createTextNode(wrap.dataset.text ?? ''));
+        unswap(wrap, wrap.dataset.text ?? '');
       }
     }
   }
@@ -256,26 +257,26 @@ export function renderEmotes(body: Element, find: Find, skip: string, opts: Rend
   for (const node of textNodes(body, skip)) {
     const tokens = tokenize(node.nodeValue ?? '', find, { effects: opts.effects, ...(mode !== 'off' ? { modifiers: { mode, budget } } : {}) });
     if (!tokens.some((t) => t.kind !== 'text')) continue;
-    const frag = doc.createDocumentFragment();
+    const parts: (ChildNode | string)[] = [];
     const spaces = tokens[0]?.kind === 'text' && /^\s+$/.test(tokens[0].text) ? tokens[0].text : '';
     const first = tokens[spaces ? 1 : 0];
     if (first?.kind === 'emote' && first.emote.zeroWidth) {
       const base = previousBase(node, body);
       if (base) {
         const stack = stackOn(body, base, first, spaces, opts);
-        if (stack) frag.append(stack);
+        if (stack) parts.push(stack);
         tokens.splice(0, spaces ? 2 : 1);
         placed++;
       }
     }
     for (const t of tokens) {
-      if (t.kind === 'text') frag.append(doc.createTextNode(t.text));
+      if (t.kind === 'text') parts.push(t.text);
       else {
-        frag.append(emoteElement(doc, t, opts));
+        parts.push(emoteElement(doc, t, opts));
         placed++;
       }
     }
-    node.replaceWith(frag);
+    swap(node, ...parts);
   }
   return placed;
 }

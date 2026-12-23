@@ -643,6 +643,9 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     const c = ctx;
     if (!c) return;
     const found = c.site.userCard(c.doc);
+    // Only while a card is open: with `:has()` in it, the page works this sheet out again for every new chat line.
+    if (style && !found) style.remove();
+    else if (style && !style.isConnected) c.doc.head.append(style);
     if (!found) {
       header?.stop();
       header = null;
@@ -708,7 +711,6 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
       style = c.doc.createElement('style');
       style.id = 'cyextv-cardfacts';
       style.textContent = LAYER_CSS + (c.site.platform === 'kick' ? KICK_CSS : TWITCH_CSS) + CSS;
-      c.doc.head.append(style);
       unwatch = watchCard(c, (records, list) => {
         for (const r of records) {
           if (list && list.contains(r.target)) {
