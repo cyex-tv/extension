@@ -1,87 +1,101 @@
-import { describe, expect, it } from 'vitest';
-import { FRESH_MS, allowed, createFetcher } from '../src/background/fetcher';
-import { DEFAULTS, merge } from '../src/settings';
+// The background script's message gate: who may ask for what.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { REPORT } from '../src/content/reporter';
+import { OPEN_PAGE_MESSAGE } from '../src/menu/button';
+import { STORAGE_KEY } from '../src/settings';
+import { USAGE, storeKey } from '../src/usage';
 
-function fakeFetch(responses: (() => Response)[]) {
-  const seen: { url: string; init: RequestInit | undefined }[] = [];
-  const fn = (async (url: string, init?: RequestInit) => {
-    seen.push({ url, init });
-    const next = responses.shift();
-    if (!next) throw new Error('offline');
-    return next();
-  }) as unknown as typeof fetch;
-  return { fn, seen };
-}
+type Listener = (message: unknown, sender: unknown, reply: (answer: unknown) => void) => boolean;
+const TWITCH = { id: 'ours', url: 'https://www.twitch.tv/lumen_fox', tab: { id: 7 } };
 
-const json = (body: unknown, init: ResponseInit = {}) => () => new Response(JSON.stringify(body), { status: 200, ...init });
+let listen: Listener;
+let sync: Record<string, unknown>;
+let local: Record<string, unknown>;
+let created: string[];
+const fetched = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 
-describe('the background fetcher', () => {
-  it('allows only the providers’ API hosts over https', () => {
-    expect(allowed('https://7tv.io/v3/emote-sets/global')).toBe(true);
-    expect(allowed('https://api.cyex.tv/v1/sets/global')).toBe(true);
-    expect(allowed('http://7tv.io/v3/x')).toBe(false);
-    expect(allowed('https://evil.example/7tv.io')).toBe(false);
-    expect(allowed('https://user:pw@7tv.io/x')).toBe(false);
-    expect(allowed('not a url')).toBe(false);
-  });
-
-  it('refuses other hosts without fetching', async () => {
-    const { fn, seen } = fakeFetch([]);
-    expect(await createFetcher(fn)({ url: 'https://example.com/' })).toEqual({ ok: false, status: 0, error: 'not_allowed' });
-    expect(seen).toHaveLength(0);
-  });
-
-  it('keeps answers fresh for a while, then revalidates with the ETag', async () => {
-    let now = 0;
-    const { fn, seen } = fakeFetch([json({ n: 1 }, { headers: { etag: '"v1"' } }), () => new Response(null, { status: 304 })]);
-    const handle = createFetcher(fn, () => now);
-    const url = 'https://api.cyex.tv/v1/sets/global';
-    expect(await handle({ url })).toEqual({ ok: true, data: { n: 1 } });
-    now = FRESH_MS - 1;
-    expect(await handle({ url })).toEqual({ ok: true, data: { n: 1 } });
-    expect(seen).toHaveLength(1);
-    now = FRESH_MS + 1;
-    expect(await handle({ url })).toEqual({ ok: true, data: { n: 1 } });
-    expect((seen[1]!.init!.headers as Record<string, string>)['if-none-match']).toBe('"v1"');
-    expect(seen[1]!.init!.credentials).toBe('omit');
-  });
-
-  it('answers null for 404, falls back to the cached answer when offline or failing', async () => {
-    let now = 0;
-    const { fn } = fakeFetch([() => new Response('', { status: 404 }), json({ ok: 1 }), () => new Response('', { status: 503 })]);
-    const handle = createFetcher(fn, () => now);
-    expect(await handle({ url: 'https://7tv.io/v3/users/twitch/1' })).toEqual({ ok: true, data: null });
-    const url = 'https://7tv.io/v3/emote-sets/global';
-    await handle({ url });
-    now = FRESH_MS * 2;
-    expect(await handle({ url })).toEqual({ ok: true, data: { ok: 1 } });
-    now = FRESH_MS * 4;
-    expect(await handle({ url })).toEqual({ ok: true, data: { ok: 1 } });
-    expect(await handle({ url: 'https://api.betterttv.net/3/x' })).toEqual({ ok: false, status: 0, error: 'offline' });
-  });
-
-  it('sends POST bodies as JSON and never caches them', async () => {
-    const { fn, seen } = fakeFetch([json({ sets: [] }), json({ sets: [1] })]);
-    const handle = createFetcher(fn);
-    const req = { url: 'https://api.cyex.tv/v1/personal-sets/lookup', method: 'POST' as const, body: { user_ids: ['1'] } };
-    await handle(req);
-    expect(await handle(req)).toEqual({ ok: true, data: { sets: [1] } });
-    expect(seen[0]!.init!.body).toBe('{"user_ids":["1"]}');
-  });
+const store = (data: () => Record<string, unknown>) => ({
+  get: async (keys?: string | string[] | null) =>
+    structuredClone(keys == null ? data() : Object.fromEntries([keys].flat().filter((k) => k in data()).map((k) => [k, data()[k]]))),
+  set: async (items: object) => void Object.assign(data(), structuredClone(items)),
 });
 
-describe('settings', () => {
-  it('falls back to the defaults for anything missing or wrong', () => {
-    expect(merge(undefined)).toEqual(DEFAULTS);
-    expect(merge({ emotes: { bttv: false, ffz: 'no' }, animations: 'sideways', tooltips: 1 })).toEqual({
-      ...DEFAULTS,
-      emotes: { ...DEFAULTS.emotes, bttv: false },
-    });
+/** What the sender gets back, or `silent` when the script never answers. */
+const ask = (message: unknown, sender: unknown = TWITCH) =>
+  new Promise<unknown>((resolve) => {
+    if (!listen(message, sender, resolve)) resolve('silent');
   });
 
-  it('keeps the user’s provider order and adds any it lacks', () => {
-    expect(merge({ order: ['ffz', 'bogus', 'cyextv'] }).order).toEqual(['ffz', 'cyextv', '7tv', 'bttv']);
-    expect(merge({ disabledChannels: ['twitch:a', 3] }).disabledChannels).toEqual(['twitch:a']);
-    expect(merge({ animations: 'hover' }).animations).toBe('hover');
+beforeEach(async () => {
+  sync = {};
+  local = {};
+  created = [];
+  fetched.mockReset().mockImplementation(async () => Response.json({ ok: 1 }));
+  vi.stubGlobal('fetch', fetched);
+  vi.stubGlobal('chrome', {
+    runtime: { id: 'ours', getURL: (p: string) => `chrome-extension://ours/${p}`, onInstalled: { addListener: () => {} }, onMessage: { addListener: (l: Listener) => (listen = l) } },
+    commands: { onCommand: { addListener: () => {} } },
+    storage: { sync: store(() => sync), local: store(() => local), onChanged: { addListener: () => {} } },
+    permissions: { contains: async () => true, onRemoved: { addListener: () => {} }, onAdded: { addListener: () => {} } },
+    notifications: { onClicked: { addListener: () => {} }, onClosed: { addListener: () => {} } },
+    tabs: { create: async ({ url }: { url: string }) => void created.push(url), onRemoved: { addListener: () => {} } },
+  });
+  vi.resetModules();
+  await import('../src/background/index');
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('background messages', () => {
+  it('ignores every message from another sender', async () => {
+    const other = { ...TWITCH, id: 'theirs' };
+    for (const m of [
+      { type: 'fetch', request: { url: 'https://api.cyex.tv/v1/emotes/global' } },
+      { type: OPEN_PAGE_MESSAGE, page: 'onboarding.html' },
+      { type: REPORT, channel: 'twitch:1', hits: [], leave: false },
+      { type: USAGE, channel: 'twitch:1', action: 'read' },
+      { type: 'release-unused' },
+      { type: 'notify', request: {} },
+    ]) expect(await ask(m, other)).toBe('silent');
+    expect(fetched).not.toHaveBeenCalled();
+    expect(created).toEqual([]);
+  });
+
+  it('fetches only the addresses it knows', async () => {
+    for (const url of ['https://evil.example/', 'http://api.cyex.tv/v1/emotes/global', 'https://api.cyex.tv.evil.example/v1/emotes/global', 'file:///c:/x']) {
+      expect(await ask({ type: 'fetch', request: { url } })).toMatchObject({ ok: false });
+    }
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('opens only the setup page', async () => {
+    await ask({ type: OPEN_PAGE_MESSAGE, page: 'https://evil.example/' });
+    await ask({ type: OPEN_PAGE_MESSAGE, page: 'options.html' });
+    expect(created).toEqual([]);
+    await ask({ type: OPEN_PAGE_MESSAGE, page: 'onboarding.html' });
+    expect(created).toEqual(['chrome-extension://ours/onboarding.html']);
+  });
+
+  it('sends emote counts only while they are shared, and only from the channel’s own site', async () => {
+    const report = { type: REPORT, channel: 'twitch:1', hits: [['1', 2]], leave: false };
+    expect(await ask(report)).toEqual({ retry: 180 });
+    expect(fetched).not.toHaveBeenCalled();
+    sync[STORAGE_KEY] = { shareEmoteCounts: true };
+    expect(await ask({ ...report, channel: 'kick:1' })).toBe('silent');
+    expect(await ask({ ...report, channel: 'twitch:1/../x' })).toBe('silent');
+    expect(await ask(report, { ...TWITCH, url: 'https://www.twitch.tv.evil.example/' })).toBe('silent');
+    expect(fetched).not.toHaveBeenCalled();
+    expect(await ask(report)).toEqual({ ok: 1 });
+    expect(fetched.mock.calls[0]![0]).toMatch(/\/v1\/usage\/report$/);
+    expect(fetched.mock.calls[0]![1]).toMatchObject({ credentials: 'omit', redirect: 'error' });
+  });
+
+  it('shows and changes the usage book on the dashboard only', async () => {
+    const page = { id: 'ours', url: 'https://cyex.tv/me/settings/dashboard', tab: { id: 8 } };
+    expect(await ask({ type: USAGE, channel: 'twitch:1', action: 'start' })).toBeNull();
+    expect(await ask({ type: USAGE, channel: 'twitch:1', action: 'start' }, { ...page, url: 'https://cyex.tv/emotes' })).toBeNull();
+    expect(local).toEqual({});
+    expect(await ask({ type: USAGE, channel: 'twitch:1', action: 'start' }, page)).toMatchObject({ enabled: true, days: [] });
+    expect(Object.keys(local)).toEqual([storeKey('twitch:1')]);
+    expect(await ask({ type: USAGE, channel: 'twitch:1', action: 'record', since: 0, hits: [] })).toBe(false);
   });
 });
