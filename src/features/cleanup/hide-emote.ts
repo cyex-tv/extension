@@ -4,7 +4,7 @@
 // screen and nothing is rewritten. A hidden emote shows as its name or as nothing (a setting).
 // Shift or Ctrl with the right button keeps the browser's own menu.
 import { EMOTE_CDN_HOSTS, cdnUrl } from '../../providers/cdn';
-import { EMOTE_CLASS } from '../../chat/render';
+import { EMOTE_CLASS, PROVIDER_NAME } from '../../chat/render';
 import { DEFAULT_ORDER } from '../../providers';
 import type { ProviderId } from '../../providers/types';
 import { siteLook } from '../../ui/site-tokens';
@@ -126,7 +126,6 @@ button:active { opacity: .6; }
 input { display: block; width: calc(100% - 16px); height: 30px; margin: 6px 8px 4px; padding: 0 8px; background: var(--hover); color: var(--text); border: 1px solid var(--cx-field); border-radius: var(--cx-r-c); font: inherit; outline: none; }
 input:focus { border-color: var(--text); }
 `;
-const PROVIDER_NAME: Record<ProviderId, string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 
 /** What a right-clicked emote element is, or null when it can't be told (no ID). */
 export function emoteOf(wrap: HTMLElement): HiddenEmote | null {

@@ -4,6 +4,7 @@
 // With the site's emotes in it, the site's own emote button can be hidden.
 import { slimScroll } from '../../ui/scrollbar';
 import { iconButtonCss } from '../../ui/site-tokens';
+import { PROVIDER_NAME } from '../../chat/render';
 import type { Emote, EmoteImage, ProviderId } from '../../providers/types';
 import { cdnUrl } from '../../providers/cdn';
 import { PROVIDER_LABEL } from '../../popup/model';
@@ -27,7 +28,6 @@ const SITE_ATTR = 'cyextvSiteEmotes';
 /** On the site's own emote button, so the rule below finds it. */
 const PICKER_ATTR = 'data-cyextv-site-picker';
 const SITE_LABEL = { twitch: 'Twitch', kick: 'Kick' } as const;
-const SHORT_LABEL: Record<ProviderId, string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 
 /** One pick in the menu: a provider's emote, or one of the site's own (`site` is its id). */
 type Item = { key: string; name: string; emote?: Emote; site?: string };
@@ -435,7 +435,7 @@ export function emoteMenu(): Feature {
     tabsBar.replaceChildren();
     for (const id of [FAV_TAB, ...shown]) {
       const label = id === FAV_TAB ? 'Favorites' : id === SITE_TAB ? SITE_LABEL[siteTab()] : PROVIDER_LABEL[id as ProviderId];
-      const t = el(doc, 'button', 'cyextv-em-tab', id === FAV_TAB ? '★' : id === SITE_TAB ? label : SHORT_LABEL[id as ProviderId]);
+      const t = el(doc, 'button', 'cyextv-em-tab', id === FAV_TAB ? '★' : id === SITE_TAB ? label : PROVIDER_NAME[id as ProviderId]);
       t.title = label;
       t.setAttribute('aria-label', label);
       t.type = 'button';

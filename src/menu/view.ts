@@ -462,7 +462,7 @@ export class Menu {
     }
   }
 
-  /** Scrolls the content to a sub-page of the open category (opening it first if needed). */
+  /** Opens the page a card's or chat's button names a setting of, at that setting. */
   focusUsercard(key: string): void {
     if (key.startsWith('history.') || key === 'chat.scrollback') this.jumpTo('chat', 'history', false);
     else this.jumpTo('users', 'usercard', false);

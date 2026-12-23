@@ -153,10 +153,10 @@ export class App {
   private personalSeen = new Map<string, number>();
   private personalQueue = new Set<string>();
   private personalTimer: ReturnType<typeof setTimeout> | null = null;
-  /** What each chatter's emotes are made of: their personal set and the IDs of their event sets (newest first). */
   /** When each kind of chatter lookup last went out. */
   private personalAt = -Infinity;
   private looksAt = -Infinity;
+  /** What each chatter's emotes are made of: their personal set and the IDs of their event sets (newest first). */
   private chatterPersonal = new Map<string, EmoteSet>();
   private chatterEvents = new Map<string, string[]>();
   /** Earned event sets by ID, with their versions. */

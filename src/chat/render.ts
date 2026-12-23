@@ -23,7 +23,8 @@ export function textOf(body: Node): string {
   walk(body);
   return out;
 }
-const PROVIDER_NAME: Record<Emote['provider'], string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
+/** The providers in short, as cards and tooltips name them. */
+export const PROVIDER_NAME: Record<Emote['provider'], string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 
 export type RenderOptions = {
   animations: Animations;
