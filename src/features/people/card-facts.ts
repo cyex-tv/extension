@@ -10,7 +10,7 @@ import { arrangeCard, cardBody } from './card-layout';
 // 7tv.io for the profile. Text goes in with textContent only.
 import { watchCard } from './card-watch';
 import { badgeHover } from './badge-hover';
-import { CardHeader, HEADER_CSS, markCardActions, twitchShape } from './card-header';
+import { CardHeader, HEADER_CSS, LAYER_CSS, markCardActions, twitchShape } from './card-header';
 import { KICK_CSS, fillKickFacts, kickCardBadges, kickParts, kickShape, kickSlug, markKick, unmarkKick } from './kick-card';
 import { type CardButton, type CardSettings, ivrNeeds } from '../tools-settings';
 import { expandBody, expandTyped } from '../composer/commands';
@@ -41,12 +41,13 @@ import { day } from './card-logs';
 
 const ATTR = 'data-cyextv-cardfacts';
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
-const CSS = `
+const TWITCH_CSS = `
 ${HEADER_CSS}
-${KICK_CSS}
 :is([data-a-target="viewer-card"],[data-test-selector="viewer-card"],.viewer-card):has(> [${ATTR}]){
   max-height:min(76dvh,660px);overflow-y:auto;overscroll-behavior:contain;
 }
+`;
+const CSS = `
 [${ATTR}][hidden]{display:none}
 [${ATTR}]{color:inherit;font-size:13px;line-height:1.3;padding:7px 10px;border-top:1px solid ${BORDER};text-align:left;display:grid;gap:4px}
 [${ATTR}] .cyextv-cf-chips,[${ATTR}] .cyextv-cf-badges,[${ATTR}] .cyextv-cf-buttons{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
@@ -707,7 +708,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
       stopBadges = badgeHover(c.doc);
       style = c.doc.createElement('style');
       style.id = 'cyextv-cardfacts';
-      style.textContent = CSS;
+      style.textContent = LAYER_CSS + (c.site.platform === 'kick' ? KICK_CSS : TWITCH_CSS) + CSS;
       c.doc.head.append(style);
       unwatch = watchCard(c, (records, list) => {
         for (const r of records) {

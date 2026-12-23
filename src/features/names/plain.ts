@@ -8,7 +8,7 @@ import type { Feature, FeatureContext } from '../types';
 
 const HIGHLIGHT = 'cyextv-plain-names';
 const STYLE_ID = 'cyextv-plain-names';
-const CSS = `::highlight(${HIGHLIGHT}){text-decoration:underline dotted;text-underline-offset:2px;cursor:pointer}`;
+const CSS = `:is([data-a-target="chat-line-message"],[data-index]) ::highlight(${HIGHLIGHT}){text-decoration:underline dotted;text-underline-offset:2px;cursor:pointer}`;
 /** People remembered, at most (the oldest go). */
 export const PEOPLE_MAX = 2000;
 /** Ranges kept for the underline, at most (the oldest go). */

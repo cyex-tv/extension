@@ -9,7 +9,7 @@ import { cardDrag } from '../src/features/people/card-drag';
 import { kickUser, readKickUser } from '../src/features/people/card-data';
 import { COPIED_MS, cardFacts, copied } from '../src/features/people/card-facts';
 import { watchBodyCard, watchCard } from '../src/features/people/card-watch';
-import { KICK_CSS, kickLineBadges, kickParts, kickSlug, markKick, nativeCells, unmarkKick } from '../src/features/people/kick-card';
+import { KICK_CSS, kickLineBadges, kickParts, kickShape, kickSlug, markKick, nativeCells, unmarkKick } from '../src/features/people/kick-card';
 import { usercardNotes } from '../src/features/people/notes-card';
 import { usercardMessages } from '../src/features/people/usercard';
 import type { Feature, FeatureContext } from '../src/features/types';
@@ -240,6 +240,19 @@ describe('Kick card header and facts', () => {
     expect(badges.querySelectorAll(`img[src="${SEVEN}"]`)).toHaveLength(1);
     expect(card.querySelectorAll(`img[src="${SUB}"]`)).toHaveLength(1);
     for (const node of Object.values(kept)) expect(node!.isConnected).toBe(true);
+  });
+
+  it('keeps the copy button beside the name where Kick stacks name and badges in one block', () => {
+    document.body.innerHTML = '<div id="user-identity"><div id="stack" style="display:flex;flex-direction:column;align-items:center"><a href="https://kick.com/viewer1" title="viewer1">viewer1</a><div id="badges"></div></div></div>';
+    const card = document.querySelector<HTMLElement>('#user-identity')!;
+    const copy = document.createElement('button');
+    const identity = document.createElement('div');
+    const shape = kickShape(card, kickParts(card));
+    shape.place(copy, identity);
+    shape.place(copy, identity);
+    const stack = document.querySelector('#stack')!;
+    expect(stack.getAttribute('data-cyextv-kc')).toBe('namestack');
+    expect([...stack.children].map((e) => (e === copy ? 'copy' : e === identity ? 'identity' : e.id || 'name'))).toEqual(['name', 'copy', 'identity', 'badges']);
   });
 
   it("enriches Kick's own cells instead of repeating them, and adds what Kick doesn't show", async () => {

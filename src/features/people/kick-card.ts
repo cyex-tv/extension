@@ -136,6 +136,11 @@ export function kickShape(card: HTMLElement, parts: KickParts): CardShape {
         line.setAttribute(MARK, 'nameline');
         if (link.nextElementSibling !== copy) link.after(copy);
         if (line.nextElementSibling !== identity) line.after(identity);
+      } else if (centredColumn(line)) {
+        // Name and badges stacked in one block: it wraps instead, so the copy button fits beside the name.
+        line.setAttribute(MARK, 'namestack');
+        if (link.nextElementSibling !== copy) link.after(copy);
+        if (copy.nextElementSibling !== identity) copy.after(identity);
       } else {
         if (!identity.contains(copy)) identity.append(copy);
         if (link.nextElementSibling !== identity) link.after(identity);
@@ -143,6 +148,13 @@ export function kickShape(card: HTMLElement, parts: KickParts): CardShape {
     },
     switchHost: () => (parts.avatar?.isConnected ? parts.avatar : null),
   };
+}
+
+/** Kick's block of centred rows (ours once marked: its direction is then changed by our styles). */
+function centredColumn(el: Element): boolean {
+  if (el.getAttribute(MARK) === 'namestack') return true;
+  const look = el.ownerDocument.defaultView?.getComputedStyle(el);
+  return look?.display === 'flex' && look.flexDirection === 'column' && look.alignItems === 'center';
 }
 
 /** Marks Kick's parts for our styles and adds the account and follow ages to its own cells. */
@@ -376,6 +388,9 @@ ${K} [${MARK}="avatar"] .cyextv-pic-switch svg{width:11px;height:11px}
 ${K} [${MARK}="avatar"] .cyextv-pic-switch::after{content:"";position:absolute;inset:-5px}
 ${K} [${MARK}="nameline"]{display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;max-width:100%}
 ${K} [${MARK}="nameline"] > a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+${K} [${MARK}="namestack"]{flex-flow:row wrap;justify-content:center}
+${K} [${MARK}="namestack"] > :not(a,.cyextv-name-copy){flex-basis:100%}
+${K} [${MARK}="namestack"] > a{max-width:min(280px,calc(100% - 26px))}
 ${K} .cyextv-name-copy{flex:none;width:22px;height:22px;color:${SUBTLE}}
 ${K} .cyextv-name-copy:hover{color:#fff;background:rgb(255 255 255 / .1)}
 ${K} a.cyextv-card-painted,${K}.cyextv-log-paint .cyextv-uc-name{background-image:var(--cx-art);background-size:var(--cx-size,cover);background-repeat:var(--cx-repeat,no-repeat);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:var(--cx-ink);filter:var(--cx-shadow)}

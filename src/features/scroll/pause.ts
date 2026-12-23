@@ -31,7 +31,7 @@ const CSS = `
 .${PILL}>button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 html[${ATTR}] :is(.chat-paused-footer,[data-a-target="chat-paused-footer"],[class*="chat-paused-footer"]){display:none!important}
 html[${ATTR}] [data-cx-scroll-notice]{display:none!important}
-@layer base{:where([data-chat-entries]:has(> .${PILL})){position:relative}}
+@layer base{:where([data-chat-entries][data-cyextv-pill]){position:relative}}
 [data-chat-entries] > .${PILL}{position:absolute;inset:auto 0 0}
 [data-chat-entries] > .${PILL}>button{display:inline-flex;align-items:center;height:28px;padding:0 12px;border:1px solid rgba(255,255,255,.12);border-radius:14px;font:600 12px/16px Inter,system-ui,sans-serif;color:#fff;background:rgba(24,27,31,.96);box-shadow:0 2px 8px rgba(0,0,0,.45)}
 [data-chat-entries] > .${PILL}>button:hover{background:rgb(35,39,43)}
@@ -188,7 +188,10 @@ export function chatPause(): Feature {
     // Kick: the list scrolls itself; the pill goes in the entries block that holds it.
     const entries = list.closest('[data-chat-entries]');
     if (viewport && viewport !== box) viewport.append(pill);
-    else if (entries) entries.append(pill);
+    else if (entries) {
+      entries.setAttribute('data-cyextv-pill', '');
+      entries.append(pill);
+    }
     else list.after(pill);
     pill.firstElementChild!.textContent = pausedText(count);
     // The pill shows the moment the pointer comes into chat, over the last line: a click already
@@ -246,6 +249,7 @@ export function chatPause(): Feature {
       if (!userMoved) box.scrollTop = box.scrollHeight;
     }
     ctx?.doc.documentElement.removeAttribute(ATTR);
+    pill?.parentElement?.removeAttribute('data-cyextv-pill');
     pill?.remove();
     anchor = null;
     count = 0;

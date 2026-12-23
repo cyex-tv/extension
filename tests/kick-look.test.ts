@@ -11,7 +11,7 @@ import { DEFAULTS, type Settings, compact, merge } from '../src/settings';
 import type { Feature, FeatureContext, MessageInfo } from '../src/features/types';
 import type { Site } from '../src/sites/index';
 import { kick } from '../src/sites/kick';
-import { kickChatCss } from '../src/sites/kick-appearance';
+import { kickCss } from '../src/sites/kick-appearance';
 import { PILL_ARM_MS, chatPause, firstBelow, topIn } from '../src/features/scroll/pause';
 import { chatLayout } from '../src/features/scroll/chat-layout';
 import { highlights } from '../src/features/highlights/highlights';
@@ -191,48 +191,48 @@ describe('chat layout on Kick', () => {
 
 describe('corners and accent on Kick', () => {
   it('leaves Kick’s own look alone by default', () => {
-    expect(kickChatCss(merge({}))).toBe('');
+    expect(kickCss(merge({}))).toBe('');
   });
 
-  it('gives Sharp 3px corners to rows, hover, composer, usercard and chat buttons, never circles', () => {
-    document.body.innerHTML = kickLiveList([KICK_LIVE.badged]).replace('</div></div></div>', '</div></div><div><div><textarea data-testid="chat-input"></textarea></div><button id="send-message-button" data-slot="button">Send</button></div></div>') + KICK_USERCARD;
+  it('gives Sharp 3px corners all over Kick, through its own sizes, never to dots and switches', () => {
+    const css = kickCss(merge({ corners: 'sharp' }));
+    for (const size of ['--edge-radius-md', '--radius-lg', '--radius-xl', '--channel-card-radius']) expect(css).toContain(`${size}: 3px !important`);
+    expect(css).not.toContain('--edge-radius-full');
+    document.body.innerHTML = '<i id="card" class="rounded-[18px]"></i><i id="player" class="next:lg:rounded-[18px]"></i><i id="avatar" data-slot="avatar"></i><img id="face" class="rounded-full"><button id="heart" class="rounded-full"></button><button id="switch" role="switch" class="rounded-full"></button><i id="dot" class="h-2 w-2 rounded-full"></i><div data-theatre="true"><i id="theatre" class="next:lg:rounded-[18px]"></i></div>';
     const style = document.createElement('style');
-    style.textContent = kickChatCss(merge({ corners: 'sharp' }));
+    style.textContent = css;
     document.head.append(style);
-    const radius = (sel: string) => getComputedStyle(document.querySelector(sel)!).borderRadius;
-    expect(radius('#chatroom-messages [data-index] > div > div')).toBe('3px');
-    expect(radius('[data-testid="chat-input"]')).toBe('3px');
-    expect(radius('#send-message-button')).toBe('3px');
-    expect(radius('#user-identity .rounded-lg')).toBe('3px');
-    expect(radius('#user-identity button[aria-label="Follow"]')).toBe('3px');
-    expect(radius('#user-identity .rounded-full')).not.toBe('3px');
+    const square = [...document.body.querySelectorAll('[id]')].filter((e) => getComputedStyle(e).borderRadius === '3px').map((e) => e.id);
+    expect(square).toEqual(['card', 'player', 'avatar', 'face', 'heart']);
   });
 
-  it('paints Kick’s brand buttons, send button, composer ring and Follow in the accent, readable', () => {
-    const css = kickChatCss(merge({ twitchAccent: true, twitchColor: '#abcdef' }));
+  it('puts the accent in place of Kick’s green everywhere, readable, and only a real colour', () => {
+    const css = kickCss(merge({ twitchAccent: true, twitchColor: '#abcdef' }));
     expect(css).toContain('forced-colors: none');
-    // Kick's brand button takes it; a button green only on hover or with a faint tint doesn't.
-    document.body.innerHTML = '<div id="channel-chatroom"><button id="b1" class="next:bg-brand-bg-default">Go</button><button id="b2" class="hover:bg-brand-bg-default">x</button><button id="b3" class="bg-brand/10">y</button></div>';
-    const rule = /html body :is\((.*?)\) \{ background-color/.exec(css)![1]!;
-    expect(document.querySelector('#b1')!.matches(rule)).toBe(true);
-    expect(document.querySelector('#b2')!.matches(rule)).toBe(false);
-    expect(document.querySelector('#b3')!.matches(rule)).toBe(false);
-    expect(css).toContain('#send-message-button');
-    expect(css).toContain(':focus-within');
-    expect(css).toContain('#user-identity button[aria-label="Follow"]');
-    expect(css).toContain('color: #000');
-    expect(kickChatCss(merge({ twitchAccent: true, twitchColor: '#131313' }))).toContain('color: #fff');
-    expect(kickChatCss({ ...merge({}), twitchAccent: true, twitchColor: '#123456;}body{display:none' })).not.toContain('body{');
+    expect(css).toContain('--edge-color-kick-voltGreen-150: #abcdef !important');
+    expect(css).toContain('--edge-color-brand-bg-default: #abcdef !important; --edge-color-brand-fg-default: #000 !important');
+    expect(css).toContain('--edge-color-surface-fg-brand: #abcdef !important');
+    // A dark accent: white on its buttons, lightened as text.
+    const dark = kickCss(merge({ twitchAccent: true, twitchColor: '#131313' }));
+    expect(dark).toContain('--edge-color-brand-fg-default: #fff');
+    expect(dark).toContain('--edge-color-surface-fg-brand: color-mix(in srgb, #131313, white 45%)');
+    expect(kickCss({ ...merge({}), twitchAccent: true, twitchColor: '#123456;}body{display:none' })).not.toContain('body{');
     // "Round chat buttons": pills in Rounded, squares in Sharp.
-    expect(kickChatCss(merge({ twitchCorners: true }))).toContain('999px');
-    expect(kickChatCss(merge({ twitchCorners: true, corners: 'sharp' }))).not.toContain('999px');
+    expect(kickCss(merge({ twitchCorners: true }))).toContain('999px');
+    expect(kickCss(merge({ twitchCorners: true, corners: 'sharp' }))).not.toContain('999px');
+  });
+
+  it('adds no rule that every element or new chat row has to be tried against', () => {
+    const css = kickCss(merge({ corners: 'sharp', twitchAccent: true, twitchColor: '#abcdef', twitchCorners: true }));
+    expect(css).not.toContain(':has(');
+    expect(css).not.toContain('[class*=');
   });
 
   it('applies through the app once the channel is known, follows changes and goes on stop or a disabled channel', async () => {
     let ch = { platform: 'kick' as const, id: '1', login: 'one' };
     const settings = merge({ disabledChannels: ['kick:two'], corners: 'sharp' });
     const app = new App({ site: { ...kick, channel: async () => ch }, settings, fetch: async () => null, sockets: null });
-    const styled = () => [...document.querySelectorAll('style')].some((s) => s.textContent?.includes('#chatroom-messages [data-index] > div > div'));
+    const styled = () => [...document.querySelectorAll('style')].some((s) => s.textContent?.includes('--edge-radius-md: 3px'));
     expect(styled()).toBe(false);
     await app.syncChannel();
     expect(styled()).toBe(true);
