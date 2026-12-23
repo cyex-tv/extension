@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Kick's user card (`#user-identity`): our header layer, facts from Kick's own endpoint, the
 // session messages with Kick's line badges, the narrow card watch and the drag. Fixtures follow
-// the markup captured live on 2026/12/22 (.claude/runs/2026-12-22-kick-polish/kick-live.md).
+// the markup captured live on 2026/12/22.
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
 import { badgeHover } from '../src/features/people/badge-hover';
