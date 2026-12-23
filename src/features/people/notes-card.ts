@@ -14,13 +14,15 @@ const CSS = `
 [${ATTR}] .cyextv-nc-fields{display:grid;gap:5px;padding-bottom:8px}
 [${ATTR}] label{display:grid;gap:2px}
 [${ATTR}] .cyextv-nc-label{opacity:.7}
-[${ATTR}] input,[${ATTR}] textarea{width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid ${BORDER};border-radius:3px;background:transparent;color:inherit;font:inherit}
+[${ATTR}] input,[${ATTR}] textarea{width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid color-mix(in srgb,currentColor 45%,transparent);border-radius:var(--cx-r-c);background:transparent;color:inherit;font:inherit}
 [${ATTR}] textarea{resize:vertical;min-height:44px}
 [${ATTR}] .cyextv-nc-hint{opacity:.6}
 [${ATTR}] .cyextv-nc-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 [${ATTR}] .cyextv-nc-color{display:inline-flex;align-items:center;gap:6px}
 [${ATTR}] input[type="color"]{width:32px;height:22px;padding:0 2px}
-[${ATTR}] .cyextv-nc-clear{padding:2px 6px;border:1px solid ${BORDER};border-radius:3px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+[${ATTR}] .cyextv-nc-clear:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+[${ATTR}] :is(input,textarea,.cyextv-nc-clear):focus-visible{outline:2px solid currentColor;outline-offset:1px}
+[${ATTR}] .cyextv-nc-clear{min-height:24px;padding:2px 6px;border:1px solid ${BORDER};border-radius:var(--cx-r-c);background:transparent;color:inherit;font:inherit;cursor:pointer}
 `;
 
 export function buildNotes(doc: Document, platform: NotePlatform, login: string, store: NotesStore): HTMLElement {

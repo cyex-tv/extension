@@ -6,6 +6,9 @@ import { beside, preview, CSS as tipCss } from '../cleanup/rich-tooltips';
 import type { Feature, FeatureContext } from '../types';
 import { EMOTE_CLASS } from '../../chat/render';
 import { insertAtCaret } from './editor';
+import { svg } from '../moderation/style';
+import { closeToast, siteToast } from '../../ui/site-toast';
+import { slimScroll } from '../../ui/scrollbar';
 import { askEmote } from './insert-event';
 
 const TOAST_ID = 'cyextv-toast';
@@ -18,7 +21,6 @@ const CHANNEL_CHECK_MS = 500;
 const KEY = 'data-cyextv-key';
 const KEY_ATTRS = [KEY, 'tabindex', 'role', 'aria-label'];
 const TWITCH_EMOTE = /^https:\/\/static-cdn\.jtvnw\.net\/emoticons\/v[12]\/([\w-]+)\//;
-const CSS = `#${TOAST_ID}{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:2147483646;padding:6px 10px;border:1px solid #43454d;border-radius:3px;background:#26272c;color:#e8e8ea;font:600 12px/1.4 Inter,system-ui,sans-serif;pointer-events:none}`;
 
 /** One of the site's own emotes (not drawn by us), as the card shows it. */
 type Own = { id: string; provider: 'twitch' | 'kick'; big: string };
@@ -33,20 +35,9 @@ export function clickedEmote(target: EventTarget | null, messageSelector: string
 export function emoteClick(): Feature {
   let ctx: FeatureContext | null = null;
   let style: HTMLStyleElement | null = null;
-  let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   function toast(text: string) {
-    if (!ctx) return;
-    let t = ctx.doc.getElementById(TOAST_ID);
-    if (!t) {
-      t = ctx.doc.createElement('div');
-      t.id = TOAST_ID;
-      t.setAttribute('role', 'status');
-      ctx.doc.body.append(t);
-    }
-    t.textContent = text;
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => ctx?.doc.getElementById(TOAST_ID)?.remove(), TOAST_MS);
+    if (ctx) siteToast(ctx.doc, TOAST_ID, text, { ms: TOAST_MS });
   }
 
   let card: HTMLElement | null = null;
@@ -102,7 +93,9 @@ export function emoteClick(): Feature {
       panel.append(b);
       return b;
     };
-    const dismiss = action('×', close);
+    const dismiss = action('', close);
+    dismiss.append(svg(doc, 'M18 6 6 18M6 6l12 12'));
+    dismiss.title = 'Close';
     dismiss.setAttribute('aria-label','Close');
     dismiss.className = 'cx-dismiss';
     const id = own?.id ?? target.dataset.id;
@@ -305,25 +298,24 @@ export function emoteClick(): Feature {
       ctx = c;
       style = c.doc.createElement('style');
       style.id = 'cyextv-emoteClick';
-      style.textContent = `${tipCss}${CSS}
-.cyextv-tip.cyextv-emote-card{--cx-card:#2b2b2d;--cx-well:#18181b;--cx-dim:#bcbec6;--cx-line:#ffffff20;--cx-hover:#ffffff25;pointer-events:auto;overflow:auto;overscroll-behavior:contain;width:300px;padding:13px;background:var(--cx-card);overflow-wrap:anywhere;z-index:2147482999}
-.cyextv-tip.cyextv-emote-card[data-site="kick"]{--cx-card:rgb(24,27,31);--cx-well:rgb(9,11,15);--cx-text:#fff;--cx-dim:rgb(169,173,181);--cx-line:color-mix(in srgb,var(--cx-text) 13%,transparent);--cx-hover:color-mix(in srgb,var(--cx-text) 12%,transparent);color:var(--cx-text);border-color:var(--cx-line);border-radius:8px;font-family:Inter,system-ui,sans-serif}
-.cyextv-emote-card[data-site="kick"] :is(img,button,a){border-radius:4px}
-html[data-cyextv-corners="sharp"] .cyextv-emote-card[data-site="kick"] :is(img,button,a){border-radius:3px}
-html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card[data-site="kick"]{border-radius:3px}
+      style.textContent = `${tipCss}
+.cyextv-tip.cyextv-emote-card{pointer-events:auto;overflow:auto;overscroll-behavior:contain;width:300px;padding:13px;overflow-wrap:anywhere;z-index:2147482999}${slimScroll('.cyextv-tip.cyextv-emote-card')}
+.cyextv-emote-card :is(img,button,a){border-radius:var(--cx-r-c)}
 .cyextv-emote-card .cyextv-tip-part{display:grid;grid-template-columns:82px minmax(0,1fr);gap:4px 12px;align-items:start}
 .cyextv-emote-card img{grid-row:1/4;width:82px;height:82px;object-fit:contain;background:var(--cx-well);padding:5px;margin:0;box-sizing:border-box}
 .cyextv-emote-card .cyextv-tip-name{font-size:16px;line-height:1.25;padding-right:20px;grid-column:2}
 .cyextv-emote-card .cyextv-tip-by{color:var(--cx-dim);grid-column:2}
-.cyextv-emote-card button,.cyextv-emote-card a{display:inline-block;padding:4px;color:inherit;background:none;border:0;border-radius:3px;font:inherit;cursor:pointer}
+.cyextv-emote-card button,.cyextv-emote-card a{display:inline-block;padding:4px;color:inherit;background:none;border:0;font:inherit;cursor:pointer}
 .cyextv-emote-card .cx-dismiss{position:absolute;right:7px;top:5px;font-size:18px;line-height:1;width:24px;height:24px;padding:0;display:grid;place-items:center}
-.cyextv-emote-card .cx-copy{justify-self:start;grid-column:2;color:#ccc;padding:0 3px}
-.cyextv-emote-card[data-site="kick"] .cx-copy{color:var(--cx-dim)}
+.cyextv-emote-card .cx-dismiss svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.cyextv-emote-card .cx-copy{justify-self:start;grid-column:2;color:var(--cx-muted);min-height:24px;padding:0 3px}
 .cyextv-emote-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0 0}
 .cyextv-emote-card dt{color:var(--cx-dim)}
 .cyextv-emote-card dd{margin:0}
-.cyextv-emote-card .cx-emote-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;border-top:1px solid var(--cx-line);padding-top:8px;margin-top:12px}
-.cyextv-emote-card :is(button,a):hover{background:var(--cx-hover)}
+.cyextv-emote-card .cx-emote-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;border-top:1px solid var(--cx-border);padding-top:8px;margin-top:12px}
+.cyextv-emote-card :is(button,a):hover{background:var(--cx-over)}
+.cyextv-emote-card :is(button,a):focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.cyextv-emote-card :is(button,a):active{opacity:.6}
 /* Kick: a wrapped action fills its row instead of sitting alone at one end. */
 .cyextv-emote-card[data-site="kick"] .cx-emote-actions > *{flex:1 0 auto;text-align:center;white-space:nowrap}
 html[data-cyextv-emote-card] [data-radix-popper-content-wrapper]:has([role="tooltip"]){display:none!important}
@@ -349,9 +341,7 @@ ${c.site.nativeEmote && c.settings.chat.emoteClick === 'card' ? `${c.site.messag
       ctx?.doc.querySelectorAll(`[${KEY}]`).forEach(unmark);
       walkedFrom = null;
       pressedFrom = null;
-      ctx?.doc.getElementById(TOAST_ID)?.remove();
-      if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = null;
+      if (ctx) closeToast(ctx.doc, TOAST_ID);
       style?.remove();
       style = null;
       ctx = null;

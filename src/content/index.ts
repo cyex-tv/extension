@@ -14,6 +14,8 @@ import { migrateEmoteIds } from '../migrate-ids';
 import { startHealth } from '../health/index';
 import { streamer } from '../features/streamer/state';
 import { startMenuButton } from '../menu/button';
+import { siteLook } from '../ui/site-tokens';
+import { siteToast } from '../ui/site-toast';
 import { listenForMenu, showMenu } from '../menu/launcher';
 import { STORAGE_KEY, type Theme, load } from '../settings';
 import { kick } from '../sites/kick';
@@ -42,6 +44,7 @@ async function start() {
   const settings = await load(ext().storage.sync);
   if (mine !== generation) return;
   theme = settings.theme;
+  siteLook(document, theme, site.platform);
   unwatchChannel?.();
   unwatchChannel = undefined;
   if (!settings.disabledChannels.length) return applySettings(settings);
@@ -127,12 +130,7 @@ listenForMenu();
 function openMenu(button: HTMLElement, usercard: boolean | string = false) {
   void showMenu({ opener: button, usercard }).catch((e) => {
     console.warn('[cyex.tv]', e);
-    const note = document.createElement('div');
-    note.setAttribute('role', 'alert');
-    note.textContent = 'Refresh this page or open settings from the cyex.tv toolbar icon.';
-    note.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483001;padding:10px 14px;background:#222;color:#fff;font:13px system-ui';
-    document.body.append(note);
-    setTimeout(() => note.remove(), 6000);
+    siteToast(document, 'cyextv-reload-note', 'Refresh this page or open settings from the cyex.tv toolbar icon.', { ms: 6000, role: 'alert' });
   });
 }
 startMenuButton(location.hostname.endsWith('kick.com') ? kick : twitch, document, openMenu);

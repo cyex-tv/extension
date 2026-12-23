@@ -1,9 +1,10 @@
 // Quick replies (cyex deck): saved phrases, up to 20 of 500 characters, kept on this device. A
 // button by the message box opens a short list; a click (or Enter) puts the phrase in the box at
 // the caret, without sending. "Save this message" keeps what the box holds as a new phrase;
-// the × removes one (with the rest editable on the settings page, Writing → Quick replies).
+// the cross removes one (with the rest editable on the settings page, Writing → Quick replies).
 import { boxText } from '../moderation/send';
 import { svg } from '../moderation/style';
+import { iconButtonCss } from '../../ui/site-tokens';
 import type { Feature, FeatureContext } from '../types';
 import { insertAtCaret, restoreCaret, saveCaret, type Saved } from './editor';
 import { type LocalLists, QUICK_LENGTH, QUICK_MAX, localLists } from './lists';
@@ -11,12 +12,7 @@ import { type Popover, openPopover, place } from './popover';
 
 const HOST_ID = 'cyextv-quick-replies';
 const CHECK_MS = 1000;
-const BUTTON_CSS = `
-.cyextv-qr-btn{all:unset;box-sizing:border-box;width:30px;height:30px;display:inline-flex;align-self:center;vertical-align:middle;align-items:center;justify-content:center;border-radius:3px;cursor:pointer;color:inherit;opacity:.8}
-.cyextv-qr-btn:hover,.cyextv-qr-btn[aria-expanded="true"]{background:color-mix(in srgb,currentColor 14%,transparent);opacity:1}
-.cyextv-qr-btn:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
-.cyextv-qr-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-`;
+const BUTTON_CSS = iconButtonCss('.cyextv-qr-btn');
 // Lucide "message-square-text".
 /** A speech bubble with two lines of text, as one path. */
 const ICON = 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM13 8H7M17 12H7';
@@ -107,7 +103,8 @@ export function quickReplies(lists: LocalLists = localLists): Feature {
       const x = doc.createElement('button');
       x.type = 'button';
       x.className = 'x';
-      x.textContent = '×';
+      x.append(svg(doc, 'M18 6 6 18M6 6l12 12'));
+      x.title = 'Remove';
       x.setAttribute('aria-label', `Remove “${text.slice(0, 40)}”`);
       x.addEventListener('click', () => void lists.quickReplies.set(lists.quickReplies.list().filter((t) => t !== text)));
       row.append(item, x);

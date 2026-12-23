@@ -37,7 +37,7 @@ import {
   type KickUser,
   kickUser,
 } from './card-data';
-import { day } from './card-logs';
+import { day, hm } from './card-logs';
 
 const ATTR = 'data-cyextv-cardfacts';
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
@@ -51,7 +51,7 @@ const CSS = `
 [${ATTR}][hidden]{display:none}
 [${ATTR}]{color:inherit;font-size:13px;line-height:1.3;padding:7px 10px;border-top:1px solid ${BORDER};text-align:left;display:grid;gap:4px}
 [${ATTR}] .cyextv-cf-chips,[${ATTR}] .cyextv-cf-badges,[${ATTR}] .cyextv-cf-buttons{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-[${ATTR}] .cyextv-cf-chip{padding:0 6px;border:1px solid ${BORDER};border-radius:3px;line-height:18px;white-space:nowrap}
+[${ATTR}] .cyextv-cf-chip{padding:0 6px;border:1px solid ${BORDER};border-radius:var(--cx-r-c);line-height:18px;white-space:nowrap}
 [${ATTR}] .cyextv-cf-badges img{height:16px;width:auto;max-width:28px;object-fit:contain}
 [${ATTR}] .cyextv-cf-grid{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;align-items:baseline;font-variant-numeric:tabular-nums}
 [${ATTR}] .cyextv-cf-key{opacity:.75}
@@ -65,7 +65,7 @@ const CSS = `
 [${ATTR}] .cyextv-cf-val{min-width:0;overflow-wrap:anywhere;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 [${ATTR}] .cyextv-cf-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;border:1px solid ${BORDER};vertical-align:middle}
 [${ATTR}] .cyextv-cf-note{opacity:.6}
-[${ATTR}] .cyextv-cf-btn{font:inherit;color:inherit;background:transparent;border:1px solid ${BORDER};border-radius:3px;padding:2px 8px;cursor:pointer;text-decoration:none;display:inline-block}
+[${ATTR}] .cyextv-cf-btn{font:inherit;color:inherit;background:transparent;border:1px solid ${BORDER};border-radius:var(--cx-r-c);padding:2px 8px;cursor:pointer;text-decoration:none;display:inline-block}
 [${ATTR}] .cyextv-cf-btn:hover{background:color-mix(in srgb, currentColor 8%, transparent)}
 [${ATTR}] .cyextv-cf-btn:active{opacity:.6;transition:none}
 [${ATTR}] .cyextv-cf-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
@@ -225,15 +225,14 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
     fact('Chat colour', sw, color, copy('chat colour', color));
   }
   if (user) {
-    const when = (ms: number) => new Date(ms).toLocaleString();
+    const when = (ms: number) => `${day(ms)} ${hm(ms)}`;
     if (s.created && user.createdAt !== null)
       fact('Created', day(user.createdAt)).title = when(user.createdAt) + ' · ' + ago(user.createdAt, hooks.now) + ' ago';
     if (s.followers && user.followers !== null)
       fact('Followers', count(user.followers)).title = count(user.followers) + ' followers on Twitch';
     if (s.lastLive && user.lastLive !== null) {
       const at = user.lastLive;
-      const time = new Date(at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-      fact(user.live ? 'Live since' : 'Last live', day(at) + ', ' + time).title =
+      fact(user.live ? 'Live since' : 'Last live', day(at) + ', ' + hm(at)).title =
         [user.lastTitle, when(at), ago(at,hooks.now) + ' ago'].filter(Boolean).join('\n');
     } else if (s.lastLive && c.ivr) fact('Last live', 'No recent stream found');
   }

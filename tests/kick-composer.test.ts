@@ -211,10 +211,10 @@ describe('the card of Kick’s own emotes', () => {
   it('keeps Twitch’s look, takes Kick’s colours on Kick, and keeps sharp corners there', () => {
     start(emoteClick(), context(site));
     const css = q('#cyextv-emoteClick').textContent!;
-    expect(css).toContain('--cx-card:#2b2b2d');
-    expect(css).toContain('[data-site="kick"]{--cx-card:rgb(24,27,31)');
-    expect(css).toContain('background:var(--cx-card)');
-    expect(css).toContain('html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card[data-site="kick"]{border-radius:3px}');
+    // Both sites' colours and corners come from the shared properties (tests/site-look.test.ts).
+    expect(css).toContain('background: var(--cx-surface)');
+    expect(css).toContain('border-radius: var(--cx-r-s)');
+    expect(css).not.toContain('[data-site="kick"]{--cx-');
     expect(css).toContain('[data-radix-popper-content-wrapper]:has([role="tooltip"]){display:none!important}');
   });
 });

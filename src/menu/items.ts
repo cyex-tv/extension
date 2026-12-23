@@ -149,7 +149,7 @@ function withPermissionNote(ctx: ItemCtx, key: string, node: HTMLElement): HTMLE
         if (frame.isConnected) finish(event.data === true);
       };
       const dark = frame.closest('.cx')?.getAttribute('data-theme') !== 'light';
-      frame.contentWindow.postMessage({ token, dark }, ext().runtime.getURL(''), [port2]);
+      frame.contentWindow.postMessage({ token, dark, sharp: ctx.settings().corners === 'sharp' }, ext().runtime.getURL(''), [port2]);
     };
     note.append(frame);
   }

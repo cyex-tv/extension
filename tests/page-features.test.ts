@@ -116,8 +116,8 @@ describe('stats overlay', () => {
     const rows = statRows({ source: 'video', buffer: 2.5, width: 1280, height: 720, fps: 30, dropped: 2 });
     expect(rows.map((r) => r[0])).toEqual(['Buffer (latency at least)', 'Resolution', 'Frames', 'Dropped']);
     expect(statRows({ source: 'player', latency: 1.234, bitrate: 6_000_000 })).toEqual([
-      ['Latency', '1.23 s'],
-      ['Bitrate', '6,000 kbps'],
+      ['Latency', '1,23 s'],
+      ['Bitrate', '6.000 kbps'],
     ]);
   });
 
@@ -141,7 +141,7 @@ describe('stats overlay', () => {
     const host = document.getElementById(STATS_ID)!;
     expect(host.parentElement?.classList.contains('video-player')).toBe(true);
     const text = host.shadowRoot!.textContent!;
-    expect(text).toContain('1.50 s');
+    expect(text).toContain('1,50 s');
     expect(text).toContain('From Twitch’s player');
     f.stop!();
     expect(document.getElementById(STATS_ID)).toBeNull();
@@ -339,7 +339,7 @@ describe('streamer mode', () => {
     expect(e.defaultPrevented).toBe(true);
     expect(root.classList.contains(streamerClass('modNotes'))).toBe(true);
     expect(root.classList.contains('cyextv-streamer-avatars')).toBe(true);
-    expect(document.getElementById('cyextv-notice')?.shadowRoot?.textContent).toContain('Streamer mode on');
+    expect(document.getElementById('cyextv-notice')?.textContent).toContain('Streamer mode on');
     f.stop!();
     expect(root.classList.contains(streamerClass('modNotes'))).toBe(false);
     expect(streamerMode().enabled({ ...DEFAULTS, streamer: { ...DEFAULTS.streamer, when: 'never', shortcut: false } })).toBe(false);

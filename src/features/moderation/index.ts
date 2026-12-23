@@ -16,6 +16,7 @@ import { type SliderPick, sliderPick, sliderSteps, stepOffset } from './slider';
 import { ICONS, modCss, svg } from './style';
 import type { Matcher } from '../highlights/match';
 import { pinFromMenu } from './pin';
+import { closeToast, siteToast } from '../../ui/site-toast';
 import { type Settings, merge, trySave } from '../../settings';
 import { ext } from '../../ext';
 
@@ -77,7 +78,6 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   let cardLogin: string | null = null;
   let modesButton: HTMLButtonElement | null = null;
   let panel: { el: HTMLElement; close: () => void } | null = null;
-  let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let lastNuke: { logins: string[]; action: 'delete' | 'timeout' | 'ban' } | null = null;
   let live: { match: Matcher; until: number; hit: Set<string>; action: ModAction['kind']; seconds: number; group: string } | null = null;
   let drag: { message: Element; grip: HTMLElement; x: number; width: number; pick: SliderPick; overlay: HTMLElement; id: number } | null = null;
@@ -99,7 +99,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     if (login !== channelLogin) {
       queue.stop();
       closePanel();
-      ctx?.doc.getElementById(TOAST)?.remove();
+      if (ctx) closeToast(ctx.doc, TOAST);
       channelPath = ctx?.doc.location?.pathname ?? '';
       channelLogin = login;
       seen.clear();
@@ -154,30 +154,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   // --- Sending --------------------------------------------------------------------------------
 
   function toast(text: string, undo?: { label: string; run: () => void }) {
-    if (!ctx) return;
-    let t = ctx.doc.getElementById(TOAST);
-    if (!t) {
-      t = ctx.doc.createElement('div');
-      t.id = TOAST;
-      t.setAttribute('role', 'status');
-      t.setAttribute('aria-live', 'polite');
-      ctx.doc.body.append(t);
-    }
-    const span = ctx.doc.createElement('span');
-    span.textContent = text;
-    t.replaceChildren(span);
-    if (undo) {
-      const b = ctx.doc.createElement('button');
-      b.type = 'button';
-      b.textContent = undo.label;
-      b.addEventListener('click', () => {
-        undo.run();
-        ctx?.doc.getElementById(TOAST)?.remove();
-      });
-      t.append(b);
-    }
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => ctx?.doc.getElementById(TOAST)?.remove(), TOAST_MS);
+    if (ctx) siteToast(ctx.doc, TOAST, text, { ms: TOAST_MS, action: undo });
   }
 
   /** Notes on a person's lines what was done ("timed out 10m", "banned"). */
@@ -1014,12 +991,10 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       checkTimer = null;
       if (frame) d.defaultView?.cancelAnimationFrame(frame);
       frame = 0;
-      if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = null;
       queue.stop();
       drag = null;
       removeAll();
-      d.getElementById(TOAST)?.remove();
+      closeToast(d, TOAST);
       modesButton = null;
       style?.remove();
       style = null;

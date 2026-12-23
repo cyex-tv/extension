@@ -3,6 +3,7 @@
 // Kick's, see src/site-emotes.ts), a tab per provider, favourites and the most used emotes.
 // With the site's emotes in it, the site's own emote button can be hidden.
 import { slimScroll } from '../../ui/scrollbar';
+import { iconButtonCss } from '../../ui/site-tokens';
 import type { Emote, EmoteImage, ProviderId } from '../../providers/types';
 import { cdnUrl } from '../../providers/cdn';
 import { PROVIDER_LABEL } from '../../popup/model';
@@ -35,36 +36,28 @@ const MAX_RESULTS = 120;
 const CHECK_MS = 1000;
 
 const CSS = `
-.cyextv-em-btn{all:unset;box-sizing:border-box;width:30px;height:30px;display:inline-flex;flex:none;align-self:center;vertical-align:middle;align-items:center;justify-content:center;border-radius:50%;cursor:pointer;color:inherit;opacity:.8}
-.cyextv-em-btn:hover,.cyextv-em-btn[aria-expanded="true"]{background:color-mix(in srgb,currentColor 14%,transparent);opacity:1}
-.cyextv-em-btn:focus-visible{outline:2px solid #e8e8ea;outline-offset:-2px}
-.cyextv-em-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
-.cyextv-em{position:fixed;z-index:2147483000;display:flex;flex-direction:column;background:#1e1f23;color:#e8e8ea;border:1px solid #34353c;border-radius:3px;box-shadow:0 8px 24px rgba(0,0,0,.45);font:13px/1.4 Inter,system-ui,sans-serif;overflow:hidden}
+${iconButtonCss('.cyextv-em-btn')}
+.cyextv-em{position:fixed;z-index:2147483000;display:flex;flex-direction:column;background:var(--cx-surface);color:var(--cx-text);border:1px solid var(--cx-border);border-radius:var(--cx-r-s);box-shadow:var(--cx-lift);font:13px/1.4 Inter,system-ui,sans-serif;overflow:hidden}
 .cyextv-em *{box-sizing:border-box}
-.cyextv-em-search{margin:8px 8px 0;height:30px;padding:0 8px;background:#26272c;color:#e8e8ea;border:1px solid #34353c;border-radius:3px;font:inherit;outline:none}
-.cyextv-em-search::placeholder{color:#9fa1a9}
-.cyextv-em-search:focus{border-color:#9fa1a9}
-.cyextv-em-tabs{display:flex;flex-wrap:nowrap;gap:2px;padding:6px 8px;border-bottom:1px solid #34353c;flex:none;overflow-x:auto}${slimScroll('.cyextv-em-tabs')}
-.cyextv-em-tab{all:unset;box-sizing:border-box;flex:1 0 auto;text-align:center;padding:6px 4px;color:#b4b5bd;cursor:pointer;border-radius:6px;white-space:nowrap;font:inherit}
+.cyextv-em-search{margin:8px 8px 0;height:30px;padding:0 8px;background:var(--cx-raised);color:var(--cx-text);border:1px solid var(--cx-field);border-radius:var(--cx-r-c);font:inherit;outline:none}
+.cyextv-em-search::placeholder{color:var(--cx-dim)}
+.cyextv-em-search:focus{border-color:var(--cx-text)}
+.cyextv-em-tabs{display:flex;flex-wrap:nowrap;gap:2px;padding:6px 8px;border-bottom:1px solid var(--cx-border);flex:none;overflow-x:auto}${slimScroll('.cyextv-em-tabs')}
+.cyextv-em-tab{all:unset;box-sizing:border-box;flex:1 0 auto;text-align:center;padding:6px 4px;color:var(--cx-muted);cursor:pointer;border-radius:var(--cx-r-c);white-space:nowrap;font:inherit}
 .cyextv-em-tab:first-child{flex:0 0 30px}
-.cyextv-em-tab:hover{color:#e8e8ea;background:#26272c}
-.cyextv-em-tab[aria-selected="true"]{color:#e8e8ea;background:#34353c}
-.cyextv-em-tab:focus-visible{outline:2px solid #e8e8ea;outline-offset:-2px}
+.cyextv-em-tab:hover{color:var(--cx-text);background:var(--cx-over)}
+.cyextv-em-tab[aria-selected="true"]{color:var(--cx-text);background:var(--cx-pick)}
+.cyextv-em-tab:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.cyextv-em-tab:active,.cyextv-em-cell:active{opacity:.6}
 .cyextv-em-body{flex:1;overflow-y:auto;padding:4px 8px 8px;min-height:0}${slimScroll('.cyextv-em-body')}
-.cyextv-em-title{margin:10px 0 4px;color:#9fa1a9;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.cyextv-em-title{margin:10px 0 4px;color:var(--cx-dim);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .cyextv-em-grid{display:flex;flex-wrap:wrap;gap:2px}
-.cyextv-em-cell{all:unset;box-sizing:border-box;position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:3px;cursor:pointer}
-.cyextv-em-cell:hover{background:#26272c}
-.cyextv-em-cell:focus-visible{outline:2px solid #e8e8ea;outline-offset:-2px;background:#26272c}
+.cyextv-em-cell{all:unset;box-sizing:border-box;position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:var(--cx-r-c);cursor:pointer}
+.cyextv-em-cell:hover{background:var(--cx-over)}
+.cyextv-em-cell:focus-visible{outline:2px solid currentColor;outline-offset:-2px;background:var(--cx-over)}
 .cyextv-em-cell img{max-width:32px;max-height:32px;object-fit:contain}
-.cyextv-em-fav::after{content:"\\2605";position:absolute;top:-1px;right:1px;font-size:10px;color:#e8e8ea}
-.cyextv-em-empty{padding:16px 4px;color:#9fa1a9}
-.cyextv-em{border-radius:12px}
-.cyextv-em-search,.cyextv-em-cell{border-radius:8px}
-.cyextv-em[data-site="kick"]{background:rgb(24,27,31);border-color:rgba(255,255,255,.1);border-radius:8px}
-.cyextv-em[data-site="kick"] .cyextv-em-search{background:rgba(0,0,0,.4);border-color:rgba(255,255,255,.1)}
-html[data-cyextv-corners="sharp"] :is(.cyextv-em,.cyextv-em-btn,.cyextv-em-search,.cyextv-em-cell){border-radius:3px}
-html[data-cyextv-corners="sharp"] .cyextv-em-tab{border-radius:2px 2px 0 0}
+.cyextv-em-fav::after{content:"\\2605";position:absolute;top:-1px;right:1px;font-size:10px;color:var(--cx-text)}
+.cyextv-em-empty{padding:16px 4px;color:var(--cx-dim)}
 html[data-cyextv-site-emotes] [data-cyextv-site-picker]{display:none!important}
 `;
 

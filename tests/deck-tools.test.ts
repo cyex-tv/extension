@@ -368,7 +368,7 @@ describe('the user card', () => {
     const root = document.querySelector('[data-cyextv-cardfacts]')!;
     const text = root.textContent!;
     expect(text).toContain('Partner');
-    expect(text).toContain('Followers12,345');
+    expect(text).toContain('Followers12.345');
     expect(text).toContain('Created2019/05/01');
     expect(text).toContain('Last live');
     expect(root.querySelector('[title*="cozy"]')?.getAttribute('title')).toContain('2 days ago');
@@ -630,7 +630,7 @@ describe('message box helpers', () => {
     box.textContent = 'gg Cheer500 Cheer500';
     const e = enter(box);
     expect(e.defaultPrevented).toBe(true);
-    expect(document.querySelector('.cyextv-cheer-ask')!.textContent).toContain('This cheers 1,000 Bits.');
+    expect(document.querySelector('.cyextv-cheer-ask')!.textContent).toContain('This cheers 1.000 Bits.');
     const clicked = vi.fn();
     document.querySelector('[data-a-target="chat-send-button"]')!.addEventListener('click', clicked);
     [...document.querySelectorAll<HTMLButtonElement>('.cyextv-cheer-ask button')].find((b) => b.textContent === 'Send')!.click();

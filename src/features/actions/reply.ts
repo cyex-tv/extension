@@ -110,6 +110,7 @@ export function inlineReply(): Feature {
       template = c.doc.createElement('button');
       template.type = 'button';
       template.setAttribute('aria-label', 'Reply');
+      template.title = 'Reply';
       template.setAttribute('data-cyextv', '');
       template.setAttribute('data-cyextv-reply-action', '');
       const svg = c.doc.createElementNS('http://www.w3.org/2000/svg', 'svg');

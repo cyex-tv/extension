@@ -34,8 +34,8 @@ export function liveCardLogin(card: Element): string | null {
 export const PREVIEW_ID = 'cyextv-side-preview';
 const PREVIEW_CSS = `
 :host { position: fixed; z-index: 2147483000; pointer-events: none; }
-.card { width: ${PREVIEW_W + 2}px; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; overflow: hidden;
-  box-shadow: 0 8px 24px rgba(0,0,0,.35); font: 12px/1.4 var(--font); color: var(--text); animation: in .12s ease; }
+.card { width: ${PREVIEW_W + 2}px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--cx-r-s); overflow: hidden;
+  box-shadow: var(--cx-lift); font: 12px/1.4 var(--font); color: var(--text); animation: in .12s ease; }
 @keyframes in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
 img { display: block; width: ${PREVIEW_W}px; height: ${PREVIEW_H}px; object-fit: cover; background: var(--elevated); }
