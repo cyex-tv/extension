@@ -28,6 +28,7 @@ import {
   canContinue,
   drop,
   initial,
+  isRerun,
   isRole,
   next,
   review,
@@ -113,7 +114,7 @@ function head(label: string, title: string, lead: string): HTMLElement[] {
 function actions(primary: HTMLButtonElement, extra?: HTMLElement): HTMLElement {
   const bar = el('div', { className: 'actions' });
   if (state.step !== 'welcome') bar.append(button('Back', 'btn quiet', () => go(back(state))));
-  bar.append(button('Skip, use defaults', 'btn quiet', () => void finish(true)), el('span', { className: 'grow' }));
+  bar.append(button(state.saved ? 'Skip' : 'Skip, use defaults', 'btn quiet', () => void finish(true)), el('span', { className: 'grow' }));
   if (extra) bar.append(extra);
   bar.append(primary);
   return bar;
@@ -205,7 +206,7 @@ function roleStep(role: Role): HTMLElement[] {
   bar.setAttribute('aria-valuenow', String(p.at));
   return [
     bar,
-    ...head(`${p.at} of ${p.of}`, ROLE_INFO[role].label, `${ROLE_INFO[role].hint} Set to suit you already; change anything here.`),
+    ...head(`${p.at} of ${p.of}`, ROLE_INFO[role].label, `${ROLE_INFO[role].hint} ${state.saved ? 'Shown as you have them now' : 'Set to suit you already'}; change anything here.`),
     panel,
     actions(button('Continue', 'btn primary', () => go(next(state)))),
   ];
@@ -289,9 +290,8 @@ function doneStep(): HTMLElement[] {
   });
   const link = (text: string, href: string) => el('a', { className: 'btn quiet', href, target: '_blank', rel: 'noreferrer' }, text);
   return [
-    el('p', { className: 'label' }, 'Done'),
     el('h1', { id: 'step-title', tabIndex: -1 }, 'You’re set'),
-    el('p', { className: 'lead' }, `${state.skipped ? 'The defaults are on.' : 'Saved.'} Reload any Twitch or Kick tab that was already open.`),
+    el('p', { className: 'lead' }, `${!state.skipped ? 'Saved.' : state.saved ? 'Nothing changed.' : 'The defaults are on.'} Reload any Twitch or Kick tab that was already open.`),
     ...historyRow(),
     el('p', { className: 'hint' }, 'Everything else is in the cyex.tv menu: the button in the Twitch or Kick top bar. Run setup again from its Home.'),
     el('div', { className: 'links' }, link('Open Twitch', 'https://www.twitch.tv'), link('Open cyex.tv', 'https://cyex.tv'), menu),
@@ -320,7 +320,8 @@ async function main() {
     if (area === 'sync' && STORAGE_KEY in changes) saver.stored(changes[STORAGE_KEY]?.newValue);
   });
   useTheme(document, settings.theme, settings.corners);
-  state = initial();
+  const progress = await ext().storage.local.get(ONBOARDING_KEY).catch((): Record<string, unknown> => ({}));
+  state = initial(isRerun(progress[ONBOARDING_KEY], settings) ? settings : undefined);
   render();
 }
 
