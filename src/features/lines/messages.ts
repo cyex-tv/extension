@@ -7,7 +7,7 @@
 import { EMOTE_CLASS } from '../../chat/render';
 import { swap, unswap } from '../../chat/text';
 import type { MeStyle } from '../chat-settings';
-import type { Feature, FeatureContext } from '../types';
+import type { Feature, FeatureContext, MessageInfo } from '../types';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** The cyex date format: 2026/11/30. */
@@ -179,6 +179,36 @@ export function mentionStyle(): Feature {
   let ctx: FeatureContext | null = null;
   let style: HTMLStyleElement | null = null;
   const seen = new Map<string, Look>();
+  // After the paints and readable colours: the name element carries its final look.
+  const draw = (message: Element, info: MessageInfo) => {
+    if (!ctx) return;
+    if (!ctx.site.mentions && ctx.site.platform !== 'kick') return;
+    if (ctx.site.platform === 'twitch' && info.text.includes('@')) {
+      const body = ctx.site.body(message);
+      if (body) linkMentions(body);
+    }
+    if (ctx.settings.lines.mentionStyle === 'default') return;
+    const name = ctx.site.nameElement(message);
+    const look = name ? lookOf(name) : null;
+    if (look && info.login) {
+      seen.delete(info.login);
+      seen.set(info.login, look);
+      if (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value as string);
+    }
+    const painted = ctx.settings.lines.mentionStyle === 'painted';
+    for (const m of mentionsIn(ctx, message, info.text)) {
+      const who = (m.textContent ?? '').trim().replace(/^@/, '').replace(/[^a-z0-9_]+$/i, '').toLowerCase();
+      const l = seen.get(who);
+      if (!l) continue;
+      const el = m as HTMLElement;
+      if (l.color) el.style.setProperty('--cyextv-mc', l.color);
+      if (painted && l.paint) {
+        el.style.setProperty('--cyextv-mp', l.paint);
+        if (l.filter) el.style.setProperty('--cyextv-mf', l.filter);
+        el.setAttribute(MENTION, 'paint');
+      } else if (l.color) el.setAttribute(MENTION, 'color');
+    }
+  };
   return {
     id: 'mentionStyle',
     enabled: () => true,
@@ -193,36 +223,8 @@ export function mentionStyle(): Feature {
       `;
       (c.doc.head ?? c.doc.documentElement).append(style);
     },
-    // After the paints and readable colours: the name element carries its final look.
-    message(message, info) {
-      if (!ctx) return;
-      if (!ctx.site.mentions && ctx.site.platform !== 'kick') return;
-      if (ctx.site.platform === 'twitch' && info.text.includes('@')) {
-        const body = ctx.site.body(message);
-        if (body) linkMentions(body);
-      }
-      if (ctx.settings.lines.mentionStyle === 'default') return;
-      const name = ctx.site.nameElement(message);
-      const look = name ? lookOf(name) : null;
-      if (look && info.login) {
-        seen.delete(info.login);
-        seen.set(info.login, look);
-        if (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value as string);
-      }
-      const painted = ctx.settings.lines.mentionStyle === 'painted';
-      for (const m of mentionsIn(ctx, message, info.text)) {
-        const who = (m.textContent ?? '').trim().replace(/^@/, '').replace(/[^a-z0-9_]+$/i, '').toLowerCase();
-        const l = seen.get(who);
-        if (!l) continue;
-        const el = m as HTMLElement;
-        if (l.color) el.style.setProperty('--cyextv-mc', l.color);
-        if (painted && l.paint) {
-          el.style.setProperty('--cyextv-mp', l.paint);
-          if (l.filter) el.style.setProperty('--cyextv-mf', l.filter);
-          el.setAttribute(MENTION, 'paint');
-        } else if (l.color) el.setAttribute(MENTION, 'color');
-      }
-    },
+    message: draw,
+    rewritten: draw,
     stop() {
       ctx?.doc.querySelectorAll('button[data-cyextv-at]').forEach(n => unswap(n, n.textContent ?? ''));
       ctx?.doc.querySelectorAll(`span[${AT}]`).forEach((n) => unswap(n, n.textContent ?? ''));

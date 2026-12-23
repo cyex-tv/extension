@@ -205,12 +205,13 @@ describe('repeat folding', () => {
     const b = add(list, f, 'gg', 'b');
     expect(b.getAttribute('data-cyextv-repeat')).toBe('hidden');
     f.stop!();
-    // Same lines, a new run (a setting changed): they were judged once, so they aren't counted again.
+    // Same lines, a new run (a setting changed): they stay folded, and aren't counted again.
     const g = repeats();
     g.start!(ctx());
     g.message!(a, info('gg', 'a'));
     g.message!(b, info('gg', 'b'));
-    expect(b.hasAttribute('data-cyextv-repeat')).toBe(false);
+    expect(b.getAttribute('data-cyextv-repeat')).toBe('hidden');
+    expect(a.querySelector('.cyextv-repeat-count')!.textContent).toBe('×2');
     g.stop!();
   });
 

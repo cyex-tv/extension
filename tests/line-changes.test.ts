@@ -23,7 +23,7 @@ const hydra = (app: Inside) => {
   app.globals.set('7tv', { provider: '7tv', scope: 'global', emotes: [HYDRA] });
   app.rebuild();
 };
-const settle = () => new Promise((r) => setTimeout(r, 60));
+const settle = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 afterEach(() => vi.useRealTimers());
 
 describe('a line that changes', () => {
@@ -57,6 +57,72 @@ describe('a line that changes', () => {
     await settle();
     expect(textOf(body)).toBe('no Hydra');
     expect(body.querySelectorAll('.cyextv-emote')).toHaveLength(1);
+    app.stop();
+  });
+});
+
+describe('new words from the site', () => {
+  const rule = { chat: { ignores: [{ pattern: 'secret', regex: false, matchCase: false, hide: false, swap: 'xxx' }] } };
+  const spied = (app: Inside) => vi.spyOn(app as unknown as { process(line: Element): void }, 'process');
+  async function started(text: string, settings = merge(rule as never)) {
+    const { app, line, body } = chat(settings);
+    body.textContent = text;
+    hydra(app);
+    app.start();
+    await settle(200);
+    return { app, line, body };
+  }
+
+  it('are drawn in a line that had nothing of ours', async () => {
+    const { app, body } = await started('hello there');
+    const seen = spied(app);
+    body.firstChild!.nodeValue = 'now Hydra secret @nora';
+    await settle(200);
+    expect(textOf(body)).toBe('now Hydra xxx @nora');
+    expect(body.querySelectorAll('.cyextv-emote')).toHaveLength(1);
+    expect(body.querySelectorAll('[data-cyextv-at]')).toHaveLength(1);
+    await settle(200);
+    expect(seen).toHaveBeenCalledTimes(1);
+    app.stop();
+  });
+
+  it('are ignored and drawn when they come through the parent', async () => {
+    const { app, body } = await started('hi Hydra secret');
+    for (const [sent, shown] of [['new secret Hydra', 'new xxx Hydra'], ['plain', 'plain'], ['secret Hydra again', 'xxx Hydra again']] as const) {
+      const seen = spied(app);
+      body.textContent = sent;
+      await settle(200);
+      expect(textOf(body)).toBe(shown);
+      expect(body.querySelectorAll('.cyextv-emote')).toHaveLength(sent.includes('Hydra') ? 1 : 0);
+      expect(seen).toHaveBeenCalledTimes(1);
+      seen.mockRestore();
+    }
+    app.stop();
+  });
+
+  it('are not our own writes, nor text outside the message', async () => {
+    const { app, line, body } = await started('a secret Hydra');
+    line.insertAdjacentHTML('beforeend', '<span class="clock">1</span>');
+    await settle(200);
+    const seen = spied(app);
+    line.querySelector('.clock')!.firstChild!.nodeValue = '2';
+    line.querySelector('.clock')!.textContent = '3';
+    line.querySelector('.chat-author__display-name')!.firstChild!.nodeValue = 'Nora2';
+    await settle(200);
+    expect(seen).not.toHaveBeenCalled();
+    expect(textOf(body)).toBe('a xxx Hydra');
+    app.stop();
+  });
+
+  it('keeps the words when your name becomes known and lines are judged again', async () => {
+    const s = merge({ chat: { ...rule.chat, highlights: [{ pattern: 'word', regex: false, wholeWord: true, matchCase: false, color: '#ff0000', sound: false, wordsOnly: true }] } } as never);
+    const { app, body } = await started('a secret Hydra word', s);
+    document.documentElement.setAttribute('data-cyextv-self', 'me');
+    await settle(200);
+    expect(textOf(body)).toBe('a xxx Hydra word');
+    expect(body.querySelectorAll('mark')).toHaveLength(1);
+    expect(body.querySelectorAll('.cyextv-emote')).toHaveLength(1);
+    document.documentElement.removeAttribute('data-cyextv-self');
     app.stop();
   });
 });

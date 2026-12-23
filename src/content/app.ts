@@ -18,7 +18,8 @@ import { isActive, placeMotion, setPaused } from '../chat/motion';
 import type { ModifierMode } from '../chat/modifiers';
 import { UsageCounter } from './usage';
 import { EMOTE_CLASS, STYLES, type RenderOptions, renderEmotes, textOf } from '../chat/render';
-import { dropParts, followNode, unswap } from '../chat/text';
+import { dropParts, followNode, isSiteText, restoreWords, siteWrote, unswap } from '../chat/text';
+import { changedWords } from '../features/looks/clean';
 import { PROVIDERS } from '../providers';
 import { EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, cyexChannel, chatterSets, eventSetsById } from '../providers/cyextv';
 import type { EmoteSet, FetchJson, ProviderId } from '../providers/types';
@@ -153,6 +154,8 @@ export class App {
   private doc: Document;
   /** Set by stop(): queued work (frames, timers, awaits) checks it and quits. */
   private stopped = false;
+  /** Lines from before this were counted for emote use by the App that saw them come. */
+  private startedAt = 0;
   /** Messages the features have already seen (per App: a new App runs them again). */
   private seen = new WeakSet<Element>();
   private now: () => number;
@@ -255,6 +258,8 @@ export class App {
         console.warn('[cyex.tv]', f.id, e);
       }
     }
+    // Changed words are put back line by line, as each is judged again (see `process`).
+    changedWords.take();
   }
 
   /** IDs of the features running now. */
@@ -810,10 +815,14 @@ export class App {
     // Features see each message once (a message is processed again when its sender's personal
     // emotes or looks arrive).
     const fresh = !this.seen.has(message);
+    /** New words from the site in an old line. */
+    const again = !fresh && this.rewritten.delete(message) && !replay;
+    // Judged by the site's own words, not by what a rule made of them before.
+    if ((fresh || again) && !replay) restoreWords(message);
     // Earlier lines we drew from the chat history count like the backlog at load: never news; so
     // do old lines the site draws again (Kick, scrolling back up).
     if (!arrived.has(message)) arrived.set(message, message.hasAttribute('data-cyextv-history') || this.deps.site.redrawn?.(message) || this.fromBacklog(message) ? 0 : this.now());
-    const info = { sender: sender ?? null, login: fresh || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? featureText(body) : '', at: arrived.get(message)! };
+    const info = { sender: sender ?? null, login: fresh || again || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? featureText(body) : '', at: arrived.get(message)! };
     // The page bridge can attach the sender ID a frame after the text.
     // Presence consumes a pending local send only once, even on redraw.
     if (sender && !replay) this.presence?.message(info.login, sender, info.at);
@@ -829,8 +838,8 @@ export class App {
       }
       // A feature rewrote the words: later features should judge what is shown.
       if (changed && body) info.text = featureText(body);
-    } else if (this.rewritten.delete(message) && !replay) {
-      // New words from the site in an old line: ignored and cleaned like the first ones, but no second alert.
+    } else if (again) {
+      // Ignored and cleaned like the first ones, but no second alert.
       info.text = body ? featureText(body) : '';
       for (const f of this.running) if (f.prepare && guard(f, () => f.prepare!(message, info)) === false) return;
     }
@@ -839,8 +848,9 @@ export class App {
       this.applyPaint(message, sender);
     }
     if (body) renderEmotes(body, (w) => this.index.find(w, sender), this.deps.site.skip, this.renderOptions());
-    if (fresh && !replay && !this.rejudged.has(message) && info.at && body && this.usage?.enabled) this.usage.observe(body, this.channelSets.get('cyextv'), this.deps.site.messageId(message));
+    if (fresh && !replay && !this.rejudged.has(message) && info.at && info.at >= this.startedAt && body && this.usage?.enabled) this.usage.observe(body, this.channelSets.get('cyextv'), this.deps.site.messageId(message));
     if (fresh) for (const f of this.running) if (replay ? f.replay : f.message) guard(f, () => (replay ? f.replay!(message) : f.message!(message, info)));
+    if (again) for (const f of this.running) if (f.rewritten) guard(f, () => f.rewritten!(message, info));
     if (sender && this.allowPersonal) this.wantPersonal(sender);
     if (sender && this.cyexLooks) this.wantLooks(sender);
   }
@@ -1132,6 +1142,7 @@ export class App {
     this.doc.defaultView?.addEventListener('online', this.retryNow);
     this.doc.addEventListener('visibilitychange', this.retryNow);
     this.stopped = false;
+    this.startedAt = this.now();
     siteLook(this.doc, this.settings.theme, this.deps.site.platform);
     this.doc.documentElement.dataset.cyextvCorners = this.settings.corners;
     this.styleAppearance();
@@ -1187,9 +1198,9 @@ export class App {
     this.pendingSize = () => pending.size;
     this.unwatchVisibility = () => this.doc.removeEventListener('visibilitychange', visibility);
     const lineSelector = this.deps.site.messageSelector;
-    /** Text nodes of ours that the site emptied: it may fill them again. */
-    const emptied = new WeakSet<Node>();
     const rewritten = (line: Element) => {
+      // Not drawn yet: its first draw reads the new words.
+      if (!this.seen.has(line)) return;
       this.rewritten.add(line);
       redraw(line);
     };
@@ -1197,12 +1208,12 @@ export class App {
     const handle = (records: MutationRecord[]) => {
       for (const r of records) {
         if (r.type === 'characterData') {
-          // The site wrote into a text node we stand in for: new words, or none (it was empty before and is now).
-          const { data } = r.target as Text;
-          const dropped = (data || !r.oldValue) && dropParts(r.target);
-          if (!data && dropped) emptied.add(r.target);
-          const line = data && (emptied.delete(r.target) || dropped) && r.target.parentElement?.closest(lineSelector);
-          if (line) rewritten(line);
+          // Words from the site itself: ours for the old ones go, and the new ones are drawn.
+          const node = r.target as Text;
+          if (!siteWrote(node, r.oldValue)) continue;
+          dropParts(node);
+          const line = node.data && node.parentElement?.closest(lineSelector);
+          if (line && this.deps.site.body(line)?.contains(node)) rewritten(line);
           continue;
         }
         if (r.type === 'attributes') {
@@ -1216,10 +1227,15 @@ export class App {
         // our own badges and emotes) is skipped before the site adapter queries anything.
         const line = r.target instanceof Element && r.target.closest(lineSelector);
         if (line) {
-          let changed = false;
-          // Moved rather than taken out: ours go along.
-          for (const n of r.removedNodes) changed = (n.isConnected ? followNode(n) : dropParts(n)) || changed;
-          if (changed) redraw(line);
+          let moved = false;
+          let replaced = false;
+          for (const n of r.removedNodes) {
+            // Moved rather than taken out: ours go along.
+            if (n.isConnected) moved = followNode(n) || moved;
+            else if (isSiteText(n)) replaced = dropParts(n) || !!this.deps.site.body(line)?.contains(r.target) || replaced;
+          }
+          if (replaced) rewritten(line);
+          else if (moved) redraw(line);
           continue;
         }
         r.addedNodes.forEach((n) => {

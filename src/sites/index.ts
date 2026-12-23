@@ -88,6 +88,8 @@ export interface Site {
    * several selectors each, most stable first. Every one is in the selector check. Twitch only.
    */
   page?: Readonly<Record<PagePart, HideSelectors>>;
+  /** Pictures of people streamer mode hides, on a site without `page`. */
+  avatars?: HideSelectors;
   /** Whether a message is a line of a past broadcast's or clip's chat replay (Twitch only). */
   replay?(message: Element): boolean;
   // Lighter chat and deck parity (optional: a site without them falls back or skips the feature).

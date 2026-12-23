@@ -19,7 +19,7 @@ export function streamerCss(ctx: Pick<FeatureContext, 'site'>): string {
   const hide = 'display: none !important;';
   return [
     rules(`html.${streamerClass('links')}`, [...(ctx.site.hide.linkCards ?? []), '#cyextv-link-card'], hide),
-    rules(`html.${streamerClass('avatars')}`, page?.avatars ?? [], 'visibility: hidden !important;'),
+    rules(`html.${streamerClass('avatars')}`, page?.avatars ?? ctx.site.avatars ?? [], 'visibility: hidden !important;'),
     rules(`html.${streamerClass('modNotes')}`, ['.cyextv-mod-note'], hide),
     rules(`html.${streamerClass('whispers')}`, page?.whispers ?? [], hide),
   ].join('\n');

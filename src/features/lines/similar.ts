@@ -100,8 +100,8 @@ export function similarMessages(): Feature {
       const text = compareText(info.text);
       if (text.length < 3) return;
       const s = ctx.settings.similar;
-      const now = ctx.now();
-      const since = now - s.maxAge * 1000;
+      // When the line came, not now: a settings change brings every line through again at once.
+      const since = info.at - s.maxAge * 1000;
       recent = recent.filter((r) => r.at >= since);
       const skip = message.hasAttribute('data-cyextv-hl') || message.hasAttribute('data-cyextv-hidden') || !!ctx.site.deletedNotice(message);
       if (!skip) {
@@ -109,7 +109,7 @@ export function similarMessages(): Feature {
         // While off, a near copy is marked to hide only once Ctrl+H flips it on.
         if (pool.some((r) => alike(r.text, text, s.threshold))) message.setAttribute(ATTR, s.mode === 'off' ? 'hide' : s.mode);
       }
-      recent.push({ who, text, at: now });
+      recent.push({ who, text, at: info.at });
       if (recent.length > KEEP) recent.shift();
     },
     stop() {

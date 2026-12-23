@@ -1,7 +1,10 @@
 // Marks the last message seen when you leave the tab, so you can find your place on return.
+import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
 
 const ATTR = 'data-cyextv-lastread';
+/** The marked line. */
+const handover = new Handover<Element | null>();
 const CSS = `[${ATTR}]{background:color-mix(in srgb,#ff6b6b 14%,transparent)}`;
 
 export function lastRead(): Feature {
@@ -31,6 +34,8 @@ export function lastRead(): Feature {
     enabled: (s) => s.chat.lastRead,
     start(c) {
       ctx = c;
+      marked = handover.take();
+      marked?.setAttribute(ATTR, '');
       style = c.doc.createElement('style');
       style.id = 'cyextv-lastRead';
       style.textContent = CSS;
@@ -40,6 +45,8 @@ export function lastRead(): Feature {
       c.doc.defaultView?.addEventListener('focus', back);
     },
     stop() {
+      if (!ctx) return;
+      handover.leave(marked);
       ctx?.doc.removeEventListener('visibilitychange', onVisibility);
       ctx?.doc.defaultView?.removeEventListener('blur', leave);
       ctx?.doc.defaultView?.removeEventListener('focus', back);

@@ -213,7 +213,7 @@ function run(feature: Feature, ctx: FeatureContext, html: string, selector = '[d
   document.body.innerHTML = html;
   const m = document.querySelector(selector)!;
   const body = ctx.site.body(m);
-  const info = { sender: null, login: ctx.site.login(m), text: body?.textContent?.replace(/\s+/g, ' ').trim() ?? '', at: 1 };
+  const info = { sender: null, login: ctx.site.login(m), text: body?.textContent?.replace(/\s+/g, ' ').trim() ?? '', at: ctx.now() };
   const hidden = feature.prepare?.(m, info) === false;
   if (!hidden) feature.message?.(m, info);
   return { m, hidden, body };

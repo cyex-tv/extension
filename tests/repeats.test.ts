@@ -232,7 +232,7 @@ describe.each([
     expect(next.hasAttribute('data-cyextv-repeat')).toBe(false);
   });
 
-  it('keeps folded repeats folded after their group ends, and undoes everything on stop', () => {
+  it('keeps folded repeats folded after their group ends, and undoes everything on stop', async () => {
     const f = start();
     say(site, f, 'gg', 'a');
     const second = say(site, f, 'gg', 'b');
@@ -240,6 +240,7 @@ describe.each([
     say(site, f, 'other', 'c');
     expect(second.getAttribute('data-cyextv-repeat')).toBe('hidden');
     f.stop!();
+    await Promise.resolve();
     expect(document.querySelector('[data-cyextv-repeat]')).toBeNull();
     expect(document.querySelector('.cyextv-repeat-count')).toBeNull();
     expect(document.getElementById('cyextv-repeats')).toBeNull();

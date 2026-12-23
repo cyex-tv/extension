@@ -8,7 +8,7 @@ import type { BadgeRule, HighlightSettings } from '../chat-settings';
 import type { Feature, FeatureContext } from '../types';
 import { CHIME_WARMUP_MS, Chime } from './chime';
 import { ownNames } from './match';
-import { Inbox } from './inbox';
+import { Inbox, inboxed } from './inbox';
 import { MentionNotifier } from '../notify/mentions';
 import { type WhenEnv, WhenSense, holds, isSilent } from './when';
 
@@ -82,9 +82,14 @@ export function badgeHighlights(): Feature {
       el.dataset.cyextvHl = 'badge';
       el.dataset.cyextvLine = '';
       el.style.setProperty('--cyextv-hl', rule.color || BADGE_COLOR);
-      if (rule.sound && !silent && info.at > 0 && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
-      if (rule.show && inbox && info.at > 0 && login && channel) inbox.add({ platform: channel.platform, channel: channel.login, login, text: info.text, at: info.at });
-      if (rule.notify && !silent && notifier && login && channel) notifier.highlight(channel, info, false);
+      // Judged again after a settings change: no second alert (as in highlights.ts).
+      const live = info.at > 0 && info.at >= startedAt;
+      if (rule.sound && !silent && live && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
+      if (rule.show && inbox && info.at > 0 && login && channel && !inboxed.has(message)) {
+        inboxed.add(message);
+        inbox.add({ platform: channel.platform, channel: channel.login, login, text: info.text, at: info.at });
+      }
+      if (rule.notify && !silent && notifier && login && channel && live) notifier.highlight(channel, info, false);
     },
     stop() {
       ctx?.doc.querySelectorAll<HTMLElement>('[data-cyextv-hl="badge"]').forEach((m) => {

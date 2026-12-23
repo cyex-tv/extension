@@ -4,6 +4,7 @@
 // nodes are never removed. Left alone: your own messages, anything highlighted (mentions, people,
 // words, first messages), deleted messages, the backlog at load, and a chatter repeating
 // themselves (that is not a crowd).
+import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
 import { ownNames } from '../highlights/match';
 
@@ -56,6 +57,14 @@ const judged = new WeakSet<Element>();
 
 type Group = { key: string; anchor: Element; count: number; last: number; chatters: Set<string>; members: Element[]; counter: HTMLElement | null };
 
+/** The groups on screen, and the names that were yours when they formed. */
+const handover = new Handover<{ groups: Map<string, Group>; byAnchor: WeakMap<Element, Group>; mine: Set<string> }>();
+
+const unfold = (doc: Document) => {
+  doc.querySelectorAll(`[${ATTR}]`).forEach((e) => e.removeAttribute(ATTR));
+  doc.querySelectorAll(`.${COUNTER}`).forEach((e) => e.remove());
+};
+
 export function repeats(): Feature {
   let ctx: FeatureContext | null = null;
   let style: HTMLStyleElement | null = null;
@@ -64,6 +73,8 @@ export function repeats(): Feature {
   let byAnchor = new WeakMap<Element, Group>();
   let observer: MutationObserver | null = null;
   let watched: Element | null = null;
+
+  const look = (c: FeatureContext) => (c.settings.chat.repeats === 'dim' ? 'dim' : 'hidden');
 
   /**
    * The group stops growing (its time is up); its repeats stay folded and its counter stays. The
@@ -84,10 +95,10 @@ export function repeats(): Feature {
     byAnchor.delete(g.anchor);
   };
 
-  // The first message of a group was deleted: its repeats show again, nobody is left behind a hidden line.
-  const deletedAnchor = (message: Element) => {
+  // The first message of a group was deleted, or is ignored now: its repeats show again, nobody is left behind a hidden line.
+  const lostAnchor = (message: Element) => {
     const g = byAnchor.get(message);
-    if (g && ctx?.site.deletedNotice(message)) release(g);
+    if (g && (message.hasAttribute('data-cyextv-hidden') || ctx?.site.deletedNotice(message))) release(g);
   };
 
   const watch = () => {
@@ -96,7 +107,7 @@ export function repeats(): Feature {
     if (list === watched) return;
     observer?.disconnect();
     watched = list;
-    if (list) observer?.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    if (list) observer?.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-cyextv-hidden'] });
   };
 
   const prune = (now: number) => {
@@ -125,8 +136,16 @@ export function repeats(): Feature {
     start(c) {
       ctx = c;
       mine = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
-      groups = new Map();
-      byAnchor = new WeakMap();
+      const left = handover.take();
+      // Folds from before your name was known could hide your own lines: those start over.
+      if (left && left.mine.size === mine.size && [...mine].every((n) => left.mine.has(n))) {
+        ({ groups, byAnchor } = left);
+        c.doc.querySelectorAll(`[${ATTR}]`).forEach((e) => e.setAttribute(ATTR, look(c)));
+      } else {
+        groups = new Map();
+        byAnchor = new WeakMap();
+        if (left) unfold(c.doc);
+      }
       style = c.doc.createElement('style');
       style.id = STYLE_ID;
       style.textContent = CSS;
@@ -145,7 +164,7 @@ export function repeats(): Feature {
           });
           const t = r.target instanceof Element ? r.target : r.target.parentElement;
           const m = t?.closest(sel);
-          if (m) deletedAnchor(m);
+          if (m) lostAnchor(m);
         }
       });
       watch();
@@ -153,7 +172,11 @@ export function repeats(): Feature {
     // After highlights, so a highlighted message is known; and only live messages (`at` 0 is the backlog).
     message(message, info) {
       if (!ctx || info.at === 0) return;
-      if (judged.has(message)) return;
+      if (judged.has(message)) {
+        // A new rule lights this one up: no longer folded away.
+        if (message.hasAttribute('data-cyextv-hl')) message.removeAttribute(ATTR);
+        return;
+      }
       judged.add(message);
       const who = info.login ?? info.sender;
       if (!who || (info.login && mine.has(info.login.toLowerCase()))) return;
@@ -184,16 +207,16 @@ export function repeats(): Feature {
       g.count++;
       g.last = now;
       g.members.push(message);
-      message.setAttribute(ATTR, ctx.settings.chat.repeats === 'dim' ? 'dim' : 'hidden');
+      message.setAttribute(ATTR, look(ctx));
       showCount(g);
     },
     stop() {
+      if (!ctx) return;
+      const { doc } = ctx;
+      handover.leave({ groups, byAnchor, mine }, () => unfold(doc));
       observer?.disconnect();
       observer = null;
       watched = null;
-      const doc = ctx?.doc;
-      doc?.querySelectorAll(`[${ATTR}]`).forEach((e) => e.removeAttribute(ATTR));
-      doc?.querySelectorAll(`.${COUNTER}`).forEach((e) => e.remove());
       style?.remove();
       style = null;
       groups = new Map();

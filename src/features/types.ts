@@ -57,7 +57,9 @@ export interface Feature {
   prepare?(message: Element, info: MessageInfo): boolean | void;
   /** After emotes and badges are drawn. */
   message?(message: Element, info: MessageInfo): void;
-  /** The same for a line of a past broadcast's or clip's chat, which the others never see: for looks only. */
+  /** The site wrote new words into a line seen before: what `message` does to words, never an alert or a count. */
+  rewritten?(message: Element, info: MessageInfo): void;
+  /** `message` for a line of a past broadcast's or clip's chat, which the others never see: for looks only. */
   replay?(message: Element): void;
   stop?(): void;
 }
