@@ -1,3 +1,4 @@
+import { readSiteTime } from '../src/features/looks/timestamps';
 // @vitest-environment jsdom
 // Kick's chat look: pause on hover with Kick's absolutely placed rows, its jump button, the chat
 // layout, corners and accent, 7TV badges and presence, highlights and mentions, the pin, and the
@@ -328,9 +329,11 @@ describe('the app on Kick’s chat', () => {
   it('gives features an old Kick row drawn again on scrolling back as backlog, and a new one its time', async () => {
     const row = (i: number) => KICK_LIVE.plain.replace(/data-index="\d+"/, `data-index="${i}"`);
     document.body.innerHTML = kickLiveList([row(5), row(6)]);
+    // The minute printed on the rows: a new one was sent just now.
+    const sent = readSiteTime(/\d{1,2}:\d{2} [AP]M/.exec(KICK_LIVE.plain)![0], new Date())!.at.getTime();
     const times: number[] = [];
     const spy: Feature = { id: 'at-spy', enabled: () => true, message: (_m, i) => void times.push(i.at) };
-    const app = new App({ site: kick, settings: DEFAULTS, features: [spy], fetch: async () => null, sockets: null });
+    const app = new App({ site: kick, settings: DEFAULTS, features: [spy], fetch: async () => null, sockets: null, now: () => sent });
     app.start();
     // Each row's draw is waited for, not a fixed number of ticks: a busy run draws later.
     await vi.waitFor(() => expect(times).toHaveLength(2));
@@ -342,6 +345,28 @@ describe('the app on Kick’s chat', () => {
     list.insertAdjacentHTML('beforeend', row(7));
     await vi.waitFor(() => expect(times).toHaveLength(4));
     expect(times.at(-1)).toBeGreaterThan(0);
+    app.stop();
+  });
+
+  it('takes the earlier lines Kick loads into a chat it just opened as backlog, by the time printed on them', async () => {
+    let now = new Date(2026, 11, 23, 8, 56, 20).getTime();
+    const row = (i: number, time: string) => KICK_LIVE.plain.replace(/data-index="\d+"/, `data-index="${i}"`).replace(/\d{1,2}:\d{2} [AP]M/, time);
+    expect(row(1, '08:50 AM')).toContain('08:50 AM');
+    document.body.innerHTML = kickLiveList([row(0, '08:49 AM')]);
+    const times: number[] = [];
+    const spy: Feature = { id: 'at-spy', enabled: () => true, message: (_m, i) => void times.push(i.at) };
+    const app = new App({ site: kick, settings: DEFAULTS, features: [spy], fetch: async () => null, sockets: null, now: () => now });
+    app.start();
+    await vi.waitFor(() => expect(times).toHaveLength(1));
+    const list = document.querySelector('#chatroom-messages > div')!;
+    list.insertAdjacentHTML('beforeend', row(1, '08:50 AM') + row(2, '08:56 AM'));
+    await vi.waitFor(() => expect(times).toHaveLength(3));
+    expect(times).toEqual([0, 0, now]);
+    // Later on, a clock that runs fast doesn't turn live lines into old ones.
+    now += 60_000;
+    list.insertAdjacentHTML('beforeend', row(3, '08:52 AM'));
+    await vi.waitFor(() => expect(times).toHaveLength(4));
+    expect(times.at(-1)).toBe(now);
     app.stop();
   });
 

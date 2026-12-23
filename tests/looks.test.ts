@@ -5,7 +5,7 @@ import { deleted } from '../src/features/looks/deleted';
 import { lastRead } from '../src/features/looks/lastread';
 import { lineCss, lineStyles } from '../src/features/looks/lines';
 import { contrast, parseColor, readable, readableColors } from '../src/features/looks/readable';
-import { formatTime, readSiteTime, timestamps } from '../src/features/looks/timestamps';
+import { formatTime, printedEarlier, readSiteTime, timestamps } from '../src/features/looks/timestamps';
 import type { Feature, FeatureContext, MessageInfo } from '../src/features/types';
 import { CHAT_DEFAULTS, DEFAULTS, type ChatSettings } from '../src/settings';
 import type { Site } from '../src/sites/index';
@@ -104,6 +104,14 @@ describe('timestamps', () => {
     expect(at('23:44')).toBe(23);
     expect(readSiteTime('9:05:07 a.m.', day)).toMatchObject({ seconds: true });
     for (const bad of ['', 'hi', '25:00', '13:00 PM', '9:61', 'Today at 9:05']) expect(readSiteTime(bad, day)).toBeNull();
+  });
+  it('tells an earlier printed minute from this one, across midnight', () => {
+    const at = (h: number, m: number) => new Date(2026, 11, 23, h, m, 30);
+    expect(printedEarlier('8:50 AM', at(8, 56))).toBe(true);
+    expect(printedEarlier('08:56 AM', at(8, 56))).toBe(false);
+    expect(printedEarlier('08:57 AM', at(8, 56))).toBe(false);
+    expect(printedEarlier('11:59 PM', at(0, 1))).toBe(true);
+    expect(printedEarlier('', at(8, 56))).toBe(false);
   });
   it('does nothing without a slot', () => {
     document.body.innerHTML = '<div data-a-target="chat-line-message">x</div>';

@@ -39,6 +39,17 @@ export function readSiteTime(text: string, today: Date): { at: Date; seconds: bo
   return { at, seconds: m[3] !== undefined };
 }
 
+/**
+ * Whether the time a site printed on a line is an earlier minute than `now` (up to half a day, so
+ * 23:59 read at 00:01 is earlier, not later).
+ */
+export function printedEarlier(text: string, now: Date): boolean {
+  const t = readSiteTime(text, now)?.at;
+  if (!t) return false;
+  const behind = (now.getHours() * 60 + now.getMinutes() - t.getHours() * 60 - t.getMinutes() + 1440) % 1440;
+  return behind > 0 && behind <= 720;
+}
+
 export function timestamps(): Feature {
   let style: HTMLStyleElement | null = null;
   let ctx: FeatureContext | null = null;

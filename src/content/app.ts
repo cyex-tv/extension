@@ -10,6 +10,7 @@ import { type BadgeMap, type BadgeProvider, badgeTooltip, bttvBadges, cyexDeck, 
 import { SevenPresence } from '../live/presence';
 import { SeventvCosmetics } from '../cosmetics/seventv';
 import { satorinoBadges, chatsenBadges, dankchatBadges, ffzapBadges, homiesBadges } from '../cosmetics/extra-badges';
+import { printedEarlier } from '../features/looks/timestamps';
 import { BADGE_SETS } from '../features/tools-settings';
 import { CyexCosmetics, type PaintCss, USERS_MAX, loadCatalog, lookupUsers, paintCss } from '../cosmetics/cyextv';
 import { CosmeticsLive } from '../live/cosmetics';
@@ -70,6 +71,12 @@ const LOOKS_TTL_MS = 10 * 60_000;
 export const CATALOG_REFRESH_MS = 30 * 60_000;
 /** How often the app checks that it still watches the chat list the site shows. */
 export const ROOT_CHECK_MS = 1000;
+/**
+ * Kick fills a chat it just opened with earlier lines, after we started: for this long, a line whose
+ * printed time is an earlier minute is one of those. Not for longer, so a computer whose clock runs
+ * fast doesn't make every line look old.
+ */
+const BACKLOG_MS = 15_000;
 const PAINT_PROPS = ['background-image', 'background-clip', '-webkit-background-clip', '-webkit-text-fill-color', 'color', 'filter', 'background-size', 'background-repeat'];
 
 /** When each message first reached us (0: it was already on the page at load); shared across Apps so a restart keeps the times. */
@@ -95,6 +102,8 @@ export type AppDeps = {
 export class App {
   readonly index: EmoteIndex;
   private channel: Channel | null = null;
+  /** When the chat list we watch now was found. */
+  private listSince = 0;
   /** Sets by provider, filled in as each provider answers (a slow one never holds the others back). */
   private globals = new Map<ProviderId, EmoteSet>();
   private channelSets = new Map<ProviderId, EmoteSet>();
@@ -700,6 +709,13 @@ export class App {
     else slot.before(wrap);
   }
 
+  /** A line Kick loaded with the chat: it was sent before we saw it (see BACKLOG_MS). */
+  private fromBacklog(message: Element): boolean {
+    const now = this.now();
+    if (this.deps.site.platform !== 'kick' || now - this.listSince > BACKLOG_MS) return false;
+    return printedEarlier(this.deps.site.siteTime?.(message)?.textContent ?? '', new Date(now));
+  }
+
   /** Rewrites one message's emotes and adds its sender's badges; queues the sender for a personal-set lookup. */
   process(message: Element) {
     if (this.stopped || this.disabledHere()) return;
@@ -715,7 +731,7 @@ export class App {
     const fresh = !this.seen.has(message);
     // Earlier lines we drew from the chat history count like the backlog at load: never news; so
     // do old lines the site draws again (Kick, scrolling back up).
-    if (!arrived.has(message)) arrived.set(message, message.hasAttribute('data-cyextv-history') || this.deps.site.redrawn?.(message) ? 0 : this.now());
+    if (!arrived.has(message)) arrived.set(message, message.hasAttribute('data-cyextv-history') || this.deps.site.redrawn?.(message) || this.fromBacklog(message) ? 0 : this.now());
     const info = { sender: sender ?? null, login: fresh || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? featureText(body) : '', at: arrived.get(message)! };
     // The page bridge can attach the sender ID a frame after the text.
     // Presence consumes a pending local send only once, even on redraw.
@@ -1150,6 +1166,7 @@ export class App {
     handle(obs.takeRecords());
     obs.disconnect();
     this.roots = roots;
+    this.listSince = this.now();
     this.broad = roots.length === 0;
     const meta = ['data-cyextv-channel', 'data-cyextv-others', 'data-cyextv-self'];
     if (this.broad) {
