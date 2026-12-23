@@ -1,7 +1,9 @@
 // Looks for the mod tools, in cyex deck's style: the shared site colours and corners, hairlines, the accent only for
 // state (a slider's fill, a selected preset), red only for a ban. Buttons inside chat lines take
-// the site's text colour, so they read on Twitch's and Kick's light and dark themes alike.
+// the site's text colour, so they read on Twitch's and Kick's light and dark themes alike. Sizes are
+// px: Twitch's root font is 10px, Kick's 16px, so a rem is not the same text on both.
 import { MOD_FLAGS, type ModSettings } from '../../settings';
+import { slimScroll } from '../../ui/scrollbar';
 import { iconButtonCss } from '../../ui/site-tokens';
 
 export const DANGER = '#e5484d';
@@ -56,32 +58,38 @@ ${KICK_LINE}[data-cyextv-pinnable] :is(${KICK_PIN}):not([data-cyextv]){display:n
 .cyextv-mod-grip:hover{opacity:1;background:${HAIR}}
 .cyextv-mod-grip svg{stroke-width:3}
 [data-cyextv-sliding]{position:relative}
-.cyextv-mod-slide{position:absolute;inset:0 auto 0 0;z-index:2;display:flex;align-items:center;justify-content:flex-end;padding:0 8px;box-sizing:border-box;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;border-radius:0 var(--cx-r-c) var(--cx-r-c) 0;background:color-mix(in srgb,currentColor 22%,transparent);font:600 12px/1 ${FONT};color:inherit;pointer-events:none}
+.cyextv-mod-slide{position:absolute;inset:0 auto 0 0;z-index:2;box-sizing:border-box;max-width:100%;border-radius:0 var(--cx-r-c) var(--cx-r-c) 0;background:color-mix(in srgb,currentColor 22%,transparent);pointer-events:none}
+/* The words sit on their own chip: over the message alone neither could be read. One width for every length. */
+.cyextv-mod-slide>span{position:absolute;top:2px;left:max(4px,calc(100% - 112px));box-sizing:border-box;width:108px;height:24px;border:1px solid ${STRONG};border-radius:var(--cx-r-c);background:var(--cx-surface);color:${TEXT};font:600 12px/22px ${FONT};text-align:center;white-space:nowrap}
+.cyextv-mod-slide[data-pick="ban"]>span{background:var(--cx-danger-fill);border-color:var(--cx-danger-fill);color:#fff}
 .cyextv-mod-slide[data-pick="ban"]{background:color-mix(in srgb,${DANGER} 35%,transparent)}
 .cyextv-mod-slide[data-pick="none"]{background:${HAIR}}
-.cyextv-mod-note{margin-left:4px;font-size:.85em;color:color-mix(in srgb,currentColor 65%,transparent)}
-.cyextv-mod-flag{display:inline-block;margin-right:4px;padding:0 4px;border:1px solid ${HAIR};border-radius:var(--cx-r-c);font-size:.75em;line-height:1.5;vertical-align:middle;color:inherit}
+.cyextv-mod-note{margin-inline-start:4px;font-size:.85em;color:color-mix(in srgb,currentColor 65%,transparent)}
+.cyextv-mod-flag{display:inline-block;margin-inline-end:4px;padding:0 4px;border:1px solid ${HAIR};border-radius:var(--cx-r-c);font-size:.75em;line-height:1.5;vertical-align:middle;color:inherit}
+/* Kick keeps time, badges and name in one unbreakable flex row; with our buttons in it the name was
+   cut to a letter. Inline, the line wraps between them, as Twitch's does. */
+[data-cyextv-modhead]{display:inline!important}
 [data-cyextv-carded]{background:color-mix(in srgb,currentColor 10%,transparent)}
 ${flags}
 
 [data-cyextv-modbar]{display:grid;gap:6px;padding:8px 10px;border-top:1px solid ${HAIR};font-size:12px;text-align:left;color:inherit}
-[data-cyextv-modbar] .cyextv-mb-label{font-size:.68rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.65}
-[data-cyextv-modbar] .cyextv-mb-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-[data-cyextv-modbar] button,.cyextv-mp button{all:unset;box-sizing:border-box;height:24px;padding:0 8px;display:inline-flex;align-items:center;border:1px solid ${HAIR};border-radius:var(--cx-r-c);cursor:pointer;font:600 12px/1 ${FONT};font-variant-numeric:tabular-nums;color:inherit;white-space:nowrap}
+[data-cyextv-modbar] .cyextv-mb-label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.65}
+[data-cyextv-modbar] .cyextv-mb-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+[data-cyextv-modbar] button,.cyextv-mp button{all:unset;box-sizing:border-box;height:26px;padding:0 8px;display:inline-flex;align-items:center;border:1px solid ${HAIR};border-radius:var(--cx-r-c);cursor:pointer;font:600 12px/1 ${FONT};font-variant-numeric:tabular-nums;color:inherit;white-space:nowrap}
 [data-cyextv-modbar] button:hover{background:${HAIR}}
 [data-cyextv-modbar] button:active,.cyextv-mp button:active{opacity:.6;transition:none}
 [data-cyextv-modbar] button:focus-visible,.cyextv-mp button:focus-visible,[data-cyextv-modbar] input:focus-visible{outline:2px solid currentColor;outline-offset:1px}
 [data-cyextv-modbar] button[disabled]{opacity:.4;cursor:default}
 [data-cyextv-modbar] button.cyextv-mb-danger:hover{color:${DANGER};border-color:${DANGER}}
-[data-cyextv-modbar] input{flex:1;min-width:0;height:24px;box-sizing:border-box;padding:0 6px;border:1px solid ${FIELD};border-radius:var(--cx-r-c);background:transparent;color:inherit;font:inherit}
+[data-cyextv-modbar] input{flex:1;min-width:0;height:26px;box-sizing:border-box;padding:0 6px;border:1px solid ${FIELD};border-radius:var(--cx-r-c);background:transparent;color:inherit;font:inherit}
 
-.cyextv-mp{position:fixed;z-index:2147483000;box-sizing:border-box;max-width:min(360px,calc(100vw - 16px));padding:10px 12px;display:grid;gap:8px;background:var(--cx-surface);color:${TEXT};border:1px solid ${STRONG};border-radius:var(--cx-r-s);box-shadow:var(--cx-lift);font:13px/1.45 ${FONT};animation:cyextv-mp-in .2s ease-out}
+.cyextv-mp{position:fixed;z-index:2147483000;box-sizing:border-box;max-width:min(360px,calc(100vw - 16px));padding:10px 12px;display:grid;gap:8px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;background:var(--cx-surface);color:${TEXT};border:1px solid ${STRONG};border-radius:var(--cx-r-s);box-shadow:var(--cx-lift);font:13px/1.45 ${FONT};animation:cyextv-mp-in .2s ease-out}
 .cyextv-mp *{box-sizing:border-box}
-.cyextv-mp-title{display:flex;align-items:center;gap:6px;font-weight:700;font-size:.8rem}
-.cyextv-mp-chip{padding:0 6px;border:1px solid ${DANGER};border-radius:var(--cx-r-c);color:var(--cx-danger);font-size:.68rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
-.cyextv-mp-label{font-size:.68rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:${MUTED}}
-.cyextv-mp-hint{color:${MUTED};font-size:.78rem}
-.cyextv-mp-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.cyextv-mp-title{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px}
+.cyextv-mp-chip{padding:0 6px;border:1px solid ${DANGER};border-radius:var(--cx-r-c);color:var(--cx-danger);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.cyextv-mp-label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:${MUTED}}
+.cyextv-mp-hint{color:${MUTED};font-size:12px}
+.cyextv-mp-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .cyextv-mp button{height:28px;border-color:${STRONG};background:${SURFACE};color:${TEXT}}
 .cyextv-mp button:hover{background:var(--cx-over)}
 .cyextv-mp button.cyextv-mp-primary{background:${TEXT};border-color:${TEXT};color:var(--cx-surface)}
@@ -89,13 +97,21 @@ ${flags}
 .cyextv-mp button[data-armed]{border-color:${DANGER};color:var(--cx-danger)}
 .cyextv-mp input{height:28px;padding:0 8px;background:${SURFACE};color:${TEXT};border:1px solid var(--cx-field);border-radius:var(--cx-r-c);font:inherit;outline:none;width:100%}
 .cyextv-mp input:focus{border-color:${TEXT}}
-.cyextv-mp-names{color:${MUTED};font-size:.78rem;overflow-wrap:anywhere}
+.cyextv-mp-names{color:${MUTED};font-size:12px}
+[data-cyextv-modbar] input::placeholder,.cyextv-mp input::placeholder{color:inherit;opacity:.7}
+/* Both labels take the room from the start, so asking again never moves the button beside it. */
+.cyextv-mp button[data-wide]{flex-direction:column;justify-content:center}
+.cyextv-mp button[data-wide]::after{content:attr(data-wide);height:0;overflow:hidden;visibility:hidden}
+.cyextv-mp[data-kind="progress"]{width:240px;font-variant-numeric:tabular-nums}
+${slimScroll('.cyextv-mp')}
 .cyextv-mp-bar{height:4px;border-radius:999px;background:${SURFACE};overflow:hidden}
 .cyextv-mp-bar>span{display:block;height:100%;background:currentColor;transition:width .12s ease-out}
 .cyextv-mp-modes{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
+@media (max-width:300px){.cyextv-mp-modes{grid-template-columns:1fr}.cyextv-mp-modes>.cyextv-mp-row{margin-bottom:4px}}
 ${iconButtonCss('.cyextv-modes-btn')}
 @keyframes cyextv-mp-in{from{opacity:0;transform:translateY(4px) scale(.98)}}
 @media (prefers-reduced-motion:reduce){.cyextv-mp{animation:none}.cyextv-mp-bar>span{transition:none}}
+@media (forced-colors:active){.cyextv-mp-bar{border:1px solid;height:8px}.cyextv-mp-bar>span{background:Highlight;forced-color-adjust:none}.cyextv-mod-slide{background:none;border:2px solid Highlight}}
 `;
 }
 

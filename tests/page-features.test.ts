@@ -223,6 +223,9 @@ describe('side bar', () => {
     const host = document.getElementById(PREVIEW_ID)!;
     expect(host.shadowRoot!.querySelector('img')!.getAttribute('src')).toContain('live_user_nora-320x180.jpg');
     expect(host.shadowRoot!.querySelector('[role="tooltip"]')).not.toBeNull();
+    // No picture: its place stays, so the note doesn't shrink.
+    host.shadowRoot!.querySelector('img')!.dispatchEvent(new Event('error'));
+    expect(host.shadowRoot!.querySelector('.none')!.textContent).toBe('No preview');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(document.getElementById(PREVIEW_ID)).toBeNull();
     off!.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));

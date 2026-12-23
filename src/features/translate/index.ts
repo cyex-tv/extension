@@ -13,6 +13,8 @@ const STYLE_ID = 'cyextv-translate-style';
 const ICON = 'm5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6';
 const CSS = `
 .${OUT_CLASS} { display: block; margin-top: 2px; padding: 3px 8px; border-radius: var(--cx-r-s); background: color-mix(in srgb, currentColor 7%, transparent); overflow-wrap: anywhere; }
+/* Kick's rows run edge to edge and pad the message inside them: the box lines up with that. */
+#chatroom-messages .${OUT_CLASS} { margin-inline: 8px; }
 .${OUT_CLASS} small { display: block; font-size: 11px; color: color-mix(in srgb, currentColor 62%, transparent); }
 `;
 
@@ -51,6 +53,7 @@ export function translate(): Feature {
     out.setAttribute('role', 'status');
     const note = c.doc.createElement('small');
     const text = c.doc.createElement('span');
+    text.dir = 'auto';
     out.append(note, text);
     if (!url) {
       note.textContent = 'Nothing to translate in this message.';

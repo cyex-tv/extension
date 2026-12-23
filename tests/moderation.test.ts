@@ -72,6 +72,7 @@ describe('commands', () => {
   });
   it('formats lengths', () => {
     expect(formatDuration(45)).toBe('45s');
+    expect([7, 14, 30, 90].map((d) => formatDuration(d * 86400))).toEqual(['1w', '2w', '30d', '90d']);
     expect(formatDuration(600)).toBe('10m');
     expect(formatDuration(5400)).toBe('1h 30m');
     expect(formatDuration(86400)).toBe('1d');
@@ -492,6 +493,24 @@ describe('line buttons', () => {
     expect(sent).toEqual(['/warn nora no spam']);
     expect(document.querySelector('.cyextv-mp')).toBeNull();
   });
+  it('the warn card stays in the window and hands focus back on Cancel', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    feed(start(settingsWith({ buttons: ['warn'] })));
+    const opener = document.querySelector<HTMLButtonElement>('[data-cyextv-mod-act="warn"]')!;
+    // A line at the very top: no room above it, so the card goes below.
+    opener.getBoundingClientRect = () => ({ width: 20, height: 20, left: 40, top: 30, right: 60, bottom: 50, x: 40, y: 30, toJSON: () => ({}) });
+    const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(150);
+    opener.focus();
+    opener.click();
+    tall.mockRestore();
+    const panel = document.querySelector<HTMLElement>('.cyextv-mp')!;
+    expect(panel.style.top).toBe('56px');
+    expect(panel.style.maxHeight).toBe(`${window.innerHeight - 50 - 14}px`);
+    expect(panel.textContent).toContain('They must accept it to chat again.');
+    [...panel.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click();
+    expect(document.activeElement).toBe(opener);
+  });
   it('on Kick: no delete or warn buttons, commands in Kick’s form', () => {
     document.documentElement.dataset.cyextvRole = 'mod';
     document.body.innerHTML =
@@ -500,6 +519,8 @@ describe('line buttons', () => {
     feed(f, kick);
     const acts = [...document.querySelectorAll('[data-cyextv-mod-act]')].map((b) => b.getAttribute('data-cyextv-mod-act'));
     expect(acts).toEqual(['timeout', 'ban']);
+    // Kick's unbreakable name row has to wrap with our buttons in it.
+    expect(document.querySelector('[data-cyextv-mod]')!.parentElement!.hasAttribute('data-cyextv-modhead')).toBe(true);
     document.querySelector<HTMLButtonElement>('[data-cyextv-mod-act="timeout"]')!.click();
     expect(sent).toEqual(['/timeout nora 1']);
   });
@@ -651,7 +672,10 @@ describe('chat mode menu', () => {
     press('Emote-only on');
     press('Unique chat off');
     const clear = [...panel.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent === 'Clear chat')!;
+    // Room for both labels from the start, so the button beside it never moves.
+    expect(clear.dataset.wide).toBe('Click again to clear');
     clear.click();
+    expect(clear.textContent).toBe(clear.dataset.wide);
     expect(sent).not.toContain('/clear');
     clear.click();
     expect(sent).toEqual(['/slow 30', '/slowoff', '/followers 0m', '/followers 1d', '/subscribers', '/emoteonly', '/uniquechatoff', '/clear']);
@@ -821,6 +845,17 @@ describe('keep messages on clear chat', () => {
 });
 
 describe('/nuke keeps going', () => {
+  it('with nobody to act on yet it says so instead of “0 people”', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('a', 'hello', 1));
+    feed(start(settingsWith({ nuke: true })));
+    const box = twitch.chatInput(document)!;
+    box.textContent = '/nuke spam ban 30s+10s';
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    const panel = document.querySelector('.cyextv-mp')!;
+    expect(panel.textContent).toContain('Nobody said “spam” in the last 30s. Ban anyone who says it in the next 10s.');
+    expect([...panel.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Start', 'Cancel']);
+  });
   it('acts on new matches for the asked time, once per person', () => {
     document.documentElement.dataset.cyextvRole = 'mod';
     document.body.innerHTML = PAGE(line('a', 'spam', 1));

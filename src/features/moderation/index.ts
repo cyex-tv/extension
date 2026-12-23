@@ -27,10 +27,12 @@ const ACT = 'data-cyextv-mod-act';
 const BAR = 'data-cyextv-modbar';
 const CARDED = 'data-cyextv-carded';
 const FLAG = 'data-cyextv-modflag';
+const HEAD = 'data-cyextv-modhead';
 const NOTE = 'cyextv-mod-note';
 const TOAST = 'cyextv-mod-toast';
 const CHECK_MS = 1000;
 const TOAST_MS = 5000;
+const CLEAR_AGAIN = 'Click again to clear';
 
 const BUTTON_LABEL: Record<ModButton, string> = { delete: 'Delete message', timeout: 'Timeout', ban: 'Ban', warn: 'Warn', unban: 'Unban', pin: 'Pin message' };
 
@@ -77,7 +79,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   let own: Set<string> = new Set();
   let cardLogin: string | null = null;
   let modesButton: HTMLButtonElement | null = null;
-  let panel: { el: HTMLElement; close: () => void } | null = null;
+  let panel: { el: HTMLElement; close: () => void; from: Element | null } | null = null;
   let lastNuke: { logins: string[]; action: 'delete' | 'timeout' | 'ban' } | null = null;
   let live: { match: Matcher; until: number; hit: Set<string>; action: ModAction['kind']; seconds: number; group: string } | null = null;
   let drag: { message: Element; grip: HTMLElement; x: number; width: number; pick: SliderPick; overlay: HTMLElement; id: number } | null = null;
@@ -141,6 +143,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     d.querySelectorAll('.cyextv-protected-action').forEach(el => el.classList.remove('cyextv-protected-action'));
     d.querySelectorAll(`[${MOD}], [data-cyextv-pin], [${BAR}], .cyextv-mod-flag, .cyextv-mod-slide, .${NOTE}`).forEach((n) => n.remove());
     d.querySelectorAll('[data-cyextv-pinnable]').forEach((n) => n.removeAttribute('data-cyextv-pinnable'));
+    d.querySelectorAll(`[${HEAD}]`).forEach((n) => n.removeAttribute(HEAD));
     d.querySelectorAll(`[${CARDED}], [${FLAG}], [data-cyextv-sliding]`).forEach((n) => {
       n.removeAttribute(CARDED);
       n.removeAttribute(FLAG);
@@ -255,6 +258,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     // Ahead of our own timestamp, when there is one.
     const before = slot.previousElementSibling?.classList.contains('cyextv-time') ? slot.previousElementSibling : slot;
     before.before(template.cloneNode(true));
+    if (platform() === 'kick' && before.parentElement !== msg) before.parentElement?.setAttribute(HEAD, '');
   }
 
   function lineAct(msg: Element, act: ModButton, anchor: HTMLElement) {
@@ -311,7 +315,8 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     }
     overlay.style.width = `${Math.max(0, Math.round(x))}px`;
     overlay.dataset.pick = p.kind;
-    overlay.textContent = pickLabel(p);
+    const label = overlay.firstElementChild ?? overlay.appendChild(doc().createElement('span'));
+    label.textContent = pickLabel(p);
     return overlay;
   }
 
@@ -436,13 +441,18 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     panel = null;
     p.close();
     p.el.remove();
-    if (refocus) modesButton?.setAttribute('aria-expanded', 'false');
+    // Escape and Cancel hand focus back to where it was, not to the page's body.
+    if (refocus && p.from instanceof HTMLElement && p.from.isConnected) p.from.focus({ preventScroll: true });
   }
 
-  /** A floating card above `anchor` (or the message box), kept inside the window. */
+  /**
+   * A floating card above `anchor` (or the message box), below it where that has more room (a line at
+   * the top of chat). Always inside the window: taller than its room, it scrolls.
+   */
   function openPanel(el: HTMLElement, anchor: Element | null, close: () => void = () => {}) {
-    closePanel();
     const d = doc();
+    const from = d.activeElement === d.body ? null : d.activeElement;
+    closePanel();
     el.classList.add('cyextv-mp');
     el.setAttribute('data-cyextv', '');
     // The site's own shortcuts stay out of our fields.
@@ -450,15 +460,30 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       if (e.key !== 'Escape') e.stopPropagation();
     });
     d.body.append(el);
-    panel = { el, close };
     const win = d.defaultView;
-    const rect = (anchor ?? ctx!.site.chatInput(d))?.getBoundingClientRect();
-    const vw = win?.innerWidth ?? 1024;
-    const vh = win?.innerHeight ?? 768;
-    const w = el.offsetWidth || 320;
-    const left = rect ? Math.min(Math.max(8, rect.left), vw - w - 8) : 8;
-    el.style.left = `${left}px`;
-    el.style.bottom = `${Math.max(8, vh - (rect?.top ?? vh) + 6)}px`;
+    const place = () => {
+      const rect = (anchor?.isConnected ? anchor : ctx?.site.chatInput(d))?.getBoundingClientRect();
+      const vw = win?.innerWidth ?? 1024;
+      const vh = win?.innerHeight ?? 768;
+      el.style.maxHeight = '';
+      const above = (rect?.top ?? vh) - 14;
+      const below = rect ? vh - rect.bottom - 14 : 0;
+      const down = el.offsetHeight > above && below > above;
+      el.style.left = `${rect ? Math.max(8, Math.min(rect.left, vw - (el.offsetWidth || 320) - 8)) : 8}px`;
+      el.style.top = down ? `${rect!.bottom + 6}px` : 'auto';
+      el.style.bottom = down ? 'auto' : `${Math.max(8, vh - (rect?.top ?? vh) + 6)}px`;
+      el.style.maxHeight = `${Math.max(120, Math.min(vh - 16, down ? below : above))}px`;
+    };
+    place();
+    win?.addEventListener('resize', place);
+    panel = {
+      el,
+      from,
+      close: () => {
+        win?.removeEventListener('resize', place);
+        close();
+      },
+    };
   }
 
   function button(text: string, onclick: () => void, cls = '', label?: string): HTMLButtonElement {
@@ -493,7 +518,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const input = doc().createElement('input');
     input.type = 'text';
     input.maxLength = 200;
-    input.placeholder = 'Reason (they must accept it to chat again)';
+    input.placeholder = 'Reason';
     input.setAttribute('aria-label', 'Reason');
     const send = () => {
       const reason = input.value.trim();
@@ -508,8 +533,8 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       }
     });
     const row = div('cyextv-mp-row');
-    row.append(button('Warn', send, 'cyextv-mp-primary'), button('Cancel', () => closePanel()));
-    card.append(title, input, row);
+    row.append(button('Warn', send, 'cyextv-mp-primary'), button('Cancel', () => closePanel(true)));
+    card.append(title, input, div('cyextv-mp-hint', 'They must accept it to chat again.'), row);
     openPanel(card, anchor);
     input.focus();
   }
@@ -518,7 +543,8 @@ export function moderation(deps: ModerationDeps = {}): Feature {
 
   function ensureModesButton() {
     if (!ctx || !(on || (moderates() && offHere())) || !m.modesMenu) return;
-    const slot = ctx.site.inputButtonSlot(ctx.doc);
+    // Beside our emote button, which finds the row's place itself (Kick's isn't the element after the box).
+    const slot = ctx.doc.querySelector('button.cyextv-em-btn') ?? ctx.site.inputButtonSlot(ctx.doc);
     if (!slot?.parentNode) return;
     // The emote button owns the last position. Don't move both buttons every second.
     if (slot === modesButton || (modesButton?.isConnected && modesButton.parentNode === slot.parentNode)) return;
@@ -607,13 +633,14 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const clear = button('Clear chat', () => {
       if (!clear.hasAttribute('data-armed')) {
         clear.setAttribute('data-armed', '');
-        clear.textContent = 'Click again to clear';
+        clear.textContent = CLEAR_AGAIN;
         return;
       }
       run({ kind: 'clear' }, true);
       toast('Sent: Clear chat');
       closePanel();
     });
+    clear.dataset.wide = CLEAR_AGAIN;
     const foot = div('cyextv-mp-row');
     foot.append(clear, button('Mod tools off here', () => setOffHere(true), '', 'Hide line buttons, the slider and the card’s mod bar in this channel'));
     card.append(div('cyextv-mp-title', 'Chat modes'), grid, foot, div('cyextv-mp-hint', 'Each one is sent as its chat command.'));
@@ -660,12 +687,14 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     title.append(chip);
     const people = targets.length === 1 ? '1 person' : `${targets.length} people`;
     const ahead = c.ahead ? `, and anyone who says it in the next ${formatDuration(c.ahead)}` : '';
-    const summary = div('', `${what} ${people} who said “${c.pattern}” in the last ${formatDuration(c.lookback)}${ahead}.`);
+    const summary = div('', targets.length
+      ? `${what} ${people} who said “${c.pattern}” in the last ${formatDuration(c.lookback)}${ahead}.`
+      : `Nobody said “${c.pattern}” in the last ${formatDuration(c.lookback)}. ${what} anyone who says it in the next ${formatDuration(c.ahead)}.`);
     const names = div('cyextv-mp-names', targets.slice(0, 12).map((t) => t.login).join(', ') + (targets.length > 12 ? ` and ${targets.length - 12} more` : ''));
     const hint = div('cyextv-mp-hint', 'Never the broadcaster, mods or you. Sent a few a second; /nuke undo takes it back.');
     const row = div('cyextv-mp-row');
-    const go = button(c.action === 'ban' ? `Ban ${targets.length}` : c.action === 'delete' ? 'Delete' : `Timeout ${targets.length}`, () => confirmNuke(c, match, targets.map((t) => t.login), targets.flatMap((t) => t.ids)), 'cyextv-mp-danger');
-    const cancel = button('Cancel', () => closePanel());
+    const go = button(!targets.length ? 'Start' : c.action === 'ban' ? `Ban ${targets.length}` : c.action === 'delete' ? 'Delete' : `Timeout ${targets.length}`, () => confirmNuke(c, match, targets.map((t) => t.login), targets.flatMap((t) => t.ids)), 'cyextv-mp-danger');
+    const cancel = button('Cancel', () => closePanel(true));
     row.append(go, cancel);
     card.append(title, summary);
     if (targets.length) card.append(names);
@@ -799,7 +828,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const reason = d.createElement('input');
     reason.type = 'text';
     reason.maxLength = 200;
-    reason.placeholder = 'Reason (needed to warn)';
+    reason.placeholder = supports(platform(), 'warn') ? 'Reason (to warn)' : 'Reason (optional)';
     reason.setAttribute('aria-label', 'Reason');
     reason.addEventListener('keydown', (e) => e.stopPropagation());
     const why = () => reason.value.trim() || undefined;

@@ -37,7 +37,7 @@ const CSS = `
 :host { all: initial; position: fixed; z-index: 2147483000; pointer-events: auto; }
 :host { --surface:var(--cx-surface); --border:var(--cx-border); --text:var(--cx-text); --muted:var(--cx-muted); --dim:var(--cx-dim); --warn:var(--cx-warn); --font:Inter,system-ui,sans-serif; }
 * { box-sizing: border-box; }
-.card { width: max-content; min-width: 220px; max-width: 340px; padding: 10px 12px; display: grid; gap: 6px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--cx-r-s); box-shadow: var(--cx-lift); font: 13px/1.4 var(--font); animation: in .2s ease; }
+.card { width: max-content; min-width: 220px; max-width: min(340px, calc(100vw - 8px)); max-height: calc(100vh - 8px); overflow: hidden; padding: 10px 12px; display: grid; gap: 6px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--cx-r-s); box-shadow: var(--cx-lift); font: 13px/1.4 var(--font); animation: in .2s ease; }
 @keyframes in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 @media (prefers-reduced-motion: reduce) { .card { animation: fade .2s ease; } @keyframes fade { from { opacity: 0; } } }
 .host { font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
@@ -162,13 +162,24 @@ export function linkPreviews(): Feature {
     (c.doc.body ?? c.doc.documentElement).append(h);
     host = h;
     a.setAttribute('aria-describedby', HOST_ID);
+    // The picture counts towards the height, and even a data: one has none until it is decoded.
+    const pic = card.querySelector('img');
+    if (pic?.decode) {
+      h.style.visibility = 'hidden';
+      await pic.decode().catch(() => {});
+      if (host !== h) return;
+      h.style.visibility = '';
+    }
     // Below the link, or above it when there's no room; inside the window either way.
     const view = c.doc.defaultView;
     const r = a.getBoundingClientRect();
     const w = card.offsetWidth || 300;
-    const ht = card.offsetHeight || 160;
     const vw = view?.innerWidth ?? 1000;
     const vh = view?.innerHeight ?? 800;
+    const room = Math.max(vh - r.bottom, r.top) - 10;
+    // Fits on neither side (a short popout): without its picture, so it doesn't cover the link.
+    if (pic && card.offsetHeight > room) pic.remove();
+    const ht = card.offsetHeight || 160;
     const top = r.bottom + 6 + ht > vh ? Math.max(4, r.top - 6 - ht) : r.bottom + 6;
     h.style.left = `${Math.max(4, Math.min(r.left, vw - w - 4))}px`;
     h.style.top = `${top}px`;

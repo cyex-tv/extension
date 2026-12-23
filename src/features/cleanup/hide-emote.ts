@@ -118,7 +118,7 @@ const MENU_CSS = `
 .head img { height: 28px; width: auto; max-width: 56px; object-fit: contain; }
 .who { display: grid; min-width: 0; }
 .who b { font-weight: 600; overflow-wrap: anywhere; }
-.who span { color: var(--dim); font-size: .75rem; }
+.who span { color: var(--dim); font-size: 12px; }
 button { display: block; width: calc(100% - 8px); height: 34px; margin: 4px 4px 0; padding: 0 6px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 button:hover { background: var(--hover); }
 button:focus-visible { background: var(--hover); outline: 2px solid currentColor; outline-offset: -2px; }
