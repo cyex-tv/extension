@@ -264,6 +264,17 @@ it('a second note doesn’t move the first, and in a chat popout neither covers 
   expect(TOAST_CSS).toMatch(/\.cyextv-toast\{[^}]*min-height:38px/);
 });
 
+it('a page that is only chat has its notes at the top at any width', () => {
+  const from = location.href;
+  for (const [path, top] of [['/popout/nora/chat', true], ['/nora/chatroom', true], ['/nora', false], ['/chatroomfan', false]] as const) {
+    history.replaceState(null, '', path);
+    siteToast(document, 'cyextv-top-test', 'Hi', { ms: 1000 });
+    expect(document.getElementById('cyextv-toasts')!.hasAttribute('data-top'), path).toBe(top);
+    closeToast(document, 'cyextv-top-test');
+  }
+  history.replaceState(null, '', from);
+});
+
 it('the page check, translation and stats keep the site’s look and size', () => {
   expect(src('health/panel.ts')).toContain("slimScroll('.list')");
   expect(src('health/panel.ts')).not.toContain('IBM Plex Sans');

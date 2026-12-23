@@ -6,12 +6,16 @@ export type ChangelogEntry = { version: string; date: string; items: string[] };
 export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '0.1.3',
-    date: '2026/12/23',
+    date: '2026/12/24',
     items: [
       'Kick: usercards with paints, badges, account facts, chat history and your notes. You can drag them.',
       'Kick: emote cards, reply on every line, and a countdown for slow mode and timeouts.',
       'Kick: highlights, mentions, cyex.tv and 7TV badges, and your corner style and accent color.',
-      'Chat pause keeps your place while messages come in.',
+      'Chat pause keeps your place, also in very fast chats.',
+      'Changing a setting no longer makes emotes, badges and paints flicker.',
+      'The emote menu opens on your channel’s emotes and shows the one you point at large.',
+      'Chat width works in theatre mode, and its grip is easier to grab.',
+      'Usercards keep their size while details load.',
       'Long streams no longer make the tab use more and more memory.',
       'Setup asks about recent chat history, and Home links to help, privacy and source.',
       'Zero-width emotes now sit on top of emoji, Twitch emotes and other extensions’ emotes too.',
