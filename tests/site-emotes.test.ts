@@ -124,7 +124,7 @@ describe('Twitch’s emotes in the emote menu', () => {
     expect(tabs().map((t) => t.textContent)).toEqual(['★', 'Twitch']);
     tabs()[1]!.click();
     expect(titles()).toEqual(['Some Channel', 'Zed', 'Global']);
-    expect(cells().map((c) => c.title)).toEqual(['someLove', 'zedHi', 'Kappa', ':)']);
+    expect(cells().map((c) => c.getAttribute('aria-label'))).toEqual(['someLove', 'zedHi', 'Kappa', ':)']);
     const img = cells()[0]!.querySelector('img')!;
     expect(img.src).toBe('https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_bb/default/dark/1.0');
     expect(img.srcset).toContain('/emotesv2_bb/default/dark/2.0 2x');
@@ -138,7 +138,7 @@ describe('Twitch’s emotes in the emote menu', () => {
     const box = document.querySelector<HTMLInputElement>('.cyextv-em-search')!;
     box.value = 'zed';
     box.dispatchEvent(new Event('input'));
-    expect(cells().map((c) => c.title)).toEqual(['zedHi']);
+    expect(cells().map((c) => c.getAttribute('aria-label'))).toEqual(['zedHi']);
     cells()[0]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     expect(cells()[0]!.classList.contains('cyextv-em-fav')).toBe(true);
     cells()[0]!.click();
@@ -188,7 +188,7 @@ describe('Twitch’s emotes in the emote menu', () => {
       expect(tabs().map((t) => t.textContent)).toEqual(['★', 'Kick']);
       tabs()[1]!.click();
       expect(titles()).toEqual(['Some Channel', 'Some Channel subscribers', 'Global', 'Emojis']);
-      expect(cells().map((c) => c.title)).toEqual(['someHi', 'someSub', 'KEKW', 'emojiAngel']);
+      expect(cells().map((c) => c.getAttribute('aria-label'))).toEqual(['someHi', 'someSub', 'KEKW', 'emojiAngel']);
       expect(cells()[0]!.querySelector('img')!.src).toBe('https://files.kick.com/emotes/11/fullsize');
       cells()[2]!.click();
       expect(got).toEqual([{ emote: { id: '37', name: 'KEKW' } }]);
@@ -197,7 +197,7 @@ describe('Twitch’s emotes in the emote menu', () => {
       // The editor doesn't take it: the emote's code goes in as text.
       document.removeEventListener(INSERT_EVENT, onInsert);
       open();
-      cells().find((c) => c.title === 'KEKW')!.click();
+      cells().find((c) => c.getAttribute('aria-label') === 'KEKW')!.click();
       expect(kick.chatInput(document)!.textContent).toBe('[emote:37:KEKW] ');
     } finally {
       document.removeEventListener(INSERT_EVENT, onInsert);
