@@ -5,7 +5,7 @@ import { deleted } from '../src/features/looks/deleted';
 import { lastRead } from '../src/features/looks/lastread';
 import { lineCss, lineStyles } from '../src/features/looks/lines';
 import { contrast, parseColor, readable, readableColors } from '../src/features/looks/readable';
-import { formatTime, printedEarlier, readSiteTime, timestamps } from '../src/features/looks/timestamps';
+import { formatTime, printedEarlier, readSiteTime, sentAt, timestamps } from '../src/features/looks/timestamps';
 import type { Feature, FeatureContext, MessageInfo } from '../src/features/types';
 import { CHAT_DEFAULTS, DEFAULTS, type ChatSettings } from '../src/settings';
 import type { Site } from '../src/sites/index';
@@ -112,6 +112,10 @@ describe('timestamps', () => {
     expect(printedEarlier('08:57 AM', at(8, 56))).toBe(false);
     expect(printedEarlier('11:59 PM', at(0, 1))).toBe(true);
     expect(printedEarlier('', at(8, 56))).toBe(false);
+    // The same, as the moment it was sent (what the usercard's messages show).
+    expect(sentAt('8:50 AM', +at(8, 56))).toBe(+new Date(2026, 11, 23, 8, 50));
+    expect(sentAt('08:56 AM', +at(8, 56))).toBe(+at(8, 56));
+    expect(sentAt('11:59 PM', +at(0, 1))).toBe(+new Date(2026, 11, 22, 23, 59));
   });
   it('does nothing without a slot', () => {
     document.body.innerHTML = '<div data-a-target="chat-line-message">x</div>';
