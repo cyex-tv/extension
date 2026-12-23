@@ -82,6 +82,22 @@ describe('scroll marks placement', () => {
     f.stop!();
   });
 
+  it('end at Twitch’s own scroll track when the site draws one beside the scroller', async () => {
+    const track = document.createElement('div');
+    track.className = 'simplebar-track vertical';
+    panel.append(track);
+    Object.defineProperty(track, 'offsetParent', { configurable: true, get: () => panel });
+    track.getBoundingClientRect = () => rect(385, 70, 15, 500);
+    // The native bar is hidden: the scroller's inner width runs to its edge.
+    Object.defineProperty(box, 'clientWidth', { configurable: true, get: () => 300 });
+    const f = scrollMarks();
+    f.start!(fctx());
+    say([f], 'hey @me', 'nora', 'data-cyextv-hl="mention"');
+    await settle();
+    expect(parseFloat(host()!.style.left) + 10).toBe(285);
+    f.stop!();
+  });
+
   it('stack just above the list, under the site’s cards and menus', async () => {
     const f = scrollMarks();
     f.start!(fctx());

@@ -127,7 +127,10 @@ export function scrollMarks(): Feature {
     const fr = frame.getBoundingClientRect();
     const rect = box.getBoundingClientRect();
     // Where the vertical scrollbar starts (the box's right edge when it has none, or overlays it).
-    const inner = box.clientWidth > 0 ? rect.left + box.clientLeft + box.clientWidth : rect.right;
+    // Twitch hides the native bar and draws its own track (simplebar) beside the scroller: end there.
+    const track = frame.querySelector(':scope > .simplebar-track.vertical, :scope > .simplebar-track.simplebar-vertical');
+    const custom = track instanceof HTMLElement && track.offsetParent !== null ? track.getBoundingClientRect().left : null;
+    const inner = custom ?? (box.clientWidth > 0 ? rect.left + box.clientLeft + box.clientWidth : rect.right);
     const left = inner - fr.left - frame.clientLeft + frame.scrollLeft - WIDTH;
     const top = rect.top - fr.top - frame.clientTop + frame.scrollTop;
     const tall = box.clientHeight || rect.height;
