@@ -36,7 +36,8 @@ export function clickKey(e: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 
 const BAN_STYLE = 'cyextv-ban-ask-style';
 // The mod panels' look (moderation/style.ts), the danger red only on the button that bans.
 const BAN_CSS = `${askCss('.cyextv-ban-ask', '.cyextv-ban-yes', 'var(--cx-danger-fill)', '#fff')}
-.cyextv-ban-ask{display:flex;flex-wrap:wrap;align-items:center}`;
+.cyextv-ban-ask{display:flex;flex-wrap:wrap;align-items:center}
+.cyextv-ban-ask div{display:flex;gap:6px}`;
 
 /** Events we send ourselves (opening the card for "logs"): our own handler lets them through. */
 const ours = new WeakSet<Event>();
@@ -154,7 +155,9 @@ export function nameClicks(): Feature {
       else send({ kind: 'ban', login });
     }, true);
     const no = mk('Cancel', () => closeConfirm());
-    card.append(q, yes, no);
+    const row = doc.createElement('div');
+    row.append(yes, no);
+    card.append(q, row);
     card.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Escape') closeConfirm();

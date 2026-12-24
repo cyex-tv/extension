@@ -5,10 +5,13 @@
 // the top) by every line going at once, and from a channel change by the lines being of the channel
 // the address still names.
 import { loginFromPath } from '../../sites/index';
+import { slimScroll } from '../../ui/scrollbar';
 import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
 
 const KEPT = 'data-cyextv-cleared';
+/** On what holds both the kept lines and a list that scrolls by itself (Kick's). */
+const SHARED = 'data-cyextv-cleared-in';
 /** At least this many lines must vanish at once for it to count as a clear. */
 export const CLEAR_MIN = 3;
 export const KEEP_MAX = 150;
@@ -17,9 +20,20 @@ const SETTLED = 5;
 /** The block with the kept lines, and the channel it belongs to. */
 const handover = new Handover<{ box: Element | null; channel: string }>();
 
-const CSS = `[${KEPT}]{opacity:.55;border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent);padding-bottom:4px;margin-bottom:4px}
-[${KEPT}] .cyextv-cleared-label{padding:4px 10px;font-size:.68rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
-[${KEPT}] [data-cyextv-mod],[${KEPT}] .cyextv-mod-slide{display:none!important}`;
+const CSS = `[${KEPT}]{border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent);padding-bottom:4px;margin-bottom:4px}
+[${KEPT}] .cyextv-cleared-label{padding:4px 10px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:color-mix(in srgb,currentColor 60%,transparent)}
+[${KEPT}]>:not(.cyextv-cleared-label){opacity:.55}
+[${KEPT}] [data-cyextv-mod],[${KEPT}] .cyextv-mod-slide{display:none!important}
+[${SHARED}]{display:flex;flex-direction:column}
+[${SHARED}]>[${KEPT}]{flex:none;box-sizing:border-box;max-height:40%;overflow-y:auto;overscroll-behavior:contain;padding-block:0 4px}
+[${SHARED}]>[${KEPT}]+*{flex:1 1 0;height:auto;min-height:0}
+[${KEPT}] .cyextv-cleared-label{display:flex;align-items:center;gap:8px}
+[${SHARED}] .cyextv-cleared-label{position:sticky;top:0;z-index:1;padding-inline:12px;background:var(--cx-well)}
+[${KEPT}] .cyextv-cleared-hide{all:unset;margin-inline-start:auto;padding:2px 6px;border-radius:var(--cx-r-c);cursor:pointer;text-decoration:underline}
+[${KEPT}] .cyextv-cleared-hide:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+[${KEPT}] .cyextv-cleared-hide:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+[${KEPT}] .cyextv-cleared-hide:active{opacity:.6}
+${slimScroll(`[${SHARED}]>[${KEPT}]`)}`;
 
 export function keepOnClear(): Feature {
   let ctx: FeatureContext | null = null;
@@ -35,6 +49,33 @@ export function keepOnClear(): Feature {
 
   const here = () => ctx?.doc.defaultView?.location.pathname ?? '';
   const channelHere = () => loginFromPath(here()) ?? here();
+
+  function drop() {
+    ctx?.doc.querySelectorAll(`[${KEPT}]`).forEach((n) => n.remove());
+    ctx?.doc.querySelectorAll(`[${SHARED}]`).forEach((n) => n.removeAttribute(SHARED));
+  }
+
+  /**
+   * Puts the kept lines above the list. Twitch's list is in a scroller, so they scroll away with it.
+   * Kick's list scrolls by itself and draws only the rows in view: lines above it would push it out
+   * of the window, so there they share the room and can be put away.
+   */
+  function place(box: Element) {
+    if (!ctx || !watched) return;
+    watched.before(box);
+    const shares = ctx.site.chatScroller?.(ctx.doc) === watched;
+    watched.parentElement?.toggleAttribute(SHARED, shares);
+    if (!shares || box.querySelector('.cyextv-cleared-hide')) return;
+    const hide = ctx.doc.createElement('button');
+    hide.type = 'button';
+    hide.className = 'cyextv-cleared-hide';
+    hide.textContent = 'Hide';
+    hide.addEventListener('click', () => {
+      drop();
+      channel = '';
+    });
+    box.querySelector('.cyextv-cleared-label')?.append(hide);
+  }
 
   /** The chat lines in something taken off the page. Kick's rows are known by the list around them, which is gone by then. */
   function linesOf(n: Element): Element[] {
@@ -66,7 +107,7 @@ export function keepOnClear(): Feature {
       label.className = 'cyextv-cleared-label';
       label.textContent = 'Chat was cleared. Kept here, only for you';
       box.append(label);
-      watched.before(box);
+      place(box);
       channel = from;
     }
     for (const msg of gone) {
@@ -97,12 +138,15 @@ export function keepOnClear(): Feature {
     }
     const lines = [...box.children].slice(1);
     for (const old of lines.slice(0, Math.max(0, lines.length - KEEP_MAX))) old.remove();
+    // The latest are what was being read.
+    const scroller = watched.parentElement?.hasAttribute(SHARED) ? box : ctx.site.chatScroller?.(d);
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
   }
 
   function watch() {
     if (!ctx) return;
     if (channel && channel !== channelHere()) {
-      ctx.doc.querySelectorAll(`[${KEPT}]`).forEach((n) => n.remove());
+      drop();
       channel = '';
     }
     const list = ctx.site.chatList(ctx.doc);
@@ -130,7 +174,7 @@ export function keepOnClear(): Feature {
       const left = handover.take();
       // Kept over a settings change, not into another channel.
       if (left?.box && watched && left.channel === channelHere()) {
-        watched.before(left.box);
+        place(left.box);
         channel = left.channel;
       }
       timer = setInterval(watch, 2000);
@@ -144,7 +188,7 @@ export function keepOnClear(): Feature {
       // Off the page while the rest stops, so nothing is tidied out of the copies.
       handover.leave({ box: ctx.doc.querySelector(`[${KEPT}]`), channel });
       channel = '';
-      ctx.doc.querySelectorAll(`[${KEPT}]`).forEach((n) => n.remove());
+      drop();
       observer?.disconnect();
       observer = null;
       watched = null;

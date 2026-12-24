@@ -725,3 +725,13 @@ it('caps counters and marks only full pages with more history', async () => {
   expect(messageCount(100,false)).toBe('100');
   expect(messageCount(1000,false)).toBe('999+');
 });
+
+it('a dark name on the card is lightened like in chat, while that setting is on', () => {
+  const line = { id: 'a', at: 1, parts: [{ text: 'hi' }], deleted: false, name: 'nora', color: '#0000ff' };
+  const color = (readable: boolean) => lineRow(document, line, () => undefined, { animations: 'on', tooltips: true, readable }, 2).querySelector<HTMLElement>('.cyextv-uc-name')!.style.color;
+  expect(color(false)).toBe('rgb(0, 0, 255)');
+  expect(color(true)).not.toBe('rgb(0, 0, 255)');
+  document.documentElement.classList.add('tw-root--theme-light');
+  expect(color(true)).toBe('rgb(0, 0, 255)');
+  document.documentElement.classList.remove('tw-root--theme-light');
+});

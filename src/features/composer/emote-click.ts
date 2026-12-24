@@ -300,7 +300,7 @@ export function emoteClick(): Feature {
       style = c.doc.createElement('style');
       style.id = 'cyextv-emoteClick';
       style.textContent = `${tipCss}
-.cyextv-tip.cyextv-emote-card{pointer-events:auto;overflow:auto;overscroll-behavior:contain;width:300px;padding:13px;overflow-wrap:anywhere;z-index:2147482999}${slimScroll('.cyextv-tip.cyextv-emote-card')}
+.cyextv-tip.cyextv-emote-card{pointer-events:auto;overflow:auto;overscroll-behavior:contain;width:300px;max-width:calc(100vw - 16px);padding:13px;overflow-wrap:anywhere;z-index:2147482999}${slimScroll('.cyextv-tip.cyextv-emote-card')}
 .cyextv-emote-card :is(img,button,a){border-radius:var(--cx-r-c)}
 .cyextv-emote-card .cyextv-tip-part{display:grid;grid-template-columns:82px minmax(0,1fr);gap:4px 12px;align-items:start}
 .cyextv-emote-card img{grid-row:1/4;width:82px;height:82px;object-fit:contain;background:var(--cx-well);padding:5px;margin:0;box-sizing:border-box}

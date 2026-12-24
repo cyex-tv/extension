@@ -221,7 +221,7 @@ export type SectionHooks = {
   localLimit?: number;
   artwork?: () => Record<string, string>;
   find: Find;
-  opts: { animations: FeatureContext['settings']['animations']; tooltips: boolean };
+  opts: { animations: FeatureContext['settings']['animations']; tooltips: boolean; readable?: boolean };
   now: number;
   loadMore?: () => void;
   openSettings?: () => void;
@@ -424,7 +424,7 @@ export function usercardMessages(): Feature {
     return {
       artwork: () => artwork ??= readBadgeArt(c.doc),
       find: (w) => c.index.find(w, id ?? undefined),
-      opts: { animations: c.settings.animations, tooltips: c.settings.tooltips },
+      opts: { animations: c.settings.animations, tooltips: c.settings.tooltips, readable: c.settings.chat.readableColors },
       now: c.now(),
       localLimit,
       loadMore: () => {

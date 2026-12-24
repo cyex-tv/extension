@@ -286,6 +286,8 @@ describe('the user card', () => {
     badgeInfo(badge);
     badge.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
     expect(document.querySelector('.cyextv-badge-tip')?.textContent).toContain('Earned in June');
+    // Twitch's own tooltip is hidden meanwhile: one at a time.
+    expect(document.documentElement.hasAttribute('data-cyextv-badge-tip')).toBe(true);
     expect(document.querySelector('.cyextv-badge-tip img')).toBeNull();
     const clicked = vi.fn();
     badge.parentElement!.addEventListener('click',clicked);
@@ -293,6 +295,7 @@ describe('the user card', () => {
     expect(clicked).not.toHaveBeenCalled();
     badge.dispatchEvent(new MouseEvent('mouseout',{bubbles:true}));
     expect(document.querySelector('.cyextv-badge-tip')).toBeNull();
+    expect(document.documentElement.hasAttribute('data-cyextv-badge-tip')).toBe(false);
     card.insertAdjacentHTML('beforeend','<div class="viewer-card-drag-cancel"><img src="/badges/v1/a/4"><button>Back</button><p>Earned</p><a>Learn More</a></div>');
     await tick(2);
     expect(card.querySelector('.cyextv-badge-more')?.textContent).toBe('Learn More');
