@@ -216,7 +216,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
   .row.static > .select { flex: 1 1 100%; width: 100%; max-width: 100%; }
   .row { flex-wrap: wrap; }
   /* No room for words beside a button or a number: it goes below them. */
-  .row.static > .text:has(+ .btn) { flex-basis: 160px; }
+  .row.static > .text:has(+ .btn, + span > .btn) { flex-basis: 160px; }
   .row.static > .text:has(+ :is(.unit, .num)) { flex-basis: 160px; }
   .row.static > .flags { flex: 1 1 100%; justify-content: flex-start; }
   .rule.new > .input { flex: 1 1 180px; }

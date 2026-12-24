@@ -188,7 +188,7 @@ const STREAMER_SECTIONS: Section[] = [
 
 /** A part's name as its switch says it: "Hide …", keeping the capital of a name. */
 function hideLabel(label: string): string {
-  return `Hide ${/^(Prime|Get|Kick|Hype)\b/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)}`;
+  return `Hide ${/^(Prime|Get|Kicks?|Hype|Bits)\b/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)}`;
 }
 
 /** One section per hide group, in the catalog's order: only the groups named. */

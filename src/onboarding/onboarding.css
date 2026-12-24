@@ -97,6 +97,7 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
   .actions { margin: 8px -16px -16px; padding: 12px 16px; }
   .actions .grow { display: none; }
   .actions .btn.primary { order: -1; width: 100%; }
+  .row.static > .text:has(+ .chips) { flex-basis: 160px; }
   .row.pick > .seg { flex: 1 1 100%; flex-wrap: wrap; }
   .row.pick > .seg button { flex: 1 1 auto; padding: 0 6px; }
   .welcome .fine { padding: 14px 16px 18px; }

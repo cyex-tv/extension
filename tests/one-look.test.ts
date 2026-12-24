@@ -41,6 +41,12 @@ describe('the settings', () => {
     expect(menuCss).toMatch(/\.btn\[data-wide\]::after \{ content: attr\(data-wide\); height: 0;/);
   });
 
+  it('names of things on the site keep their capital after Hide', () => {
+    const labels = CATEGORIES.flatMap((c) => c.pages).flatMap((p) => p.sections).flatMap((s) => s.items).map((i) => ('label' in i ? i.label : ''));
+    expect(labels.filter((l) => /^Hide (bits|kick|hype|prime)/.test(l))).toEqual([]);
+    expect(labels).toContain('Hide Bits button');
+  });
+
   it('labels have no full stop, hints end with one', () => {
     const said = CATEGORIES.flatMap((c) => c.pages).flatMap((p) => p.sections).flatMap((s) => [s, ...s.items]) as { label?: string; title?: string; hint?: string }[];
     const names = said.map((x) => x.label ?? x.title ?? '');

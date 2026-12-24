@@ -660,7 +660,7 @@ describe('the rail', () => {
 
   it('draws no focus ring around a title, and puts a button below its text when there is no room', () => {
     expect(css).toContain('.view-head h1:focus { outline: none; }');
-    expect(css.slice(css.indexOf('@media (max-width: 640px)'))).toContain('.row.static > .text:has(+ .btn) { flex-basis: 160px; }');
+    expect(css.slice(css.indexOf('@media (max-width: 640px)'))).toContain('.row.static > .text:has(+ .btn, + span > .btn) { flex-basis: 160px; }');
   });
 });
 
