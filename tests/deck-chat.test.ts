@@ -736,7 +736,6 @@ describe('built-in highlights and rule extras', () => {
 });
 
 describe('notice rows: subs, announcements, watch streaks', () => {
-  const frame = () => new Promise((r) => setTimeout(r, 40));
   it('recognizes standalone, delayed and nested streaks while leaving regular chat alone', async () => {
     document.body.innerHTML = LIST;
     const f = noticeHighlights();
@@ -744,10 +743,10 @@ describe('notice rows: subs, announcements, watch streaks', () => {
     chatList().innerHTML = '<div data-test-selector="viewer-milestone"></div><div class="user-notice-line"></div>' +
       '<div class="user-notice-line"><span class="watch-streak"></span></div>' +
       '<div data-a-target="chat-line-message">a watch streak</div><div class="user-notice-line">nora subscribed</div>';
-    await frame();
+    const lit = () => [...chatList().children].map(r => r.getAttribute('data-cyextv-hl'));
+    await vi.waitFor(() => expect(lit()).toEqual(['streak', null, 'streak', null, null]), { timeout: 5000 });
     chatList().children[1]!.textContent = 'Shared a watch streak';
-    await frame();
-    expect([...chatList().children].map(r => r.getAttribute('data-cyextv-hl'))).toEqual(['streak', 'streak', 'streak', null, null]);
+    await vi.waitFor(() => expect(lit()).toEqual(['streak', 'streak', 'streak', null, null]), { timeout: 5000 });
     expect(chatList().querySelectorAll('[data-cyextv-hl]')).toHaveLength(3);
     f.stop!();
   });
@@ -759,9 +758,8 @@ describe('notice rows: subs, announcements, watch streaks', () => {
     chatList().insertAdjacentHTML('beforeend', '<div class="user-notice-line" data-cyextv-notice="sub">nora subscribed</div>');
     chatList().insertAdjacentHTML('beforeend', '<div data-test-selector="user-notice-line" data-cyextv-notice="">Announcement hello all</div>');
     chatList().insertAdjacentHTML('beforeend', '<div class="user-notice-line" data-cyextv-notice="">nora is raiding with 5 viewers</div>');
-    await frame();
     const rows = [...chatList().children] as HTMLElement[];
-    expect(rows.map((r) => r.dataset.cyextvHl ?? null)).toEqual(['sub', 'announcement', null]);
+    await vi.waitFor(() => expect(rows.map((r) => r.dataset.cyextvHl ?? null)).toEqual(['sub', 'announcement', null]), { timeout: 5000 });
     expect(rows[0]!.style.getPropertyValue('--cyextv-hl')).toBe('#a970ff');
     f.stop!();
     expect(rows[0]!.dataset.cyextvHl).toBeUndefined();
@@ -771,9 +769,8 @@ describe('notice rows: subs, announcements, watch streaks', () => {
     const f = noticeHighlights();
     f.start!(fctx(merge({ highlight: { builtins: { subs: { on: false } } } })));
     chatList().insertAdjacentHTML('beforeend', '<div class="user-notice-line" data-cyextv-notice="streak">nora shared a watch streak</div><div class="user-notice-line" data-cyextv-notice="sub">x</div>');
-    await frame();
     const rows = [...chatList().children] as HTMLElement[];
-    expect(rows.map((r) => r.dataset.cyextvHl ?? null)).toEqual(['streak', null]);
+    await vi.waitFor(() => expect(rows.map((r) => r.dataset.cyextvHl ?? null)).toEqual(['streak', null]), { timeout: 5000 });
     expect(rows[0]!.style.getPropertyValue('--cyextv-hl')).toBe('#4fd6ff');
     f.stop!();
   });
