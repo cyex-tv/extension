@@ -48,6 +48,9 @@ const CHAT_CSS = `
 :host([data-place="chat"]) .tip { top: auto; bottom: calc(100% + 4px); }
 `;
 
+// Twitch's gear brings 16px of space on its left; half of it is enough between two icons.
+const TWITCH_CHAT_CSS = ':host([data-place="chat"]) { margin-inline-end: -8px; }';
+
 const BASE_CSS = `
 button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 button:hover { background: var(--hover); }
@@ -80,7 +83,7 @@ export function menuButton(doc: Document, platform: Site['platform'], onpress: (
   host.setAttribute('data-cyextv', '');
   const root = host.attachShadow({ mode: 'open' });
   const style = doc.createElement('style');
-  style.textContent = BASE_CSS + (platform === 'kick' ? KICK_CSS : TWITCH_CSS) + CHAT_CSS;
+  style.textContent = BASE_CSS + (platform === 'kick' ? KICK_CSS : TWITCH_CSS + TWITCH_CHAT_CSS) + CHAT_CSS;
   const button = doc.createElement('button');
   button.type = 'button';
   button.setAttribute('aria-label', BUTTON_LABEL);
@@ -164,8 +167,7 @@ export function startMenuButton(site: Site, doc: Document, onpress: (button: HTM
   // Our own move is a mutation too; it must not ask for another check, or the checks never end.
   const observer = new MutationObserver((records) => {
     if (timer) return;
-    if (!watched && records.every(r => r.target instanceof Element &&
-        r.target.closest('[data-test-selector="chat-scrollable-area__message-container"],#chatroom-messages'))) return;
+    if (!watched && records.every(r => (r.target as Partial<Element>).closest?.('[data-test-selector="chat-scrollable-area__message-container"],#chatroom-messages'))) return;
     const ours = (n: Node) => n === host;
     if (host?.isConnected && records.every((r) => [...r.addedNodes].every(ours) && [...r.removedNodes].every(ours))) return;
     later();
