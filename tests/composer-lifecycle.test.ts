@@ -301,6 +301,14 @@ describe('a mod command and the viewer’s own message at once', () => {
     expect(went).toEqual(['hello', '/ban a']);
     expect(box.value).toBe('');
   });
+  it('an editor that fails on us never keeps the viewer’s Enter for good', () => {
+    box.setRangeText = () => { throw new Error('editor'); };
+    expect(() => mod('/ban a')).toThrow('editor');
+    vi.advanceTimersByTime(5000);
+    box.value = 'hello';
+    key('Enter');
+    expect(went).toEqual(['hello']);
+  });
   it('an Enter on nothing, or for a channel left since, sends nothing', () => {
     history.replaceState(null, '', '/chan');
     try {

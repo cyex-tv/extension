@@ -171,6 +171,8 @@ const LOOKS = 11;
 /** How long the next command leaves the box alone after the one before, and how long it waits at most. */
 const REST_MS = 100;
 const TURN_MS = 5000;
+/** Longer than a command can take: by then the box is the viewer's in any case. */
+const HELD_MS = 4000;
 /** The viewer's own message has left the box, or the site refused it, after so many looks at it. */
 const SENT_LOOK_MS = 50;
 const SENT_LOOKS = 10;
@@ -278,7 +280,10 @@ export function chatSender(doc: Document, site: Site, later: Later = (fn, ms) =>
     };
     // On the window: before every listener on the page.
     for (const t of ['keydown', 'click']) view?.addEventListener(t, ask, true);
+    let ended = false;
     const end = () => {
+      if (ended) return;
+      ended = true;
       for (const t of ['keydown', 'click']) view?.removeEventListener(t, ask, true);
       turn.command = false;
       for (const fn of turn.after.splice(0)) fn();
@@ -289,6 +294,8 @@ export function chatSender(doc: Document, site: Site, later: Later = (fn, ms) =>
       }
       free();
     };
+    // Whatever the site's editor does meanwhile, the viewer's Enter is never kept from it for good.
+    later(end, HELD_MS);
     const settle = (went: boolean) => {
       const at = boxNow();
       if (at) {
