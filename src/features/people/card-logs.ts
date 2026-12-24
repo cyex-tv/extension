@@ -325,7 +325,7 @@ export function emptyText(why: { id: SourceId; result: PageResult }[]): { text: 
   const recent = why.find(w => w.id === 'recent')?.result;
   if (recent) {
     if (recent.kind === 'error' && recent.reason === 'permission') return { text: 'Allow recent-messages.zneix.eu to load earlier messages.', settings: true };
-    return { text: recent.kind === 'error' ? 'Couldn’t load recent messages.' : 'No matches in recent chat. Try cyex logs for older messages.', settings: true };
+    return { text: recent.kind === 'error' ? 'Couldn’t load recent messages.' : 'No matches in recent chat. Try logs.cyex.app for earlier messages.', settings: true };
   }
   const logs = why.find((w) => w.id === 'logs')?.result;
   if (logs?.kind === 'error' && logs.reason === 'permission') return { text: 'Earlier messages from logs.cyex.app need your OK.', settings: true };

@@ -200,7 +200,7 @@ const emoteLooks: Section = {
       kind: 'choice',
       key: 'emoteFx.unlisted',
       label: 'Unlisted 7TV emotes',
-      hint: 'Emotes 7TV hasn’t reviewed for its catalogue. Blurred ones clear on hover.',
+      hint: 'Emotes 7TV hasn’t reviewed for its catalog. Blurred ones clear on hover.',
       options: [
         ['blur', 'Blur'],
         ['hide', 'Hide'],

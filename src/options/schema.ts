@@ -594,7 +594,7 @@ export const CATEGORIES: Category[] = [
                 kind: 'choice',
                 key: 'chat.usercardLogs',
                 label: 'Earlier messages',
-                hint: 'Recent uses Twitch history when available to you, then checks recent-messages.zneix.eu. You can allow cyex logs for older messages.',
+                hint: 'Recent uses Twitch history when available to you, then checks recent-messages.zneix.eu. logs.cyex.app has more, once you allow it.',
                 options: [
                   ['recent', 'Recent'],
                   ['twitch-logs', 'cyex logs'],
@@ -602,7 +602,7 @@ export const CATEGORIES: Category[] = [
                   ['off', 'Off'],
                 ],
               },
-              { kind: 'toggle', key: 'chat.usercardNames', label: 'Earlier names', hint: 'Uses the same browser access to logs.cyex.app. Needs Messages.', needs: { key: 'chat.usercardMessages' } },
+              { kind: 'toggle', key: 'chat.usercardNames', label: 'Earlier names', hint: 'Names they used before. From logs.cyex.app; asks for access to it once. Needs Messages.', needs: { key: 'chat.usercardMessages' } },
               { kind: 'toggle', key: 'chat.usercardNotes', label: 'Nickname and notes', hint: 'Fields on the card to name someone your way and keep a note.' },
               { kind: 'toggle', key: 'chat.nicknames', label: 'Show nicknames in chat', hint: 'Instead of their display name. Hover the name for the real one and your note.' },
             ],
@@ -807,7 +807,7 @@ export const CATEGORIES: Category[] = [
             items: [
               { kind: 'toggle', key: 'twitchCorners', label: 'Round chat buttons', hint: 'Give the chat’s send, settings and emote buttons pill shapes in Rounded mode. Sharp keeps them square.' },
               { kind: 'toggle', key: 'twitchAccent', label: 'Custom accent', hint: 'Use your own color for buttons, links and tabs all over Twitch and Kick.' },
-              { kind: 'color', key: 'twitchColor', label: 'Accent color', hint: 'Choose a color, then enable the custom accent to use it.' },
+              { kind: 'color', key: 'twitchColor', label: 'Accent color', hint: 'Needs Custom accent.' },
             ],
           },
         ],

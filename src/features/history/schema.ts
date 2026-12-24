@@ -18,7 +18,7 @@ export const HISTORY_SECTION: Section = {
       kind: 'toggle',
       key: 'history.fromLogs',
       label: 'Fill gaps from logs.cyex.app',
-      hint: 'Fill shorter histories and load older messages at the top of chat. Requires access to logs.cyex.app.',
+      hint: 'Fills shorter histories and loads earlier messages at the top of chat. Asks for access to logs.cyex.app.',
     },
     {
       kind: 'number',
