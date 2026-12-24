@@ -105,6 +105,39 @@ describe('pause on hover on Kick', () => {
     f.stop!();
   });
 
+  it('asks Kick to hold chat itself, so it neither scrolls nor draws its rows anew, and lets it go after', () => {
+    const f = chatPause();
+    f.start!(fctx(DEFAULTS, site));
+    const turns: number[] = [];
+    box.addEventListener('wheel', (e) => turns.push(e.deltaY));
+    over(box.querySelector('[data-index="28"]')!);
+    expect(turns).toEqual([-1]);
+    // Kick follows live chat all the same (too short to hold a moment ago): put back, and asked again.
+    state.top = 760;
+    box.dispatchEvent(new Event('scroll'));
+    expect(state.top).toBe(700);
+    expect(turns).toEqual([-1, -1]);
+    over(document.body);
+    expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
+    expect(turns).toEqual([-1, -1, 1]);
+    f.stop!();
+  });
+
+  it('follows the held line when Kick draws every row anew', () => {
+    const rows = () => [...box.querySelectorAll<HTMLElement>('[data-index]')];
+    rows().forEach((r, i) => r.setAttribute('data-cyextv-sent', `1798092660000 id-${i}`));
+    const f = chatPause();
+    f.start!(fctx(DEFAULTS, site));
+    over(rows()[28]!);
+    // The first message is trimmed, the rest move up one place, all as new elements.
+    const list = rows()[0]!.parentElement!;
+    list.innerHTML = rowsHtml(30);
+    rows().forEach((r, i) => r.setAttribute('data-cyextv-sent', `1798092660000 id-${i + 1}`));
+    box.dispatchEvent(new Event('scroll'));
+    expect(state.top).toBe(670);
+    f.stop!();
+  });
+
   it('looks the top row up once a frame while you scroll, not on every scroll event', async () => {
     const f = chatPause();
     f.start!(fctx(DEFAULTS, site));

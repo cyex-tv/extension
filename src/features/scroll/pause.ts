@@ -5,7 +5,8 @@
 // the site trims above don't shift it), and Twitch, seeing the view off the bottom, holds its own
 // auto-scroll as if you had scrolled up. Moving on scrolls back to the bottom, and Twitch follows
 // live chat again. Your own scrolling while paused is left alone, and then nothing jumps back.
-// Before the held line is trimmed in a fast chat, Twitch's own pause takes over (hold.ts).
+// Before the held line is trimmed in a fast chat, Twitch's own pause takes over; Kick's does from
+// the start (hold.ts).
 //
 // Other features pause too through `holdChat` (a selected line, say).
 //
@@ -14,7 +15,7 @@
 // which works on both sites. Kick has its own "N new messages" jump button; while our pill shows it
 // is hidden, and our pill's click presses it, so Kick follows live chat again too.
 import type { Feature, FeatureContext, MessageInfo } from '../types';
-import { askSite, nearTop, releaseSite, siteHolds } from './hold';
+import { askKick, askSite, nearTop, releaseKick, releaseSite, siteHolds } from './hold';
 
 const PILL = 'cyextv-paused';
 const ATTR = 'data-cyextv-paused';
@@ -91,6 +92,8 @@ export function chatPause(): Feature {
   let savedTop = 0;
   let anchor: HTMLElement | null = null;
   let anchorTop = 0;
+  /** The held line's message, on a site that draws lines again (Kick). */
+  let anchorId: string | null = null;
   /** The list's first line when the pause began: once it is gone, the site is trimming. */
   let oldest: Element | null = null;
   let asking = false;
@@ -131,11 +134,31 @@ export function chatPause(): Feature {
       remember();
       return;
     }
-    if (anchor && !anchor.isConnected) return lost();
+    if (anchor && !anchor.isConnected && !(anchor = drawnAgain())) return lost();
     // The top line moved (lines trimmed above it): follow it, so the view shows the same lines.
     const target = savedTop + (anchor ? topIn(anchor, box) - anchorTop : 0);
-    if (box.scrollTop !== target) box.scrollTop = target;
+    if (box.scrollTop !== target) {
+      box.scrollTop = target;
+      // Kick moved the view: it isn't holding (its chat was too short to, or it was let go).
+      kickTurn(askKick);
+    }
     keepRows();
+  };
+
+  /** One of our own turns of the wheel for Kick: not the user scrolling. */
+  const kickTurn = (turn: (box: Element) => void) => {
+    if (ctx?.site.platform !== 'kick' || !box) return;
+    asking = true;
+    turn(box);
+    asking = false;
+  };
+
+  /** The held line under a new element: Kick draws its rows anew at times. */
+  const drawnAgain = (): HTMLElement | null => {
+    const sent = ctx?.site.sent;
+    if (!ctx || !sent || !anchorId) return null;
+    const list = ctx.site.chatList(ctx.doc);
+    return (list && ctx.site.messages(list).find((m) => sent(m)?.id === anchorId) as HTMLElement | undefined) ?? null;
   };
 
   /** The held line is gone (chat cleared, or trimmed after all): hold what shows now instead. */
@@ -166,6 +189,7 @@ export function chatPause(): Feature {
     savedTop = box.scrollTop;
     anchor = anchorIn(box);
     anchorTop = anchor ? topIn(anchor, box) : 0;
+    anchorId = (anchor && ctx?.site.sent?.(anchor)?.id) ?? null;
   };
 
   const cancelRemember = () => {
@@ -270,6 +294,7 @@ export function chatPause(): Feature {
     box.addEventListener('scroll', onScroll, { passive: true });
     for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.addEventListener(e, onUser, { passive: true });
     ctx.doc.documentElement.setAttribute(ATTR, '');
+    kickTurn(askKick);
     drawPill();
   };
 
@@ -282,15 +307,17 @@ export function chatPause(): Feature {
       box.removeEventListener('scroll', onScroll);
       for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.removeEventListener(e, onUser);
       // Back to live chat, unless the user scrolled somewhere on purpose.
-      if (!userMoved) {
+      if (!userMoved || box.scrollHeight - box.scrollTop - box.clientHeight <= AT_BOTTOM_PX) {
         if (press && siteHolds(ctx?.site.chatList(ctx.doc))) releaseSite(panelOf(box));
         box.scrollTop = box.scrollHeight;
+        kickTurn(releaseKick);
       }
     }
     ctx?.doc.documentElement.removeAttribute(ATTR);
     pill?.parentElement?.removeAttribute('data-cyextv-pill');
     pill?.remove();
     anchor = oldest = null;
+    anchorId = null;
     count = 0;
   };
 
