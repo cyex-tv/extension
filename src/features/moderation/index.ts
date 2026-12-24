@@ -365,6 +365,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       card.stop();
       slider.stop();
       nuke.forget();
+      roles.leave();
       const unsent = dropQueue();
       removeAll();
       modes.remove();

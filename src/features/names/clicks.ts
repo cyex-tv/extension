@@ -206,7 +206,7 @@ export function nameClicks(): Feature {
     start(c) {
       ctx = c;
       mine = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
-      roles = new RoleWatch(c.doc, () => mine);
+      roles = new RoleWatch(c.doc, () => mine, () => c.channel()?.login ?? null);
       c.doc.addEventListener('click', onClick, true);
       c.doc.addEventListener('auxclick', onClick, true);
       c.doc.addEventListener('mousedown', onDown, true);
@@ -220,13 +220,11 @@ export function nameClicks(): Feature {
     },
     message(message, info) {
       if (!ctx || !roles) return;
-      roles.setChannel(ctx.channel()?.login ?? null);
       if (info.login && mine.has(info.login)) roles.sawOwnLine(ctx.site.badges(message));
     },
     // Your last message may not be drawn (Kick draws only the rows near the view).
     heard(info) {
       if (!ctx || !roles) return;
-      roles.setChannel(ctx.channel()?.login ?? null);
       if (info.login && mine.has(info.login)) roles.sawOwnLine(info.badges);
     },
     stop() {
@@ -236,6 +234,7 @@ export function nameClicks(): Feature {
       ctx?.doc.removeEventListener('pointerdown', onAway, true);
       ctx?.doc.getElementById(BAN_STYLE)?.remove();
       closeConfirm();
+      roles?.leave();
       roles = null;
       ctx = null;
     },

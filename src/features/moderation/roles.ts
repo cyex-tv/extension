@@ -37,32 +37,53 @@ export function pageRole(doc: Document): Role | null {
 
 export const isProtected = (badges: readonly string[]) => badges.some((b) => PROTECTED.has(b));
 
-/** Tracks the viewer's role in one channel. */
+/** What the watchers of a run that just stopped knew; gone when no run starts in the same tick (see handover.ts). One for all of them: a feature switched on now knows it too. */
+let left: { channel: string; role: Role; own: ReadonlySet<string> } | null = null;
+
+/** Tracks the viewer's role in one channel, over settings changes too: their last message may be long gone from the page. */
 export class RoleWatch {
   private fromLines: Role | null = null;
   private channel: string | null = null;
+  private before = left;
 
   constructor(
     private doc: Document,
     /** Logins that are the viewer (their own and "Your other names"). */
     private own: () => ReadonlySet<string>,
+    /** The channel shown, for those that don't call `setChannel` themselves. */
+    private at?: () => string | null,
   ) {}
 
   /** Forgets what lines said when the channel changes. */
   setChannel(login: string | null): void {
     if (login === this.channel) return;
     this.channel = login;
-    this.fromLines = null;
+    const was = this.before;
+    this.before = null;
+    // A name that isn't the viewer's any more may be the one that was a mod.
+    this.fromLines = was && was.channel === login && [...was.own].every((n) => this.own().has(n)) ? was.role : null;
+  }
+
+  /** In the feature's `stop()`. */
+  leave(): void {
+    if (!this.channel || !this.fromLines) return;
+    const role = left?.channel === this.channel ? strongest(left.role, this.fromLines)! : this.fromLines;
+    const mine = (left = { channel: this.channel, role, own: new Set(this.own()) });
+    queueMicrotask(() => {
+      if (left === mine) left = null;
+    });
   }
 
   /** A line from the viewer: its badges may show their role. Returns true when the role grew. */
   sawOwnLine(badges: readonly string[]): boolean {
+    if (this.at) this.setChannel(this.at());
     const before = this.fromLines;
     this.fromLines = strongest(this.fromLines, roleFromBadges(badges));
     return this.fromLines !== before;
   }
 
   role(): Role | null {
+    if (this.at) this.setChannel(this.at());
     const owner = this.channel && this.own().has(this.channel) ? 'broadcaster' : null;
     return strongest(pageRole(this.doc), owner, this.fromLines);
   }

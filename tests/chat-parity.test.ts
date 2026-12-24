@@ -244,6 +244,11 @@ describe('name clicks', () => {
     expect(click()).toBe(true);
     f.heard!({ sender: null, login: 'me', text: 'hi', at: 1, id: 'a', sent: 1, badges: ['moderator'], replyTo: null, name: 'me', color: '' });
     expect(click()).toBe(false);
+    // And over a settings change.
+    document.querySelector('.cyextv-ban-ask')?.remove();
+    f.stop!();
+    f.start!(ctx(twitch, withS({ chat: { ...DEFAULTS.chat, myNames: ['me'] }, names: { display: 'both', click: { plain: 'ban', ctrl: 'card', shift: 'card', middle: 'card' } } })));
+    expect(click()).toBe(false);
     f.stop!();
   });
 });

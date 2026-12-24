@@ -157,12 +157,11 @@ export function tabComplete(): Feature {
       ctx = c;
       store = storeFor(c.local);
       mine = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
-      roles = new RoleWatch(c.doc, () => mine);
+      roles = new RoleWatch(c.doc, () => mine, () => c.channel()?.login ?? null);
       c.doc.addEventListener('keydown', onKey, true);
     },
     message(message, info) {
       if (!ctx || !info.login) return;
-      roles?.setChannel(ctx.channel()?.login ?? null);
       if (mine.has(info.login)) sawMine(ctx, ctx.site.badges(message));
       // Another channel: its chatters, not the last one's.
       const id = ctx.channel()?.id ?? null;
@@ -181,12 +180,13 @@ export function tabComplete(): Feature {
     // Your last message may not be drawn (Kick draws only the rows near the view).
     heard(info) {
       if (!ctx || !info.login || !mine.has(info.login)) return;
-      roles?.setChannel(ctx.channel()?.login ?? null);
       sawMine(ctx, info.badges);
     },
     stop() {
       ctx?.doc.removeEventListener('keydown', onKey, true);
       if (cycle) endCycle();
+      roles?.leave();
+      roles = null;
       ctx = null;
       store = null;
     },
