@@ -793,6 +793,28 @@ describe('emote menu', () => {
     expect(panel()).not.toBeNull();
   });
 
+  it('has its button below the box where Twitch shows neither an emote button nor Cheer', () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = '<div class="chat-input__textarea"><div data-a-target="chat-input" role="textbox" contenteditable="true"></div></div><div class="chat-input__buttons-container"><div class="gear"><button data-a-target="chat-settings">s</button></div></div>';
+      f.start!(context(twitch));
+      // Twitch draws its own buttons a moment after the box: ours must not show below first and then jump.
+      vi.advanceTimersByTime(4000);
+      expect(document.querySelector('.cyextv-em-btn')).toBeNull();
+      vi.advanceTimersByTime(4000);
+      const btn = document.querySelector('.cyextv-em-btn')!;
+      expect(btn.nextElementSibling!.className).toBe('gear');
+      // Our settings button goes right before the gear: neither pushes the other away.
+      const settings = document.createElement('div');
+      settings.id = 'cyextv-menu-button';
+      document.querySelector('.gear')!.before(settings);
+      vi.advanceTimersByTime(5000);
+      expect([...btn.parentElement!.children].map((e) => e.id || e.className)).toEqual(['cyextv-em-btn', 'cyextv-menu-button', 'gear']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the text of a message clear of the buttons in the box', () => {
     let resized = () => {};
     vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });

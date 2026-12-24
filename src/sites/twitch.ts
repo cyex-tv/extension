@@ -146,6 +146,10 @@ const TOP_RIGHT = [
   '[data-a-target="signup-button"]',
 ];
 
+/** When each message box was first seen without buttons in it, and how long they are waited for. */
+const boxSeen = new WeakMap<Element, number>();
+const BOX_BUTTONS_MS = 6000;
+
 export const twitch: Site = {
   platform: 'twitch',
   messageSelector: MESSAGE,
@@ -217,7 +221,17 @@ export const twitch: Site = {
     const picker = doc.querySelector('[data-a-target="emote-picker-button"]');
     if (picker) return picker.closest('div');
     // Some chats have no emote button of Twitch's own (seen signed out, followers only): beside the Cheer button then.
-    return doc.querySelector('.chat-input__textarea [data-a-target="bits-button"]')?.closest('div')?.parentElement ?? null;
+    const cheer = doc.querySelector('.chat-input__textarea [data-a-target="bits-button"]')?.closest('div')?.parentElement;
+    if (cheer) return cheer;
+    // No Cheer either (a channel without bits): below the box, before our settings button and Twitch's gear.
+    // Twitch draws the buttons in the box about two seconds after the box: only once they clearly aren't coming.
+    const box = doc.querySelector('.chat-input__textarea');
+    if (!box) return null;
+    const now = performance.now();
+    if (!boxSeen.has(box)) boxSeen.set(box, now);
+    if (now - boxSeen.get(box)! < BOX_BUTTONS_MS) return null;
+    const gear = this.chatMenuSlot(doc)?.before as Element | null | undefined;
+    return gear?.previousElementSibling?.id === 'cyextv-menu-button' ? gear.previousElementSibling : (gear ?? null);
   },
   deletedNotice(message) {
     return message.querySelector('[data-a-target="chat-deleted-message-placeholder"], .chat-line__message--deleted-notice');
