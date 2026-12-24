@@ -4,11 +4,9 @@
 import { textNodes, textOf } from '../../chat/render';
 import { swap, unswap } from '../../chat/text';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
-import { CHIME_WARMUP_MS, Chime } from './chime';
-import { Inbox, heardListed, inboxed, noteListed } from './inbox';
-import { MentionNotifier } from '../notify/mentions';
+import { Alerts } from './alerts';
 import { type Matcher, type Rules, type Verdict, compileRules, ownNames, ranges } from './match';
-import { WhenSense, isSilent } from './when';
+import { WhenSense } from './when';
 
 const STYLE_ID = 'cyextv-highlights';
 const CSS = `
@@ -28,39 +26,20 @@ const CSS = `
 }
 `;
 
-/** One text node that was split into plain and marked pieces: the original goes back on stop. */
-
 export function highlights(): Feature {
+  /** The marked words: on stop the site's own text nodes go back in their place. */
   let marks: HTMLElement[] = [];
   let ctx: FeatureContext | null = null;
   let rules: Rules | null = null;
-  let chime: Chime | null = null;
-  let startedAt = 0;
-  let inbox: Inbox | null = null;
-  let notifier: MentionNotifier | null = null;
+  let alerts: Alerts | null = null;
   let sense: WhenSense | null = null;
   let mine = new Set<string>();
 
-  /** The sound, the mentions list and the notification of a highlighted message. */
-  const alert = (v: Verdict, info: MessageInfo, listed = false) => {
-    if (!ctx) return;
-    const channel = ctx.channel();
-    // Silent chats (deck's): no sound and no notification there.
-    const silent = isSilent(ctx.settings.highlight.muted, channel?.login ?? null);
-    // Lines that arrived before this start and are judged again (a settings change, Kick learning
-    // who you are) had their chance: no second alert. Nor history lines and the backlog (at 0).
-    const live = info.at > 0 && info.at >= startedAt;
-    if (v.sound && !silent && live && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
-    // Only live ones, not the backlog already on the page at load. Your name always goes to the
-    // list; other rules when they say so.
-    if (v.show && inbox && info.at > 0 && info.login && channel && !listed) {
-      inbox.add({ platform: channel.platform, channel: channel.login, login: info.login, text: info.text, at: info.sent ?? info.at });
-    }
-    if (!silent && notifier && info.login && channel && live) {
-      if (v.kind === 'mention') notifier.mention(channel, info, info.login === ctx.site.self(ctx.doc));
-      else if (v.notify) notifier.highlight(channel, info, mine.has(info.login));
-    }
-  };
+  const alert = (v: Verdict, info: MessageInfo, key: Element | string) =>
+    alerts?.raise(v, info, key, (n, channel) => {
+      if (v.kind === 'mention') n.mention(channel, info, info.login === ctx!.site.self(ctx!.doc));
+      else if (v.notify) n.highlight(channel, info, mine.has(info.login!));
+    });
 
   return {
     id: 'highlights',
@@ -74,10 +53,7 @@ export function highlights(): Feature {
       rules = compileRules(c.settings.chat, c.site.self(c.doc), c.settings.highlight);
       sense = new WhenSense(c.doc, c.site, c.now);
       mine = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
-      startedAt = c.now();
-      inbox = c.settings.chat.mentionsInbox && c.local ? new Inbox(c.local) : null;
-      notifier = c.settings.notify.mentions && c.send ? new MentionNotifier(c.doc, c.settings.notify, c.send, c.now) : null;
-      chime = new Chime(c.doc, c.now, c.settings.chat.sound, c.settings.chat.volume);
+      alerts = new Alerts(c, [{ sound: true, show: true, notify: true }]);
       const style = c.doc.createElement('style');
       style.id = STYLE_ID;
       style.textContent = CSS;
@@ -111,8 +87,7 @@ export function highlights(): Feature {
         }
       }
       if (info.told) return;
-      alert(v, info, inboxed.has(message));
-      if (v.show && inbox && info.at > 0 && info.login && channel) inboxed.add(message);
+      alert(v, info, message);
     },
     heard(info) {
       if (!ctx || !rules || !sense) return;
@@ -120,8 +95,7 @@ export function highlights(): Feature {
       const v = rules.classify(info, false, sense.env(ctx.channel()?.login ?? null, false));
       if (!v) return;
       info.taken = true;
-      alert(v, info, heardListed.has(info.id));
-      if (v.show && inbox && info.at > 0 && ctx?.channel()) noteListed(info.id);
+      alert(v, info, info.id);
     },
     stop() {
       const doc = ctx?.doc;
@@ -137,11 +111,8 @@ export function highlights(): Feature {
       // The exact text nodes the page gave us go back; nothing is merged or recreated.
       for (const m of marks) if (m.isConnected) unswap(m, textOf(m));
       marks = [];
-      chime?.close();
-      chime = null;
-      inbox?.close();
-      inbox = null;
-      notifier = null;
+      alerts?.close();
+      alerts = null;
       rules = null;
       sense = null;
       ctx = null;

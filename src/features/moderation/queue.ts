@@ -21,7 +21,8 @@ export const QUEUE_GAP_MS = 350;
 /** How a group of commands (one nuke, one undo) is getting on. */
 export type Progress = { group: string; done: number; failed: number; total: number; waiting: number };
 
-type Job = { text: string; group: string; done?: (ok: boolean) => void };
+/** `entered`: Enter was pressed. `late`: the queue was stopped after that; only its outcome is still awaited. */
+type Job = { text: string; group: string; done?: (ok: boolean) => void; entered?: true; late?: true };
 
 export class CommandQueue {
   private jobs: Job[] = [];
@@ -31,10 +32,11 @@ export class CommandQueue {
   private groups = new Map<string, Progress>();
   /** Typed, but not known to have gone out yet: the next one waits for it. */
   private going: Job | null = null;
+  private after: (() => void)[] = [];
 
   constructor(
-    /** Types and sends one command: whether it went, or nothing when `done` will say so. */
-    private send: (text: string, done: (ok: boolean) => void) => boolean | void,
+    /** Types and sends one command: whether it went, or nothing when `done` will say so (and `entered` that it can't be taken back). */
+    private send: (text: string, done: (ok: boolean) => void, entered: () => void) => boolean | void,
     private onProgress: (p: Progress) => void = () => {},
     private timers: Timers = realTimers,
     private max = QUEUE_MAX,
@@ -103,11 +105,15 @@ export class CommandQueue {
     this.going = job;
     this.last = now;
     this.sent.push(now);
-    const ok = this.send(job.text, (ok) => this.settle(job, ok));
+    const ok = this.send(job.text, (ok) => this.settle(job, ok), () => void (job.entered = true));
     if (typeof ok === 'boolean') this.settle(job, ok);
   }
 
   private settle(job: Job, ok: boolean): void {
+    if (job.late) {
+      delete job.late;
+      job.done?.(ok);
+    }
     // Told already, or stopped since.
     if (this.going !== job) return;
     this.going = null;
@@ -120,13 +126,22 @@ export class CommandQueue {
       if (p.waiting === 0) this.groups.delete(job.group);
     }
     job.done?.(ok);
+    for (const fn of this.after.splice(0)) fn();
     this.pump();
   }
 
-  /** Drops everything; each command that didn't go out is told so. */
+  /** Runs `fn` once the command being typed now, if any, is known to have gone or not. */
+  settled(fn: () => void): void {
+    if (this.going) this.after.push(fn);
+    else fn();
+  }
+
+  /** Drops everything; each command that didn't go out is told so. One that was just entered still tells its outcome. */
   stop(): void {
-    const dropped = this.going ? [this.going, ...this.jobs] : this.jobs;
+    const dropped = this.going && !this.going.entered ? [this.going, ...this.jobs] : this.jobs;
+    if (this.going?.entered) this.going.late = true;
     this.going = null;
+    this.after = [];
     this.jobs = [];
     this.groups.clear();
     if (this.timer !== null) this.timers.clear(this.timer);

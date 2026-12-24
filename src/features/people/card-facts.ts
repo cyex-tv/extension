@@ -15,7 +15,7 @@ import { KICK_CSS, fillKickFacts, kickCardBadges, kickParts, kickShape, kickSlug
 import { type CardButton, type CardSettings, ivrNeeds } from '../tools-settings';
 import { expandBody, expandTyped } from '../composer/commands';
 import { type LocalLists, localLists } from '../composer/lists';
-import { chatSender } from '../moderation/send';
+import { type Sender, chatSender, sendOrSay } from '../moderation/send';
 import type { Feature, FeatureContext } from '../types';
 import {
   type IvrUser,
@@ -423,7 +423,7 @@ export function buttonText(b: CardButton, vars: { user: string; channel: string;
 }
 
 export type CardFactsDeps = {
-  sender?: (ctx: FeatureContext) => (text: string) => boolean;
+  sender?: (ctx: FeatureContext) => Sender;
   lists?: LocalLists;
   /** Kick's same-origin fetch (the content script's own, with the viewer's cookies). */
   kickFetch?: KickFetch;
@@ -522,7 +522,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
       copy: (t, from) => void c.doc.defaultView?.navigator.clipboard?.writeText(t).then(() => from && copied(from), () => {}),
       run: (b) => {
         const text = buttonText(b, { user: f.login, channel: f.channel ?? '', self: c.site.self(c.doc) ?? '' }, lists, c.site.platform);
-        if (text) (deps.sender ? deps.sender(c) : chatSender(c.doc, c.site))(text);
+        if (text) sendOrSay(c.doc, text, b.label, deps.sender?.(c) ?? chatSender(c.doc, c.site));
       },
       openRole: (role) => {
         if (f.rolesOpen?.role === role) f.rolesOpen = null;

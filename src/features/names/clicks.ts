@@ -4,9 +4,9 @@
 // only, the first timeout length), open their card at its logs, or nothing. Only the click is
 // taken; the name and the site's handlers stay as they are.
 import { insertAtCaret } from '../composer/editor';
-import { command, validLogin } from '../moderation/commands';
+import { type ModAction, command, describeWhom, timeoutLength, validLogin } from '../moderation/commands';
 import { RoleWatch, isProtected } from '../moderation/roles';
-import { chatSender } from '../moderation/send';
+import { chatSender, sayNotSent, sendOrSay } from '../moderation/send';
 import { loginFromPath } from '../../sites/index';
 import { ownNames } from '../highlights/match';
 import type { ClickKey, NameClick } from '../chat-settings';
@@ -67,6 +67,12 @@ export function nameClicks(): Feature {
     return true;
   };
 
+  const send = (action: ModAction) => {
+    if (!ctx) return;
+    const text = command(ctx.site.platform, action);
+    if (text) sendOrSay(ctx.doc, text, describeWhom(action), chatSender(ctx.doc, ctx.site));
+  };
+
   const run = (action: NameClick, hit: { message: Element; name: HTMLElement; login: string }) => {
     if (!ctx) return;
     const { doc, site } = ctx;
@@ -93,10 +99,8 @@ export function nameClicks(): Feature {
         return;
       }
       case 'timeout': {
-        const seconds = ctx.settings.mod.timeouts[0] ?? 600;
-        if (!validLogin(site.platform, hit.login)) return;
-        const text = command(site.platform, { kind: 'timeout', login: hit.login, seconds });
-        if (text) chatSender(doc, site)(text);
+        const seconds = timeoutLength(site.platform, ctx.settings.mod.timeouts[0] ?? 600);
+        if (validLogin(site.platform, hit.login)) send({ kind: 'timeout', login: hit.login, seconds });
         return;
       }
       case 'ban':
@@ -120,7 +124,7 @@ export function nameClicks(): Feature {
   /** "Ban name?" next to the name: Ban sends /ban, anything else (Cancel, Esc, a click away) drops it. */
   const confirmBan = (login: string, anchor: HTMLElement) => {
     if (!ctx) return;
-    const { doc, site } = ctx;
+    const { doc } = ctx;
     closeConfirm();
     const where = () => loginFromPath(doc.location?.pathname ?? '');
     const asked = where();
@@ -146,9 +150,8 @@ export function nameClicks(): Feature {
     const yes = mk('Ban', () => {
       closeConfirm();
       // Asked in another channel (a raid, the back button): not here.
-      if (where() !== asked) return;
-      const text = command(site.platform, { kind: 'ban', login });
-      if (text) chatSender(doc, site)(text);
+      if (where() !== asked) sayNotSent(doc, describeWhom({ kind: 'ban', login }));
+      else send({ kind: 'ban', login });
     }, true);
     const no = mk('Cancel', () => closeConfirm());
     card.append(q, yes, no);

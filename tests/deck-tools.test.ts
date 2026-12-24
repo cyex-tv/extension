@@ -890,3 +890,53 @@ it('cycles through confirmed own messages and restores a draft without sending',
   expect(step('ArrowDown')).toBe('two');
   expect(step('ArrowDown')).toBe('draft');
 });
+
+describe('a command that never went out says so', () => {
+  const box = () => document.querySelector<HTMLElement>('[data-a-target="chat-input"]')!;
+  const note = () => document.querySelector('#cyextv-not-sent')?.textContent ?? '';
+  const click = (el: Element) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+  const LINE = '<div class="chat-line__message" data-a-target="chat-line-message" data-a-user="nora"><span class="chat-line__username-container"><span class="chat-line__username"><span class="chat-author__display-name" data-a-user="nora">nora</span></span></span><span data-a-target="chat-line-message-body">hi</span></div>';
+  const openNames = (action: string) => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(LINE);
+    running = nameClicks();
+    running.start!(ctx(merge({ names: { click: { plain: action } } } as never)));
+    click(document.querySelector('.chat-author__display-name')!);
+  };
+  const ban = () => click([...document.querySelectorAll('.cyextv-ban-ask button')].find((b) => b.textContent === 'Ban')!);
+
+  it('from a click on a name', async () => {
+    openNames('timeout');
+    expect(note()).toBe('');
+    box().textContent += ' and more';
+    await tick(2);
+    expect(note()).toMatch(/^Not sent: Timeout .+: nora$/);
+  });
+  it('from a ban asked in another channel, or without a message box', () => {
+    openNames('ban');
+    history.replaceState(null, '', '/other');
+    ban();
+    history.replaceState(null, '', '/');
+    expect(note()).toBe('Not sent: Ban: nora');
+    openNames('ban');
+    box().remove();
+    ban();
+    expect(note()).toBe('Not sent: Ban: nora');
+  });
+  it('from a button on the user card, and says nothing when it went', async () => {
+    document.body.innerHTML = PAGE('');
+    running = cardFacts();
+    running.start!(ctx(with_({ card: { buttons: [{ label: 'Hi', command: 'hello {user}' }] } })));
+    document.body.insertAdjacentHTML('beforeend', CARD('nora'));
+    await tick(3);
+    const hi = [...document.querySelectorAll('[data-cyextv-cardfacts] button')].find((b) => b.textContent === 'Hi')!;
+    click(hi);
+    await tick(3);
+    expect(note()).toBe('');
+    box().textContent = '';
+    click(hi);
+    box().textContent += '!';
+    await tick(2);
+    expect(note()).toBe('Not sent: Hi');
+  });
+});
