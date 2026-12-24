@@ -1147,6 +1147,34 @@ describe('messages known by their ID (Kick makes its rows anew again and again)'
     hear(f, 'me', 'mine', 3, { badges: ['moderator'] });
     expect(document.querySelector('[data-cyextv-mod-act="ban"]')).not.toBeNull();
   });
+  it('you stay a mod over a settings change with nothing of yours to be seen any more', async () => {
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    const again = (settings: Settings, login = 'chan') => {
+      feature!.stop!();
+      document.querySelectorAll('[data-cyextv-mod]').forEach((n) => n.remove());
+      feature = moderation();
+      feature.start!({ ...ctx(settings), channel: () => ({ platform: 'twitch', id: '1', login }) });
+      return !!document.querySelector('[data-cyextv-mod-act="ban"]');
+    };
+    const s = settingsWith({ buttons: ['ban'] });
+    const asMod = () => hear(feature!, 'me', 'mine', 3, { badges: ['moderator'] });
+    start(s);
+    asMod();
+    expect(again(s)).toBe(true);
+    expect(again(s)).toBe(true);
+    // Not elsewhere, nor for someone else, nor later on.
+    expect(again(s, 'other')).toBe(false);
+    await Promise.resolve();
+    expect(again(s)).toBe(false);
+    asMod();
+    expect(again({ ...s, chat: { ...s.chat, myNames: ['another'] } })).toBe(false);
+    await Promise.resolve();
+    expect(again(s)).toBe(false);
+    asMod();
+    feature!.stop!();
+    await Promise.resolve();
+    expect(again(s)).toBe(false);
+  });
   it('the note stays on an old line drawn anew that the log has forgotten', () => {
     document.documentElement.dataset.cyextvRole = 'mod';
     document.body.innerHTML = PAGE('');
@@ -1409,21 +1437,22 @@ describe('the box between two commands', () => {
       history.replaceState(null, '', '/');
     }
   });
-  it.each([['taken', true], ['refused', false]] as const)('a command %s after a change of channel leaves the draft behind', (_, ok) => {
+  it.each([['taken', true], ['refused', false]] as const)('a command %s after a change of channel leaves the same box its words', (_, ok) => {
     history.replaceState(null, '', '/chan');
     try {
       run([six[0]!], ok ? taken : () => {});
       vi.advanceTimersByTime(40);
       history.replaceState(null, '', '/other');
       vi.advanceTimersByTime(5000);
-      expect(boxText(box)).toBe('');
-      // Another page of the same channel is still its chat.
+      expect(boxText(box)).toBe('hello');
+      // A new box in another channel is not theirs.
       history.replaceState(null, '', '/chan');
       run([six[1]!], ok ? taken : () => {});
       vi.advanceTimersByTime(40);
-      history.replaceState(null, '', '/chan/videos');
+      history.replaceState(null, '', '/other');
+      box.replaceWith(box.cloneNode());
       vi.advanceTimersByTime(5000);
-      expect(boxText(box)).toBe('hello');
+      expect(boxText(twitch.chatInput(document)!)).toBe('');
     } finally {
       history.replaceState(null, '', '/');
     }

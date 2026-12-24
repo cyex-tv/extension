@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
 import { chatBox } from '../src/features/composer/box';
 import { makeLists } from '../src/features/composer/lists';
@@ -194,10 +194,10 @@ it('a command in the box is never kept as the draft, by the save each second or 
 
 it('Tab knows a mod’s commands from your own message that isn’t drawn', () => {
   const f = tabComplete();
-  start(f);
   const mine = { ...DEFAULTS, chat: { ...DEFAULTS.chat, myNames: ['me'] } };
-  f.stop!();
-  f.start!({ doc: document, site: twitch, settings: mine, index: new EmoteIndex(DEFAULT_ORDER), now: Date.now, channel: () => ({ platform: 'twitch', login, id: '1' }), others: () => [], local: null });
+  feature = f;
+  const begin = () => f.start!({ doc: document, site: twitch, settings: mine, index: new EmoteIndex(DEFAULT_ORDER), now: Date.now, channel: () => ({ platform: 'twitch', login, id: '1' }), others: () => [], local: null });
+  begin();
   const tab = () => {
     box.value = '/unba';
     box.setSelectionRange(5, 5);
@@ -208,4 +208,117 @@ it('Tab knows a mod’s commands from your own message that isn’t drawn', () =
   expect(tab()).toBe('/unba');
   f.heard!({ sender: null, login: 'me', text: 'hi', at: 1, id: 'a', sent: 1, badges: ['moderator'], replyTo: null, name: 'me', color: '' });
   expect(tab()).toBe('/unban ');
+  // And over a settings change.
+  f.stop!();
+  begin();
+  expect(tab()).toBe('/unban ');
+});
+
+describe('a mod command and the viewer’s own message at once', () => {
+  let went: string[];
+  let slow: number;
+  /** The site takes the box's text on Enter, and empties the box `slow` ms later. */
+  beforeEach(() => {
+    went = [];
+    slow = 0;
+    box.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.defaultPrevented || !box.value.trim()) return;
+      e.preventDefault();
+      went.push(box.value);
+      if (slow) setTimeout(() => void (box.value = ''), slow);
+      else box.value = '';
+    });
+  });
+  const composer = () => {
+    const lists = makeLists();
+    void lists.commands.set([{ name: 'hug', body: 'hugs {1}' }]);
+    start(composerSend(lists));
+  };
+  const mod = (text: string) => {
+    const done = vi.fn();
+    chatSender(document, twitch)(text, done);
+    return done;
+  };
+
+  it.each([0, 25, 60, 200])('an Enter %i ms after the command came sends the viewer’s words, before the next command', (ms) => {
+    composer();
+    box.value = '/hug nora';
+    const done = [mod('/ban a'), mod('/ban b')];
+    vi.advanceTimersByTime(ms);
+    key('Enter');
+    vi.advanceTimersByTime(3000);
+    expect(went).toEqual(['/ban a', 'hugs nora', '/ban b']);
+    expect(done.map((d) => d.mock.calls)).toEqual([[[true]], [[true]]]);
+    expect(box.value).toBe('');
+  });
+  it('so does the send button, also without custom commands', () => {
+    box.value = 'hello';
+    mod('/ban a');
+    mod('/ban b');
+    vi.advanceTimersByTime(10);
+    twitch.sendButton(document)!.click();
+    vi.advanceTimersByTime(3000);
+    expect(sent).not.toHaveBeenCalled();
+    expect(went).toEqual(['/ban a', 'hello', '/ban b']);
+    expect(box.value).toBe('');
+  });
+  it.each([5, 35, 100])('a command that comes %i ms after a custom command waits for it, on a slow site too', (ms) => {
+    slow = 120;
+    composer();
+    box.value = '/hug nora';
+    key('Enter');
+    vi.advanceTimersByTime(ms);
+    const done = mod('/ban a');
+    vi.advanceTimersByTime(3000);
+    expect(went).toEqual(['hugs nora', '/ban a']);
+    expect(done.mock.calls).toEqual([[true]]);
+    expect(box.value).toBe('');
+  });
+  it.each([5, 35, 100, 160])('Ctrl+Enter keeps its text with a command %i ms later, or in the box already', (ms) => {
+    composer();
+    box.value = 'hello';
+    key('Enter', { ctrlKey: true });
+    vi.advanceTimersByTime(ms);
+    mod('/ban a');
+    vi.advanceTimersByTime(3000);
+    expect(went).toEqual(['hello', '/ban a']);
+    expect(box.value).toBe('hello');
+    mod('/ban b');
+    vi.advanceTimersByTime(ms);
+    key('Enter', { ctrlKey: true });
+    vi.advanceTimersByTime(3000);
+    expect(went.slice(2)).toEqual(['/ban b', 'hello']);
+    expect(box.value).toBe('hello');
+  });
+  it('a plain message the site is slow to take does not come back after the command', () => {
+    slow = 120;
+    start(chatBox({ storage: null }));
+    box.value = 'hello';
+    key('Enter');
+    vi.advanceTimersByTime(5);
+    mod('/ban a');
+    vi.advanceTimersByTime(3000);
+    expect(went).toEqual(['hello', '/ban a']);
+    expect(box.value).toBe('');
+  });
+  it('an Enter on nothing, or for a channel left since, sends nothing', () => {
+    history.replaceState(null, '', '/chan');
+    try {
+      mod('/ban a');
+      key('Enter');
+      vi.advanceTimersByTime(60);
+      box.value = 'typed later';
+      vi.advanceTimersByTime(3000);
+      box.value = 'for chan';
+      mod('/ban b');
+      vi.advanceTimersByTime(40);
+      key('Enter');
+      history.replaceState(null, '', '/other');
+      vi.advanceTimersByTime(3000);
+      expect(went).toEqual(['/ban a', '/ban b']);
+      expect(box.value).toBe('for chan');
+    } finally {
+      history.replaceState(null, '', '/');
+    }
+  });
 });

@@ -7,7 +7,7 @@
 //   see the same one (the next repeat goes without it again). cyex.tv's own "Remove invisible
 //   characters" takes it off for everyone using the extension.
 // Text goes through the site's own box and send (moderation/send.ts), as if typed.
-import { boxText, sendClicked, sendLater } from '../moderation/send';
+import { boxText, holdBox, holdWhileSent, sendClicked, sendLater } from '../moderation/send';
 import type { Feature, FeatureContext } from '../types';
 import { expandTyped } from './commands';
 import { type LocalLists, localLists } from './lists';
@@ -25,6 +25,9 @@ export function varied(text: string, last: { text: string; at: number } | null, 
   return last.text.endsWith(BYPASS) ? bare(text) : `${bare(text)}${BYPASS}`;
 }
 
+/** `keep` is back in the box by then. */
+const KEEP_MS = 250;
+
 type Later = (fn: () => void, ms: number) => void;
 
 export function composerSend(lists: LocalLists = localLists, later: Later = (fn, ms) => void setTimeout(fn, ms)): Feature {
@@ -36,7 +39,13 @@ export function composerSend(lists: LocalLists = localLists, later: Later = (fn,
     if (!ctx) return;
     const session = ctx;
     last = { text, at: ctx.now() };
-    sendLater(session.doc, session.site, box, text, keep, later, () => ctx === session);
+    // No mod command takes the box, and this for a draft, before it went (and `keep` is back).
+    const free = holdBox(session.doc);
+    sendLater(session.doc, session.site, box, text, keep, later, () => ctx === session, (pressed) => {
+      if (pressed && keep) return later(free, KEEP_MS);
+      if (pressed) holdWhileSent(session.doc, box, text, later);
+      free();
+    });
   };
 
   /** The site's send button: the same as Enter. */

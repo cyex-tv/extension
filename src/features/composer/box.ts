@@ -7,7 +7,7 @@ import { ownNames } from '../highlights/match';
 import { formatDuration } from '../moderation/commands';
 import { count } from '../people/card-data';
 import { loginFromPath } from '../../sites/index';
-import { boxText, commandInBox, sendClicked, setBox, submit } from '../moderation/send';
+import { afterCommand, boxText, commandInBox, holdWhileSent, sendClicked, setBox, submit } from '../moderation/send';
 import { ById } from '../by-id';
 import { Handover } from '../handover';
 import { askCss } from '../../ui/site-tokens';
@@ -393,6 +393,8 @@ export function chatBox(deps: BoxDeps = {}): Feature {
         return;
       }
     }
+    // No mod command goes in before it left. (A command of ours, or a custom one's words, has the box already.)
+    if (!ours || approved) holdWhileSent(c.doc, box, text);
     // Going out: the draft goes, and slow mode starts counting (for those it applies to).
     if (!ours) {
       if (channel) putDraft(channel, '');
@@ -488,7 +490,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     follow(c);
     if (!c.settings.box.drafts) return;
     leaving = c.site.platform === 'kick' ? c.now() + LEAVE_MS : 0;
-    keepDraft(c, c.site.chatInput(c.doc));
+    afterCommand(c.doc, () => void (ctx === c && keepDraft(c, c.site.chatInput(c.doc))));
     // The new channel's box gets its draft as it appears, not at the next tick.
     const look = () => {
       soon = null;
