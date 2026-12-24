@@ -6,6 +6,7 @@
 import type { ModSettings, Settings } from '../../settings';
 import { loginFromPath } from '../../sites/index';
 import { closeToast, siteToast } from '../../ui/site-toast';
+import { ById } from '../by-id';
 import { ownNames } from '../highlights/match';
 import type { Feature, FeatureContext, HeardInfo, MessageInfo } from '../types';
 import { cardBar } from './card-bar';
@@ -57,7 +58,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   let channelPath = '';
   let own: Set<string> = new Set();
   /** What was done to whom, by message ID: Kick makes a line anew each time it draws it. */
-  const notes = new Map<string, string>();
+  const notes = new ById<string>(SEEN_MAX);
   /** Set while the queue is dropped: what doesn't go out any more. */
   let lost: string[] | null = null;
   let panels: Panels;
@@ -188,9 +189,9 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   function noteLines(login: string, text: string) {
     if (!ctx || !m.reasonLines) return;
     for (const id of seen.idsOf(login)) {
+      // Again, so that the newest are the last to go.
       notes.delete(id);
       notes.set(id, text);
-      if (notes.size > SEEN_MAX) notes.delete(notes.keys().next().value!);
     }
     const list = ctx.site.chatList(ctx.doc);
     if (list) for (const msg of ctx.site.messages(list)) if (ctx.site.login(msg) === login) placeNote(msg, text);
@@ -200,8 +201,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
 
   /** A line made anew (or rewritten) says again what was done. */
   function noteAgain(msg: Element, info: MessageInfo) {
-    const id = notes.size ? idOf(msg, info) : null;
-    const text = id ? notes.get(id) : undefined;
+    const text = notes.size ? notes.get(idOf(msg, info)) : undefined;
     if (text) placeNote(msg, text);
   }
 

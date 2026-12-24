@@ -227,7 +227,7 @@ export async function kickUser(fetch: KickFetch, channel: string, slug: string):
 // --- Formats ------------------------------------------------------------------------------------
 
 /** 12345 → "12.345". */
-export const count = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+export const count = (n: number) => Math.round(n).toLocaleString('de-DE');
 
 /** How long ago, roughly: "3 years", "5 months", "12 days", "4 hours". */
 export function ago(ms: number, now: number): string {
