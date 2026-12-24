@@ -98,7 +98,7 @@ export function beside(el: HTMLElement, target: HTMLElement, selector: string) {
 export function richTooltips(): Feature {
   let style: HTMLStyleElement | null = null;
   let card: HTMLElement | null = null;
-  let shown: { target: HTMLElement; top: number; left: number } | null = null;
+  let shown: { target: HTMLElement; top: number; left: number; x: number; y: number } | null = null;
   let remove: (() => void) | null = null;
   let docRef: Document | null = null;
   return {
@@ -117,19 +117,42 @@ export function richTooltips(): Feature {
         card = null;
         shown = null;
       };
+      const position = () => {
+        if (!card || !shown) return;
+        beside(card, shown.target, ctx.site.messageSelector);
+        const { top, left } = shown.target.getBoundingClientRect();
+        Object.assign(shown, { top, left });
+      };
+      const quiet = (target: HTMLElement) => {
+        if (!target.title) return;
+        target.dataset.cyextvTip = target.title;
+        target.removeAttribute('title');
+      };
+      /** The same emote on a row the site made anew (Kick) under the resting pointer: the card stays. */
+      const same = (target: HTMLElement | null | undefined): boolean => {
+        if (!card || !shown || shown.target.isConnected || !target) return false;
+        const [a, b] = [shown.target.dataset, target.dataset];
+        if (a.id !== b.id || a.provider !== b.provider || a.name !== b.name) return false;
+        quiet(target);
+        shown.target = target;
+        position();
+        return true;
+      };
       // New lines scroll chat too, and a held chat is put back at once: only an emote that left goes.
       const scrolled = () => {
         if (!card || !shown) return;
+        if (!shown.target.isConnected) {
+          if (!same(doc.elementFromPoint?.(shown.x, shown.y)?.closest<HTMLElement>(`.${EMOTE_CLASS}`))) hide();
+          return;
+        }
         const now = shown.target.getBoundingClientRect();
-        if (!shown.target.isConnected || Math.abs(now.top - shown.top) > MOVED || Math.abs(now.left - shown.left) > MOVED) hide();
+        if (Math.abs(now.top - shown.top) > MOVED || Math.abs(now.left - shown.left) > MOVED) hide();
       };
       const over = (e: Event) => {
         const target = e.target instanceof Element ? e.target.closest<HTMLElement>(`.${EMOTE_CLASS}`) : null;
         if (!target || doc.querySelector('.cyextv-emote-card')) return;
-        if (target.title) {
-          target.dataset.cyextvTip = target.title;
-          target.removeAttribute('title');
-        }
+        if (same(target)) return;
+        quiet(target);
         if (!target.dataset.name) return;
         hide();
         const el = doc.createElement('div');
@@ -137,13 +160,12 @@ export function richTooltips(): Feature {
         el.setAttribute('role', 'tooltip');
         preview(doc, target, el);
         doc.body.append(el);
-        const position = () => beside(el, target, ctx.site.messageSelector);
+        card = el;
+        const { clientX: x = 0, clientY: y = 0 } = e as MouseEvent;
+        shown = { target, top: 0, left: 0, x, y };
         el.addEventListener('load', position, true);
         position();
         el.dataset.shown = '';
-        card = el;
-        const at = target.getBoundingClientRect();
-        shown = { target, top: at.top, left: at.left };
       };
       const out = (e: Event) => {
         if (e.target instanceof Element && e.target.closest(`.${EMOTE_CLASS}`)) hide();

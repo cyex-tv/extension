@@ -3,6 +3,7 @@
 // Enter replies (the site's own reply), M mentions them in the message box, C copies the line,
 // P pins it (mods: the site's own Pin, needs a live check), Esc lets go. Only an attribute and an
 // outline on the site's line; nothing of it is replaced.
+import { idOf } from '../by-id';
 import { insertAtCaret } from '../composer/editor';
 import { lineText } from '../lines/messages';
 import { pageRole } from '../moderation/roles';
@@ -22,6 +23,8 @@ export const MENU_WAIT_MS = 150;
 export function lineSelect(): Feature {
   let ctx: FeatureContext | null = null;
   let picked: Element | null = null;
+  /** The picked message, for a row the site makes anew (Kick). */
+  let pickedId: string | null = null;
   let style: HTMLStyleElement | null = null;
   /** The message box had focus when the first line was picked: it gets it back on Esc. */
   let fromInput = false;
@@ -36,6 +39,7 @@ export function lineSelect(): Feature {
   const pick = (m: Element | null) => {
     picked?.removeAttribute(ATTR);
     picked = m;
+    pickedId = m && ctx ? idOf(ctx.site, m) : null;
     if (m) {
       m.setAttribute(ATTR, '');
       (m as HTMLElement).scrollIntoView?.({ block: 'nearest' });
@@ -159,6 +163,12 @@ export function lineSelect(): Feature {
       (c.doc.head ?? c.doc.documentElement).append(style);
       c.doc.addEventListener('keydown', onKey, true);
       c.doc.addEventListener('pointerdown', onDown, true);
+    },
+    message(message) {
+      if (!ctx || !pickedId || message === picked || idOf(ctx.site, message) !== pickedId) return;
+      picked?.removeAttribute(ATTR);
+      picked = message;
+      message.setAttribute(ATTR, '');
     },
     stop() {
       pick(null);

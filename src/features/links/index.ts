@@ -133,17 +133,19 @@ export function linkPreviews(): Feature {
     return refusal(a.href) === null ? a : null;
   };
 
-  const show = async (a: HTMLAnchorElement) => {
-    if (!ctx?.send || streamer.hides('links')) return;
+  const show = async () => {
+    if (!ctx?.send || !current || streamer.hides('links')) return;
     const c = ctx;
     const mine = ++ask;
     let answer: unknown;
     try {
-      answer = await c.send!({ type: PREVIEW_MESSAGE, url: a.href, resolver: c.settings.links.resolver });
+      answer = await c.send!({ type: PREVIEW_MESSAGE, url: current.href, resolver: c.settings.links.resolver });
     } catch {
       return;
     }
-    if (mine !== ask || ctx !== c || current !== a || !a.isConnected) return;
+    if (mine !== ask || ctx !== c || !current) return;
+    // Its line went meanwhile (or is made anew: the pointer finds the new one, and asks again).
+    if (!current.isConnected) return void hide();
     const d = answer as CardData | { ok: false };
     if (!d || d.ok !== true) return;
     host?.remove();
@@ -161,7 +163,7 @@ export function linkPreviews(): Feature {
     h.addEventListener('mouseleave', hideSoon);
     (c.doc.body ?? c.doc.documentElement).append(h);
     host = h;
-    a.setAttribute('aria-describedby', HOST_ID);
+    current.setAttribute('aria-describedby', HOST_ID);
     // The picture counts towards the height, and even a data: one has none until it is decoded.
     const pic = card.querySelector('img');
     if (pic?.decode) {
@@ -169,12 +171,12 @@ export function linkPreviews(): Feature {
       await pic.decode().catch(() => {});
       if (host !== h) return;
       // Its line went meanwhile: nothing left to stand beside.
-      if (!a.isConnected) return void hide();
+      if (!current?.isConnected) return void hide();
       h.style.visibility = '';
     }
     // Below the link, or above it when there's no room; inside the window either way.
     const view = c.doc.defaultView;
-    const r = a.getBoundingClientRect();
+    const r = current.getBoundingClientRect();
     const w = card.offsetWidth || 300;
     const vw = view?.innerWidth ?? 1000;
     const vh = view?.innerHeight ?? 800;
@@ -189,13 +191,23 @@ export function linkPreviews(): Feature {
 
   const enter = (e: Event) => {
     const a = linkOf(e.target);
-    if (!a) return;
+    if (!a) {
+      // The link's line went from under the pointer, which says nothing by itself.
+      if (current && !current.isConnected && e.target !== host) hideSoon();
+      return;
+    }
     if (hideTimer) clearTimeout(hideTimer);
     hideTimer = null;
     if (a === current) return;
+    // The same link on a row the site made anew (Kick) under the resting pointer: the card stays.
+    if (current && !current.isConnected && current.href === a.href) {
+      current = a;
+      if (host) a.setAttribute('aria-describedby', HOST_ID);
+      return;
+    }
     hide();
     current = a;
-    showTimer = setTimeout(() => void show(a), HOVER_MS);
+    showTimer = setTimeout(() => void show(), HOVER_MS);
   };
   const leave = (e: Event) => {
     const a = linkOf(e.target);

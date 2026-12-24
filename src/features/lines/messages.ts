@@ -6,6 +6,7 @@
 // Only our own nodes, attributes, inline custom properties and CSS: the site's text is untouched.
 import { EMOTE_CLASS } from '../../chat/render';
 import { swap, unswap } from '../../chat/text';
+import { ById } from '../by-id';
 import type { MeStyle } from '../chat-settings';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
 
@@ -19,6 +20,9 @@ const dayOf = (ms: number) => {
 
 const DAY_CLASS = 'cyextv-day';
 const DAY_CSS = `.${DAY_CLASS}{display:flex;align-items:center;gap:8px;margin:6px 0 4px;color:color-mix(in srgb,currentColor 60%,transparent);font-size:.75em;font-weight:600;font-variant-numeric:tabular-nums}.${DAY_CLASS}::before,.${DAY_CLASS}::after{content:"";flex:1;border-top:1px solid color-mix(in srgb,currentColor 20%,transparent)}`;
+
+/** The separators given, for rows the site makes anew (Kick). */
+const days = new ById<string>(50);
 
 /** A separator goes on a live line whose day isn't the last live line's. */
 export function daySeparators(): Feature {
@@ -37,17 +41,21 @@ export function daySeparators(): Feature {
       (c.doc.head ?? c.doc.documentElement).append(style);
     },
     message(message, info) {
-      if (!ctx || info.at === 0) return;
-      const day = dayOf(info.at);
-      const before = lastDay;
-      lastDay = day;
-      // The first live line only sets the day: the lines above it are from today too.
-      if (!before || before === day || message.querySelector(`:scope > .${DAY_CLASS}`)) return;
+      if (!ctx) return;
+      let label = days.get(info.id);
+      if (info.at) {
+        const day = dayOf(info.at);
+        // The first live line only sets the day: the lines above it are from today too.
+        if (lastDay && lastDay !== day) label ??= dayLabel(new Date(info.at));
+        lastDay = day;
+      }
+      if (!label || message.querySelector(`:scope > .${DAY_CLASS}`)) return;
+      days.set(info.id, label);
       const row = ctx.doc.createElement('div');
       row.className = DAY_CLASS;
       row.setAttribute('data-cyextv', '');
       row.setAttribute('role', 'separator');
-      row.textContent = dayLabel(new Date(info.at));
+      row.textContent = label;
       message.prepend(row);
     },
     stop() {

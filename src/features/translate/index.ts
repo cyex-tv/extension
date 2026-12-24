@@ -2,6 +2,7 @@
 // Google Translate through the background and shows the translation under the line, as text.
 // Pressing it again hides it. Only ever for the line you pressed it on.
 import { EMOTE_CLASS } from '../../chat/render';
+import { ById, idOf } from '../by-id';
 import { addAction, removeActions, useActionStyles } from '../actions/row';
 import type { Feature, FeatureContext } from '../types';
 import { languageName, readTranslation, targetLanguage, translateUrl } from './request';
@@ -35,13 +36,27 @@ export function wordsOf(body: Element): string {
 
 export function translate(): Feature {
   let ctx: FeatureContext | null = null;
+  /** The translations shown (null: asked for), by message: a row the site makes anew (Kick) gets its own back. */
+  const open = new ById<HTMLElement | null>(50);
+
+  /** Shows a translation under its line. */
+  const place = (message: Element, out: HTMLElement) => {
+    const row = message.querySelector(':scope > .cyextv-actions');
+    if (row) row.after(out);
+    else message.append(out);
+    const button = row?.querySelector(`[data-action="${ACTION}"]`);
+    button?.setAttribute('aria-pressed', 'true');
+    button?.removeAttribute('aria-busy');
+  };
 
   const run = async (button: HTMLButtonElement, message: Element) => {
-    if (!ctx?.fetch) return;
+    if (!ctx?.fetch || button.hasAttribute('aria-busy')) return;
     const c = ctx;
+    const id = idOf(c.site, message);
     const shown = message.querySelector(`:scope > .${OUT_CLASS}`);
     if (shown) {
       shown.remove();
+      open.delete(id);
       button.setAttribute('aria-pressed', 'false');
       return;
     }
@@ -59,6 +74,7 @@ export function translate(): Feature {
       note.textContent = 'Nothing to translate in this message.';
     } else {
       button.setAttribute('aria-busy', 'true');
+      open.set(id, null);
       try {
         const t = readTranslation(await c.fetch!(url));
         if (!t) note.textContent = 'Couldn’t translate this message. Try again in a moment.';
@@ -73,11 +89,11 @@ export function translate(): Feature {
         button.removeAttribute('aria-busy');
       }
     }
-    if (ctx !== c || !message.isConnected) return;
-    const row = message.querySelector(':scope > .cyextv-actions');
-    if (row) row.after(out);
-    else message.append(out);
-    button.setAttribute('aria-pressed', 'true');
+    if (ctx !== c) return;
+    open.set(id, out);
+    // The row can have been made anew meanwhile.
+    const now = message.isConnected ? message : id && c.site.messages(c.doc).find((m) => idOf(c.site, m) === id);
+    if (now) place(now, out);
   };
 
   return {
@@ -95,11 +111,15 @@ export function translate(): Feature {
     },
     message(message) {
       if (!ctx || !ctx.site.body(message)) return;
-      addAction(message, { id: ACTION, label: 'Translate', icon: ICON, run: (b, m) => void run(b, m) });
+      const button = addAction(message, { id: ACTION, label: 'Translate', icon: ICON, run: (b, m) => void run(b, m) });
+      const kept = open.size ? open.get(idOf(ctx.site, message)) : undefined;
+      if (kept) place(message, kept);
+      else if (kept === null) button.setAttribute('aria-busy', 'true');
     },
     stop() {
       const doc = ctx?.doc;
       ctx = null;
+      open.clear();
       if (!doc) return;
       doc.querySelectorAll(`.${OUT_CLASS}`).forEach((n) => n.remove());
       removeActions(doc, ACTION);

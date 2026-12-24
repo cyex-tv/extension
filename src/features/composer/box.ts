@@ -8,6 +8,7 @@ import { formatDuration } from '../moderation/commands';
 import { count } from '../people/card-data';
 import { loginFromPath } from '../../sites/index';
 import { boxText, sendClicked, setBox, submit } from '../moderation/send';
+import { ById } from '../by-id';
 import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
 
@@ -165,6 +166,8 @@ export function chatBox(deps: BoxDeps = {}): Feature {
   let exempt = false;
   /** Your names here, looked up each second. */
   let mine = new Set<string>();
+  /** Your last messages: Kick makes a row anew (yours with its confirmed ID), which is no new message. */
+  const mineSeen = new ById<true>(20);
   const later: Later = deps.later ?? ((fn, ms) => void setTimeout(fn, ms));
 
   const store = (): Storage | null => {
@@ -546,7 +549,9 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     message(m, info) {
       const c = ctx;
       if (!c || !info.login || !mine.has(info.login)) return;
-      if (!m.hasAttribute('data-cyextv-history') && info.at > since && info.text && info.text.length <= 2000 &&
+      const again = mineSeen.get(info.id);
+      mineSeen.set(info.id, true);
+      if (!again && !m.hasAttribute('data-cyextv-history') && info.at > since && info.text && info.text.length <= 2000 &&
           !info.text.startsWith('/') && info.text !== sent[0] && channel === c.channel()?.login) {
         sent.unshift(info.text);
         if (sent.length > 100) sent.pop();
