@@ -541,7 +541,7 @@ export class Menu {
       if (item.kind === 'names' && item.label === s.title) node.querySelector('.name')?.remove();
       if ('key' in item) node.dataset.setting = item.key;
       this.nameControls(node, `${c.id}:${s.title}:${'key' in item ? item.key : `${item.kind}${i}`}`);
-      if (item.kind === 'toggle' || item.kind === 'choice' || item.kind === 'color' || item.kind === 'number' || item.kind === 'link') {
+      if (item.kind === 'toggle' || item.kind === 'choice' || item.kind === 'color' || item.kind === 'number' || item.kind === 'link' || item.kind === 'flags') {
         if (!panel) stack.append((panel = el('div', { className: 'panel' })));
         panel.append(node);
       } else {
