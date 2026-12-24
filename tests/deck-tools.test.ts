@@ -910,7 +910,7 @@ describe('a command that never went out says so', () => {
     expect(note()).toBe('');
     box().textContent += ' and more';
     await tick(2);
-    expect(note()).toMatch(/^Not sent: Timeout .+: nora$/);
+    expect(note()).toMatch(/^Not sent: Time out .+: nora$/);
   });
   it('from a ban asked in another channel, or without a message box', () => {
     openNames('ban');

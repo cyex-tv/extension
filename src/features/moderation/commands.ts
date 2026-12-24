@@ -179,11 +179,11 @@ export function supports(platform: Platform, kind: ModAction['kind'] | ChatMode 
   return !['warn', 'delete', 'uniquechat', 'mod', 'unmod', 'vip', 'unvip', 'commercial'].includes(kind);
 }
 
-/** What an action does, in a few words ("Timeout 10m", "Ban"), for tooltips and notes. */
+/** What an action does, in a few words ("Time out 10m", "Ban"), for tooltips and notes. */
 export function describe(a: ModAction): string {
   switch (a.kind) {
     case 'timeout':
-      return `Timeout ${formatDuration(a.seconds)}`;
+      return `Time out ${formatDuration(a.seconds)}`;
     case 'ban':
       return 'Ban';
     case 'unban':

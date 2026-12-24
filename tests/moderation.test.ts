@@ -798,7 +798,7 @@ describe('/nuke in the message box', () => {
     document.querySelector('[data-test-selector="chat-scrollable-area__message-container"]')!.insertAdjacentHTML('beforeend', line('new', 'spam spam', 2));
     f.message!(twitch.messages(document)[1]!, { sender: null, login: 'new', text: 'spam spam', at: now });
     type('/nuke spam timeout 5m 30s');
-    expect(document.querySelector('.cyextv-mp')!.textContent).toContain('Timeout 5m for 1 person');
+    expect(document.querySelector('.cyextv-mp')!.textContent).toContain('Time out 5m: 1 person');
     expect(document.querySelector('.cyextv-mp-names')!.textContent).toBe('new');
   });
 });
@@ -1407,7 +1407,7 @@ describe('what a label says is what happens', () => {
     expect(button.getAttribute('aria-label')).toBe('Time out 1m');
     button.click();
     expect(sent).toEqual(['/timeout nora 1']);
-    expect(document.querySelector('#cyextv-mod-toast')!.textContent).toContain('Timeout 1m: nora');
+    expect(document.querySelector('#cyextv-mod-toast')!.textContent).toContain('Time out 1m: nora');
     expect(document.querySelector('.cyextv-mod-note')!.textContent).toBe('(timed out 1m)');
   });
 });
@@ -1420,4 +1420,19 @@ it('leaves no second mode button behind when settings change where mod tools are
   expect(document.querySelectorAll('.cyextv-modes-btn')).toHaveLength(0);
   start(off);
   expect(document.querySelectorAll('.cyextv-modes-btn')).toHaveLength(1);
+});
+
+it('large numbers in a nuke have their thousands apart', () => {
+  document.documentElement.dataset.cyextvRole = 'mod';
+  document.body.innerHTML = PAGE('');
+  const f = start(settingsWith({ nuke: true }));
+  for (let i = 0; i < 1200; i++) f.heard!({ sender: null, login: `u${i}`, text: 'spam', at: now, id: `h${i}`, sent: now, badges: [], replyTo: null, name: `u${i}`, color: '' });
+  const box = twitch.chatInput(document)!;
+  box.textContent = '/nuke spam ban';
+  box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  const card = () => document.querySelector('.cyextv-mp')!;
+  expect(card().textContent).toContain('Ban 1.200 people');
+  expect(card().textContent).toContain('and 1.188 more');
+  [...card().querySelectorAll('button')].find((b) => b.textContent === 'Ban 1.200')!.click();
+  expect(card().textContent).toContain('Nuke: 1.200 of 1.200 sent');
 });
