@@ -1,7 +1,7 @@
 // What happens when you press Enter in the message box or click Send, before the site sends it:
 // - your custom commands (`/name ...`) are expanded first, and only the expansion is sent;
 // - Ctrl+Enter (Cmd+Enter) sends and keeps the text in the box, for saying it again;
-// - "Send the same message again" (Twitch, off by default): Twitch turns down a message identical
+// - "Bypass duplicate message warning" (Twitch, off by default): Twitch turns down a message identical
 //   to the one you sent less than 30 seconds ago. Only then, the message gets a space and the
 //   invisible tag character U+E0000 at its end, so Twitch sees a different message while people
 //   see the same one (the next repeat goes without it again). cyex.tv's own "Remove invisible

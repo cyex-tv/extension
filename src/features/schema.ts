@@ -172,7 +172,7 @@ const composer: Section[] = [
       {
         kind: 'toggle',
         key: 'composer.bypassDuplicate',
-        label: 'Send the same message again',
+        label: 'Bypass duplicate message warning',
         hint: 'Twitch blocks repeats within 30s. This adds an invisible character so yours goes through.',
       },
     ],
