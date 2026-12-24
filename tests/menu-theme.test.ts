@@ -10,11 +10,13 @@ const root = document.documentElement;
 const theme = () => document.getElementById(MENU_ID)!.shadowRoot!.querySelector<HTMLElement>('.cx')!.dataset.theme;
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
+let changed: (changes: Record<string, unknown>, area: string) => void;
+
 function start(settings: object, osLight: boolean) {
   const area = (d: Record<string, unknown>) => ({ get: async (k: unknown) => (typeof k === 'string' && k in d ? { [k]: d[k] } : {}), set: async () => {} });
   vi.stubGlobal('chrome', {
     runtime: { id: 'x', getURL: (p: string) => p, getManifest: () => ({ version: '0.1.0' }), sendMessage: async () => undefined, onMessage: { addListener() {} } },
-    storage: { sync: area({ [STORAGE_KEY]: settings }), local: area({}), onChanged: { addListener() {} } },
+    storage: { sync: area({ [STORAGE_KEY]: settings }), local: area({}), onChanged: { addListener: (f: typeof changed) => void (changed = f) } },
   });
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('light') && osLight, addEventListener() {} }));
 }
@@ -41,6 +43,15 @@ it('keeps a theme that was picked, whatever Twitch has', async () => {
   start({ theme: 'dark' }, true);
   await openMenu();
   expect(theme()).toBe('dark');
+});
+
+it('takes on corners picked somewhere else while it is open', async () => {
+  start({}, false);
+  await openMenu();
+  const cx = document.getElementById(MENU_ID)!.shadowRoot!.querySelector<HTMLElement>('.cx')!;
+  expect(cx.dataset.corners).toBe('rounded');
+  changed({ [STORAGE_KEY]: { newValue: { corners: 'sharp' } } }, 'sync');
+  expect(cx.dataset.corners).toBe('sharp');
 });
 
 it('says so at the setting', () => {

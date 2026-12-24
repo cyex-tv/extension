@@ -73,7 +73,7 @@ ${iconButtonCss('.cyextv-em-btn')}
 .cyextv-em-view{flex:none;display:flex;align-items:center;gap:10px;height:72px;padding:0 8px;border-top:1px solid var(--cx-border);overflow:hidden}
 .cyextv-em[data-short] .cyextv-em-view{display:none}
 .cyextv-em-big{flex:none;width:112px;height:${BIG}px}
-.cyextv-em-big img{display:block;width:100%;height:100%;object-fit:contain}
+.cyextv-em-big img{display:block;width:100%;height:100%;object-fit:contain;object-position:0 50%}
 .cyextv-em-what{flex:1;min-width:0}
 .cyextv-em-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cyextv-em-from{color:var(--cx-dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -81,6 +81,7 @@ ${iconButtonCss('.cyextv-em-btn')}
 .cyextv-em-view[data-empty] .cyextv-em-from{white-space:normal}
 @media (forced-colors:active){.cyextv-em-tab[aria-selected="true"]{forced-color-adjust:none;background:Highlight;color:HighlightText}}
 html[data-cyextv-site-emotes] [data-cyextv-site-picker]{display:none!important}
+html[data-cyextv-buttons] .chat-wysiwyg-input-box>div[style*="padding-inline"]{padding-inline-end:var(--cyextv-buttons)!important}
 `;
 
 /** A smiling face: the circle, the mouth and the eyes as one path. */
@@ -171,6 +172,7 @@ export function emoteMenu(): Feature {
     // Some layouts (Twitch's, Kick's composer) offset the entire button strip. Correct a small
     // mismatch on single-line editors only, without polling layout on each tick.
     alignment = new ResizeObserver(() => {
+      makeRoom();
       if (!button?.isConnected || input !== alignedInput) return;
       const box = input.getBoundingClientRect();
       const icon = button.getBoundingClientRect();
@@ -183,6 +185,18 @@ export function emoteMenu(): Feature {
     alignment.observe(input);
     alignment.observe(button);
     if (button.parentElement) alignment.observe(button.parentElement);
+  }
+
+  /** Twitch leaves room for its own buttons only: with ours beside them the text would run under the first one. */
+  function makeRoom() {
+    const row = button?.parentElement;
+    const text = row?.closest('.chat-input__textarea');
+    if (!ctx || !row || !text) return;
+    const room = Math.round(text.getBoundingClientRect().right - row.getBoundingClientRect().left);
+    if (room <= 0) return;
+    const root = ctx.doc.documentElement;
+    root.style.setProperty('--cyextv-buttons', `${room + 4}px`);
+    root.dataset.cyextvButtons = '';
   }
 
   /** Kick's own emote button, looked for only around the message box (our button goes before it). */
@@ -645,7 +659,21 @@ export function emoteMenu(): Feature {
     for (const side of ['left', 'top', 'width', 'height'] as const) panel.style[side] = `${at[side]}px`;
   }
 
+  // While typing, results change under a pointer that rests over them, and the browser says it is
+  // over a new emote. Only a pointer that really moves takes the preview from the first result.
+  let typed = false;
+  let pointer = '';
   const onPoint = (e: Event) => {
+    if (e.type === 'focusin') return previewAt(e);
+    const { clientX, clientY } = e as MouseEvent;
+    const at = `${clientX},${clientY}`;
+    const moved = e.type === 'mousemove' && at !== pointer;
+    pointer = at;
+    if (typed && !moved) return;
+    if (typed || e.type === 'mouseover') previewAt(e);
+    typed = false;
+  };
+  const previewAt = (e: Event) => {
     const it = emoteOf((e.target as Element).closest('.cyextv-em-cell'));
     if (it) preview(it);
   };
@@ -670,6 +698,7 @@ export function emoteMenu(): Feature {
     searchBox.autocomplete = 'off';
     searchBox.spellcheck = false;
     searchBox.addEventListener('input', () => {
+      typed = true;
       body.scrollTop = 0;
       preview(null);
       render();
@@ -685,7 +714,10 @@ export function emoteMenu(): Feature {
     view.setAttribute('data-empty', '');
     viewed = null;
     panel.append(searchBox, tabsBar, body, view);
+    typed = false;
     panel.addEventListener('mouseover', onPoint);
+    panel.addEventListener('mousemove', onPoint, { passive: true });
+    panel.addEventListener('wheel', () => (typed = false), { passive: true });
     panel.addEventListener('focusin', onPoint);
     panel.addEventListener('keydown', onPanelKey);
     panel.addEventListener('keyup', (e) => e.stopPropagation());
@@ -780,6 +812,8 @@ export function emoteMenu(): Feature {
       ctx.doc.removeEventListener(MENU_EVENT, onEvent);
       delete ctx.doc.documentElement.dataset.cyextvEmoteMenu;
       delete ctx.doc.documentElement.dataset[SITE_ATTR];
+      delete ctx.doc.documentElement.dataset.cyextvButtons;
+      ctx.doc.documentElement.style.removeProperty('--cyextv-buttons');
       for (const el of ctx.doc.querySelectorAll(`[${PICKER_ATTR}]`)) el.removeAttribute(PICKER_ATTR);
       visibleSets.delete(ctx.doc);
       siteSets = [];

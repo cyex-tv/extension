@@ -751,6 +751,57 @@ describe('emote menu', () => {
     }
   });
 
+  it('keeps the first result in the preview while the pointer only rests over the results', () => {
+    f.start!(context(twitch));
+    toggle();
+    const name = () => document.querySelector('.cyextv-em-name')!.textContent;
+    const point = (type: string, on: string, x: number) =>
+      cell(on).dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 9 }));
+    point('mouseover', 'catJAM', 5);
+    expect(name()).toBe('catJAM');
+    searchFor('p');
+    const first = name();
+    const other = cellEls().map((c) => c.getAttribute('aria-label')!).find((n) => n !== first)!;
+    point('mouseover', other, 5);
+    point('mousemove', other, 5);
+    expect(name()).toBe(first);
+    point('mousemove', other, 6);
+    expect(name()).toBe(other);
+  });
+
+  // Twitch's box as measured on 2026/12/24 in a chat without an emote button of its own.
+  const NO_PICKER = '<div class="chat-input__textarea"><div class="chat-wysiwyg-input-box"><div style="padding-inline: 10px 35px;"><div data-a-target="chat-input" role="textbox" contenteditable="true"></div></div></div><div class="end"><div class="row"><div class="cheer"><div><button data-a-target="bits-button">c</button></div></div></div></div></div>';
+
+  it('has its button beside Cheer where Twitch shows no emote button', () => {
+    document.body.innerHTML = NO_PICKER;
+    f.start!(context(twitch));
+    const btn = document.querySelector('.cyextv-em-btn')!;
+    expect(btn.parentElement!.className).toBe('row');
+    expect(btn.nextElementSibling!.className).toBe('cheer');
+    toggle();
+    expect(panel()).not.toBeNull();
+  });
+
+  it('keeps the text of a message clear of the buttons in the box', () => {
+    let resized = () => {};
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });
+    try {
+      document.body.innerHTML = NO_PICKER;
+      f.start!(context(twitch));
+      document.querySelector('.chat-input__textarea')!.getBoundingClientRect = () => ({ right: 332 }) as DOMRect;
+      document.querySelector('.row')!.getBoundingClientRect = () => ({ left: 264 }) as DOMRect;
+      resized();
+      const root = document.documentElement;
+      expect(root.style.getPropertyValue('--cyextv-buttons')).toBe('72px');
+      expect(getComputedStyle(document.querySelector('.chat-wysiwyg-input-box > div')!).getPropertyPriority('padding-inline-end')).toBe('important');
+      f.stop!();
+      expect(root.style.getPropertyValue('--cyextv-buttons')).toBe('');
+      expect('cyextvButtons' in root.dataset).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('gives a wide emote more columns, up to four', () => {
     const at = (width: number, height = 32) => spanOf([{ scale: 1, url: '', width, height }]);
     expect([at(32), at(40), at(64), at(96), at(400), at(20), at(0)]).toEqual([1, 1, 2, 3, 4, 1, 1]);
