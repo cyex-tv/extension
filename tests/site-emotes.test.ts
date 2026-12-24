@@ -145,12 +145,27 @@ describe('Twitch’s emotes in the emote menu', () => {
     expect(twitch.chatInput(document)!.textContent).toBe('zedHi ');
   });
 
-  it('hides Twitch’s own emote button only once its emotes are in ours, and not when switched off', async () => {
-    f.start!(context(twitch));
-    await tick();
-    expect('cyextvSiteEmotes' in document.documentElement.dataset).toBe(false);
-    f.stop!();
+  it('shows one emote button from the start, and Twitch’s own again only when its emotes don’t come to someone signed in', async () => {
+    const alone = () => 'cyextvSiteEmotes' in document.documentElement.dataset;
+    const real = Date.now;
+    try {
+      for (const self of [null, 'nora']) {
+        Date.now = real;
+        f = emoteMenu();
+        const c = context(twitch);
+        f.start!({ ...c, site: { ...twitch, self: () => self } });
+        await tick();
+        expect(alone()).toBe(true);
+        Date.now = () => real() + 11_000;
+        await new Promise((r) => setTimeout(r, 1100));
+        expect(alone()).toBe(self === null);
+        f.stop!();
+      }
+    } finally {
+      Date.now = real;
+    }
 
+    f = emoteMenu();
     pageAnswers();
     f = emoteMenu();
     f.start!(context(twitch));

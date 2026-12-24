@@ -20,12 +20,12 @@ html[data-cyextv-corners="sharp"]{--cx-r-s:3px;--cx-r-c:3px;--cx-r-i:3px}
 
 /** The icon buttons beside the message box: one rule for all of them, the size and corners of the site's own beside them. */
 export const iconButtonCss = (sel: string): string => `
-${sel}{all:unset;box-sizing:border-box;width:32px;height:32px;display:inline-flex;flex:none;align-self:center;vertical-align:middle;align-items:center;justify-content:center;border-radius:var(--cx-r-i);cursor:pointer;color:inherit;opacity:.8}
+${sel}{all:unset;box-sizing:border-box;width:32px;height:32px;display:inline-flex;flex:none;align-self:center;vertical-align:middle;align-items:center;justify-content:center;border-radius:var(--cx-r-i);cursor:pointer;color:inherit}
 ${sel}:hover,${sel}[aria-expanded="true"]{background:color-mix(in srgb,currentColor 14%,transparent);opacity:1}
 @media (forced-colors:active){${sel}[aria-expanded="true"]{forced-color-adjust:none;background:Highlight;color:HighlightText}}
 ${sel}:focus-visible{outline:2px solid currentColor;outline-offset:-2px;opacity:1}
 ${sel}:active{opacity:.6}
-${sel} svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+${sel} svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 `;
 
 /** A button with a fill of its own: it keeps it under the pointer, and stands out in contrast themes. */

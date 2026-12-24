@@ -23,7 +23,9 @@ const FAV_TAB = 'fav';
 const SITE_RETRY_MS = 4000;
 const SITE_TRIES = 8;
 const SITE_FRESH_MS = 5 * 60_000;
-/** On the page while the site's emotes are in our menu (and its own button may go). */
+/** This long after the first ask, someone who can chat gets the site's own button back when its emotes didn't come (ms). */
+const SITE_LOST_MS = 10_000;
+/** On the page while ours is the only emote button. */
 const SITE_ATTR = 'cyextvSiteEmotes';
 /** On the site's own emote button, so the rule below finds it. */
 const PICKER_ATTR = 'data-cyextv-site-picker';
@@ -176,6 +178,8 @@ export function emoteMenu(): Feature {
   let siteSets: SiteEmoteSet[] = [];
   let siteFor: string | null = null;
   let siteAt = 0;
+  /** Since when this channel's are waited for. */
+  let siteSince = 0;
   let siteTries = 0;
   let siteNext = 0;
   let asking = false;
@@ -186,6 +190,7 @@ export function emoteMenu(): Feature {
   function ensureButton() {
     placeButton();
     markPicker();
+    markSite();
     placePanel();
     if (!ctx || !button?.isConnected || typeof ResizeObserver === 'undefined') return;
     const input = field();
@@ -301,7 +306,10 @@ export function emoteMenu(): Feature {
   function markSite() {
     if (!ctx) return;
     const root = ctx.doc.documentElement;
-    if (siteSets.length && ctx.settings.chat.emoteMenuOnly) root.dataset[SITE_ATTR] = '';
+    // Never two side by side, not while they load either. Without the site's emotes its own button is
+    // only of use to someone signed in: then it comes back.
+    const lost = !siteSets.length && Date.now() - siteSince > SITE_LOST_MS && !!ctx.site.self(ctx.doc);
+    if (ctx.settings.chat.emoteMenuOnly && !lost) root.dataset[SITE_ATTR] = '';
     else delete root.dataset[SITE_ATTR];
   }
 
@@ -315,6 +323,7 @@ export function emoteMenu(): Feature {
       visibleSets.delete(ctx.doc);
       siteSets = [];
       siteAt = siteTries = siteNext = 0;
+      siteSince = Date.now();
       markSite();
     }
     if (!id) return;
@@ -894,6 +903,7 @@ export function emoteMenu(): Feature {
       style.textContent = CSS;
       c.doc.head.append(style);
       channelId = c.channel()?.id ?? null;
+      siteSince = Date.now();
       c.doc.documentElement.dataset.cyextvEmoteMenu = '';
       ensureButton();
       timer = setInterval(ensureButton, CHECK_MS);

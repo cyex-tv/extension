@@ -666,7 +666,7 @@ export const CATEGORIES: Category[] = [
             title: 'Emote menu',
             items: [
               { kind: 'toggle', key: 'chat.emoteMenu', label: 'Emote menu', hint: 'A button by the message box with every emote, Twitch’s and Kick’s own included, favorites and the ones you use most.' },
-              { kind: 'toggle', key: 'chat.emoteMenuOnly', label: 'Hide the site’s own emote button', hint: 'One emote button instead of two. Twitch’s or Kick’s button stays until its emotes are in ours.' },
+              { kind: 'toggle', key: 'chat.emoteMenuOnly', label: 'Hide the site’s own emote button', hint: 'One emote button instead of two. Twitch’s or Kick’s own comes back when its emotes can’t be loaded into ours.' },
             ],
           },
         ],
