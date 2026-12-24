@@ -357,6 +357,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       nuke.forget();
       const unsent = dropQueue();
       removeAll();
+      modes.remove();
       closeToast(d, TOAST);
       sayUnsent(unsent);
       style?.remove();

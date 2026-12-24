@@ -1411,3 +1411,13 @@ describe('what a label says is what happens', () => {
     expect(document.querySelector('.cyextv-mod-note')!.textContent).toBe('(timed out 1m)');
   });
 });
+
+it('leaves no second mode button behind when settings change where mod tools are off', () => {
+  document.documentElement.dataset.cyextvRole = 'mod';
+  document.body.innerHTML = PAGE('');
+  const off = { ...settingsWith(), modPlus: { ...DEFAULTS.modPlus, offIn: ['chan'] } };
+  start(off).stop!();
+  expect(document.querySelectorAll('.cyextv-modes-btn')).toHaveLength(0);
+  start(off);
+  expect(document.querySelectorAll('.cyextv-modes-btn')).toHaveLength(1);
+});
