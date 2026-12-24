@@ -233,15 +233,17 @@ export function emoteElement(doc: Document, token: Stack, opts: RenderOptions): 
 /** Text nodes under `root` that may be rewritten. */
 export function textNodes(root: Element, skip: string): Text[] {
   const out: Text[] = [];
-  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      const parent = node.parentElement;
-      if (!parent || !node.nodeValue?.trim()) return NodeFilter.FILTER_REJECT;
-      if (parent.closest(`.${EMOTE_CLASS}, .cyextv-zw`) || (skip && parent.closest(skip) && root.contains(parent.closest(skip)))) return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_ACCEPT;
-    },
-  });
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n as Text);
+  const never = `.${EMOTE_CLASS}, .cyextv-zw${skip ? `, ${skip}` : ''}`;
+  // Only from the body down: nothing above it says anything about its words.
+  const walk = (el: Element) => {
+    if (el.matches(never)) return;
+    for (let n = el.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3) {
+        if (n.nodeValue?.trim()) out.push(n as Text);
+      } else if (n.nodeType === 1) walk(n as Element);
+    }
+  };
+  walk(root);
   return out;
 }
 

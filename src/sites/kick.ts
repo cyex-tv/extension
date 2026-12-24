@@ -157,12 +157,36 @@ function redrawnById(message: Element, list: Element): boolean | null {
   return old;
 }
 
+// Every feature asks for a row's name and text, and Kick makes all its rows anew for each message
+// once its list is full: what was found is kept with the row, and looked for again once it left it.
+const names = new WeakMap<Element, HTMLElement>();
+const separators = new WeakMap<Element, Element>();
+
+/** The chatter's name in a row. */
+function nameIn(message: Element): HTMLElement | null {
+  const kept = names.get(message);
+  if (kept?.hasAttribute('title') && message.contains(kept)) return kept;
+  const name = message.querySelector<HTMLElement>('button[title]');
+  if (name) names.set(message, name);
+  return name;
+}
+
+const separates = (el: Element) => el.textContent?.trim() === ':';
+/** The ": " after the name. */
+function separatorIn(message: Element): Element | null {
+  const kept = separators.get(message);
+  if (kept && message.contains(kept) && separates(kept)) return kept;
+  const found = [...message.querySelectorAll('span[aria-hidden="true"]')].find(separates);
+  if (found) separators.set(message, found);
+  return found ?? null;
+}
+
 export const kick: Site = {
   platform: 'kick',
   messageSelector: MESSAGE,
   // Before the block with the name (Kick's own clock, when it shows one, stays ahead of ours).
   timeSlot(message) {
-    return message.querySelector('button[title]')?.parentElement ?? null;
+    return nameIn(message)?.parentElement ?? null;
   },
   messages(root) {
     const out = root instanceof Element && root.matches(MESSAGE) ? [root] : [];
@@ -177,7 +201,7 @@ export const kick: Site = {
   body(message) {
     // The ": " after the username closes the name block; the text is what follows it, either
     // right after it or after the block it ends (both seen on kick.com).
-    const separator = [...message.querySelectorAll('span[aria-hidden="true"]')].find((s) => s.textContent?.trim() === ':');
+    const separator = separatorIn(message);
     if (!separator) return null;
     return separator.nextElementSibling ?? separator.parentElement?.nextElementSibling ?? null;
   },
@@ -187,7 +211,7 @@ export const kick: Site = {
     return id && CHANNEL_ID.test(id) ? id : null;
   },
   login(message) {
-    return message.querySelector('button[title]')?.getAttribute('title')?.toLowerCase() ?? null;
+    return nameIn(message)?.getAttribute('title')?.toLowerCase() ?? null;
   },
   async channel(): Promise<Channel | null> {
     const login = loginFromPath(location.pathname);
@@ -206,7 +230,7 @@ export const kick: Site = {
   // Kick's own badge row before the name. A chatter without Kick badges has none, so we make the
   // same row; `display: contents` keeps it from shifting the name while nothing of ours is there.
   badgeSlot(message, make = true) {
-    const name = message.querySelector('button[title]');
+    const name = nameIn(message);
     const block = name?.parentElement;
     if (!name || !block) return null;
     const row = [...block.children].find((c) => c.matches('[data-cyextv="badge-slot"], div.items-center.self-center.pr-1'));
@@ -234,7 +258,7 @@ export const kick: Site = {
     return false;
   },
   nameElement(message) {
-    return message.querySelector<HTMLElement>('button[title]');
+    return nameIn(message);
   },
   // Written by the page script (src/main), which asks Kick who is signed in.
   self(doc) {
@@ -246,7 +270,7 @@ export const kick: Site = {
   // Kick's own time at the start of a line ("02:06 AM"), when its timestamps are on.
   siteTime(message) {
     // Beside the name block, not the line's first span: a reply's quote comes before it.
-    const block = message.querySelector('button[title]')?.parentElement;
+    const block = nameIn(message)?.parentElement;
     for (let n = block?.previousElementSibling; n; n = n.previousElementSibling) {
       if (n.tagName === 'SPAN' && !ours(n) && TIME.test(n.textContent ?? '')) return n;
     }

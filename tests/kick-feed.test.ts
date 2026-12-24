@@ -14,7 +14,7 @@ import { timestamps } from '../src/features/looks/timestamps';
 import { usercardMessages } from '../src/features/people/usercard';
 import { chatPause, holdChat } from '../src/features/scroll/pause';
 import { IDS_MAX, KickFeed, kickEntries, listenKickFeed } from '../src/main/kick-feed';
-import { kickNotes, tagKickLine } from '../src/main/react';
+import { kickLine, tagKickLine } from '../src/main/react';
 import { readNotifyRequest } from '../src/features/notify/rules';
 import { readWhen } from '../src/features/highlights/when';
 import { merge } from '../src/settings';
@@ -124,9 +124,9 @@ describe('the page script', () => {
     const row = document.body.firstElementChild!;
     const show = (other: object) => Object.assign(row.firstElementChild!, { __reactFiber$t: { ...at('a'), return: null, alternate: other } });
     show(at('b', { deleted: 'user_deleted', adjusted_timestamp: 5 }));
-    expect(kickNotes(row)).toEqual({ replay: false, deleted: false });
+    expect(kickLine(row).notes).toEqual({ replay: false, deleted: false });
     show(at('a', { deleted: 'user_deleted' }));
-    expect(kickNotes(row).deleted).toBe(true);
+    expect(kickLine(row).notes.deleted).toBe(true);
   });
 
   it('still knows what the content script knows no more, and all of Kick’s list', () => {
