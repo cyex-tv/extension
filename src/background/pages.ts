@@ -22,11 +22,12 @@ export function menuPermissions() {
       const spec = permissionSpec(m.key, merge(m.settings));
       pending.delete(tab);
       if (!spec.permissions?.length && !spec.origins?.length && !spec.data_collection?.length) return true;
+      // Firefox prompts only for a click in a page of ours, and gives a frame of ours inside a
+      // site no permissions API at all.
+      if (ext().runtime.getURL('').startsWith('moz-extension:')) return (await api.contains(spec)) || 'page';
       // No await before request. A rejection can mean no user activation,
       // whereas a resolved false is a refusal and must never prompt again.
-      if (!ext().runtime.getURL('').startsWith('moz-extension:')) {
-        try { return await api.request(spec); } catch { /* use the inline button */ }
-      }
+      try { return await api.request(spec); } catch { /* use the inline button */ }
       if (await api.contains(spec)) return true;
       const token = crypto.randomUUID();
       const expires = Date.now() + 60_000;

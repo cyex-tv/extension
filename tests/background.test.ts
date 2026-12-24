@@ -67,12 +67,15 @@ describe('background messages', () => {
     expect(fetched).not.toHaveBeenCalled();
   });
 
-  it('opens only the setup page', async () => {
+  it('opens only the setup page and a view of the settings page', async () => {
     await ask({ type: OPEN_PAGE_MESSAGE, page: 'https://evil.example/' });
     await ask({ type: OPEN_PAGE_MESSAGE, page: 'options.html' });
+    await ask({ type: OPEN_PAGE_MESSAGE, page: 'options.html#chat/../x' });
     expect(created).toEqual([]);
     await ask({ type: OPEN_PAGE_MESSAGE, page: 'onboarding.html' });
     expect(created).toEqual(['chrome-extension://ours/onboarding.html']);
+    await ask({ type: OPEN_PAGE_MESSAGE, page: 'options.html#chat/links' });
+    expect(created[1]).toBe('chrome-extension://ours/options.html#chat/links');
   });
 
   it('sends emote counts only while they are shared, and only from the channel’s own site', async () => {

@@ -8,6 +8,7 @@
 // when they lose focus or on Enter. Each section can go back to its defaults, with an undo.
 import { HIDDEN_EMOTES_KEY, HiddenEmotesStore } from '../features/cleanup/hide-emote';
 import { listsChanged, loadLists, makeLists } from '../features/composer/lists';
+import { ACCESS_GRANTED_KEY } from '../permissions';
 import { NOTES_KEY, NotesStore } from '../features/people/notes';
 import { groupHits, isDefault, resetSection, restoreSection, search, wantsChangelog } from '../options/model';
 import { CATEGORIES, type Category, GROUPS, type Item, type Section, type SubPage, findCategory } from '../options/schema';
@@ -225,6 +226,11 @@ export class Menu {
     if (area === 'local' && NOTES_KEY in changes) this.notes.replace(changes[NOTES_KEY]?.newValue);
     if (area === 'local' && HIDDEN_EMOTES_KEY in changes) this.hidden.replace(changes[HIDDEN_EMOTES_KEY]?.newValue);
     listsChanged(this.lists, changes, area);
+    // Allowed or turned on on the settings page: the note that sent people there is done.
+    if (this.permissionNote?.page && ((area === 'local' && ACCESS_GRANTED_KEY in changes) || (area === 'sync' && STORAGE_KEY in changes))) {
+      this.permissionNote = null;
+      this.render();
+    }
     if (area === 'sync' && STORAGE_KEY in changes) this.saver?.stored(changes[STORAGE_KEY]?.newValue);
   }
 

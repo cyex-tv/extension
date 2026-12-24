@@ -8,7 +8,7 @@ import { COMMAND_BODY_MAX, COMMANDS_MAX, type LocalLists, QUICK_LENGTH, QUICK_MA
 import { NICK_MAX, NOTE_MAX, type NotesStore, splitNoteKey } from '../features/people/notes';
 import { entryChange } from '../features/stored';
 import { type Imported, backupFile, readBackup, regexNotice } from '../options/model';
-import { type Item, type RuleField, getPath, setPath, unmet } from '../options/schema';
+import { type Item, type RuleField, getPath, pageOf, setPath, unmet } from '../options/schema';
 import { ext } from '../ext';
 import type { PermissionAnswer } from '../permissions';
 import { type PermissionKey, LOGS_GRANTED, PERMISSION_KEYS, addedFor, announceAccess, hasFor, needsFor, needsPermission, only, permissionSpec, releaseUnused, requestFor, wantsAccess } from '../permissions';
@@ -22,7 +22,7 @@ import { compatItem } from './compat';
 
 export type RuleError = { key: string; index: number; text: string; field: string; typed: unknown };
 /** A change held back for a browser permission, shown under its row until the next change. */
-export type PermissionNote = { key: string; text: string; inline?: { token: string; finish(granted: boolean): void } };
+export type PermissionNote = { key: string; text: string; inline?: { token: string; finish(granted: boolean): void }; /** Our settings page, where it can be turned on. */ page?: string };
 
 export type ItemCtx = {
   settings(): Settings;
@@ -39,7 +39,7 @@ export type ItemCtx = {
   ruleError: RuleError | null;
   /** Shows a turned-down rule (redraws). */
   refuse(e: RuleError): void;
-  /** Opens one of the extension's own pages (`onboarding.html`); null: a plain link works here. */
+  /** Opens one of the extension's own pages (`onboarding.html`, a view of the settings page); null: a plain link works here. */
   openPage: ((href: string) => void) | null;
   /**
    * Whether this menu can ask the browser for an optional permission: `request` on the options
@@ -69,6 +69,7 @@ const editEntry = <T>(ctx: ItemCtx, key: string, from: T[], i: number, change: (
 const saved = (ctx: ItemCtx, saving: Promise<unknown>) => orSay(saving, (text) => ctx.toast(text));
 
 export const PERMISSION_ELSEWHERE = 'Confirm access here to turn this on.';
+export const PERMISSION_ON_PAGE = 'Your browser only asks for this on the settings page.';
 export const PERMISSION_DENIED = 'The browser didn’t allow it, so nothing changed.';
 
 /**
@@ -108,6 +109,7 @@ function setGuarded(ctx: ItemCtx, key: string, value: unknown): void {
     void check(key, only(key, next), true).then((answer) => {
       if (answer === true) return save();
       if (!answer) return denied();
+      if (answer === 'page') return ctx.notePermission({ key, text: PERMISSION_ON_PAGE, page: `options.html#${pageOf(key)}` });
       ctx.notePermission({ key, text: PERMISSION_ELSEWHERE, inline: {
         token: answer.token,
         finish: (granted) => {
@@ -170,7 +172,7 @@ const TELLS_ALWAYS: readonly string[] = ['history.enabled', 'chat.usercardLogs',
 function withPermissionNote(ctx: ItemCtx, key: string, node: HTMLElement): HTMLElement {
   const n = ctx.permissionNote;
   const s = ctx.settings();
-  if (needsPermission(key) && wantsAccess(key, s) && !(n?.key === key && n.inline)) {
+  if (needsPermission(key) && wantsAccess(key, s) && !(n?.key === key && (n.inline || n.page))) {
     const always = TELLS_ALWAYS.includes(key);
     const what = needsText(key, s);
     const status = el('span', {}, 'Checking browser access…');
@@ -190,6 +192,10 @@ function withPermissionNote(ctx: ItemCtx, key: string, node: HTMLElement): HTMLE
   }
   if (n?.key !== key) return node;
   const note = el('p', { className: 'perm-note', role: 'status' }, el('span', {}, n.text));
+  if (n.page && ctx.openPage) {
+    const { page } = n;
+    note.append(button('Open settings page', 'btn', () => ctx.openPage?.(page)));
+  }
   if (n.inline) {
     const { token, finish } = n.inline;
     const frame = ctx.doc.createElement('iframe');
