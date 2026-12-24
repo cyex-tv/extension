@@ -12,7 +12,7 @@ import type { Feature, FeatureContext, MessageInfo } from '../src/features/types
 import type { Site } from '../src/sites/index';
 import { kick } from '../src/sites/kick';
 import { kickCss } from '../src/sites/kick-appearance';
-import { PILL_ARM_MS, chatPause, firstBelow, topIn } from '../src/features/scroll/pause';
+import { PILL_ARM_MS, USER_SCROLL_MS, chatMoved, chatPause, firstBelow, topIn } from '../src/features/scroll/pause';
 import { chatLayout } from '../src/features/scroll/chat-layout';
 import { highlights } from '../src/features/highlights/highlights';
 import { mentionStyle } from '../src/features/lines/messages';
@@ -120,6 +120,87 @@ describe('pause on hover on Kick', () => {
     over(document.body);
     expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
     expect(turns).toEqual([-1, -1, 1]);
+    f.stop!();
+  });
+
+  /** The user scrolls to `top`: a turn of the wheel (or none, for the scroll bar) and the scroll it makes. */
+  const frame = () => new Promise((done) => requestAnimationFrame(() => done(null)));
+  const scrollTo = async (top: number, wheel = true) => {
+    if (wheel) box.dispatchEvent(new WheelEvent('wheel'));
+    state.top = top;
+    box.dispatchEvent(new Event('scroll'));
+    await frame();
+  };
+
+  it('goes back to live chat after a look further up that ended at the bottom again', async () => {
+    const f = chatPause();
+    f.start!(fctx(DEFAULTS, site));
+    over(box.querySelector('[data-index="28"]')!);
+    await scrollTo(500);
+    await scrollTo(700);
+    clock += USER_SCROLL_MS + 1;
+    // More lines came in meanwhile: the held view isn't at the bottom any more.
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => 1200 });
+    Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => state.top, set: (v: number) => void (state.top = Math.min(900, Math.max(0, v))) });
+    over(document.body);
+    expect(state.top).toBe(900);
+    f.stop!();
+  });
+
+  it('stays where you scrolled to when you leave from further up', async () => {
+    const f = chatPause();
+    f.start!(fctx(DEFAULTS, site));
+    over(box.querySelector('[data-index="28"]')!);
+    await scrollTo(500);
+    over(document.body);
+    expect(state.top).toBe(500);
+    f.stop!();
+  });
+
+  it('lets the scroll bar be dragged for as long as it takes', async () => {
+    const f = chatPause();
+    f.start!(fctx(DEFAULTS, site));
+    over(box.querySelector('[data-index="28"]')!);
+    box.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, buttons: 1 }));
+    clock += USER_SCROLL_MS + 1;
+    await scrollTo(400, false);
+    expect(state.top).toBe(400);
+    // Let go: the site's own scrolling is put back again.
+    document.body.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, buttons: 0 }));
+    state.top = 700;
+    box.dispatchEvent(new Event('scroll'));
+    expect(state.top).toBe(400);
+    f.stop!();
+  });
+
+  it('holds a line further up that was scrolled to for you', () => {
+    const f = chatPause();
+    f.start!(fctx(DEFAULTS, site));
+    over(box.querySelector('[data-index="28"]')!);
+    state.top = 300;
+    chatMoved();
+    box.dispatchEvent(new Event('scroll'));
+    expect(state.top).toBe(300);
+    f.stop!();
+  });
+
+  it('does not pause again for lines moving under a pointer that rests', () => {
+    vi.useFakeTimers();
+    const f = chatPause();
+    f.start!(fctx(withS({ chat: { pauseStill: 2 } }), site));
+    const row = box.querySelector('[data-index="28"]')!;
+    const at = (x: number) => row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: x, clientY: 200 }));
+    const paused = () => document.documentElement.hasAttribute('data-cyextv-paused');
+    at(50);
+    vi.advanceTimersByTime(1500);
+    at(50);
+    vi.advanceTimersByTime(600);
+    expect(paused()).toBe(false);
+    clock += 1000;
+    at(50);
+    expect(paused()).toBe(false);
+    at(51);
+    expect(paused()).toBe(true);
     f.stop!();
   });
 

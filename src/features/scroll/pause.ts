@@ -74,12 +74,17 @@ export function pausedText(n: number, more = false): string {
   return n === 1 ? '1 new message' : `${n > 999 ? '999+' : n} new messages`;
 }
 
-type Control = { set(reason: string, on: boolean): void };
+type Control = { set(reason: string, on: boolean): void; moved(): void };
 let current: Control | null = null;
 
 /** Pauses chat for `reason` (or lets it go); nothing happens while the pause feature is off. */
 export function holdChat(reason: string, on: boolean): void {
   current?.set(reason, on);
+}
+
+/** Chat was scrolled on purpose (to a selected line, say): a pause holds what shows now. */
+export function chatMoved(): void {
+  current?.moved();
 }
 
 export function chatPause(): Feature {
@@ -99,6 +104,8 @@ export function chatPause(): Feature {
   let asking = false;
   let userUntil = 0;
   let userMoved = false;
+  /** The scroll bar is being dragged: that says nothing but `scroll` until it is let go. */
+  let dragging = false;
   let count = 0;
   let pendingPin = false;
   let nextLookup = 0;
@@ -107,6 +114,9 @@ export function chatPause(): Feature {
   let nextJumpLook = 0;
   let pill: HTMLElement | null = null;
   let stillTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Where the pointer was last over chat, and whether it rested there long enough to let chat go. */
+  let lastAt = '';
+  let rested = false;
   /** The pill was clicked: hover doesn't pause again until the pointer leaves chat. */
   let hoverOff = false;
   /** The last pointer was a finger or pen: its stand-in mouse events aren't hovering. */
@@ -131,7 +141,7 @@ export function chatPause(): Feature {
     // old place would be written back over their scroll.
     if (rememberFrame) {
       cancelRemember();
-      remember();
+      scrolledByUser();
       return;
     }
     if (anchor && !anchor.isConnected && !(anchor = drawnAgain())) return lost();
@@ -166,7 +176,7 @@ export function chatPause(): Feature {
     if (!box) return;
     remember();
     // At the live edge nothing below is unseen.
-    if (anchor && box.scrollHeight - box.scrollTop - box.clientHeight <= AT_BOTTOM_PX) {
+    if (anchor && atBottom(box)) {
       count = 0;
       drawPill();
     }
@@ -192,6 +202,18 @@ export function chatPause(): Feature {
     anchorId = (anchor && ctx?.site.sent?.(anchor)?.id) ?? null;
   };
 
+  const atBottom = (b: HTMLElement) => b.scrollHeight - b.scrollTop - b.clientHeight <= AT_BOTTOM_PX;
+
+  /** The user's own scroll: up, they stay there after the pause; back at the bottom, they follow live chat again. */
+  const scrolledByUser = () => {
+    if (!box) return;
+    remember();
+    userMoved = !atBottom(box);
+    if (userMoved || !count) return;
+    count = 0;
+    drawPill();
+  };
+
   const cancelRemember = () => {
     if (rememberFrame) ctx?.doc.defaultView?.cancelAnimationFrame(rememberFrame);
     rememberFrame = 0;
@@ -199,15 +221,15 @@ export function chatPause(): Feature {
 
   const onScroll = () => {
     if (!pinned || !box) return;
-    if (now() < userUntil) {
+    if (dragging || now() < userUntil) {
       // The user scrolls: that's where they want to be now. Looked up once a frame, not per event.
       userMoved = true;
       const view = ctx?.doc.defaultView;
       if (!rememberFrame && view) rememberFrame = view.requestAnimationFrame(() => {
         rememberFrame = 0;
-        if (pinned) remember();
+        if (pinned) scrolledByUser();
       });
-      else if (!view) remember();
+      else if (!view) scrolledByUser();
       return;
     }
     pin();
@@ -215,7 +237,10 @@ export function chatPause(): Feature {
   const onUser = (e: Event) => {
     if (asking) return;
     // A click inside chat (a name, a button) isn't scrolling; one on the scroll bar itself is.
-    if (e.type === 'pointerdown' && e.target !== box) return;
+    if (e.type === 'pointerdown') {
+      if (e.target !== box) return;
+      dragging = true;
+    }
     userUntil = now() + USER_SCROLL_MS;
   };
 
@@ -285,9 +310,9 @@ export function chatPause(): Feature {
     box = ctx.site.chatScroller?.(ctx.doc) ?? null;
     if (!box) return;
     // Already scrolled up: the site holds chat itself; nothing to pin.
-    if (box.scrollHeight - box.scrollTop - box.clientHeight > AT_BOTTOM_PX) return;
+    if (!atBottom(box)) return;
     pinned = true;
-    userMoved = false;
+    userMoved = dragging = false;
     count = 0;
     oldest = ctx.site.chatList(ctx.doc)?.firstElementChild ?? null;
     remember();
@@ -307,7 +332,7 @@ export function chatPause(): Feature {
       box.removeEventListener('scroll', onScroll);
       for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.removeEventListener(e, onUser);
       // Back to live chat, unless the user scrolled somewhere on purpose.
-      if (!userMoved || box.scrollHeight - box.scrollTop - box.clientHeight <= AT_BOTTOM_PX) {
+      if (!userMoved || atBottom(box)) {
         if (press && siteHolds(ctx?.site.chatList(ctx.doc))) releaseSite(panelOf(box));
         box.scrollTop = box.scrollHeight;
         kickTurn(releaseKick);
@@ -394,12 +419,19 @@ export function chatPause(): Feature {
     // A tap on a name must not hold chat until the next tap elsewhere.
     if (over && touch) return;
     if (!over) {
-      hoverOff = false;
+      hoverOff = rested = false;
+      lastAt = '';
       if (stillTimer) clearTimeout(stillTimer);
       stillTimer = null;
       return set('hover', false);
     }
     if (hoverOff) return;
+    const { clientX, clientY } = e as MouseEvent;
+    const at = `${clientX},${clientY}`;
+    // Lines moving under a pointer that rests send events too: it still rests.
+    if (at === lastAt && (rested || stillTimer)) return;
+    lastAt = at;
+    rested = false;
     if (!pinned && e.type === 'mousemove' && now() < retryHover) return;
     if (!pinned) retryHover = now() + 120;
     set('hover', true);
@@ -408,6 +440,7 @@ export function chatPause(): Feature {
       if (stillTimer) clearTimeout(stillTimer);
       stillTimer = setTimeout(() => {
         stillTimer = null;
+        rested = true;
         set('hover', false);
       }, still * 1000);
     }
@@ -419,7 +452,8 @@ export function chatPause(): Feature {
 
   const onPointer = (e: Event) => {
     // A pen that hovers reports moves too, but a lifted one never leaves: treated as touch.
-    const type = (e as PointerEvent).pointerType;
+    const { pointerType: type, buttons } = e as PointerEvent;
+    if (e.type === 'pointermove' && !buttons) dragging = false;
     if (type) touch = type !== 'mouse';
   };
 
@@ -444,9 +478,10 @@ export function chatPause(): Feature {
     enabled: (s) => s.chat.pauseOnHover || s.chat.pauseKey !== 'none',
     start(c) {
       ctx = c;
-      current = { set };
+      current = { set, moved: () => void (pinned && remember()) };
       startedAt = c.now();
-      hoverOff = false;
+      hoverOff = rested = false;
+      lastAt = '';
       touch = false;
       // Capture: the pointer's kind is known before the mouse events that follow it.
       for (const t of ['pointerover', 'pointerdown', 'pointermove']) c.doc.addEventListener(t, onPointer, { capture: true, passive: true });

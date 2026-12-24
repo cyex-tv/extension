@@ -9,7 +9,7 @@ import { lineText } from '../lines/messages';
 import { pageRole } from '../moderation/roles';
 import { isTyping } from '../people/shortcuts';
 import type { Feature, FeatureContext } from '../types';
-import { holdChat } from './pause';
+import { chatMoved, holdChat } from './pause';
 
 const ATTR = 'data-cyextv-selected';
 const STYLE_ID = 'cyextv-line-select';
@@ -45,6 +45,8 @@ export function lineSelect(): Feature {
       (m as HTMLElement).scrollIntoView?.({ block: 'nearest' });
     }
     holdChat('select', !!m);
+    // The line may have been out of view: chat is held where it shows.
+    if (m) chatMoved();
   };
 
   const move = (dir: -1 | 1) => {

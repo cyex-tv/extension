@@ -411,7 +411,8 @@ describe('pause chat', () => {
     expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(true);
     vi.advanceTimersByTime(2100);
     expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
-    over(chatList().firstElementChild!);
+    // It moves again: paused again.
+    chatList().firstElementChild!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 5 }));
     (document.querySelector('.cyextv-paused button') as HTMLButtonElement).click();
     expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
     // Still over chat: no pause again until the pointer leaves and comes back.
