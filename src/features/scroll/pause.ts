@@ -102,6 +102,10 @@ export function chatPause(): Feature {
   let anchorTop = 0;
   /** The held line's message, on a site that draws lines again (Kick). */
   let anchorId: string | null = null;
+  /** The lines in view below the held one, and how far below it: the next one is held when it is removed (a ban, on Kick). */
+  let below: { id: string; by: number }[] = [];
+  /** Watches the list's height, so a line removed above is made up for before the page is drawn. */
+  let sized: ResizeObserver | null = null;
   /** The list's first line when the pause began: once it is gone, the site is trimming. */
   let oldest: Element | null = null;
   let asking = false;
@@ -150,6 +154,7 @@ export function chatPause(): Feature {
       return;
     }
     if (anchor && !anchor.isConnected && !(anchor = drawnAgain())) return lost();
+    noteBelow();
     // The top line moved (lines trimmed above it): follow it, so the view shows the same lines.
     const target = savedTop + (anchor ? topIn(anchor, box) - anchorTop : 0);
     if (box.scrollTop !== target) {
@@ -168,12 +173,33 @@ export function chatPause(): Feature {
     asking = false;
   };
 
-  /** The held line under a new element: Kick draws its rows anew at times. */
+  /** The held line under a new element (Kick draws its rows anew at times), or the first one below it that is still there. */
   const drawnAgain = (): HTMLElement | null => {
     const sent = ctx?.site.sent;
     if (!ctx || !sent || !anchorId) return null;
     const list = ctx.site.chatList(ctx.doc);
-    return (list && ctx.site.messages(list).find((m) => sent(m)?.id === anchorId) as HTMLElement | undefined) ?? null;
+    if (!list) return null;
+    const drawn = new Map(ctx.site.messages(list).map((m) => [sent(m)?.id, m as HTMLElement]));
+    const next = [{ id: anchorId, by: 0 }, ...below].find((line) => drawn.has(line.id));
+    if (!next) return null;
+    anchorId = next.id;
+    anchorTop += next.by;
+    return drawn.get(next.id)!;
+  };
+
+  const noteBelow = () => {
+    below = [];
+    const sent = ctx?.site.sent;
+    const list = sent && ctx!.site.chatList(ctx!.doc);
+    if (!list || !box || !anchor || !anchorId) return;
+    const lines = ctx!.site.messages(list);
+    const top = topIn(anchor, box);
+    for (let i = lines.indexOf(anchor) + 1; i > 0 && i < lines.length; i++) {
+      const by = topIn(lines[i]!, box) - top;
+      if (by > box.clientHeight) break;
+      const id = sent!(lines[i]!)?.id;
+      if (id) below.push({ id, by });
+    }
   };
 
   /** The held line is gone (chat cleared, or trimmed after all): hold what shows now instead. */
@@ -205,6 +231,7 @@ export function chatPause(): Feature {
     anchor = anchorIn(box);
     anchorTop = anchor ? topIn(anchor, box) : 0;
     anchorId = (anchor && ctx?.site.sent?.(anchor)?.id) ?? null;
+    below = [];
   };
 
   const atBottom = (b: HTMLElement) => b.scrollHeight - b.scrollTop - b.clientHeight <= AT_BOTTOM_PX;
@@ -326,6 +353,12 @@ export function chatPause(): Feature {
     ctx.doc.documentElement.setAttribute(ATTR, '');
     afterPause(false);
     kickTurn(askKick);
+    noteBelow();
+    const Observer = ctx.site.platform === 'kick' ? ctx.doc.defaultView?.ResizeObserver : undefined;
+    if (Observer && anchor?.parentElement) {
+      sized = new Observer(() => pin());
+      sized.observe(anchor.parentElement);
+    }
     drawPill();
   };
 
@@ -341,6 +374,9 @@ export function chatPause(): Feature {
     if (!pinned) return;
     pinned = false;
     cancelRemember();
+    sized?.disconnect();
+    sized = null;
+    below = [];
     if (box) {
       box.removeEventListener('scroll', onScroll);
       for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.removeEventListener(e, onUser);

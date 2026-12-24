@@ -83,6 +83,14 @@ export const TWITCH_REPLAY_LIVE =
   '<div class="video-chat__message"><span>:</span><span><span class="text-fragment" data-a-target="chat-message-text">hello KEKW</span><div><div><div tabindex="0"><img alt="Kappa" class="chat-line__message--emote"></div></div></div></span></div>' +
   '</div><div class="video-chat__message-menu"><div></div></div></div></div></div></li></ul></div></div>';
 
+/** Chat over a clip as twitch.tv drew it in December 2026 (class names that say nothing left out): no hooks but the name's. */
+export const TWITCH_CLIP_CHAT =
+  '<main><div class="chatColumn--cFFEc"><div aria-hidden="true" class="Layout-sc-1xcs6mc-0">' +
+  '<div class="Layout-sc-1xcs6mc-0"><span class="CoreText-sc-1txzju1-0"><span><div><img alt="Turbo badge" class="chat-badge"></div></span><span><span class="chat-author__display-name" data-a-target="chat-message-username" data-a-user="nora_9" data-test-selector="message-username" style="color: rgb(0, 206, 255);">Nora_9</span></span><span>:</span>' +
+  '<span><span class="text-fragment" data-a-target="chat-message-text">hello KEKW </span><div><div><div tabindex="0"><img alt="Kappa" class="chat-line__message--emote"></div></div></div></span></span></div>' +
+  '<div class="Layout-sc-1xcs6mc-0"><span class="CoreText-sc-1txzju1-0"><span></span><span><span class="chat-author__display-name" data-a-target="chat-message-username" data-a-user="olga" data-test-selector="message-username">olga</span></span><span>:</span><span><span class="text-fragment" data-a-target="chat-message-text">not really</span></span></span></div>' +
+  '</div></div></main>';
+
 type FakeFiber = { memoizedProps: Record<string, unknown>; return: FakeFiber | null };
 
 /** A chain of fibers, the first item nearest the element. */

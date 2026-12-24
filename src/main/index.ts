@@ -51,6 +51,7 @@ import { listen } from './modlogs';
 import { listenInsert, listenKickInsert } from './insert';
 import { listen as listenEmotes } from './site-emotes';
 import { HYDRATED_EVENT } from '../sites/hydrated';
+import { clipLines } from '../sites/clip-lines';
 import { noticeFromMarkup, TWITCH_NOTICE } from '../sites/twitch-notices';
 
 const TWITCH_MESSAGE = '[data-a-target="chat-line-message"]';
@@ -124,6 +125,7 @@ function tagIn(root: Element | Document, replay = !!document.querySelector(TWITC
   each(kick ? KICK_MESSAGE : TWITCH_MESSAGE, tag);
   if (kick) return;
   each(TWITCH_NOTICE, tagNotice);
+  clipLines(root).forEach(tagReplay);
   if (!replay) return;
   each(TWITCH_REPLAY, tagReplay);
 }
@@ -151,10 +153,12 @@ function meta() {
       else if (!viewer) delete html.dataset.cyextvViewer;
     }
     if (role && html.dataset.cyextvRole !== role) html.dataset.cyextvRole = role;
-    const replay = document.querySelector(TWITCH_REPLAY_LIST);
+    const clip = container ? [] : clipLines(document);
+    const replay = document.querySelector(TWITCH_REPLAY_LIST) ?? clip[0];
     if (replay) {
       // Lines drawn before React filled in their props: the list is short, so look again here.
       replay.querySelectorAll(`${TWITCH_REPLAY}:not([data-cyextv-uid])`).forEach(tagReplay);
+      clip.forEach(tagReplay);
       // A live chat on the same page names the channel already.
       const owner = container ? null : twitchReplayChannel(replay);
       if (owner && html.dataset.cyextvChannel !== owner.id) html.dataset.cyextvChannel = owner.id;

@@ -3,6 +3,7 @@
 // tags each message with its sender and <html> with the channel ID. Twitch selectors the
 // extension uses live in this adapter and its related appearance and notice helpers.
 import type { HideSelectors, TwitchHide } from '../hide';
+import { clipLines, isClipLine } from './clip-lines';
 import { noticeFromMarkup, TWITCH_NOTICE as NOTICE } from './twitch-notices';
 import { allOf, barSlot, childOf, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type PagePart, type Site, scrollerOf, shownOf, taggedBadges, taggedFlags, taggedNotice } from './index';
 
@@ -120,12 +121,14 @@ export const TWITCH_PAGE: Record<PagePart, readonly string[]> = {
 const REPLAY = '.vod-message';
 const REPLAY_BODY = ['.video-chat__message .message', '[data-test-selector="comment-message-selector"]', '.video-chat__message > span:last-child'];
 const REPLAY_NAME = '.video-chat__message-author .chat-author__display-name, .video-chat__message-author [data-a-target="chat-message-username"], .chat-author__display-name';
-const isReplay = (message: Element) => message.matches(REPLAY);
+const isReplay = (message: Element) => message.matches(REPLAY) || isClipLine(message);
+/** A past broadcast (`/videos/id`) or a clip (`/name/clip/slug`). */
+const REPLAY_PAGE = /^\/(?:(?:videos|clip)|[^/]+\/clip)\/[^/]/;
 const LOGIN = /^[a-z0-9_]{2,25}$/;
 
 const MESSAGE = '[data-a-target="chat-line-message"]';
 const CHAT_LIST = '[data-test-selector="chat-scrollable-area__message-container"], .chat-scrollable-area__message-container[role="log"]';
-const SCROLLER = '[data-a-target="chat-scroller"] .simplebar-scroll-content, .simplebar-scroll-content, [data-a-target="chat-scroller"]';
+const SCROLLER = '[data-a-target="chat-scroller"] .simplebar-scroll-content, .simplebar-scroll-content, [data-a-target="chat-scroller"], .chat-scroller';
 
 // Site notice rows (subs, gifts, raids, announcements, watch streaks). Twitch draws them outside
 // the message markup; the page script names the kind from their props where it can, and the
@@ -161,9 +164,11 @@ export const twitch: Site = {
   messages(root) {
     const both = `${MESSAGE}, ${REPLAY}`;
     const out = root instanceof Element && root.matches(both) ? [root] : [];
-    return out.concat([...root.querySelectorAll(both)]);
+    out.push(...root.querySelectorAll(both));
+    return out.length ? out : clipLines(root);
   },
   body(message) {
+    if (isClipLine(message)) return message.firstElementChild!.lastElementChild;
     if (isReplay(message)) {
       const body = firstOf(message, REPLAY_BODY);
       return body ?? message.querySelector('.text-fragment, [data-a-target="chat-message-text"]')?.parentElement ?? null;
@@ -171,6 +176,9 @@ export const twitch: Site = {
     return message.querySelector('[data-a-target="chat-line-message-body"]');
   },
   replay: isReplay,
+  replayPage(doc) {
+    return REPLAY_PAGE.test(doc.location?.pathname ?? '');
+  },
   page: TWITCH_PAGE,
   sender(message) {
     // The page can write this attribute: only a numeric platform ID counts.

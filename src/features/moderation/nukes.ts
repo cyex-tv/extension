@@ -128,9 +128,9 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
     row.append(stop);
     card.append(text, bar, row);
     const show = (p: Progress) => {
-      const sent = p.done + p.failed;
-      text.textContent = `${label}: ${count(sent)} of ${count(p.total)} sent${p.failed ? ` (${count(p.failed)} failed)` : ''}`;
-      fill.style.width = `${p.total ? Math.round((sent / p.total) * 100) : 100}%`;
+      const through = p.done + p.failed;
+      text.textContent = `${label}: ${count(p.done)} of ${count(p.total)} sent${p.failed ? ` (${count(p.failed)} failed)` : ''}`;
+      fill.style.width = `${p.total ? Math.round((through / p.total) * 100) : 100}%`;
     };
     const v: View = { group, card, show, at: null };
     views.set(group, v);

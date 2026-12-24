@@ -345,7 +345,8 @@ const commenterId = (v: unknown): string | null => replayId(v) ?? (isProps(v) ? 
  */
 export function twitchReplaySender(el: Element): string | null {
   return climb(el, 10, (p) => {
-    const ctx = isProps(p.messageContext) ? p.messageContext : null;
+    // Over a clip the same object is `message`.
+    const ctx = isProps(p.messageContext) ? p.messageContext : isProps(p.message) ? p.message : null;
     if (ctx) {
       const id = (isProps(ctx.author) ? replayId(ctx.author.id) : null) ?? (isProps(ctx.comment) ? commenterId(ctx.comment.commenter) : null);
       if (id) return id;

@@ -1287,7 +1287,7 @@ describe('what really went out', () => {
     expect(document.querySelector('.cyextv-mod-note')).toBeNull();
     box.textContent += 'x';
     vi.advanceTimersByTime(30);
-    expect(document.querySelector('.cyextv-mp')!.textContent).toContain('1 of 2 sent (1 failed)');
+    expect(document.querySelector('.cyextv-mp')!.textContent).toContain('0 of 2 sent (1 failed)');
     vi.advanceTimersByTime(500);
     expect(went).toEqual(['/ban b nuked']);
     expect([...document.querySelectorAll('.cyextv-mod-note')].map((n) => twitch.login(n.closest('[data-a-user]')!))).toEqual(['b']);

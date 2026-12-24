@@ -328,6 +328,7 @@ export const STYLES = `
 .cyextv-zw.cyextv-external { display:inline-block; width:0; height:0; pointer-events:none; }
 .cyextv-external > img { position:absolute; left:var(--zw-x,-14px); top:var(--zw-y,0); translate:-50% -50%; max-width:none; }
 .${EMOTE_CLASS} { display: inline-grid; vertical-align: middle; margin: -0.3em 0.1em; line-height: 0; }
+[aria-hidden="true"] > div > span > span .${EMOTE_CLASS} { margin-top: 0; margin-bottom: 0; }
 .${EMOTE_CLASS} > img { grid-area: 1 / 1; max-height: 28px; width: auto; height: auto; place-self: center; }
 .${EMOTE_CLASS} > img.cyextv-over { pointer-events: none; }
 .cyextv-badges { display: inline; }
