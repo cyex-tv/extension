@@ -1,50 +1,32 @@
-// The toolbar and store icons: the cyex mark (three square bars, the middle one in the accent)
-// on a dark tile with rounded corners, so it shows on light toolbars too. Drawn here so no
-// binary files live in the repo.
+// The toolbar and store icons: the cyex.tv mark (three hollow square bars, the middle one in the
+// accent) on transparency. The outer bars are a grey that shows on light and dark browsers alike,
+// as one file has to do for both. Drawn here so no binary files live in the repo.
 import { deflateSync } from 'node:zlib';
 
-const ACCENT = [20, 90, 255];
-const DARK = [8, 9, 12];
-const LIGHT = [232, 232, 234];
-// The beta and the self-reloading test build differ by colour, so they can sit next to the store one.
-const FLAVOURS = {
-  store: { tile: DARK, outer: LIGHT, middle: ACCENT },
-  beta: { tile: LIGHT, outer: DARK, middle: ACCENT },
-  dev: { tile: DARK, outer: LIGHT, middle: [255, 176, 0] },
-};
-// Whole pixels per size, so the bars stay sharp: [tile margin, corner radius, outer bar, middle bar],
-// bars as [x, y, w, h]. The third bar is the first one moved down. 128 keeps the stores' 16 px margin.
+const GREY = [154, 156, 164];
+// The beta and the self-reloading test build differ by the middle bar, so they can sit next to the store one.
+const MIDDLE = { store: [20, 90, 255], beta: [0, 184, 212], dev: [255, 176, 0] };
+// Whole pixels per size, so the bars stay sharp: [line width, outer bar, middle bar], bars as
+// [x, y, w, h]. The third bar is the first one moved down. 32 is the mark's own grid; 128 is that
+// times three inside the stores' 16 px margin; 16 has taller bars, or their insides would close up.
 const LAYOUT = {
-  16: [0, 3, [2, 2, 8, 3], [5, 6, 9, 3]],
-  32: [0, 6, [4, 5, 14, 6], [11, 13, 17, 6]],
-  48: [0, 9, [6, 7, 21, 9], [16, 19, 26, 9]],
-  128: [16, 18, [28, 31, 42, 18], [49, 55, 51, 18]],
+  16: [1, [1, 1, 9, 4], [5, 6, 10, 4]],
+  32: [2, [3, 5, 15, 6], [10, 13, 18, 6]],
+  48: [3, [4, 6, 23, 10], [15, 19, 28, 10]],
+  128: [6, [25, 31, 45, 18], [46, 55, 54, 18]],
 };
-const SS = 4;
-
-/** Whether a point is inside the tile (a square with round corners). */
-function inTile(x, y, size, margin, radius) {
-  const lo = margin + radius;
-  const hi = size - margin - radius;
-  if (x < margin || y < margin || x >= size - margin || y >= size - margin) return false;
-  return Math.hypot(x - Math.min(Math.max(x, lo), hi), y - Math.min(Math.max(y, lo), hi)) <= radius;
-}
 
 function draw(size, flavour) {
-  const { tile, outer, middle } = FLAVOURS[flavour];
-  const [margin, radius, top, mid] = LAYOUT[size];
+  const [line, top, mid] = LAYOUT[size];
   const bottom = [top[0], size - top[1] - top[3], top[2], top[3]];
   const px = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      let cover = 0;
-      for (let sy = 0; sy < SS; sy++) {
-        for (let sx = 0; sx < SS; sx++) if (inTile(x + (sx + 0.5) / SS, y + (sy + 0.5) / SS, size, margin, radius)) cover++;
+  for (const [bar, colour] of [[top, GREY], [bottom, GREY], [mid, MIDDLE[flavour]]]) {
+    const [bx, by, w, h] = bar;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (x >= line && x < w - line && y >= line && y < h - line) continue;
+        px.set([...colour, 255], ((by + y) * size + bx + x) * 4);
       }
-      if (!cover) continue;
-      const inBar = ([bx, by, w, h]) => x >= bx && x < bx + w && y >= by && y < by + h;
-      const [r, g, b] = inBar(mid) ? middle : inBar(top) || inBar(bottom) ? outer : tile;
-      px.set([r, g, b, Math.round((cover / (SS * SS)) * 255)], (y * size + x) * 4);
     }
   }
   return px;

@@ -10,36 +10,37 @@ function pixel(png, x, y) {
   return [...data.subarray(at, at + 4)];
 }
 
-const DARK = [8, 9, 12, 255];
-const LIGHT = [232, 232, 234, 255];
+const GREY = [154, 156, 164, 255];
 const ACCENT = [20, 90, 255, 255];
 
 describe('the icons', () => {
-  it('are a dark tile with light outer bars and the accent in the middle, at every size', () => {
+  it('are hollow bars on nothing: grey outside, the accent in the middle, at every size', () => {
     for (const [size, png] of Object.entries(icons())) {
       const n = Number(size);
       const colours = new Set();
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (pixel(png, x, y)[3] === 255) colours.add(pixel(png, x, y).join());
-      expect([...colours].sort(), size).toEqual([DARK.join(), LIGHT.join(), ACCENT.join()].sort());
-      // The tile's corners are cut away; its middle is the accent bar.
-      expect(pixel(png, 0, 0)[3], size).toBe(0);
-      expect(pixel(png, Math.floor(n * 0.6), Math.floor(n / 2)), size).toEqual(ACCENT);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) colours.add(pixel(png, x, y).join());
+      // No tile, and no half-covered pixels that would blur an edge.
+      expect([...colours].sort(), size).toEqual(['0,0,0,0', GREY.join(), ACCENT.join()].sort());
+      // The inside of the middle bar is see-through, its edge is not.
+      expect(pixel(png, Math.floor(n * 0.6), n / 2)[3], size).toBe(0);
+      const column = Array.from({ length: n }, (_, y) => pixel(png, Math.floor(n * 0.6), y).join());
+      expect(column, size).toContain(ACCENT.join());
     }
   });
 
   it('leave the stores’ margin around the 128 px art', () => {
     const png = icons()[128];
-    expect(pixel(png, 15, 64)[3]).toBe(0);
-    expect(pixel(png, 16, 64)).toEqual(DARK);
-    expect(pixel(png, 111, 64)).toEqual(DARK);
-    expect(pixel(png, 112, 64)[3]).toBe(0);
+    for (let i = 0; i < 128; i++) for (const edge of [15, 112]) expect(pixel(png, edge, i)[3] + pixel(png, i, edge)[3]).toBe(0);
+  });
+
+  it('show on light and on dark browsers', () => {
+    const light = (c) => [0.2126, 0.7152, 0.0722].reduce((sum, k, i) => sum + k * (c[i] / 255 <= 0.04045 ? c[i] / 255 / 12.92 : ((c[i] / 255 + 0.055) / 1.055) ** 2.4), 0);
+    const contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+    for (const ground of [[255, 255, 255], [223, 227, 234], [60, 60, 60], [32, 33, 36]]) expect(contrast(GREY, ground), ground.join()).toBeGreaterThan(2);
   });
 
   it('tell the beta and the test build apart from the store build', () => {
-    const at = (flavour, x, y) => pixel(icons(flavour)[32], x, y);
-    expect(at('store', 16, 2)).toEqual(DARK);
-    expect(at('beta', 16, 2)).toEqual(LIGHT);
-    expect(at('dev', 16, 2)).toEqual(DARK);
-    expect(at('dev', 16, 16)).toEqual([255, 176, 0, 255]);
+    const middles = ['store', 'beta', 'dev'].map((f) => pixel(icons(f)[32], 16, 13).join());
+    expect(new Set(middles).size).toBe(3);
   });
 });
