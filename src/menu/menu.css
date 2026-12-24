@@ -112,7 +112,7 @@
 .home { padding-top: 2px; }
 .changes { margin: 0; padding-left: 18px; display: grid; gap: 4px; color: var(--muted); }
 .block.changes { padding: 10px 12px 10px 30px; }
-.block .link { justify-self: start; }
+.block .link { justify-self: start; margin-left: -6px; }
 
 /* Items (also the options page). */
 .row.static { cursor: default; }
@@ -120,6 +120,7 @@
 .block { display: grid; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-surface); }
 .input { height: var(--control-h); padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--bg); color: var(--text); font: inherit; min-width: 0; }
 .input::placeholder { color: var(--dim); }
+.input:placeholder-shown { text-overflow: ellipsis; }
 .input.accent-picker { width: 48px; padding: 2px 4px; cursor: pointer; }
 .input:hover { border-color: var(--dim); }
 .input:focus { border-color: var(--dim); outline: none; }
@@ -210,8 +211,11 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
   .sub-head { margin: 0 -16px; padding: 6px 16px; }
   .row.static > .select { flex: 1 1 100%; width: 100%; max-width: 100%; }
   .row { flex-wrap: wrap; }
-  /* No room for words beside a button: it goes below them. */
+  /* No room for words beside a button or a number: it goes below them. */
   .row.static > .text:has(+ .btn) { flex-basis: 160px; }
+  .row.static > .text:has(+ :is(.unit, .num)) { flex-basis: 160px; }
+  .row.static > .flags { flex: 1 1 100%; justify-content: flex-start; }
+  .rule.new > .input { flex: 1 1 180px; }
   .row.static > .seg { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
   .row.static > .seg button { flex: 1 1 auto; min-width: 0; padding: 0 6px; }
   .keys { grid-template-columns: 1fr; gap: 2px; }

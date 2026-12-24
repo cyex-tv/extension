@@ -123,6 +123,8 @@ describe('the cyex.tv button', () => {
       document.body.innerHTML = TWITCH_ROW;
       let s = startMenuButton(twitch, document, pressed);
       expect(host()!.nextElementSibling).toBe(document.querySelector('.mid'));
+      // Closer to Twitch's gear, which brings its own space.
+      expect(host()!.shadowRoot!.querySelector('style')!.textContent).toContain('margin-inline-end: -8px');
       buttonOf(host())!.click();
       expect(pressed).toHaveBeenCalledWith(buttonOf(host()));
       s.stop();
@@ -151,6 +153,14 @@ describe('the cyex.tv button', () => {
         expect(inBar()).toBe(!on);
         expect(document.querySelectorAll(`#${BUTTON_ID}`)).toHaveLength(1);
       }
+      s.stop();
+    });
+
+    it('never takes the channel’s tabs for Kick’s top bar in theatre mode', () => {
+      document.body.innerHTML = `${KICK_HEADER}<div><nav><a href="/chan">Home</a><a href="/chan/videos">Videos</a></nav></div>${KICK_BOX}`;
+      document.querySelector('header')!.style.display = 'none';
+      const s = startMenuButton(kick, document, () => {});
+      expect(host()!.parentElement).toBe(document.querySelector('.gears'));
       s.stop();
     });
 
@@ -593,6 +603,26 @@ describe('the rail', () => {
       size: (to: 'wide' | 'narrow') => { narrow = to === 'narrow'; heard.forEach((fn) => fn({ matches: narrow })); },
     };
   }
+
+  it('boxes every row of settings, and dims what its switch leaves without use', async () => {
+    const { menu } = await inWindow('wide');
+    const row = (key: string) => menu.element.querySelector(`[data-setting="${key}"]`)!;
+    menu.element.querySelector<HTMLElement>('[data-fk="nav:highlights"]')!.click();
+    expect(row('highlight.builtins.replies').parentElement!.className).toBe('panel');
+    expect(row('highlight.builtins.subs').parentElement).toBe(row('highlight.builtins.replies').parentElement);
+    menu.element.querySelector<HTMLElement>('[data-fk="nav:chat"]')!.click();
+    expect([...row('links.thumbnails').querySelectorAll('button')].every((b) => b.disabled)).toBe(true);
+  });
+
+  it('puts numbers, flags and a rule’s second field below the words on a phone', () => {
+    const phone = css.slice(css.lastIndexOf('@media (max-width: 640px)'));
+    expect(phone).toMatch(/\.text:has\(\+ :is\(\.unit, \.num\)\) \{ flex-basis: 160px/);
+    expect(phone).toMatch(/\.flags \{ flex: 1 1 100%; justify-content: flex-start/);
+    expect(phone).toMatch(/\.rule\.new > \.input \{ flex: 1 1 180px/);
+    // A hint too long for its field ends in an ellipsis, and the link under a list starts where the text does.
+    expect(css).toMatch(/\.input:placeholder-shown \{ text-overflow: ellipsis/);
+    expect(css).toMatch(/\.block \.link \{[^}]*margin-left: -6px/);
+  });
 
   it('comes back when a narrow window gets wide again', async () => {
     const w = await inWindow('wide');

@@ -381,7 +381,8 @@ export const kick: Site = {
   },
   menuSlot(doc) {
     const bars = [...doc.querySelectorAll(TOP_BAR)].filter((b) => shown(b));
-    const bar = bars.find((b) => firstOf(b, TOP_RIGHT)) ?? bars[0];
+    // Nothing known on the right: the bar with Kick's logo. A channel's tabs are a `nav` too, the only one left in theatre mode.
+    const bar = bars.find((b) => firstOf(b, TOP_RIGHT)) ?? bars.find((b) => b.querySelector('a[href="/"]'));
     if (!bar) return null;
     const right = allOf(bar, TOP_RIGHT);
     const groups = [...bar.children].filter((c) => !c.hasAttribute('data-cyextv'));

@@ -27,6 +27,7 @@ export const LINKS_SECTION: Section = {
       key: 'links.thumbnails',
       label: 'Preview size',
       hint: 'How big the picture is in a link’s preview. Needs Link previews.',
+      needs: { key: 'links.enabled' },
       options: [
         ['small', 'Small'],
         ['medium', 'Medium'],
