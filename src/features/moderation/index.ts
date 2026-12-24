@@ -9,7 +9,7 @@ import { closeToast, siteToast } from '../../ui/site-toast';
 import { ownNames } from '../highlights/match';
 import type { Feature, FeatureContext, HeardInfo, MessageInfo } from '../types';
 import { cardBar } from './card-bar';
-import { type ModAction, command, describe, describeWhom, formatDuration } from './commands';
+import { type ModAction, command, describe, describeWhom, formatDuration, timeoutLength } from './commands';
 import { HEAD, MOD, lineButtons } from './line-buttons';
 import { lineSlider } from './line-slider';
 import type { Mod } from './mod';
@@ -19,7 +19,7 @@ import { nukes } from './nukes';
 import { type Panels, floatingPanels } from './panels';
 import { CommandQueue } from './queue';
 import { RoleWatch, type Role, isProtected } from './roles';
-import { chatSender } from './send';
+import { chatSender, sayNotSent } from './send';
 import { modCss } from './style';
 
 export { keepOnClear } from './keep';
@@ -78,6 +78,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const ch = ctx?.channel() ?? null;
     const login = ch?.login ?? null;
     if (login !== channelLogin) {
+      nuke.forget();
       const unsent = dropQueue();
       panels.close();
       // Before the first channel there is nothing of ours, but maybe what the last run couldn't send.
@@ -87,7 +88,6 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       channelLogin = login;
       seen.clear();
       notes.clear();
-      nuke.forget();
     }
     roles.setChannel(login);
   }
@@ -150,9 +150,22 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     return all;
   }
 
-  function dropped(what: string): boolean {
-    lost?.push(what);
-    return !!lost;
+  function send(actions: ModAction[], group: string, done: (a: ModAction, ok: boolean) => void): boolean {
+    if (!ctx) return false;
+    const c = ctx;
+    const login = channelLogin;
+    const jobs = actions.flatMap((a) => {
+      const text = command(c.site.platform, a);
+      return text ? [{ a, text }] : [];
+    });
+    queue.push(jobs.map((j) => j.text), group, (ok, i) => {
+      const { a } = jobs[i]!;
+      if (!ok) lost?.push(describeWhom(a));
+      // Entered just before the chat or the settings changed: only a failure is worth saying.
+      if (!lost && (ctx !== c || channelLogin !== login || !on)) return void (ok || sayNotSent(c.doc, describeWhom(a)));
+      done(a, ok);
+    });
+    return jobs.length > 0;
   }
 
   function sayUnsent(all: string[]) {
@@ -194,16 +207,15 @@ export function moderation(deps: ModerationDeps = {}): Feature {
 
   function run(action: ModAction, sent?: string): boolean {
     if (!ctx || !on) return false;
-    const text = command(ctx.site.platform, action);
-    if (!text) {
+    if (!command(ctx.site.platform, action)) {
       toast(`${describe(action)} isn’t possible here.`);
       return false;
     }
     const what = describeWhom(action);
     const wait = queue.waiting ? Infinity : queue.delay();
-    queue.push([text], 'single', (ok) => {
+    send([action], 'single', (_, ok) => {
       if (!ok) {
-        if (!dropped(what)) toast(`Not sent: ${what}`);
+        if (!lost) toast(`Not sent: ${what}`);
       } else if (sent) toast(`Sent: ${sent}`);
       else said(action);
     });
@@ -226,9 +238,8 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   const onKeyDown = (e: KeyboardEvent) => {
     if (!ctx || e.isComposing) return;
     if (slider.key(e, e.target instanceof Element ? e.target : null)) return;
-    if (e.key === 'Escape' && panels.current()) {
+    if (e.key === 'Escape' && panels.dismiss(true)) {
       e.stopPropagation();
-      panels.close(true);
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey && !(e as KeyboardEvent & { cyextv?: boolean }).cyextv) nuke.onEnter(e);
@@ -237,7 +248,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   const onClick = (e: MouseEvent) => {
     if (!ctx) return;
     const t = e.target instanceof Element ? e.target : null;
-    if (t && !panels.current()?.contains(t) && !modes.owns(t)) panels.close();
+    if (t && !panels.current()?.contains(t) && !modes.owns(t)) panels.dismiss();
     if (on) buttons.click(e, t);
   };
 
@@ -258,7 +269,8 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     enabled: (s) => s.mod.enabled,
     start(c) {
       ctx = c;
-      m = c.settings.mod;
+      const length = (s: number) => timeoutLength(c.site.platform, s);
+      m = { ...c.settings.mod, timeouts: [...new Set(c.settings.mod.timeouts.map(length))] };
       own = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
       roles = new RoleWatch(c.doc, () => own);
       // A command can outlive the chat it was queued in, even before the next role check.
@@ -268,20 +280,19 @@ export function moderation(deps: ModerationDeps = {}): Feature {
         return path === channelPath || (channelLogin !== null && loginFromPath(path) === channelLogin);
       };
       const current = () => ctx === c && on && here() && (c.channel()?.login ?? null) === channelLogin;
-      const send = deps.sender?.(c);
-      queue = new CommandQueue((text, done) => {
+      const sender = deps.sender?.(c);
+      queue = new CommandQueue((text, done, entered) => {
         if (!current()) return false;
-        if (send) return send(text, done);
+        if (sender) return sender(text, done, entered);
         const login = channelLogin;
-        // Whether it went shows only once Enter is pressed.
-        if (!chatSender(c.doc, c.site, undefined, () => current() && channelLogin === login)(text, done)) return false;
+        if (!chatSender(c.doc, c.site, undefined, () => current() && channelLogin === login)(text, done, entered)) return false;
       }, (p) => nuke.onProgress(p), deps.timers);
       seen.clear();
       on = false;
       channelLogin = null;
       channelPath = c.doc.location?.pathname ?? '';
       panels = floatingPanels(c);
-      const mod: Mod = { ctx: c, m, panels, active: () => ctx === c && on, role, channel: () => channelLogin, offHere, protectedLogin, run, dropped, toast };
+      const mod: Mod = { ctx: c, m, panels, active: () => ctx === c && on, role, channel: () => channelLogin, offHere, protectedLogin, run, send, toast };
       buttons = lineButtons(mod, deps.pin);
       slider = lineSlider(mod);
       modes = chatModes(mod, deps.save);
@@ -343,6 +354,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       checkTimer = null;
       card.stop();
       slider.stop();
+      nuke.forget();
       const unsent = dropQueue();
       removeAll();
       closeToast(d, TOAST);
@@ -351,7 +363,6 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       style = null;
       seen.clear();
       on = false;
-      nuke.forget();
       ctx = null;
     },
   };

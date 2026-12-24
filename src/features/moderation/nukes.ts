@@ -1,7 +1,7 @@
 // Running /nuke (nuke.ts reads what was typed): the card that asks first, the commands and how they
 // are getting on, watching for new matches, and undo.
 import type { Matcher } from '../highlights/match';
-import { type ModAction, command, describeWhom, formatDuration, supports } from './commands';
+import { type ModAction, command, formatDuration, supports, timeoutLength } from './commands';
 import type { Mod } from './mod';
 import { type NukeCommand, type Seen, type SeenLog, nukeMatcher, nukeTargets, parseNuke } from './nuke';
 import type { CommandQueue, Progress } from './queue';
@@ -12,7 +12,7 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
   const { ctx, m, panels, toast, protectedLogin } = mod;
   const { button, div } = panels;
   const { platform } = ctx.site;
-  let lastNuke: { logins: string[]; action: 'delete' | 'timeout' | 'ban' } | null = null;
+  let lastNuke: { logins: string[]; action: 'delete' | 'timeout' | 'ban'; group: string } | null = null;
   /** The nuke that keeps watching: what was sent `from` then on. */
   let live: { match: Matcher; from: number; until: number; hit: Set<string>; action: ModAction['kind']; seconds: number; group: string } | null = null;
 
@@ -33,6 +33,7 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
     if (!c) return;
     if (c.kind === 'error') return toast(c.message);
     if (c.kind === 'undo') return undoNuke();
+    c = { ...c, seconds: timeoutLength(platform, c.seconds) };
     if (c.action === 'delete' && !supports(platform, 'delete')) return toast('Deleting messages isn’t possible here; use timeout or ban.');
     const match = nukeMatcher(c);
     if (!match) return toast('That pattern can’t be used.');
@@ -74,28 +75,32 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
     return logins.map((login) => (action === 'ban' ? { kind: 'ban', login, reason: 'nuked' } : { kind: 'timeout', login, seconds, reason: 'nuked' }));
   }
 
-  /** Queues a nuke's (or its undo's) commands; `done` for each person, whether theirs went. False when there are none. */
-  function sendGroup(group: string, actions: ModAction[], done: (login: string, ok: boolean) => void): boolean {
-    const jobs = actions.flatMap((a) => {
-      const text = command(platform, a);
-      return text ? [{ a, text }] : [];
-    });
-    queue.push(jobs.map((j) => j.text), group, (ok, i) => {
-      const { a } = jobs[i]!;
-      if (!ok) mod.dropped(describeWhom(a));
-      if ('login' in a) done(a.login, ok);
-    });
-    return jobs.length > 0;
-  }
-
   /** What a nuke does to people: a line's note only once it went; who wasn't reached is not undone, and may be hit again. */
   function sendNuke(group: string, record: typeof lastNuke, actions: ModAction[], seconds: number): boolean {
-    return sendGroup(group, actions, (login, ok) => {
-      if (ok) return noteLines(login, record?.action === 'ban' ? 'banned' : `timed out ${formatDuration(seconds)}`);
-      if (record) record.logins = record.logins.filter((l) => l !== login);
-      if (live?.group === group) live.hit.delete(login);
+    return mod.send(actions, group, (a, ok) => {
+      if (!('login' in a)) return;
+      if (ok) return noteLines(a.login, a.kind === 'ban' ? 'banned' : `timed out ${formatDuration(seconds)}`);
+      if (record) record.logins = record.logins.filter((l) => l !== a.login);
+      if (live?.group === group) live.hit.delete(a.login);
     });
   }
+
+  // How each one is getting on: its card, with the only Stop there is, stays until it is through.
+  type View = { group: string; card: HTMLElement; show: (p: Progress) => void; at: Progress | null };
+  const views = new Map<string, View>();
+  let count = 0;
+  const NONE = { done: 0, failed: 0, total: 0, waiting: 0 };
+
+  const busy = (v: View) => views.has(v.group) && (!!v.at?.waiting || live?.group === v.group);
+
+  function openView(v: View) {
+    panels.open(v.card, ctx.site.chatInput(ctx.doc), undefined, () => busy(v));
+  }
+  // Another card had its place.
+  panels.whenFree(() => {
+    const v = [...views.values()].reverse().find(busy);
+    if (v) openView(v);
+  });
 
   function progressCard(group: string, label: string) {
     const card = div('');
@@ -108,76 +113,86 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
     bar.append(fill);
     const row = div('cyextv-mp-row');
     const stop = button('Stop', () => {
+      views.delete(group);
+      if (live?.group === group) live = null;
       queue.cancel(group);
-      live = null;
-      panels.close();
+      if (panels.current() === card) panels.close();
       toast(`${label} stopped.`);
     });
     row.append(stop);
     card.append(text, bar, row);
-    panels.open(card, ctx.site.chatInput(ctx.doc));
-    return { card, text, fill };
+    const show = (p: Progress) => {
+      const sent = p.done + p.failed;
+      text.textContent = `${label}: ${sent} of ${p.total} sent${p.failed ? ` (${p.failed} failed)` : ''}`;
+      fill.style.width = `${p.total ? Math.round((sent / p.total) * 100) : 100}%`;
+    };
+    const v: View = { group, card, show, at: null };
+    views.set(group, v);
+    openView(v);
   }
-
-  let progressView: { group: string; label: string; card: HTMLElement; text: HTMLElement; fill: HTMLElement } | null = null;
 
   function onProgress(p: Progress) {
-    if (!progressView || progressView.group !== p.group || !progressView.card.isConnected) return;
-    const sent = p.done + p.failed;
-    progressView.text.textContent = `${progressView.label}: ${sent} of ${p.total} sent${p.failed ? ` (${p.failed} failed)` : ''}`;
-    progressView.fill.style.width = `${p.total ? Math.round((sent / p.total) * 100) : 100}%`;
-    if (p.waiting === 0 && !(live && live.group === p.group)) {
-      const done = progressView;
-      setTimeout(() => {
-        if (panels.current() === done.card) panels.close();
-      }, 2500);
-    }
+    const v = views.get(p.group);
+    if (!v) return;
+    v.at = p;
+    v.show(p);
+    endView(p.group);
   }
 
-  let nukeCount = 0;
+  /** Closes a card a moment after its last command went and nothing is watched for any more. */
+  function endView(group: string) {
+    const v = views.get(group);
+    if (!v || busy(v)) return;
+    if (!v.at) v.show({ group, ...NONE });
+    setTimeout(() => {
+      if (busy(v)) return;
+      views.delete(group);
+      if (panels.current() === v.card) panels.close();
+    }, 2500);
+  }
+
   function confirmNuke(c: Extract<NukeCommand, { kind: 'nuke' }>, match: Matcher, logins: string[], ids: string[]) {
-    panels.close();
-    const group = `nuke-${++nukeCount}`;
-    const record = (lastNuke = { logins: [...logins], action: c.action });
-    const label = 'Nuke';
-    const view = progressCard(group, label);
-    progressView = { group, label, ...view };
+    const group = `nuke-${++count}`;
+    const record = (lastNuke = { logins: [...logins], action: c.action, group });
     if (c.ahead) {
       live = { match, from: ctx.now(), until: ctx.now() + c.ahead * 1000, hit: new Set(logins), action: c.action, seconds: c.seconds, group };
-      setTimeout(() => {
-        if (live?.group !== group) return;
-        live = null;
-        if (progressView?.group === group && !queue.waiting) onProgress({ group, done: 0, failed: 0, total: 0, waiting: 0 });
-      }, c.ahead * 1000 + 50);
+      setTimeout(() => endWatch(group), c.ahead * 1000 + 50);
     }
-    if (!sendNuke(group, record, nukeActions(c.action, logins, ids, c.seconds), c.seconds)) onProgress({ group, done: 0, failed: 0, total: 0, waiting: 0 });
+    progressCard(group, 'Nuke');
+    if (!sendNuke(group, record, nukeActions(c.action, logins, ids, c.seconds), c.seconds)) endView(group);
   }
 
+  function endWatch(group: string) {
+    if (live?.group !== group) return;
+    live = null;
+    endView(group);
+  }
+
+  /** Takes a nuke back from the people it reached; one still running stops first. */
   function undoNuke() {
     if (!lastNuke) return toast('No nuke to undo in this chat.');
     if (lastNuke.action === 'delete') return toast('Deleted messages can’t be brought back.');
     const n = lastNuke;
     lastNuke = null;
-    live = null;
-    const actions = n.logins.map((login): ModAction => (n.action === 'ban' ? { kind: 'unban', login } : { kind: 'untimeout', login }));
-    if (!actions.some((a) => command(platform, a))) return toast('Nothing to undo.');
-    const group = `undo-${++nukeCount}`;
-    const view = progressCard(group, 'Undo nuke');
-    progressView = { group, label: 'Undo nuke', ...view };
-    sendGroup(group, actions, (login, ok) => {
-      if (ok) noteLines(login, n.action === 'ban' ? 'unbanned' : 'timeout removed');
+    if (live?.group === n.group) live = null;
+    queue.cancel(n.group);
+    // The one being typed now may still reach its person.
+    queue.settled(() => {
+      endView(n.group);
+      const actions = n.logins.map((login): ModAction => (n.action === 'ban' ? { kind: 'unban', login } : { kind: 'untimeout', login }));
+      if (!actions.some((a) => command(platform, a))) return toast('Nothing to undo.');
+      const group = `undo-${++count}`;
+      progressCard(group, 'Undo nuke');
+      mod.send(actions, group, (a, ok) => {
+        if (ok && 'login' in a) noteLines(a.login, n.action === 'ban' ? 'unbanned' : 'timeout removed');
+      });
     });
   }
 
   /** While a nuke keeps watching: new matches go into the same group. */
   function judge(s: Seen, sent: number | undefined) {
     if (!live) return;
-    if (ctx.now() > live.until) {
-      const g = live.group;
-      live = null;
-      if (progressView?.group === g && !queue.waiting) onProgress({ group: g, done: 0, failed: 0, total: 0, waiting: 0 });
-      return;
-    }
+    if (ctx.now() > live.until) return endWatch(live.group);
     // Not news, or written before the nuke was confirmed (the site's times are whole seconds).
     if (s.backlog || s.at < live.from || (sent !== undefined && sent < Math.floor(live.from / 1000) * 1000)) return;
     if (protectedLogin(s.login, s.badges) || live.match.ranges(s.text).length === 0) return;
@@ -195,13 +210,15 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
     onEnter,
     onProgress,
     judge,
-    /** Stops watching. */
+    /** Stops watching, and has nothing running any more. */
     end() {
       live = null;
+      views.clear();
     },
     /** Another chat: nothing to undo there. */
     forget() {
       live = null;
+      views.clear();
       lastNuke = null;
     },
   };

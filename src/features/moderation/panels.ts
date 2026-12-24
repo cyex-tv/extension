@@ -5,9 +5,10 @@ import type { FeatureContext } from '../types';
 export type Panels = ReturnType<typeof floatingPanels>;
 
 export function floatingPanels(ctx: FeatureContext) {
-  let panel: { el: HTMLElement; close: () => void; from: Element | null } | null = null;
+  let panel: { el: HTMLElement; close: () => void; from: Element | null; keep: () => boolean } | null = null;
+  let onFree = () => {};
 
-  function close(refocus = false) {
+  function take(refocus = false) {
     if (!panel) return;
     const p = panel;
     panel = null;
@@ -17,14 +18,28 @@ export function floatingPanels(ctx: FeatureContext) {
     if (refocus && p.from instanceof HTMLElement && p.from.isConnected) p.from.focus({ preventScroll: true });
   }
 
+  function close(refocus = false) {
+    if (!panel) return;
+    take(refocus);
+    onFree();
+  }
+
+  /** A click elsewhere or Escape: closes the card, unless it has to stay. Whether it did. */
+  function dismiss(refocus = false): boolean {
+    if (!panel || panel.keep()) return false;
+    close(refocus);
+    return true;
+  }
+
   /**
    * A floating card above `anchor` (or the message box), below it where that has more room (a line at
-   * the top of chat). Always inside the window: taller than its room, it scrolls.
+   * the top of chat). Always inside the window: taller than its room, it scrolls. `keep`: whether it
+   * stays when the viewer clicks elsewhere.
    */
-  function open(el: HTMLElement, anchor: Element | null, closed: () => void = () => {}) {
+  function open(el: HTMLElement, anchor: Element | null, closed: () => void = () => {}, keep: () => boolean = () => false) {
     const d = ctx.doc;
     const from = d.activeElement === d.body ? null : d.activeElement;
-    close();
+    take();
     el.classList.add('cyextv-mp');
     el.setAttribute('data-cyextv', '');
     // The site's own shortcuts stay out of our fields.
@@ -51,6 +66,7 @@ export function floatingPanels(ctx: FeatureContext) {
     panel = {
       el,
       from,
+      keep,
       close: () => {
         win?.removeEventListener('resize', place);
         closed();
@@ -81,5 +97,17 @@ export function floatingPanels(ctx: FeatureContext) {
     return el;
   }
 
-  return { open, close, button, div, /** The card that is open. */ current: () => panel?.el ?? null };
+  return {
+    open,
+    close,
+    dismiss,
+    button,
+    div,
+    /** The card that is open. */
+    current: () => panel?.el ?? null,
+    /** Runs when a card closed and no other took its place. */
+    whenFree(fn: () => void) {
+      onFree = fn;
+    },
+  };
 }

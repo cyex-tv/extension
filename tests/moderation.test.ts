@@ -1140,10 +1140,11 @@ describe('what really went out', () => {
     expect(toastText()).toBe('');
     vi.advanceTimersByTime(30);
     expect(went).toEqual(['/ban nora']);
-    expect(toastText()).toContain('Ban: nora');
-    expect(document.querySelector('.cyextv-mod-note')!.textContent).toBe('(banned)');
+    expect(toastText()).toBe('');
     box.textContent = 'ft';
     vi.advanceTimersByTime(120);
+    expect(toastText()).toContain('Ban: nora');
+    expect(document.querySelector('.cyextv-mod-note')!.textContent).toBe('(banned)');
     expect(boxText(box)).toBe('my draft');
   });
   it.each([
@@ -1246,5 +1247,167 @@ describe('an old list in a new channel', () => {
     list.replaceChildren();
     await Promise.resolve();
     expect(document.querySelectorAll('[data-cyextv-cleared] > *')).toHaveLength(4);
+  });
+});
+
+describe('the box between two commands', () => {
+  let box: HTMLElement;
+  let went: string[];
+  const six = ['anna', 'bert', 'carl', 'dora', 'emil', 'finn'].map((n) => `/ban ${n}`);
+  /** The real queue and sender; `slowest` for timers of a tab in the background, `take` what the site does on Enter. */
+  function run(texts: string[], take: () => void, slowest = 0) {
+    document.body.innerHTML = PAGE('');
+    box = twitch.chatInput(document)!;
+    box.textContent = 'hello';
+    went = [];
+    box.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      take();
+    });
+    const later = (fn: () => void, ms: number) => setTimeout(fn, Math.max(ms, slowest));
+    const send = chatSender(document, twitch, later);
+    const done: boolean[] = [];
+    const q = new CommandQueue((t, d, entered) => (send(t, d, entered) ? undefined : false), undefined, { now: () => Date.now(), set: later, clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) });
+    q.push(texts, 'g', (ok) => done.push(ok));
+    return done;
+  }
+  const taken = () => {
+    went.push(boxText(box));
+    box.textContent = '';
+  };
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('is the viewer’s again before the next one, also with the slow timers of a background tab', () => {
+    const done = run(six, taken, 1000);
+    vi.advanceTimersByTime(60_000);
+    expect(went).toEqual(six);
+    expect(done).toEqual(six.map(() => true));
+    expect(boxText(box)).toBe('hello');
+  });
+  it('a site that ignores Enter took nothing: each one failed, and the first draft is back', () => {
+    const done = run(six, () => {});
+    vi.advanceTimersByTime(60_000);
+    expect(done).toEqual(six.map(() => false));
+    expect(boxText(box)).toBe('hello');
+  });
+  it('a slow site did take it', () => {
+    const done = run(six.slice(0, 2), () => setTimeout(taken, 900));
+    vi.advanceTimersByTime(10_000);
+    expect(went).toEqual(six.slice(0, 2));
+    expect(done).toEqual([true, true]);
+    expect(boxText(box)).toBe('hello');
+  });
+  it('one that was entered before the queue stopped still tells its outcome', () => {
+    const outcomes: ((ok: boolean) => void)[] = [];
+    const done: [string, boolean][] = [];
+    const q = new CommandQueue((_, d, entered) => void (outcomes.push(d), entered()));
+    q.push(['/a', '/b'], 'g', (ok, i) => done.push([['a', 'b'][i]!, ok]));
+    q.stop();
+    expect(done).toEqual([['b', false]]);
+    outcomes[0]!(true);
+    expect(done).toEqual([['b', false], ['a', true]]);
+  });
+});
+
+describe('a nuke under way', () => {
+  const typed: { text: string; done: (ok: boolean) => void }[] = [];
+  const texts = () => typed.map((t) => t.text);
+  const buttonOf = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('.cyextv-mp button')].find((b) => b.textContent === text);
+  const enter = (text: string) => {
+    const box = twitch.chatInput(document)!;
+    box.textContent = text;
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  };
+  const nuked = (command: string) => {
+    typed.length = 0;
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(['a', 'b', 'c'].map((l, i) => line(l, 'spam', i + 1)).join(''));
+    feature = moderation({ sender: () => (text, done) => void typed.push({ text, done }) });
+    feature.start!(ctx(settingsWith({ nuke: true })));
+    feed(feature);
+    enter(command);
+    buttonOf(command.includes('ban') ? 'Ban 3' : 'Time out 3')!.click();
+  };
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    feature?.stop?.();
+    feature = null;
+    vi.useRealTimers();
+  });
+
+  it('is stopped by undo, which takes back only the people it reached', () => {
+    nuked('/nuke spam ban');
+    typed[0]!.done(true);
+    vi.advanceTimersByTime(400);
+    expect(texts()).toEqual(['/ban a nuked', '/ban b nuked']);
+    enter('/nuke undo');
+    vi.advanceTimersByTime(400);
+    expect(texts()).toHaveLength(2);
+    typed[1]!.done(false);
+    vi.advanceTimersByTime(400);
+    typed[2]!.done(true);
+    vi.advanceTimersByTime(5000);
+    expect(texts()).toEqual(['/ban a nuked', '/ban b nuked', '/unban a']);
+  });
+  it('keeps its card with Stop through clicks and Escape, and gets it back after another card', () => {
+    nuked('/nuke spam ban');
+    const card = document.querySelector<HTMLElement>('.cyextv-mp[data-kind="progress"]')!;
+    document.body.click();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(card.isConnected).toBe(true);
+    document.querySelector<HTMLElement>('.cyextv-modes-btn')!.click();
+    expect(card.isConnected).toBe(false);
+    typed[0]!.done(true);
+    document.body.click();
+    expect(card.isConnected).toBe(true);
+    expect(card.textContent).toContain('1 of 3 sent');
+    buttonOf('Stop')!.click();
+    expect(document.querySelector('.cyextv-mp')).toBeNull();
+    vi.advanceTimersByTime(5000);
+    expect(texts()).toEqual(['/ban a nuked']);
+  });
+  it('lets its card go once it is through', () => {
+    nuked('/nuke spam ban');
+    for (let i = 0; i < 3; i++) {
+      typed[i]!.done(true);
+      vi.advanceTimersByTime(400);
+    }
+    document.body.click();
+    expect(document.querySelector('.cyextv-mp')).toBeNull();
+  });
+});
+
+describe('what a label says is what happens', () => {
+  it('Delete last message deletes the one it shows', async () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'first', 1)) + '<div data-a-target="viewer-card"><h4><a href="/nora">nora</a></h4></div>';
+    const f = start(settingsWith({ cardHighlight: false }));
+    feed(f);
+    await raf();
+    const del = () => [...document.querySelectorAll<HTMLButtonElement>('[data-cyextv-modbar] button')].find((b) => b.textContent === 'Delete last message')!;
+    expect(del().title).toBe('Delete: first');
+    twitch.chatList(document)!.insertAdjacentHTML('beforeend', line('nora', 'second', 2));
+    f.message!(twitch.messages(document).at(-1)!, { sender: null, login: 'nora', text: 'second', at: now });
+    // Clicked before the card caught up.
+    del().click();
+    expect(sent).toEqual([`/delete ${ID(1)}`]);
+    await raf();
+    expect(del().title).toBe('Delete: second');
+    del().click();
+    expect(sent.at(-1)).toBe(`/delete ${ID(2)}`);
+  });
+  it('Kick times out by whole minutes, and says so', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = kickChatList(['spam']);
+    const f = start(settingsWith({ buttons: ['timeout'], timeouts: [30, 60, 90] }), kick);
+    feed(f, kick);
+    const button = document.querySelector<HTMLElement>('[data-cyextv-mod-act="timeout"]')!;
+    expect(button.getAttribute('aria-label')).toBe('Time out 1m');
+    button.click();
+    expect(sent).toEqual(['/timeout nora 1']);
+    expect(document.querySelector('#cyextv-mod-toast')!.textContent).toContain('Timeout 1m: nora');
+    expect(document.querySelector('.cyextv-mod-note')!.textContent).toBe('(timed out 1m)');
   });
 });

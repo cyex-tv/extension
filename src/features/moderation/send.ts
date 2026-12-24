@@ -106,8 +106,11 @@ export function submit(doc: Document, site: Site, box: HTMLElement): void {
   }
 }
 
-/** False: there is no message box. Otherwise `done` says, a moment later, whether the text really went. */
-export type Sender = (text: string, done?: (ok: boolean) => void) => boolean;
+/**
+ * False: there is no message box. Otherwise `done` says, a moment later, whether the text really
+ * went; `entered` that Enter was pressed, from when on it can't be taken back.
+ */
+export type Sender = (text: string, done?: (ok: boolean) => void, entered?: () => void) => boolean;
 type Later = (fn: () => void, ms: number) => void;
 
 /** A deferred Enter belongs to exactly one editor, route and draft. `done`: whether it was pressed. */
@@ -132,14 +135,25 @@ export function sendLater(
   }, 30);
 }
 
-/** What was typed into the box while our `text` stood in it, over the `draft` it replaced. */
-function typedOver(now: string, text: string, draft: string): string {
+/** How much of `text` the box has at its start and at its end, with other words in between. */
+function overlap(now: string, text: string): { start: number; end: number } {
   let start = 0;
   while (start < now.length && start < text.length && now[start] === text[start]) start++;
   let end = 0;
   while (end < now.length - start && end < text.length - start && now.at(-1 - end) === text.at(-1 - end)) end++;
+  return { start, end };
+}
+
+/** Whether all of `text` is still in the box, maybe with something typed into it. */
+const holds = (now: string, text: string) => {
+  const { start, end } = overlap(now, text);
+  return start + end === text.length;
+};
+
+/** What was typed into the box while our `text` stood in it, over the `draft` it replaced. */
+function typedOver(now: string, text: string, draft: string): string {
+  const { start, end } = overlap(now, text);
   let typed = now;
-  // All of our text is still there, with something typed into it or after it.
   if (start + end === text.length) typed = now.slice(start, now.length - end);
   // Only a piece of it is left, or none.
   else if (start + end === now.length) typed = '';
@@ -149,32 +163,52 @@ function typedOver(now: string, text: string, draft: string): string {
   return draft && typed.startsWith(draft) ? typed.slice(draft.length) : typed;
 }
 
+/** After Enter, the box is looked at until our text has left it: first after 120 ms, then ten times more, for about 2 s. */
+const FIRST_LOOK_MS = 120;
+const LOOK_MS = 200;
+const LOOKS = 11;
+
 /**
  * A sender for the queue: puts `text` in the box, sends it on the next frame (the editors update
- * their state from the input first), then puts the viewer's draft back, with whatever they typed
- * in the meantime. When they typed into it, or left the chat, nothing is sent.
+ * their state from the input first), and once the site has taken it puts the viewer's draft back,
+ * with whatever they typed in the meantime. When they typed into it, or left the chat, nothing is
+ * sent. `done` comes last, when the box is theirs again: the next command can't meet this one there.
  */
 export function chatSender(doc: Document, site: Site, later: Later = (fn, ms) => void setTimeout(fn, ms), active?: () => boolean): Sender {
-  return (text, done) => {
+  return (text, done, entered) => {
     const box = site.chatInput(doc);
     if (!box) return false;
     const draft = boxText(box);
     const path = doc.location?.pathname;
-    const putBack = (went: boolean) => {
+    /** The box now; none in another chat, unless it is still the same one. */
+    const boxNow = () => {
       const at = site.chatInput(doc);
-      if (!at || (at !== box && doc.location?.pathname !== path)) return;
-      const now = boxText(at);
-      // The site didn't take it: it stays for the viewer to see.
-      if (went && now.trimEnd() === text.trimEnd()) return;
-      const typed = typedOver(now, text, draft);
-      // Another box, with words of its own.
-      if (at !== box && now && typed === now) return;
-      if (draft + typed !== now) setBox(doc, at, draft + typed);
+      return at && (at === box || doc.location?.pathname === path) ? at : null;
     };
-    sendLater(doc, site, box, text, null, later, active, (ok) => {
-      if (ok) later(() => putBack(true), 120);
-      else putBack(false);
-      done?.(ok);
+    const settle = (went: boolean) => {
+      const at = boxNow();
+      if (at) {
+        const now = boxText(at);
+        // The site emptied the box when it took ours: all that is in it is theirs.
+        const typed = went ? now : typedOver(now, text, draft);
+        const back = (draft + typed).trim() ? draft + typed : '';
+        // Not over the words of another box.
+        if (back !== now && !(at !== box && now && typed === now)) setBox(doc, at, back);
+      }
+      done?.(went);
+    };
+    let looks = 0;
+    const look = () => {
+      const at = boxNow();
+      if (!at || !holds(boxText(at), text)) settle(true);
+      // The site didn't take it, or is slow to.
+      else if (++looks < LOOKS) later(look, LOOK_MS);
+      else settle(false);
+    };
+    sendLater(doc, site, box, text, null, later, active, (pressed) => {
+      if (!pressed) return settle(false);
+      entered?.();
+      later(look, FIRST_LOOK_MS);
     });
     return true;
   };

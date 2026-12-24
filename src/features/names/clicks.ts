@@ -4,7 +4,7 @@
 // only, the first timeout length), open their card at its logs, or nothing. Only the click is
 // taken; the name and the site's handlers stay as they are.
 import { insertAtCaret } from '../composer/editor';
-import { type ModAction, command, describeWhom, validLogin } from '../moderation/commands';
+import { type ModAction, command, describeWhom, timeoutLength, validLogin } from '../moderation/commands';
 import { RoleWatch, isProtected } from '../moderation/roles';
 import { chatSender, sayNotSent, sendOrSay } from '../moderation/send';
 import { loginFromPath } from '../../sites/index';
@@ -102,7 +102,7 @@ export function nameClicks(): Feature {
         return;
       }
       case 'timeout': {
-        const seconds = ctx.settings.mod.timeouts[0] ?? 600;
+        const seconds = timeoutLength(site.platform, ctx.settings.mod.timeouts[0] ?? 600);
         if (validLogin(site.platform, hit.login)) send({ kind: 'timeout', login: hit.login, seconds });
         return;
       }

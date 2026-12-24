@@ -17,7 +17,11 @@ export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
   const { platform } = ctx.site;
   let frame = 0;
   /** Whose card is open. */
+  let shown: string | null = null;
+  /** The same, while their lines are marked. */
   let cardLogin: string | null = null;
+  /** Points "Delete last message" at that person's newest message, in its tooltip and for its click. */
+  let aimDelete = () => {};
 
   function setCarded(login: string | null) {
     const want = m.cardHighlight && mod.active() ? login : null;
@@ -77,12 +81,17 @@ export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
       bar.append(roles);
     }
     if (supports(platform, 'delete')) {
-      const last = seen.lastOf(login);
+      let last = seen.lastOf(login);
       const del = button('Delete last message', () => {
-        const now = seen.lastOf(login);
-        if (now?.id) run({ kind: 'delete', id: now.id });
-      }, '', last ? `Delete: ${last.text.slice(0, 80)}` : 'No message from them seen here');
-      if (!last) del.disabled = del.hidden = true;
+        if (last?.id) run({ kind: 'delete', id: last.id });
+      });
+      aimDelete = () => {
+        last = seen.lastOf(login);
+        del.disabled = del.hidden = !last;
+        del.title = last ? `Delete: ${last.text.slice(0, 80)}` : 'No message from them seen here';
+        del.setAttribute('aria-label', del.title);
+      };
+      aimDelete();
       const r2 = div('cyextv-mb-row');
       r2.append(del);
       bar.append(r2);
@@ -110,6 +119,7 @@ export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
     frame = 0;
     const on = mod.active();
     const found = on && m.usercardBar ? ctx.site.userCard(ctx.doc) : null;
+    shown = found?.login ?? null;
     const existing = ctx.doc.querySelector<HTMLElement>(`[${BAR}]`);
     if (!found || protectCard(found.card, found.login) || !validLogin(platform, found.login)) {
       existing?.remove();
@@ -118,9 +128,7 @@ export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
     }
     setCarded(found.login);
     if (existing && existing.getAttribute(BAR) === found.login && found.card.contains(existing)) {
-      // The last message may have arrived since: keep the delete button's state current.
-      const del = existing.querySelector<HTMLButtonElement>('.cyextv-mb-row:last-child button');
-      if (del && del.textContent === 'Delete last message') del.disabled = del.hidden = !seen.lastOf(found.login);
+      aimDelete();
       return;
     }
     existing?.remove();
@@ -149,17 +157,17 @@ export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
 
   return {
     schedule,
-    /** A new line: marked when it is from the person whose card is open. */
+    /** A new line: marked when it is from the person whose card is open, and then their last message. */
     line(msg: Element, login: string) {
-      if (!cardLogin || login !== cardLogin) return;
-      msg.setAttribute(CARDED, '');
+      if (login !== shown) return;
+      if (cardLogin) msg.setAttribute(CARDED, '');
       schedule();
     },
     clear() {
       ctx.doc.querySelectorAll('.cyextv-protected-action').forEach((el) => el.classList.remove('cyextv-protected-action'));
       ctx.doc.querySelectorAll(`[${BAR}]`).forEach((n) => n.remove());
       ctx.doc.querySelectorAll(`[${CARDED}]`).forEach((n) => n.removeAttribute(CARDED));
-      cardLogin = null;
+      cardLogin = shown = null;
     },
     stop() {
       stopWatch();

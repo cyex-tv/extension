@@ -82,6 +82,9 @@ const withReason = (base: string, reason: string | undefined) => {
 
 const seconds = (n: number) => Math.min(MAX_TIMEOUT, Math.max(1, Math.round(n)));
 
+/** The length a timeout really gets, in seconds: Kick takes whole minutes. */
+export const timeoutLength = (platform: Platform, n: number): number => (platform === 'kick' ? Math.ceil(seconds(n) / 60) * 60 : seconds(n));
+
 function twitch(a: ModAction): string | null {
   switch (a.kind) {
     case 'timeout':
@@ -132,7 +135,7 @@ function twitch(a: ModAction): string | null {
 function kick(a: ModAction): string | null {
   switch (a.kind) {
     case 'timeout':
-      return validLogin('kick', a.login) && Number.isFinite(a.seconds) ? withReason(`/timeout ${a.login} ${Math.max(1, Math.ceil(seconds(a.seconds) / 60))}`, a.reason) : null;
+      return validLogin('kick', a.login) && Number.isFinite(a.seconds) ? withReason(`/timeout ${a.login} ${timeoutLength('kick', a.seconds) / 60}`, a.reason) : null;
     case 'ban':
       return validLogin('kick', a.login) ? withReason(`/ban ${a.login}`, a.reason) : null;
     case 'unban':
