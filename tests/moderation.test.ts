@@ -907,6 +907,27 @@ describe('keep messages on clear chat', () => {
     expect(document.querySelector('[data-cyextv-cleared]')).toBeNull();
     history.replaceState(null, '', '/');
   });
+  it('go away when the page moves to another channel with the same list', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      history.replaceState(null, '', '/one');
+      document.body.innerHTML = PAGE(line('a', 'one', 1) + line('b', 'two', 2) + line('c', 'three', 3));
+      const f = keepOnClear();
+      feature = f;
+      f.start!(ctx(settingsWith()));
+      twitch.chatList(document)!.replaceChildren();
+      await Promise.resolve();
+      vi.advanceTimersByTime(2000);
+      expect(document.querySelector('[data-cyextv-cleared]')).not.toBeNull();
+      history.replaceState(null, '', '/two');
+      vi.advanceTimersByTime(2000);
+      expect(document.querySelector('[data-cyextv-cleared]')).toBeNull();
+      f.stop!();
+    } finally {
+      history.replaceState(null, '', '/');
+      vi.useRealTimers();
+    }
+  });
   it('keeps the names on Kick, and the lines one below the other', async () => {
     document.body.innerHTML = kickChatList(['one', 'two', 'three']);
     const f = keepOnClear();
