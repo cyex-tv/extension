@@ -2,13 +2,10 @@
 // streaks): the row gets the built-in's colour, and its sound, list entry and notification when
 // those are on. Notice rows aren't chat lines, so this watches the chat list itself (only it, and
 // only for added rows), and looks at new rows a frame later, once the page script named them.
-import type { Channel, NoticeKind } from '../../sites/index';
+import type { NoticeKind } from '../../sites/index';
 import { BUILTIN_COLORS, type BuiltinKey } from '../chat-settings';
 import type { Feature, FeatureContext } from '../types';
-import { CHIME_WARMUP_MS, Chime } from './chime';
-import { Inbox } from './inbox';
-import { MentionNotifier } from '../notify/mentions';
-import { isSilent } from './when';
+import { Alerts } from './alerts';
 
 const KEY: Record<NoticeKind, BuiltinKey> = { sub: 'subs', announcement: 'announcements', streak: 'watchStreaks' };
 const KIND: Record<NoticeKind, string> = { sub: 'sub', announcement: 'announcement', streak: 'streak' };
@@ -27,10 +24,7 @@ export function noticeHighlights(): Feature {
   let timer: ReturnType<typeof setInterval> | null = null;
   const pending = new Set<Element>();
   let frame = false;
-  let chime: Chime | null = null;
-  let inbox: Inbox | null = null;
-  let notifier: MentionNotifier | null = null;
-  let startedAt = 0;
+  let alerts: Alerts | null = null;
   let style: HTMLStyleElement | null = null;
   let done = new WeakSet<Element>();
 
@@ -51,14 +45,12 @@ export function noticeHighlights(): Feature {
     el.dataset.cyextvLine = '';
     el.style.setProperty('--cyextv-hl', b.color || BUILTIN_COLORS[KEY[kind]]);
     if (!live) return;
-    const channel: Channel | null = ctx.channel();
-    const silent = isSilent(ctx.settings.highlight.muted, channel?.login ?? null);
-    if (b.sound && !silent && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
     const text = words(row);
-    if (!channel || !text) return;
-    const at = ctx.now();
-    if (b.show && inbox) inbox.add({ platform: channel.platform, channel: channel.login, login: channel.login, text, at });
-    if (b.notify && !silent && notifier) notifier.highlight(channel, { sender: null, login: channel.login, text, at }, false);
+    // One without words is only heard.
+    const info = { sender: null, login: (text && ctx.channel()?.login) || null, text, at: ctx.now() };
+    alerts?.raise(b, info, row, (n, channel) => {
+      if (b.notify) n.highlight(channel, info, false);
+    });
   };
 
   const flush = () => {
@@ -88,12 +80,8 @@ export function noticeHighlights(): Feature {
     start(c) {
       if (!c.site.notices || !c.site.noticeKind) return;
       ctx = c;
-      startedAt = c.now();
       const b = c.settings.highlight.builtins;
-      const all = [b.subs, b.announcements, b.watchStreaks].filter((x) => x.on);
-      if (all.some((x) => x.sound)) chime = new Chime(c.doc, c.now, c.settings.chat.sound, c.settings.chat.volume);
-      inbox = c.settings.chat.mentionsInbox && c.local && all.some((x) => x.show) ? new Inbox(c.local) : null;
-      notifier = c.settings.notify.mentions && c.send && all.some((x) => x.notify) ? new MentionNotifier(c.doc, c.settings.notify, c.send, c.now) : null;
+      alerts = new Alerts(c, [b.subs, b.announcements, b.watchStreaks].filter((x) => x.on));
       style = c.doc.createElement('style');
       style.id = STYLE_ID;
       style.textContent = CSS;
@@ -131,11 +119,8 @@ export function noticeHighlights(): Feature {
       });
       style?.remove();
       style = null;
-      chime?.close();
-      chime = null;
-      inbox?.close();
-      inbox = null;
-      notifier = null;
+      alerts?.close();
+      alerts = null;
       ctx = null;
     },
   };
