@@ -7,7 +7,7 @@ import { ownNames } from '../highlights/match';
 import { formatDuration } from '../moderation/commands';
 import { count } from '../people/card-data';
 import { loginFromPath } from '../../sites/index';
-import { boxText, sendClicked, setBox, submit } from '../moderation/send';
+import { boxText, commandInBox, sendClicked, setBox, submit } from '../moderation/send';
 import { ById } from '../by-id';
 import { Handover } from '../handover';
 import { askCss } from '../../ui/site-tokens';
@@ -440,7 +440,8 @@ export function chatBox(deps: BoxDeps = {}): Feature {
    * (a delete, the send button) without an input event, or before its text is up to date.
    */
   function keepDraft(c: FeatureContext, box: HTMLElement | null, typed = false) {
-    if (!box || !channel) return;
+    // A command of ours in the box is no draft; what was one is put back after it.
+    if (!box || !channel || commandInBox(c.doc)) return;
     if (!typed && c.now() < leaving && held.get(box)?.login !== channel && held.has(box)) return;
     const text = boxText(box);
     if (box === known) {
@@ -483,7 +484,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
   const onNavigate = () => {
     const c = ctx;
     if (!c) return;
-    if (c.settings.box.drafts && channel && known?.isConnected && boxText(known) !== seen) save(known, channel, boxText(known));
+    if (c.settings.box.drafts && channel && known?.isConnected && !commandInBox(c.doc) && boxText(known) !== seen) save(known, channel, boxText(known));
     follow(c);
     if (!c.settings.box.drafts) return;
     leaving = c.site.platform === 'kick' ? c.now() + LEAVE_MS : 0;

@@ -13,15 +13,20 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
   const { ctx, m, panels, toast, protectedLogin } = mod;
   const { button, div } = panels;
   const { platform } = ctx.site;
-  let lastNuke: { logins: string[]; action: 'delete' | 'timeout' | 'ban'; group: string } | null = null;
+  type Record = { logins: string[]; action: 'delete' | 'timeout' | 'ban'; group: string };
+  let lastNuke: Record | null = null;
   /** The nuke that keeps watching: what was sent `from` then on. */
-  let live: { match: Matcher; from: number; until: number; hit: Set<string>; action: ModAction['kind']; seconds: number; group: string } | null = null;
+  let live: { match: Matcher; from: number; until: number; hit: Set<string>; seconds: number; group: string; record: Record } | null = null;
 
   /** Takes an Enter on a typed /nuke. */
   function onEnter(e: KeyboardEvent) {
-    if (!mod.active() || !m.nuke) return;
     const box = ctx.site.chatInput(ctx.doc);
-    if (!box || !(e.target instanceof Node) || !box.contains(e.target)) return;
+    if (box && e.target instanceof Node && box.contains(e.target)) onSend(e, box);
+  }
+
+  /** What is in the box is about to be sent (`e`: Enter, or a click on Send): a /nuke is ours. */
+  function onSend(e: Event, box: HTMLElement) {
+    if (!mod.active() || !m.nuke) return;
     const text = boxText(box).trim();
     if (!/^\/nuke(?:\s|$)/i.test(text)) return;
     e.preventDefault();
@@ -77,11 +82,11 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
   }
 
   /** What a nuke does to people: a line's note only once it went; who wasn't reached is not undone, and may be hit again. */
-  function sendNuke(group: string, record: typeof lastNuke, actions: ModAction[], seconds: number): boolean {
+  function sendNuke(group: string, record: Record, actions: ModAction[], seconds: number): boolean {
     return mod.send(actions, group, (a, ok) => {
       if (!('login' in a)) return;
       if (ok) return noteLines(a.login, a.kind === 'ban' ? 'banned' : `timed out ${formatDuration(seconds)}`);
-      if (record) record.logins = record.logins.filter((l) => l !== a.login);
+      record.logins = record.logins.filter((l) => l !== a.login);
       if (live?.group === group) live.hit.delete(a.login);
     });
   }
@@ -156,7 +161,7 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
     const group = `nuke-${++made}`;
     const record = (lastNuke = { logins: [...logins], action: c.action, group });
     if (c.ahead) {
-      live = { match, from: ctx.now(), until: ctx.now() + c.ahead * 1000, hit: new Set(logins), action: c.action, seconds: c.seconds, group };
+      live = { match, from: ctx.now(), until: ctx.now() + c.ahead * 1000, hit: new Set(logins), seconds: c.seconds, group, record };
       setTimeout(() => endWatch(group), c.ahead * 1000 + 50);
     }
     progressCard(group, 'Nuke');
@@ -174,8 +179,9 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
     if (!lastNuke) return toast('No nuke to undo in this chat.');
     if (lastNuke.action === 'delete') return toast('Deleted messages can’t be brought back.');
     const n = lastNuke;
-    lastNuke = null;
     if (live?.group === n.group) live = null;
+    // One from before that still watches is the next to undo.
+    lastNuke = live?.record ?? null;
     queue.cancel(n.group);
     // The one being typed now may still reach its person.
     queue.settled(() => {
@@ -197,18 +203,21 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
     // Not news, or written before the nuke was confirmed (the site's times are whole seconds).
     if (s.backlog || s.at < live.from || (sent !== undefined && sent < Math.floor(live.from / 1000) * 1000)) return;
     if (protectedLogin(s.login, s.badges) || !live.match.has(s.text)) return;
-    if (live.action === 'delete') {
-      if (s.id) sendNuke(live.group, lastNuke, nukeActions('delete', [], [s.id], 0), 0);
+    // Its own record: another nuke may have been the last one since.
+    const { record, group, seconds } = live;
+    if (record.action === 'delete') {
+      if (s.id) sendNuke(group, record, nukeActions('delete', [], [s.id], 0), 0);
       return;
     }
     if (live.hit.has(s.login)) return;
     live.hit.add(s.login);
-    lastNuke?.logins.push(s.login);
-    sendNuke(live.group, lastNuke, nukeActions(live.action, [s.login], [], live.seconds), live.seconds);
+    record.logins.push(s.login);
+    sendNuke(group, record, nukeActions(record.action, [s.login], [], seconds), seconds);
   }
 
   return {
     onEnter,
+    onSend,
     onProgress,
     judge,
     /** Stops watching, and has nothing running any more. */

@@ -9,7 +9,7 @@ import { SeenLog, nukeMatcher, nukeTargets, parseNuke } from '../src/features/mo
 import { CommandQueue, type Timers } from '../src/features/moderation/queue';
 import { RoleWatch, isProtected, pageRole, roleFromBadges } from '../src/features/moderation/roles';
 import { MODERATION_SECTIONS } from '../src/features/moderation/schema';
-import { boxText, chatSender } from '../src/features/moderation/send';
+import { boxText, chatSender, freeBox } from '../src/features/moderation/send';
 import { BAN_FROM, DEAD_ZONE, sliderPick, sliderSteps } from '../src/features/moderation/slider';
 import type { Feature, FeatureContext, HeardInfo, MessageInfo } from '../src/features/types';
 import { getPath } from '../src/options/schema';
@@ -372,6 +372,7 @@ const raf = async () => {
 };
 
 beforeEach(() => {
+  freeBox(document);
   document.head.innerHTML = '';
   document.body.innerHTML = '';
   delete document.documentElement.dataset.cyextvRole;
@@ -772,6 +773,22 @@ describe('/nuke in the message box', () => {
     type('/nuke undo');
     expect(document.querySelector('#cyextv-mod-toast')!.textContent).toContain('No nuke to undo');
   });
+  it('is caught by the send button too, which still sends other words', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('a', 'spam', 1));
+    feed(start(settingsWith({ nuke: true })));
+    const clicked = vi.fn();
+    const button = twitch.sendButton(document)!;
+    button.addEventListener('click', clicked);
+    twitch.chatInput(document)!.textContent = '/nuke spam ban';
+    button.click();
+    expect(clicked).not.toHaveBeenCalled();
+    expect(boxText(twitch.chatInput(document)!)).toBe('');
+    expect(document.querySelector('.cyextv-mp')!.textContent).toContain('Ban 1 person');
+    twitch.chatInput(document)!.textContent = 'hello';
+    button.click();
+    expect(clicked).toHaveBeenCalledOnce();
+  });
   it('says so when nobody matched, and leaves other commands to the site', () => {
     document.documentElement.dataset.cyextvRole = 'mod';
     document.body.innerHTML = PAGE(line('a', 'hello', 1));
@@ -1103,6 +1120,44 @@ describe('messages known by their ID (Kick makes its rows anew again and again)'
     hear(f, 'c', 'spam', 5, { badges: ['moderator'] });
     expect(sent).toEqual(['/ban a nuked', '/ban b nuked']);
   });
+  it('undo takes back the last nuke’s people only, then those of one that still watches', () => {
+    const f = open();
+    hear(f, 'a', 'other', 1);
+    enter('/nuke spam ban 30s+60s');
+    press('Start');
+    enter('/nuke other timeout 1m 30s');
+    press('Time out 1');
+    now += 1000;
+    hear(f, 'b', 'spam', 2);
+    expect(sent).toEqual(['/timeout a 60 nuked', '/ban b nuked']);
+    enter('/nuke undo');
+    expect(sent.slice(2)).toEqual(['/untimeout a']);
+    enter('/nuke undo');
+    expect(sent.slice(3)).toEqual(['/unban b']);
+    now += 1000;
+    hear(f, 'c', 'spam', 3);
+    expect(sent).toHaveLength(4);
+  });
+  it('your own message says you are a mod, also when it isn’t drawn', () => {
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    const f = start(settingsWith({ buttons: ['ban'] }));
+    feed(f);
+    hear(f, 'boss', 'x', 2, { badges: ['moderator'] });
+    expect(document.querySelector('[data-cyextv-mod-act]')).toBeNull();
+    hear(f, 'me', 'mine', 3, { badges: ['moderator'] });
+    expect(document.querySelector('[data-cyextv-mod-act="ban"]')).not.toBeNull();
+  });
+  it('the note stays on an old line drawn anew that the log has forgotten', () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE('');
+    const f = start(settingsWith({ buttons: ['ban'] }), { ...twitch, sent: (m) => ({ id: m.getAttribute('data-cyextv-msgid')!, at: 0 }) });
+    const old = draw(f, 'nora', 'old', 1);
+    now += 6 * 60_000;
+    draw(f, 'nora', 'new', 2).querySelector<HTMLElement>('[data-cyextv-mod-act="ban"]')!.click();
+    expect(old.querySelector('.cyextv-mod-note')!.textContent).toBe('(banned)');
+    old.remove();
+    expect(draw(f, 'nora', 'old', 1, { at: 0 }).querySelector('.cyextv-mod-note')?.textContent).toBe('(banned)');
+  });
   it('rows made anew don’t push real messages out of the log', () => {
     const log = new SeenLog();
     log.add({ login: 'a', text: 'x', at: T, id: 'a', badges: [] });
@@ -1317,6 +1372,61 @@ describe('the box between two commands', () => {
     expect(went).toEqual(six);
     expect(done).toEqual(six.map(() => true));
     expect(boxText(box)).toBe('hello');
+  });
+  it('a command from elsewhere (a click on a name) waits for the one in the box, and the draft comes back', () => {
+    run([six[0]!], taken);
+    const done = vi.fn();
+    vi.advanceTimersByTime(10);
+    chatSender(document, twitch)('/timeout nora 60', done);
+    expect(boxText(box)).toBe('/ban anna');
+    vi.advanceTimersByTime(1000);
+    expect(went).toEqual(['/ban anna', '/timeout nora 60']);
+    expect(done.mock.calls).toEqual([[true]]);
+    expect(boxText(box)).toBe('hello');
+  });
+  it('one that waits too long, or for another chat, isn’t sent', () => {
+    history.replaceState(null, '', '/chan');
+    try {
+      run([], () => {});
+      const send = chatSender(document, twitch);
+      const done = [1, 2, 3, 4].map(() => vi.fn());
+      done.forEach((d, i) => send(`/ban p${i}`, d));
+      vi.advanceTimersByTime(5000);
+      // Each takes over 2 s to fail here: the last one's turn never came.
+      expect(done.map((d) => d.mock.calls)).toEqual([[[false]], [[false]], [], [[false]]]);
+      vi.advanceTimersByTime(5000);
+      expect(boxText(box)).toBe('hello');
+      run([], taken);
+      send('/ban one');
+      const late = vi.fn();
+      send('/ban two', late);
+      vi.advanceTimersByTime(30);
+      history.replaceState(null, '', '/other');
+      vi.advanceTimersByTime(1000);
+      expect(went).toEqual(['/ban one']);
+      expect(late.mock.calls).toEqual([[false]]);
+    } finally {
+      history.replaceState(null, '', '/');
+    }
+  });
+  it.each([['taken', true], ['refused', false]] as const)('a command %s after a change of channel leaves the draft behind', (_, ok) => {
+    history.replaceState(null, '', '/chan');
+    try {
+      run([six[0]!], ok ? taken : () => {});
+      vi.advanceTimersByTime(40);
+      history.replaceState(null, '', '/other');
+      vi.advanceTimersByTime(5000);
+      expect(boxText(box)).toBe('');
+      // Another page of the same channel is still its chat.
+      history.replaceState(null, '', '/chan');
+      run([six[1]!], ok ? taken : () => {});
+      vi.advanceTimersByTime(40);
+      history.replaceState(null, '', '/chan/videos');
+      vi.advanceTimersByTime(5000);
+      expect(boxText(box)).toBe('hello');
+    } finally {
+      history.replaceState(null, '', '/');
+    }
   });
   it('a site that ignores Enter took nothing: each one failed, and the first draft is back', () => {
     const done = run(six, () => {});

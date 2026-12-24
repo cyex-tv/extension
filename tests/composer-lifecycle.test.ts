@@ -6,7 +6,7 @@ import { makeLists } from '../src/features/composer/lists';
 import { composerSend } from '../src/features/composer/send';
 import { emoteSuggest } from '../src/features/composer/suggest';
 import { tabComplete } from '../src/features/composer/tab';
-import { chatSender } from '../src/features/moderation/send';
+import { chatSender, freeBox } from '../src/features/moderation/send';
 import { moderation } from '../src/features/moderation/index';
 import type { Feature } from '../src/features/types';
 import { DEFAULT_ORDER } from '../src/providers';
@@ -43,6 +43,7 @@ afterEach(() => {
   feature?.stop?.();
   feature = undefined;
   login = 'chan';
+  freeBox(document);
   delete document.documentElement.dataset.cyextvRole;
   vi.useRealTimers();
   document.body.replaceChildren();
@@ -155,7 +156,56 @@ it('lets an IME confirm a composition without picking an emote', () => {
 
 it('does not replace unrelated words after the caret moves', () => {
   show();
-  box.setSelectionRange(4, 4);
+  box.setSelectionRange(5, 5);
   key('Tab');
   expect(box.value).toBe('hello :ke');
+});
+
+it('a command in the box is never kept as the draft, by the save each second or on a change of channel', () => {
+  const kept = new Map<string, string>();
+  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } as unknown as Storage;
+  const navigation = new EventTarget();
+  vi.stubGlobal('navigation', navigation);
+  history.replaceState(null, '', '/chan');
+  try {
+    kept.set('cyextv-draft:other', 'theirs');
+    box.value = 'half a thought';
+    start(chatBox({ storage }));
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter') box.value = ''; });
+    vi.advanceTimersByTime(990);
+    chatSender(document, twitch)('/ban nora');
+    vi.advanceTimersByTime(20);
+    expect(box.value).toBe('/ban nora');
+    expect(kept.get('cyextv-draft:chan')).toBe('half a thought');
+    vi.advanceTimersByTime(960);
+    expect(box.value).toBe('half a thought');
+    chatSender(document, twitch)('/ban nora');
+    login = 'other';
+    history.replaceState(null, '', '/other');
+    navigation.dispatchEvent(new Event('currententrychange'));
+    vi.advanceTimersByTime(2000);
+    expect(kept.get('cyextv-draft:chan')).toBe('half a thought');
+    expect(box.value).toBe('theirs');
+  } finally {
+    vi.unstubAllGlobals();
+    history.replaceState(null, '', '/');
+  }
+});
+
+it('Tab knows a mod’s commands from your own message that isn’t drawn', () => {
+  const f = tabComplete();
+  start(f);
+  const mine = { ...DEFAULTS, chat: { ...DEFAULTS.chat, myNames: ['me'] } };
+  f.stop!();
+  f.start!({ doc: document, site: twitch, settings: mine, index: new EmoteIndex(DEFAULT_ORDER), now: Date.now, channel: () => ({ platform: 'twitch', login, id: '1' }), others: () => [], local: null });
+  const tab = () => {
+    box.value = '/unba';
+    box.setSelectionRange(5, 5);
+    box.focus();
+    key('Tab');
+    return box.value;
+  };
+  expect(tab()).toBe('/unba');
+  f.heard!({ sender: null, login: 'me', text: 'hi', at: 1, id: 'a', sent: 1, badges: ['moderator'], replyTo: null, name: 'me', color: '' });
+  expect(tab()).toBe('/unban ');
 });

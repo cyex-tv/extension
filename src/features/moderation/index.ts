@@ -6,7 +6,7 @@
 import type { ModSettings, Settings } from '../../settings';
 import { loginFromPath } from '../../sites/index';
 import { closeToast, siteToast } from '../../ui/site-toast';
-import { ById } from '../by-id';
+import { ById, idOf as sentId } from '../by-id';
 import { ownNames } from '../highlights/match';
 import type { Feature, FeatureContext, HeardInfo, MessageInfo } from '../types';
 import { count } from '../people/card-data';
@@ -21,7 +21,7 @@ import { nukes } from './nukes';
 import { type Panels, floatingPanels } from './panels';
 import { CommandQueue } from './queue';
 import { RoleWatch, type Role, isProtected } from './roles';
-import { chatSender, sayNotSent } from './send';
+import { chatSender, sayNotSent, sendClicked } from './send';
 import { modCss } from './style';
 
 export { keepOnClear } from './keep';
@@ -195,7 +195,13 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       notes.set(id, text);
     }
     const list = ctx.site.chatList(ctx.doc);
-    if (list) for (const msg of ctx.site.messages(list)) if (ctx.site.login(msg) === login) placeNote(msg, text);
+    if (!list) return;
+    for (const msg of ctx.site.messages(list)) {
+      if (ctx.site.login(msg) !== login) continue;
+      placeNote(msg, text);
+      // Longer ago than the log goes back: Kick makes this line anew too.
+      notes.set(sentId(ctx.site, msg), text);
+    }
   }
 
   const idOf = (msg: Element, info: MessageInfo) => info.id ?? ctx!.site.messageId(msg);
@@ -250,6 +256,8 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     if (!ctx) return;
     const t = e.target instanceof Element ? e.target : null;
     if (t && !panels.current()?.contains(t) && !modes.owns(t)) panels.dismiss();
+    const box = e.defaultPrevented ? null : sendClicked(e, ctx.doc, ctx.site);
+    if (box) nuke.onSend(e, box);
     if (on) buttons.click(e, t);
   };
 
@@ -343,6 +351,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       if (!ctx) return;
       refreshChannel();
       saw(info, info.id, info.badges);
+      if (info.login && own.has(info.login) && roles.sawOwnLine(info.badges)) updateActive();
     },
     stop() {
       if (!ctx) return;

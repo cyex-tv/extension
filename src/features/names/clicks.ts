@@ -223,6 +223,12 @@ export function nameClicks(): Feature {
       roles.setChannel(ctx.channel()?.login ?? null);
       if (info.login && mine.has(info.login)) roles.sawOwnLine(ctx.site.badges(message));
     },
+    // Your last message may not be drawn (Kick draws only the rows near the view).
+    heard(info) {
+      if (!ctx || !roles) return;
+      roles.setChannel(ctx.channel()?.login ?? null);
+      if (info.login && mine.has(info.login)) roles.sawOwnLine(info.badges);
+    },
     stop() {
       ctx?.doc.removeEventListener('click', onClick, true);
       ctx?.doc.removeEventListener('auxclick', onClick, true);

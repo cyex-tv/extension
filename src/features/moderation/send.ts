@@ -4,7 +4,7 @@
 // key press on the box; when the editor doesn't take the Enter (nothing called preventDefault),
 // the site's send button is clicked instead.
 import { askInsert } from '../composer/insert-event';
-import type { Site } from '../../sites/index';
+import { type Site, loginFromPath } from '../../sites/index';
 import { siteToast } from '../../ui/site-toast';
 
 const isField = (el: HTMLElement): el is HTMLTextAreaElement | HTMLInputElement => el.tagName === 'TEXTAREA' || el.tagName === 'INPUT';
@@ -168,22 +168,60 @@ const FIRST_LOOK_MS = 120;
 const LOOK_MS = 200;
 const LOOKS = 11;
 
+/** The box holds one command at a time: how long the next one leaves it alone after that, and how long it waits at most. */
+const REST_MS = 100;
+const TURN_MS = 5000;
+/** Documents with a command in the box, and the commands waiting for it (the queue's, a click on a name). */
+const turns = new WeakMap<Document, (() => void)[]>();
+
+/** Whether a command of ours is in the box, or has just left it: what it holds isn't the viewer's draft. */
+export const commandInBox = (doc: Document): boolean => turns.has(doc);
+
+/** Nothing is in the box any more: for tests, which put a new page in the same document and stop its timers. */
+export const freeBox = (doc: Document): void => void turns.delete(doc);
+
+/** Runs `go` once the box is free; `late` instead when that takes too long. Each `go` ends with `endTurn`. */
+function takeTurn(doc: Document, later: Later, go: () => void, late: () => void): void {
+  const waiting = turns.get(doc);
+  if (!waiting) {
+    turns.set(doc, []);
+    return go();
+  }
+  waiting.push(go);
+  later(() => {
+    const at = waiting.indexOf(go);
+    if (at < 0) return;
+    waiting.splice(at, 1);
+    late();
+  }, TURN_MS);
+}
+
+function endTurn(doc: Document): void {
+  const next = turns.get(doc)?.shift();
+  if (next) next();
+  else turns.delete(doc);
+}
+
+/** The chat an address is for: a channel's other pages keep it. */
+const chatAt = (doc: Document): string => {
+  const path = doc.location?.pathname ?? '';
+  return loginFromPath(path) ?? path;
+};
+
 /**
  * A sender for the queue: puts `text` in the box, sends it on the next frame (the editors update
  * their state from the input first), and once the site has taken it puts the viewer's draft back,
  * with whatever they typed in the meantime. When they typed into it, or left the chat, nothing is
- * sent. `done` comes last, when the box is theirs again: the next command can't meet this one there.
+ * sent. `done` comes last, when the box is theirs again: the next command can't meet this one there,
+ * and one from another sender waits for its turn.
  */
 export function chatSender(doc: Document, site: Site, later: Later = (fn, ms) => void setTimeout(fn, ms), active?: () => boolean): Sender {
-  return (text, done, entered) => {
-    const box = site.chatInput(doc);
-    if (!box) return false;
+  const type = (box: HTMLElement, chat: string, text: string, done?: (ok: boolean) => void, entered?: () => void) => {
     const draft = boxText(box);
-    const path = doc.location?.pathname;
     /** The box now; none in another chat, unless it is still the same one. */
     const boxNow = () => {
       const at = site.chatInput(doc);
-      return at && (at === box || doc.location?.pathname === path) ? at : null;
+      return at && (at === box || chatAt(doc) === chat) ? at : null;
     };
     const settle = (went: boolean) => {
       const at = boxNow();
@@ -191,10 +229,13 @@ export function chatSender(doc: Document, site: Site, later: Later = (fn, ms) =>
         const now = boxText(at);
         // The site emptied the box when it took ours: all that is in it is theirs.
         const typed = went ? now : typedOver(now, text, draft);
-        const back = (draft + typed).trim() ? draft + typed : '';
+        // The draft was for the chat it was written in.
+        const all = chatAt(doc) === chat ? draft + typed : typed;
+        const back = all.trim() ? all : '';
         // Not over the words of another box.
         if (back !== now && !(at !== box && now && typed === now)) setBox(doc, at, back);
       }
+      later(() => endTurn(doc), REST_MS);
       done?.(went);
     };
     let looks = 0;
@@ -210,6 +251,17 @@ export function chatSender(doc: Document, site: Site, later: Later = (fn, ms) =>
       entered?.();
       later(look, FIRST_LOOK_MS);
     });
+  };
+  return (text, done, entered) => {
+    if (!site.chatInput(doc)) return false;
+    const chat = chatAt(doc);
+    takeTurn(doc, later, () => {
+      const box = site.chatInput(doc);
+      // It had to wait, and this is another chat now, or nobody wants it any more.
+      if (box && chatAt(doc) === chat && active?.() !== false) return type(box, chat, text, done, entered);
+      endTurn(doc);
+      done?.(false);
+    }, () => done?.(false));
     return true;
   };
 }

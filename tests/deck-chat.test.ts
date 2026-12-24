@@ -203,6 +203,37 @@ describe('pause chat', () => {
     f.stop!();
   });
 
+  /** The site puts a new list in the old one's place. */
+  const replaceList = () => {
+    const next = box.cloneNode(true) as HTMLElement;
+    next.querySelector('.cyextv-paused')?.remove();
+    for (const [k, v] of [['scrollHeight', 1000], ['clientHeight', 500]] as const) Object.defineProperty(next, k, { configurable: true, get: () => v });
+    let at = 500;
+    Object.defineProperty(next, 'scrollTop', { configurable: true, get: () => at, set: (v: number) => void (at = Math.min(500, Math.max(0, v))) });
+    box.replaceWith(next);
+    return next;
+  };
+  it.each(['the pointer moves', 'a message comes'])('holds the new list when the site replaces it during a pause (%s)', (how) => {
+    const f = chatPause();
+    f.start!(fctx());
+    over(chatList().firstElementChild!);
+    say(f, 'two');
+    const next = replaceList();
+    // What a new list comes with isn't news: nothing is held yet.
+    say(f, 'backlog', 'nora', { at: 0 });
+    expect(document.querySelector('.cyextv-paused')).toBeNull();
+    if (how === 'a message comes') say(f, 'three');
+    else over(chatList().firstElementChild!);
+    expect(document.querySelector('.cyextv-paused')!.previousElementSibling).toBe(chatList());
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe(how === 'a message comes' ? '1 new message' : 'Chat paused');
+    next.scrollTop = 400;
+    next.dispatchEvent(new Event('scroll'));
+    expect(next.scrollTop).toBe(500);
+    leave();
+    expect(document.querySelector('.cyextv-paused')).toBeNull();
+    f.stop!();
+  });
+
   /** Twitch's list: keeps `max` lines, scrolls to the newest unless paused, pauses on a wheel turn off the bottom. */
   const fakeTwitch = (f: Feature, max: number, canPause = true) => {
     const list = chatList() as HTMLElement;
