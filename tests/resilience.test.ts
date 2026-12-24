@@ -460,7 +460,7 @@ describe('settings', () => {
     const d: Data = {};
     expect(await said(area(d))).toContain('Imported.');
     expect(d).toMatchObject({ quickReplies: ['hi'], userNotes: { 'twitch:nora': { nick: 'N', note: '' } } });
-    expect(await said(area({}, full))).toContain('not all notes and lists could be saved');
+    expect(await said(area({}, full))).toContain('some notes or lists couldn’t be saved');
   });
 });
 

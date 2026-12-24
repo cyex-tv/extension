@@ -662,27 +662,27 @@ export class Menu {
       channel.append(
         toggle(`On in ${login}’s chat`, !s.disabledChannels.includes(here), (on) => {
           const next = setChannel(this.settings, here, on);
-          if (next === this.settings) return void (this.toast(`The extension is already off in ${MAX_CHANNELS} channels. Switch one back on first.`), this.render());
+          if (next === this.settings) return void (this.toast(`cyex.tv is already off in ${MAX_CHANNELS} channels. Turn one back on first.`), this.render());
           void ctx.update(next);
         }, platform === 'kick' ? 'Kick' : 'Twitch'),
       );
-    } else channel.append(el('p', { className: 'hint pad' }, 'Open this menu on a Twitch or Kick channel to switch it on or off there.'));
+    } else channel.append(el('p', { className: 'hint pad' }, 'Open this on a Twitch or Kick channel to turn cyex.tv on or off there.'));
 
     const ext = (href: string, text: string) => el('a', { className: 'btn', href, target: '_blank', rel: 'noreferrer' }, text);
     const backup = button('Open backup', 'btn', () => this.go({ view: 'category', id: 'extension', page: 'backup' }));
     const links = el(
       'div',
       { className: 'panel' },
-      field('cyex.tv', 'The website: emotes, badges and your account.', ext(WEBSITE, 'Open cyex.tv')),
-      field('Emote browser', 'Find emotes and add them to a channel.', ext(EMOTE_BROWSER, 'Browse emotes')),
-      field('Settings backup', 'Export your settings to a file, or import one.', backup),
+      field('cyex.tv', 'Emotes, badges and your account.', ext(WEBSITE, 'Open cyex.tv')),
+      field('Emote browser', 'Find emotes for your channel.', ext(EMOTE_BROWSER, 'Browse emotes')),
+      field('Settings backup', 'Save your settings to a file, or load one.', backup),
     );
     const about = el(
       'div',
       { className: 'panel' },
-      field('Help', 'Answers about cyex.tv.', ext(HELP, 'Open help')),
-      field('Privacy', 'What cyex.tv does with data.', ext(PRIVACY, 'Read policy')),
-      field('Source code', 'Free and open source (AGPL-3.0).', ext(SOURCE, 'Open GitHub')),
+      field('Help', 'Common questions, answered.', ext(HELP, 'Open help')),
+      field('Privacy', 'What happens with your data.', ext(PRIVACY, 'Read policy')),
+      field('Source code', 'Free and open source.', ext(SOURCE, 'Open GitHub')),
       field('Report a problem', 'Bugs and ideas, on GitHub.', ext(ISSUES, 'Open issues')),
     );
 
@@ -702,7 +702,7 @@ export class Menu {
       field('Other extensions', compatSummary(this.env.others ? this.env.others() : null, s), button('Compatibility', 'btn', () => this.go({ view: 'category', id: 'extension', page: 'compat' }))),
     );
 
-    const setup = el('div', { className: 'panel' }, field('Your roles', 'The short steps from the first install: your roles and the switches that matter most for them.', pageLink(ctx, 'onboarding.html', 'Run setup again')));
+    const setup = el('div', { className: 'panel' }, field('Setup', 'Go through the first steps again.', pageLink(ctx, 'onboarding.html', 'Run setup again')));
 
     const part = (title: string, hint: string | null, ...body: HTMLElement[]) => {
       const sec = el('section', { className: 'section' }, el('div', { className: 'section-head' }, el('h2', { className: 'label' }, title)));
@@ -712,7 +712,7 @@ export class Menu {
     };
     const parts = [
       part('This channel', null, channel),
-      part('Emote providers', 'Order and badges are under Emotes and badges.', providers(ctx, false)),
+      part('Emote providers', 'For their order and badges, see Emotes and badges.', providers(ctx, false)),
       part('Compatibility', null, compat),
       part('Links', null, links),
       part('Help and about', null, about),
@@ -723,7 +723,7 @@ export class Menu {
     return [
       this.viewHead('Home', `Version ${this.env.version}`),
       el('section', { className: 'sub-page home' }, ...parts),
-      el('p', { className: 'fine' }, 'Saved as you change them, in your browser, and synced by it if you have sync on. Not affiliated with Twitch, Kick, 7TV, BetterTTV or FrankerFaceZ.'),
+      el('p', { className: 'fine' }, 'Changes save by themselves, in your browser and its sync. Not affiliated with Twitch, Kick, 7TV, BetterTTV or FrankerFaceZ.'),
     ];
   }
 

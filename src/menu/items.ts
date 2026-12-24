@@ -68,9 +68,9 @@ const editEntry = <T>(ctx: ItemCtx, key: string, from: T[], i: number, change: (
 /** Waits for a save on this device (notes, hidden emotes, the lists); says so when it failed. */
 const saved = (ctx: ItemCtx, saving: Promise<unknown>) => orSay(saving, (text) => ctx.toast(text));
 
-export const PERMISSION_ELSEWHERE = 'Confirm access here to turn this on.';
+export const PERMISSION_ELSEWHERE = 'Allow access here to turn this on.';
 export const PERMISSION_ON_PAGE = 'Your browser only asks for this on the settings page.';
-export const PERMISSION_DENIED = 'The browser didn’t allow it, so nothing changed.';
+export const PERMISSION_DENIED = 'Not allowed, so nothing changed.';
 
 /**
  * A switch or choice whose change can need an optional permission (src/permissions.ts). On the
@@ -467,7 +467,7 @@ function notesItem(ctx: ItemCtx): HTMLElement {
     nick.maxLength = NICK_MAX;
     const note = textInput(entry.note, 'Note', (v) => void saved(ctx, notes.set(platform, login, { ...now(), note: v })), `Note for ${name}`);
     note.maxLength = NOTE_MAX;
-    const color = ruleControl({ key: 'color', label: `Name color for ${name}`, kind: 'color', hint: 'Your color for their name. Empty: theirs.' }, { color: entry.color ?? '' }, (v) => void saved(ctx, notes.set(platform, login, { ...now(), color: String(v) })));
+    const color = ruleControl({ key: 'color', label: `Name color for ${name}`, kind: 'color', hint: 'Clear it to use theirs.' }, { color: entry.color ?? '' }, (v) => void saved(ctx, notes.set(platform, login, { ...now(), color: String(v) })));
     row.append(
       el('span', { className: 'login' }, login, el('span', { className: 'hint' }, PLATFORM_NAME[platform])),
       nick,
@@ -504,14 +504,14 @@ function hiddenEmotesItem(ctx: ItemCtx): HTMLElement {
     panel.append(
       button('Show all', 'wide', () => {
         const before = hidden.list();
-        void saved(ctx, hidden.set([])).then((ok) => ok && ctx.toast('Every emote is shown again.', () => void saved(ctx, hidden.set(before))));
+        void saved(ctx, hidden.set([])).then((ok) => ok && ctx.toast('All emotes are back.', () => void saved(ctx, hidden.set(before))));
       }),
     );
   }
   return panel;
 }
 
-const COMMAND_NAMES = 'Command names are letters, digits, _ and -, up to 25, and each once.';
+const COMMAND_NAMES = 'Use letters, digits, _ and -, up to 25, and each name once.';
 
 /** A new command being saved: drawn again in its fields when that fails. */
 let newCommand: { name: string; body: string } | null = null;
@@ -543,7 +543,7 @@ function localListItem(ctx: ItemCtx, item: Extract<Item, { kind: 'localList' }>)
         const next = all.map((x, at) => (at === i ? { ...x, ...change } : x));
         if (readCommands(next).length === all.length) return void saved(ctx, lists.commands.edit(all, i, (x) => ({ ...x, ...change })));
         field.value = field.dataset.base!;
-        ctx.toast(change.body === undefined ? COMMAND_NAMES : 'A command needs something to send. Use × to remove it.');
+        ctx.toast(change.body === undefined ? COMMAND_NAMES : 'Add something to send, or use × to remove it.');
       };
       const name = textInput(`/${c.name}`, '/name', (v) => save(name, { name: v }), `Name of /${c.name}`);
       const body = textInput(c.body, 'What it sends', (v) => save(body, { body: v }), `What /${c.name} sends`);
@@ -639,7 +639,7 @@ function backupItem(ctx: ItemCtx): HTMLElement {
       if (listsBefore) void saved(ctx, setLists(listsBefore));
       void applyAndGiveBack(ctx, () => before);
     };
-    const done = allSaved ? 'Imported.' : 'Settings imported, but not all notes and lists could be saved on this device.';
+    const done = allSaved ? 'Imported.' : 'Settings imported, but some notes or lists couldn’t be saved.';
     const said = result.regexOff ? `${done} ${regexNotice(result.regexOff)}` : done;
     ctx.toast(said, undo);
     await giveBack(ctx);
@@ -656,7 +656,7 @@ function backupItem(ctx: ItemCtx): HTMLElement {
     pending = result;
     importButton.textContent = 'Click again to replace';
     importArmed = setTimeout(disarm, 8000);
-    ctx.toast(`Ready to import. This replaces ${BACKED_UP} with the file’s. Click the button again to go on.`);
+    ctx.toast(`This replaces ${BACKED_UP}. Click again to import.`);
   });
   const importButton = button('Import', 'btn', () => {
     if (!pending) return picker.click();
@@ -680,15 +680,15 @@ function backupItem(ctx: ItemCtx): HTMLElement {
     resetArmed = null;
     const before = ctx.settings();
     void applyAndGiveBack(ctx, () => DEFAULTS);
-    ctx.toast('Every setting is back to its default.', () => void applyAndGiveBack(ctx, () => before));
+    ctx.toast('Everything is back to default.', () => void applyAndGiveBack(ctx, () => before));
   });
   reset.dataset.wide = 'Click again to reset';
   return el(
     'div',
     { className: 'panel' },
     field('Export', 'Downloads a .json file.', exportButton),
-    field('Import', `Replaces ${BACKED_UP} with the file’s.`, el('span', {}, importButton, picker)),
-    field('Reset everything', 'Every setting back to its default. Nicknames, notes and your lists stay.', reset),
+    field('Import', `Replaces ${BACKED_UP}.`, el('span', {}, importButton, picker)),
+    field('Reset everything', 'Back to the defaults. Nicknames, notes and lists stay.', reset),
   );
 }
 

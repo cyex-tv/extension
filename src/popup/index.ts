@@ -28,7 +28,7 @@ const SHOWN_MENTIONS = 5;
 async function update(next: Settings) {
   if (next === settings) {
     // A change that was refused (the list of switched-off channels is full).
-    if (settings.disabledChannels.length >= MAX_CHANNELS) toast(`The extension is already off in ${MAX_CHANNELS} channels. Switch one back on first.`);
+    if (settings.disabledChannels.length >= MAX_CHANNELS) toast(`cyex.tv is already off in ${MAX_CHANNELS} channels. Turn one back on first.`);
     return render();
   }
   // Shown at once; saved onto what is stored now. Refused: the popup shows what is stored and says why.
@@ -44,7 +44,7 @@ function render() {
       toggle(`On in ${login}’s chat`, !settings.disabledChannels.includes(here), (on) => update(setChannel(settings, here!, on)), platform === 'kick' ? 'Kick' : 'Twitch'),
     );
   } else {
-    channel.append(el('p', { className: 'hint pad' }, 'Open a Twitch or Kick channel to switch it on or off there.'));
+    channel.append(el('p', { className: 'hint pad' }, 'Open a Twitch or Kick channel to turn cyex.tv on or off there.'));
   }
 
   if (blocked) channel.prepend(...accessRow(blocked));
@@ -86,7 +86,7 @@ function render() {
 
   const more = $('#more');
   more.replaceChildren(
-    toggle('Tooltips', settings.tooltips, (on) => update({ ...settings, tooltips: on }), 'Name, provider and author on hover.'),
+    toggle('Tooltips', settings.tooltips, (on) => update({ ...settings, tooltips: on }), 'Name, provider and author when you point at an emote.'),
     toggle(RUN_ALONGSIDE, settings.overrideOthers, (on) => update({ ...settings, overrideOthers: on }), RUN_ALONGSIDE_HINT),
   );
   const all = el('button', { type: 'button', className: 'wide' }, 'Open settings');
@@ -112,7 +112,7 @@ function accessRow(site: NonNullable<typeof blocked>): HTMLElement[] {
     void ext().permissions?.request({ origins: [site.origin] }).then((ok) => {
       site.allowed = ok;
       render();
-    }, () => toast('The browser didn’t allow it. Allow it in the browser’s extension settings.'));
+    }, () => toast('Not allowed. You can still allow it in your browser’s extension settings.'));
   });
   return [note, allow];
 }

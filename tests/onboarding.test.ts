@@ -24,7 +24,6 @@ import {
   next,
   readProgress,
   review,
-  roleProgress,
   setValue,
   shouldShow,
   skip,
@@ -152,12 +151,9 @@ describe('steps', () => {
     expect(steps(s)).toEqual(['welcome', 'roles', 'viewer', 'mod', 'review', 'done']);
     s = next(s);
     expect(s.step).toBe('viewer');
-    expect(roleProgress(s)).toEqual({ at: 1, of: 2 });
     s = next(s);
-    expect(roleProgress(s)).toEqual({ at: 2, of: 2 });
     expect(next(s).step).toBe('review');
     expect(back(back(back(s))).step).toBe('welcome');
-    expect(roleProgress(initial())).toBeNull();
   });
 
   it('needs at least one role to continue', () => {
@@ -440,13 +436,13 @@ describe('the page', () => {
   });
 
   it('says on welcome what is sent where, with the privacy policy', () => {
-    expect(document.querySelector('#step')!.textContent).toContain('No cookies, no chat text.');
+    expect(document.querySelector('#step')!.textContent).toContain('No cookies or chat messages are sent.');
     expect(document.querySelector('#step a[href="https://cyex.tv/privacy"]')).not.toBeNull();
   });
 
   it('offers recent history on the last step and asks from the click', async () => {
     await press('Skip, use defaults');
-    expect(document.body.textContent).toContain('Reload any Twitch or Kick tab that was already open.');
+    expect(document.body.textContent).toContain('Reload any Twitch or Kick tabs you have open.');
     expect(document.body.textContent).toContain('recent-messages.zneix.eu');
     expect(access.request).not.toHaveBeenCalled();
     allow().click();
@@ -465,7 +461,7 @@ describe('the page', () => {
     allow().click();
     await flush();
     expect(allow().textContent).toBe('Allow');
-    expect(document.querySelector('#toast')!.textContent).toContain('didn’t allow');
+    expect(document.querySelector('#toast')!.textContent).toContain('Not allowed');
     expect(writes).toBe(0);
   });
 
@@ -497,7 +493,6 @@ describe('the page', () => {
     tick('Moderator');
     await press('Continue');
     expect(title()).toBe('Viewer and chatter');
-    expect(document.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('1');
     // Timestamps off by hand.
     const ts = [...document.querySelectorAll<HTMLLabelElement>('.row')].find((r) => r.textContent!.startsWith('Show timestamps'))!.querySelector('input')!;
     expect(ts.checked).toBe(true);
@@ -509,10 +504,9 @@ describe('the page', () => {
     await press('Continue');
     expect(title()).toBe('Moderator');
     expect([...document.querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['1m', '10m', '1h', '1d']);
-    expect(document.querySelector('.warn')!.textContent).toMatch(/Powerful/);
+    expect(document.querySelector('.warn')!.textContent).toMatch(/Careful/);
     await press('Continue');
-    expect(title()).toBe('Check what changes');
-    expect(document.body.textContent).toContain('Change later in the cyex.tv menu: the button in the top bar.');
+    expect(title()).toBe('What will change');
     const rows = () => [...document.querySelectorAll('.row')].map((r) => r.textContent);
     // On by default now (cyex deck's), so switching it off by hand is a change to list.
     expect(rows()).toContain('Show timestampsOff');
@@ -535,11 +529,21 @@ describe('the page', () => {
     expect(saved.mod.flags.returning).toBe(true);
     expect(readProgress(data.local[ONBOARDING_KEY])?.version).toBe(ONBOARDING_VERSION);
     expect(document.querySelector('a[href="https://cyex.tv"]')).not.toBeNull();
-    expect(document.querySelector('a[href="https://www.twitch.tv"]')).not.toBeNull();
+    expect(document.querySelector('a[href="https://www.twitch.tv"] svg')).not.toBeNull();
+    expect(document.querySelector('a[href="https://kick.com"] svg')).not.toBeNull();
     expect(document.querySelector('a[href*="options.html"]')).toBeNull();
     expect([...document.querySelectorAll('button')].some(b => b.textContent === 'Open settings')).toBe(true);
-    await press('Done');
+    await press('Close this tab');
     expect(removeTab).toHaveBeenCalledWith(7);
+  });
+
+  it('keeps the setup page in place when settings open over it', () => {
+    const fs = (globalThis as unknown as { process: { getBuiltinModule(id: 'node:fs'): { readFileSync(path: string, encoding: 'utf8'): string } } }).process.getBuiltinModule('node:fs');
+    const popupCss = fs.readFileSync('src/popup/popup.css', 'utf8');
+    // The toolbar popup grows for the menu; the setup page carries `welcome` and must not.
+    expect(popupCss).toContain('body:not(.welcome):has(> #cyextv-menu)');
+    expect(popupCss).not.toMatch(/^body:has\(> #cyextv-menu\)/m);
+    expect(fs.readFileSync('src/onboarding/onboarding.html', 'utf8')).toContain('<body class="welcome">');
   });
 
   it('Back returns through the steps without saving', async () => {
@@ -561,7 +565,7 @@ describe('the page', () => {
     await press('Continue');
     refuse = true;
     await press('Finish');
-    expect(title()).toBe('Check what changes');
+    expect(title()).toBe('What will change');
     expect(document.querySelector('#toast')!.textContent).toMatch(/weren’t saved\. Too big to sync/);
     expect(data.local[ONBOARDING_KEY]).toBeUndefined();
   });

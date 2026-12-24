@@ -56,5 +56,5 @@ it('takes on corners picked somewhere else while it is open', async () => {
 
 it('says so at the setting', () => {
   const item = CATEGORIES.flatMap((c) => c.pages).flatMap((p) => p.sections).flatMap((s) => s.items).find((i) => 'key' in i && i.key === 'theme') as { hint: string };
-  expect(item.hint).toContain('System follows the site on Twitch and Kick');
+  expect(item.hint).toContain('System follows Twitch or Kick');
 });

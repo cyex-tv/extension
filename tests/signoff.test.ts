@@ -59,7 +59,7 @@ describe('the welcome page patches', () => {
       press('Continue');
       await flush();
     }
-    expect(document.querySelector('h1')!.textContent).toBe('Check what changes');
+    expect(document.querySelector('h1')!.textContent).toBe('What will change');
   }
 
   it('keeps a setting that was synced or changed after the page opened', async () => {

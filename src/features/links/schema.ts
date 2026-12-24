@@ -10,13 +10,13 @@ export const LINKS_SECTION: Section = {
       kind: 'toggle',
       key: 'links.enabled',
       label: 'Link previews',
-      hint: 'Hover a link for its title and picture, with the site it really goes to on top. The link is sent to the preview source below, never opened by the extension.',
+      hint: 'Point at a link to see its title, picture and real address. The link goes to the source below; the extension never opens it.',
     },
     {
       kind: 'choice',
       key: 'links.resolver',
       label: 'Link previews from',
-      hint: 'cyex: embed.cyex.app for well-known sites, Chatterino’s for the rest. Chatterino: Chatterino’s public resolver (braize.pajlada.com) for every link.',
+      hint: 'cyex uses embed.cyex.app for well-known sites and Chatterino for the rest. Chatterino uses braize.pajlada.com for all links.',
       options: [
         ['cyex', 'cyex'],
         ['chatterino', 'Chatterino'],
@@ -26,7 +26,7 @@ export const LINKS_SECTION: Section = {
       kind: 'choice',
       key: 'links.thumbnails',
       label: 'Preview size',
-      hint: 'How big the picture is in a link’s preview. Needs Link previews.',
+      hint: 'Needs Link previews.',
       needs: { key: 'links.enabled' },
       options: [
         ['small', 'Small'],

@@ -461,7 +461,7 @@ describe('the welcome page', () => {
     await flush();
     press('Finish');
     await flush();
-    expect(document.querySelector('h1')!.textContent).toBe('Check what changes');
+    expect(document.querySelector('h1')!.textContent).toBe('What will change');
     expect(document.querySelector('#toast')!.textContent).toMatch(/^Your choices weren’t saved\./);
     expect(local.onboarding).toBeUndefined();
   });

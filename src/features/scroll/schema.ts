@@ -4,22 +4,22 @@ import type { Section } from '../../options/schema';
 export const CHAT_EXTRAS_SECTION: Section = {
   title: 'More in chat',
   items: [
-    { kind: 'toggle', key: 'chat.emoteChanges', label: 'Show emote changes', hint: 'A line when a channel adds, removes or renames a cyex.tv, 7TV, BetterTTV or FrankerFaceZ emote.' },
-    { kind: 'toggle', key: 'chat.plainNames', label: 'Clickable names without @', hint: 'A name typed without @ opens their card, when they chatted here. Dotted underline.' },
+    { kind: 'toggle', key: 'chat.emoteChanges', label: 'Show emote changes', hint: 'Says when a channel adds, removes or renames an emote.' },
+    { kind: 'toggle', key: 'chat.plainNames', label: 'Clickable names without @', hint: 'Click a name in a message to open their card, if they chatted here.' },
   ],
 };
 
 export const SCROLL_SECTION: Section = {
   title: 'Scrolling',
-  hint: 'Twitch has its own pause too (Chat settings). Ours pins the view, so either works.',
+  hint: 'Works next to Twitch’s own pause.',
   items: [
-    { kind: 'toggle', key: 'chat.pauseOnHover', label: 'Pause on hover', hint: 'Chat holds still while the pointer is over it. A pill counts what came in; click it to go back.' },
-    { kind: 'number', key: 'chat.pauseStill', label: 'Pause lasts', hint: 'Once the pointer rests over chat. Moving it pauses again.', min: 0, max: 60, unit: 's', zero: 'Until it leaves' },
+    { kind: 'toggle', key: 'chat.pauseOnHover', label: 'Pause on hover', hint: 'Chat stops while you point at it and counts what’s new. Click the count to go back.' },
+    { kind: 'number', key: 'chat.pauseStill', label: 'Pause lasts', hint: 'Counts from when your pointer stops moving.', min: 0, max: 60, unit: 's', zero: 'Until it leaves' },
     {
       kind: 'choice',
       key: 'chat.pauseKey',
       label: 'Pause while holding',
-      hint: 'A key that holds chat while you press it.',
+      hint: 'Chat stops while you hold this key.',
       options: [
         ['alt', 'Alt'],
         ['ctrl', 'Ctrl'],

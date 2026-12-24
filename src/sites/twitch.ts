@@ -12,6 +12,17 @@ import { allOf, barSlot, childOf, cardLogin, type Channel, CHANNEL_ID, cookie, f
 // CSS only, so a selector that stops matching just stops hiding; it can't break the page. Each
 // needs a check on the live site now and then (docs/test-checklist.md).
 const SIDE = ':is(#side-nav, [data-a-target="side-nav-bar"], [data-a-target="side-nav-bar-collapsed"])';
+/**
+ * Every channel picture in the side bar. Only a plain card names its picture: with guests, a co-stream, a Hype
+ * Train or a promotion Twitch wraps it in nameless boxes, so those go by where they sit, the part of the card
+ * with a picture and no text (which takes its gap along); the last one catches a picture nested deeper.
+ */
+const SIDE_AVATARS = [
+  `${SIDE} .side-nav-card__avatar`,
+  `${SIDE} [class*="side-nav-card__avatar"]`,
+  `${SIDE} :is(.side-nav-card__link, .side-nav-card__collapsed, a.side-nav-card) > div:has(.tw-avatar):not(:has(p))`,
+  `${SIDE} :is(.side-nav-card__link, .side-nav-card__collapsed, .side-nav-card) .tw-avatar`,
+];
 export const TWITCH_HIDE_SELECTORS: Record<TwitchHide, HideSelectors> = {
   sidebar: ['#side-nav', '[data-a-target="side-nav-bar"]', '[data-a-target="side-nav-bar-collapsed"]', '.side-nav'],
   sidebarFollowed: ['.side-nav-section[aria-label*="followed" i]', `${SIDE} [aria-label="Followed Channels"]`, '.side-nav-section:has([data-test-selector="followed-channel"]):not(:has([data-test-selector="recommended-channel"]))', '.side-nav-card:has([data-test-selector="followed-channel"])'],
@@ -66,8 +77,7 @@ export const TWITCH_HIDE_SELECTORS: Record<TwitchHide, HideSelectors> = {
   clipButton: ['[data-a-target="player-clip-button"]', '.player-controls button[aria-label^="Clip" i]'],
   // Page features (phase 5b). Twitch gives few of these a stable target, so most need a live check.
   sidebarViewers: [`${SIDE} [data-a-target="side-nav-live-status"]`, `${SIDE} .side-nav-card__live-status`],
-  // Streaming Together draws two pictures in a wrapper of its own, with no name but the small one's.
-  sidebarAvatars: [`${SIDE} .side-nav-card__avatar`, `${SIDE} [class*="side-nav-card__avatar"]`, `${SIDE} .side-nav-card__link > div:has([class*="primary-with-small-avatar"])`],
+  sidebarAvatars: SIDE_AVATARS,
   subDiscount: ['[data-test-selector*="sub-discount" i]', '[data-test-selector*="gift-discount" i]', '[class*="subDiscount"]', '[class*="sub-discount"]'],
   campaigns: [
     '[data-test-selector*="community-challenge" i]',
@@ -112,7 +122,7 @@ export const TWITCH_PAGE: Record<PagePart, readonly string[]> = {
     '.community-highlight-stack__card:has([data-test-selector*="drop" i]) button[data-a-target*="claim" i]',
   ],
   whispers: [...(TWITCH_HIDE_SELECTORS.whispers ?? []), '[data-a-target="whisper-box-button"]', '[data-a-target="top-nav__whisper-button"]'],
-  avatars: [`${SIDE} .side-nav-card__avatar`, '.viewer-card-header__avatar', '[data-a-target="viewer-card"] .tw-image-avatar'],
+  avatars: [...SIDE_AVATARS, '.viewer-card-header__avatar', '[data-a-target="viewer-card"] .tw-image-avatar'],
   replayList: ['.video-chat__message-list-wrapper', '[data-test-selector="video-chat-message-list-wrapper"]'],
 };
 

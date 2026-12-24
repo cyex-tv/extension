@@ -1,3 +1,4 @@
+import { PLATFORM_ICON } from '../../ui/dom';
 import { slimScroll } from '../../ui/scrollbar';
 import { API_ORIGIN } from '../../env';
 import { cardDrag } from './card-drag';
@@ -232,7 +233,7 @@ const icons = {
   copy: 'M8 8h12v13H8z M4 16H3V3h12v1',
   edit: 'M4 16 16 4l4 4L8 20l-5 1z M14 6l4 4',
   logs: 'M5 3h14v18H5z M9 8h6M9 12h6M9 16h4',
-  twitch: 'M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z',
+  twitch: PLATFORM_ICON.twitch,
   roles: 'M12 2 3 6v6q1 6 9 10 8-4 9-10V6z M8 12l3 3 5-6',
 };
 

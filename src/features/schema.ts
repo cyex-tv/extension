@@ -17,13 +17,13 @@ const CLICKS: [string, string][] = [
 const lines: Section = {
   title: 'Lines',
   items: [
-    { kind: 'toggle', key: 'lines.daySeparators', label: 'Day separators', hint: 'A line with the date when a new day starts.' },
-    { kind: 'toggle', key: 'lines.scrollMarks', label: 'Scroll marks', hint: 'Ticks on the chat’s edge at mentions and highlights. Click one to jump there. Twitch only for now.' },
+    { kind: 'toggle', key: 'lines.daySeparators', label: 'Day separators', hint: 'Shows the date when a new day starts.' },
+    { kind: 'toggle', key: 'lines.scrollMarks', label: 'Scroll marks', hint: 'Marks mentions and highlights along the edge of chat. Click one to jump there. Twitch only.' },
     {
       kind: 'choice',
       key: 'lines.meStyle',
       label: '/me messages',
-      hint: 'Twitch draws them in the chatter’s color.',
+      hint: 'Twitch uses the chatter’s color.',
       options: [
         ['colored', 'Colored'],
         ['italic', 'Italic'],
@@ -35,20 +35,20 @@ const lines: Section = {
       kind: 'choice',
       key: 'lines.mentionStyle',
       label: 'Mentions',
-      hint: 'How @name looks in messages, from the colors of people who chatted here.',
+      hint: 'How @name looks, for people who chatted here.',
       options: [
         ['colored', 'Their color'],
         ['painted', 'Their paint'],
         ['default', 'Like the site'],
       ],
     },
-    { kind: 'toggle', key: 'lines.hideShared', label: 'Hide shared chat', hint: 'Twitch: messages from the other channels when streams share their chat.' },
+    { kind: 'toggle', key: 'lines.hideShared', label: 'Hide shared chat', hint: 'Hides messages from the other channels on a shared chat. Twitch only.' },
   ],
 };
 
 const similar: Section = {
   title: 'Similar messages',
-  hint: 'Messages very like one sent just before. Never highlighted ones, nor yours unless you say so. Ctrl+H hides or shows them in this tab.',
+  hint: 'Messages almost the same as a recent one. Highlights are never touched. Ctrl+H hides or shows them.',
   items: [
     {
       kind: 'choice',
@@ -60,11 +60,11 @@ const similar: Section = {
         ['hide', 'Hide'],
       ],
     },
-    { kind: 'number', key: 'similar.threshold', label: 'How alike', hint: 'In percent of the letters.', min: 50, max: 100, unit: '%' },
+    { kind: 'number', key: 'similar.threshold', label: 'How alike', hint: 'How much of the text has to match.', min: 50, max: 100, unit: '%' },
     { kind: 'number', key: 'similar.maxAge', label: 'Within', min: 1, max: 600, unit: 's' },
-    { kind: 'number', key: 'similar.depth', label: 'Compared with', hint: 'How many of the latest messages.', min: 1, max: 20, unit: 'messages' },
-    { kind: 'toggle', key: 'similar.sameUser', label: 'Same chatter only', hint: 'Only someone repeating themself.' },
-    { kind: 'toggle', key: 'similar.own', label: 'Check your own messages', hint: 'Your lines count too.' },
+    { kind: 'number', key: 'similar.depth', label: 'Compared with', hint: 'How many recent messages to check.', min: 1, max: 20, unit: 'messages' },
+    { kind: 'toggle', key: 'similar.sameUser', label: 'Same chatter only', hint: 'Only when people repeat themselves.' },
+    { kind: 'toggle', key: 'similar.own', label: 'Check your own messages', hint: 'Off leaves your messages alone.' },
   ],
 };
 
@@ -76,7 +76,7 @@ const names: Section[] = [
         kind: 'choice',
         key: 'names.display',
         label: 'Names show as',
-        hint: 'The second name only shows when it differs beyond capitals. Twitch; Kick has no display names.',
+        hint: 'The second name shows only when it’s really different. Twitch only.',
         options: [
           ['both', 'Display (login)'],
           ['display', 'Display name'],
@@ -88,7 +88,7 @@ const names: Section[] = [
   },
   {
     title: 'Clicking a name',
-    hint: 'Usercard is the site’s own. Logs opens the card at their logs.',
+    hint: 'Logs opens the usercard at their messages.',
     items: [
       { kind: 'choice', key: 'names.click.plain', label: 'Click', options: CLICKS },
       { kind: 'choice', key: 'names.click.ctrl', label: 'Ctrl or Cmd click', options: CLICKS },
@@ -100,7 +100,7 @@ const names: Section[] = [
 
 const badges: Section = {
   title: 'Badges',
-  hint: 'Lines from people wearing a badge: moderator, vip, subscriber, founder, broadcaster or any badge’s name.',
+  hint: 'Highlight people by badge: moderator, vip, subscriber, founder, broadcaster or any other.',
   items: [
     {
       kind: 'rules',
@@ -110,7 +110,7 @@ const badges: Section = {
         { key: 'badge', label: 'Badge', kind: 'text', placeholder: 'Badge, like vip' },
         { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays your alert sound.' },
         ...ALERT_FIELDS,
-        { key: 'color', label: 'Color', kind: 'color', hint: 'Tints the message. Empty goes back to amber.', fallback: '#d9822b' },
+        { key: 'color', label: 'Color', kind: 'color', hint: 'Clear it for amber.', fallback: '#d9822b' },
         ...WHEN_FIELDS,
       ],
       blank: { badge: '', color: '', sound: false },
@@ -140,12 +140,12 @@ const composer: Section[] = [
   {
     title: 'Suggestions',
     items: [
-      { kind: 'toggle', key: 'composer.commandCompletion', label: 'Commands after /', hint: 'Tab finishes the site’s commands and yours. Mod commands only where you are a mod.' },
+      { kind: 'toggle', key: 'composer.commandCompletion', label: 'Commands after /', hint: 'Press Tab to finish a command. Mod commands show only where you’re a mod.' },
       {
         kind: 'choice',
         key: 'composer.colon',
         label: 'Emote suggestions',
-        hint: 'A short list while you type. Tab or Enter adds one.',
+        hint: 'A short list while you type. Tab or Enter picks one.',
         options: [
           ['colon', 'After :'],
           ['always', 'Always'],
@@ -167,13 +167,13 @@ const composer: Section[] = [
   {
     title: 'Sending',
     items: [
-      { kind: 'toggle', key: 'composer.ctrlEnter', label: 'Ctrl+Enter keeps the text', hint: 'Sends and leaves the message in the box, to send it again.' },
-      { kind: 'toggle', key: 'composer.commands', label: 'Custom commands', hint: 'Your /name commands are filled in before sending. Set them under Custom commands.' },
+      { kind: 'toggle', key: 'composer.ctrlEnter', label: 'Ctrl+Enter keeps the text', hint: 'Sends the message and leaves it in the box.' },
+      { kind: 'toggle', key: 'composer.commands', label: 'Custom commands', hint: 'Turns your commands into their text when you send. Add them under Custom commands.' },
       {
         kind: 'toggle',
         key: 'composer.bypassDuplicate',
         label: 'Send the same message again',
-        hint: 'Twitch refuses a repeat within 30s. This adds an invisible character so it goes through.',
+        hint: 'Twitch blocks repeats within 30s. This adds an invisible character so yours goes through.',
       },
     ],
   },
@@ -181,39 +181,39 @@ const composer: Section[] = [
 
 const quickReplies: Section = {
   title: 'Quick replies',
-  hint: 'Phrases you type often (a greeting, a link, a rule). Save up to 20 on this device; the button by the message box puts one into the box, and you send it yourself.',
+  hint: 'Save up to 20 phrases on this device. Pick one to put it in the message box, then send it yourself.',
   items: [{ kind: 'toggle', key: 'composer.quickReplies', label: 'Quick replies button' }, { kind: 'localList', list: 'quickReplies' }],
 };
 
 const commands: Section = {
   title: 'Custom commands',
-  hint: 'Type /name and it sends what you set. {user} is you, {channel} the channel, {1} {2} the words after it.',
+  hint: 'Type /name to send your text. {user} is you, {channel} the channel, {1} and {2} the words after it.',
   items: [{ kind: 'localList', list: 'commands' }],
 };
 
 const emoteLooks: Section = {
   title: 'Effects and unlisted',
   items: [
-    { kind: 'toggle', key: 'emoteFx.effects', label: 'Emote effects', hint: 'BetterTTV’s w! h! v! z! before an emote, and FrankerFaceZ’s flip, rotate and grow emotes.' },
-    { kind: 'toggle', key: 'emoteFx.modifiers', label: 'Emote modifiers', hint: 'cyex.tv’s KEKW+w, catJAM+f+rb: flip, stretch, spin and more, when the channel allows them.' },
+    { kind: 'toggle', key: 'emoteFx.effects', label: 'Emote effects', hint: 'w! h! v! z! from BetterTTV, and flip, rotate and grow from FrankerFaceZ.' },
+    { kind: 'toggle', key: 'emoteFx.modifiers', label: 'Emote modifiers', hint: 'Like KEKW+w or catJAM+f+rb on cyex.tv: flip, stretch, spin and more, if the channel allows it.' },
     {
       kind: 'choice',
       key: 'emoteFx.unlisted',
       label: 'Unlisted 7TV emotes',
-      hint: 'Emotes 7TV hasn’t reviewed for its catalog. Blurred ones clear on hover.',
+      hint: 'Emotes 7TV hasn’t reviewed. Point at a blurred one to see it.',
       options: [
         ['blur', 'Blur'],
         ['hide', 'Hide'],
         ['show', 'Show'],
       ],
     },
-    { kind: 'number', key: 'emoteFx.spacing', label: 'Emote spacing', hint: 'Extra space either side. Below 0 brings them closer.', min: -6, max: 10, unit: 'px', zero: 'Like the site' },
+    { kind: 'number', key: 'emoteFx.spacing', label: 'Emote spacing', hint: 'Below 0 moves emotes closer together.', min: -6, max: 10, unit: 'px', zero: 'Like the site' },
   ],
 };
 
 const aliases: Section = {
   title: 'Your names for emotes',
-  hint: 'Only for you: tooltips and completion use them, your messages keep the real name.',
+  hint: 'Rename emotes for yourself. Your messages still use the real name.',
   items: [{ kind: 'toggle', key: 'emoteFx.aliases', label: 'Use your names' }, { kind: 'localList', list: 'aliases' }],
 };
 

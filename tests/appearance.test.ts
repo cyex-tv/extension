@@ -98,7 +98,9 @@ it('squares Streaming Together and stories in Sharp, and hides both pictures wit
   nav.id = 'side-nav';
   // As Twitch draws them (2026/12/24): two pictures in one wrapper, and rings around the story pictures.
   nav.innerHTML = `<div class="storiesLeftNavSection--TTJzc"><button><div class="row"><div class="ring"></div><div class="tw-avatar"><img class="tw-image-avatar"></div></div></button></div>
-    <a class="side-nav-card__link" href="/nora"><div class="pictures"><div><div class="tw-avatar"><img></div><div class="primary-with-small-avatar__mini-avatar"><div class="primary-with-small-avatar__mini-outer-border"><div class="primary-with-small-avatar__mini-inner-border"></div></div></div></div></div><div class="words">nora +1</div></a>`;
+    <a class="side-nav-card__link" href="/nora"><div class="pictures"><div><div class="tw-avatar"><img></div><div class="primary-with-small-avatar__mini-avatar"><div class="primary-with-small-avatar__mini-outer-border"><div class="primary-with-small-avatar__mini-inner-border"></div></div></div></div></div><div class="words"><p>nora +1</p></div></a>
+    <a class="side-nav-card__link" href="/lumen_fox"><div class="hype-train"><div><div class="tw-avatar"><img></div></div></div><div class="words"><p>lumen_fox</p></div></a>
+    <a class="side-nav-card" href="/quietoak"><div class="collapsed"><div class="tw-avatar"><img></div></div></a>`;
   const style = document.createElement('style');
   style.textContent = `.ring { border-radius: 1.9rem; } ${twitchLayoutCss(merge({ corners: 'sharp' }))}`;
   document.body.append(nav, style);
@@ -106,8 +108,12 @@ it('squares Streaming Together and stories in Sharp, and hides both pictures wit
     for (const part of ['.ring', '.primary-with-small-avatar__mini-avatar', '.primary-with-small-avatar__mini-outer-border', '.primary-with-small-avatar__mini-inner-border']) {
       expect(getComputedStyle(nav.querySelector(part)!).borderRadius, part).toBe('3px');
     }
-    const hidden = [...nav.querySelectorAll(TWITCH_HIDE_SELECTORS.sidebarAvatars!.join(','))].map((e) => e.className);
-    expect(hidden).toEqual(['pictures']);
+    const hide = TWITCH_HIDE_SELECTORS.sidebarAvatars!.join(',');
+    const hidden = [...nav.querySelectorAll(hide)].map((e) => e.className);
+    // Every card's picture with its gap: with guests, on a Hype Train, and in the collapsed bar. Never the words.
+    expect(hidden).toEqual(expect.arrayContaining(['pictures', 'hype-train', 'collapsed']));
+    expect(hidden).not.toContain('words');
+    expect([...nav.querySelectorAll('a img')].filter((i) => !i.closest(hide))).toEqual([]);
   } finally {
     nav.remove();
     style.remove();

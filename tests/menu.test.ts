@@ -461,7 +461,7 @@ describe('the dialog', () => {
     const typed = () => [m.input('New command name').value, m.input('What the new command sends').value];
     type('/a b!', 'hi');
     await flush();
-    expect(shadow().querySelector('#toast')!.textContent).toContain('Command names are');
+    expect(shadow().querySelector('#toast')!.textContent).toContain('Use letters, digits');
     expect(typed()).toEqual(['/a b!', 'hi']);
     const set = chrome!.storage.local.set;
     chrome!.storage.local.set = async () => { throw new Error('full'); };
@@ -489,7 +489,7 @@ describe('the dialog', () => {
       await edit(label, value);
       expect(local.customCommands).toEqual(kept);
       expect(m.input(label).value).toBe(was);
-      expect(shadow().querySelector('#toast')!.textContent).toMatch(/Command names are|needs something to send/);
+      expect(shadow().querySelector('#toast')!.textContent).toMatch(/Use letters, digits|Add something to send/);
     }
     await edit('Name of /so', '/shout');
     expect(local.customCommands).toEqual([{ name: 'shout', body: 'follow {1}' }, kept[1]]);

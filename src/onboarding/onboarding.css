@@ -27,13 +27,6 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 .strip li[aria-current='step'] { color: var(--accent-text); }
 .strip li[aria-current='step'] .num { border-color: var(--accent); color: var(--accent-text); }
 
-/* The thin bar across the role steps. */
-.progress { height: 3px; margin: -6px 0 2px; border-radius: 999px; overflow: hidden; background: var(--border); }
-.progress span { display: block; height: 100%; background: var(--accent); }
-@media (prefers-reduced-motion: no-preference) {
-  .progress span { transition: width var(--base) var(--ease); }
-}
-
 .hero-mark { display: grid; place-items: start; color: var(--text); padding-top: 12px; }
 
 /* Role cards: a checkbox each; a picked card is filled. */
@@ -55,8 +48,14 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 .chip { display: inline-flex; align-items: center; height: var(--chip-h); padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 .warn { display: block; font-size: .78rem; color: var(--red); }
 .value { flex: none; color: var(--muted); font-size: .85rem; }
-.later { margin-top: 2px; }
-.links { display: flex; flex-wrap: wrap; gap: 8px; }
+.sites { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.btn.site { height: 48px; gap: 9px; background: var(--surface); }
+.site svg { flex: none; }
+.brand { fill: currentColor; stroke: none; }
+/* Their own colours; Kick's green is unreadable on white, so its mark follows the text there. */
+.brand.twitch { color: #9146ff; }
+.brand.kick { color: #53fc18; }
+:root[data-theme='light'] .brand.kick { color: inherit; }
 .step a:not(.btn) { color: var(--text); text-underline-offset: 2px; }
 /* Wide enough for both labels, so nothing moves when access is allowed. */
 .history-allow { flex: none; min-width: 84px; }
@@ -75,16 +74,15 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 .btn.quiet:hover { border-color: var(--border-strong); color: var(--text); background: var(--surface-hover); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .step > :not(.strip-wrap, .progress) { animation: step-in var(--base) ease-out both; }
+  .step > :not(.strip-wrap) { animation: step-in var(--base) ease-out both; }
 }
 @keyframes step-in { from { opacity: 0; } to { opacity: 1; } }
 
 @media (forced-colors: active) {
-  .role.on, .role.on .text > *, .strip li[aria-current='step'], .strip li[aria-current='step'] .num, .progress span { forced-color-adjust: none; }
+  .role.on, .role.on .text > *, .strip li[aria-current='step'], .strip li[aria-current='step'] .num { forced-color-adjust: none; }
   .role.on, .strip li[aria-current='step'] { background: Highlight; color: HighlightText; }
   .role.on .text > *, .strip li[aria-current='step'] .num { color: HighlightText; border-color: HighlightText; }
   .role.on .box { border-color: HighlightText; }
-  .progress span { background: Highlight; }
 }
 
 @media (max-width: 520px) {
@@ -95,6 +93,7 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
   .strip { padding: 0 8px; }
   .strip li { padding: 0 4px; gap: 4px; }
   .actions { margin: 8px -16px -16px; padding: 12px 16px; }
+  .sites { grid-template-columns: minmax(0, 1fr); }
   .actions .grow { display: none; }
   .actions .btn.primary { order: -1; width: 100%; }
   .row.static > .text:has(+ .chips) { flex-basis: 160px; }

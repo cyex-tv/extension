@@ -11,8 +11,8 @@ export const TRANSLATE_SECTION: Section = {
       kind: 'toggle',
       key: 'translate.enabled',
       label: 'Translate button',
-      hint: 'Adds a Translate button at the end of each chat line. Pressing it sends that message to Google Translate; nothing is sent until you press it.',
+      hint: 'At the end of each message. Only messages you press it on go to Google Translate.',
     },
-    { kind: 'choice', key: 'translate.to', label: 'Translate into', hint: 'Like the browser uses your browser’s language.', options: TRANSLATE_LANGUAGES.map(([code, name]) => [code, name] as [string, string]) },
+    { kind: 'choice', key: 'translate.to', label: 'Translate into', hint: '“Like the browser” uses your browser’s language.', options: TRANSLATE_LANGUAGES.map(([code, name]) => [code, name] as [string, string]) },
   ],
 };

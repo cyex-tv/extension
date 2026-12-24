@@ -43,8 +43,8 @@ export function leftTo(other: Other, s: Settings): string[] {
 
 /** One line for Home: what was found, in a few words. */
 export function compatSummary(found: readonly Other[] | null, s: Settings): string {
-  if (found === null) return 'To check a page, open this menu on Twitch or Kick.';
-  if (!found.length) return 'No other emote extension on this page. Everything is drawn by cyex.tv.';
+  if (found === null) return 'Open this on Twitch or Kick to check.';
+  if (!found.length) return 'No other emote extension on this page.';
   const names = found.map((o) => OTHER_LABEL[o]).join(', ');
   return s.overrideOthers ? `${names} found. Run alongside is on: cyex.tv draws everything too.` : `${names} found. What they do already is left to them.`;
 }
@@ -59,7 +59,7 @@ export function compatItem(ctx: ItemCtx): HTMLElement {
     for (const o of OTHERS) {
       const here = found.includes(o);
       const left = here ? leftTo(o, s) : [];
-      const text = !here ? 'Not on this page.' : left.length ? `Found. It takes care of: ${left.join(', ')}.` : 'Found. cyex.tv draws everything anyway.';
+      const text = !here ? 'Not on this page.' : left.length ? `Found. It takes care of: ${left.join(', ')}.` : 'Found. cyex.tv still does everything.';
       panel.append(field(OTHER_LABEL[o], text));
     }
   }

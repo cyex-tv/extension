@@ -548,7 +548,7 @@ describe('compatibility', () => {
     expect(leftTo('7tv', DEFAULTS)).toEqual(expect.arrayContaining(['7TV emotes', '7TV badges and paints', 'Emote menu', 'Video stats']));
     expect(leftTo('ffz', DEFAULTS)).not.toContain('Video stats');
     expect(leftTo('7tv', { ...DEFAULTS, overrideOthers: true })).toEqual([]);
-    expect(compatSummary(null, DEFAULTS)).toContain('open this menu on Twitch or Kick');
+    expect(compatSummary(null, DEFAULTS)).toContain('Open this on Twitch or Kick');
     expect(compatSummary([], DEFAULTS)).toContain('No other');
     expect(compatSummary(['bttv'], DEFAULTS)).toContain('BetterTTV found');
   });
