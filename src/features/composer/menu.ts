@@ -191,12 +191,20 @@ export function emoteMenu(): Feature {
   function makeRoom() {
     const row = button?.parentElement;
     const text = row?.closest('.chat-input__textarea');
-    if (!ctx || !row || !text) return;
+    if (!ctx || !row) return;
+    // Below the box there is nothing to keep clear of.
+    if (!text) return dropRoom();
     const room = Math.round(text.getBoundingClientRect().right - row.getBoundingClientRect().left);
     if (room <= 0) return;
     const root = ctx.doc.documentElement;
     root.style.setProperty('--cyextv-buttons', `${room + 4}px`);
     root.dataset.cyextvButtons = '';
+  }
+
+  function dropRoom() {
+    if (!ctx) return;
+    delete ctx.doc.documentElement.dataset.cyextvButtons;
+    ctx.doc.documentElement.style.removeProperty('--cyextv-buttons');
   }
 
   /** Kick's own emote button, looked for only around the message box (our button goes before it). */
@@ -812,8 +820,7 @@ export function emoteMenu(): Feature {
       ctx.doc.removeEventListener(MENU_EVENT, onEvent);
       delete ctx.doc.documentElement.dataset.cyextvEmoteMenu;
       delete ctx.doc.documentElement.dataset[SITE_ATTR];
-      delete ctx.doc.documentElement.dataset.cyextvButtons;
-      ctx.doc.documentElement.style.removeProperty('--cyextv-buttons');
+      dropRoom();
       for (const el of ctx.doc.querySelectorAll(`[${PICKER_ATTR}]`)) el.removeAttribute(PICKER_ATTR);
       visibleSets.delete(ctx.doc);
       siteSets = [];
