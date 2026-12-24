@@ -10,7 +10,7 @@ export function actionsCss(messageSelector: string): string {
    lines keep their height; hidden until the line is hovered or a button in it has focus. A line the
    site doesn't position itself is marked by addAction and made the row's anchor here; one the site
    positions (Kick's list places every line with position: absolute) is left exactly as it is. */
-/* A low priority fallback leaves the site's own relative/absolute layout intact.
+/* A low priority fallback: Twitch's own styles are in no layer, so they win.
    Never force style recalculation between two consecutive chat writes. */
 @layer cyextv-anchor { :where([data-cyextv-anchor]) { position: relative; } }
 .${ROW_CLASS} { position: absolute; top: 2px; right: 44px; z-index: 2; display: inline-flex; gap: 2px; padding: 1px;
@@ -58,7 +58,9 @@ export function addAction(message: Element, action: Action): HTMLButtonElement {
     row.className = ROW_CLASS;
     row.setAttribute('data-cyextv', '');
     const position = (message as HTMLElement).style?.position ?? '';
-    if (position === '' || position === 'static') message.setAttribute('data-cyextv-anchor', '');
+    // Kick places its rows with a class in a cascade layer, which ours, coming later, would beat:
+    // each row would keep its place in the flow and be moved down by its offset as well.
+    if (!message.hasAttribute('data-index') && (position === '' || position === 'static')) message.setAttribute('data-cyextv-anchor', '');
     message.append(row);
   }
   const old = row.querySelector<HTMLButtonElement>(`[data-action="${action.id}"]`);
