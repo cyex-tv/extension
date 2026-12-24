@@ -108,12 +108,21 @@ export const SEEN_MS = MAX_NUKE_WINDOW * 1000;
 /** The latest messages, oldest first, at most 5 minutes and 3000 of them. */
 export class SeenLog {
   private list: Seen[] = [];
-  add(s: Seen): void {
+  /** The IDs had so far, longer than their messages: Kick makes old rows anew again and again. */
+  private known = new Set<string>();
+  /** False when this message is known already. */
+  add(s: Seen): boolean {
+    if (s.id) {
+      if (this.known.has(s.id)) return false;
+      this.known.add(s.id);
+      if (this.known.size > 2 * SEEN_MAX) this.known.delete(this.known.values().next().value!);
+    }
     this.list.push(s);
     const cut = s.at - SEEN_MS;
     let drop = 0;
     while (drop < this.list.length && (this.list[drop]!.at < cut || this.list.length - drop > SEEN_MAX)) drop++;
     if (drop) this.list.splice(0, drop);
+    return true;
   }
   since(at: number): Seen[] {
     return this.list.filter((s) => s.at >= at);
@@ -123,6 +132,10 @@ export class SeenLog {
     for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i]!.login === login && this.list[i]!.id) return this.list[i]!;
     return null;
   }
+  /** The IDs of that person's messages. */
+  idsOf(login: string): string[] {
+    return this.list.flatMap((s) => (s.login === login && s.id ? [s.id] : []));
+  }
   /** The newest badges seen on that person's lines. */
   badgesOf(login: string): readonly string[] | null {
     for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i]!.login === login) return this.list[i]!.badges;
@@ -130,6 +143,7 @@ export class SeenLog {
   }
   clear(): void {
     this.list = [];
+    this.known.clear();
   }
   get size(): number {
     return this.list.length;

@@ -7,9 +7,9 @@ import type { ModButton, ModSettings } from '../../settings';
 import { loginFromPath } from '../../sites/index';
 import { ownNames } from '../highlights/match';
 import { watchCard } from '../people/card-watch';
-import type { Feature, FeatureContext, MessageInfo } from '../types';
+import type { Feature, FeatureContext, HeardInfo, MessageInfo } from '../types';
 import { type ChatMode, type ModAction, MODE_LABEL, command, describe, formatDuration, supports, validLogin } from './commands';
-import { type NukeCommand, SeenLog, type Seen, nukeMatcher, nukeTargets, parseNuke } from './nuke';
+import { type NukeCommand, SEEN_MAX, SeenLog, type Seen, nukeMatcher, nukeTargets, parseNuke } from './nuke';
 import { CommandQueue, type Progress } from './queue';
 import { RoleWatch, type Role, isProtected } from './roles';
 import { boxText, chatSender, setBox } from './send';
@@ -43,7 +43,7 @@ const pickLabel = (p: SliderPick) => (p.kind === 'ban' ? 'Ban' : p.kind === 'tim
 
 export type ModerationDeps = {
   /** How commands reach the site; the message box by default. Tests pass their own. */
-  sender?: (ctx: FeatureContext) => (text: string) => boolean;
+  sender?: (ctx: FeatureContext) => ConstructorParameters<typeof CommandQueue>[0];
   timers?: ConstructorParameters<typeof CommandQueue>[2];
   /** Saves a settings change made from chat (mod tools off in a channel); synced storage by default. */
   save?: (change: (s: Settings) => Settings) => Promise<boolean>;
@@ -84,7 +84,12 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   let modesButton: HTMLButtonElement | null = null;
   let panel: { el: HTMLElement; close: () => void; from: Element | null } | null = null;
   let lastNuke: { logins: string[]; action: 'delete' | 'timeout' | 'ban' } | null = null;
-  let live: { match: Matcher; until: number; hit: Set<string>; action: ModAction['kind']; seconds: number; group: string } | null = null;
+  /** What was done to whom, by message ID: Kick makes a line anew each time it draws it. */
+  const notes = new Map<string, string>();
+  /** Set while the queue is dropped: what doesn't go out any more. */
+  let lost: string[] | null = null;
+  /** The nuke that keeps watching: what was sent `from` then on. */
+  let live: { match: Matcher; from: number; until: number; hit: Set<string>; action: ModAction['kind']; seconds: number; group: string } | null = null;
   let drag: { message: Element; login: string | null; grip: HTMLElement; x: number; width: number; pick: SliderPick; overlay: HTMLElement; id: number } | null = null;
 
   const platform = () => ctx!.site.platform;
@@ -102,12 +107,15 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const ch = ctx?.channel() ?? null;
     const login = ch?.login ?? null;
     if (login !== channelLogin) {
-      queue.stop();
+      const unsent = dropQueue();
       closePanel();
-      if (ctx) closeToast(ctx.doc, TOAST);
+      // Before the first channel there is nothing of ours, but maybe what the last run couldn't send.
+      if (ctx && channelLogin !== null) closeToast(ctx.doc, TOAST);
+      sayUnsent(unsent);
       channelPath = ctx?.doc.location?.pathname ?? '';
       channelLogin = login;
       seen.clear();
+      notes.clear();
       lastNuke = null;
       live = null;
     }
@@ -135,8 +143,10 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       ensureModesButton();
       scheduleCard();
     } else {
-      queue.stop();
+      live = null;
+      const unsent = dropQueue();
       removeAll();
+      sayUnsent(unsent);
     }
   }
 
@@ -154,6 +164,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     });
     if (!(ctx && moderates() && offHere())) modesButton?.remove();
     closePanel();
+    notes.clear();
     cardLogin = null;
   }
 
@@ -163,42 +174,74 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     if (ctx) siteToast(ctx.doc, TOAST, text, { ms: TOAST_MS, action: undo });
   }
 
-  /** Notes on a person's lines what was done ("timed out 10m", "banned"). */
-  function noteLines(login: string, text: string) {
-    if (!ctx || !m.reasonLines) return;
-    const list = ctx.site.chatList(ctx.doc);
-    if (!list) return;
-    for (const msg of ctx.site.messages(list)) {
-      if (ctx.site.login(msg) !== login) continue;
-      const body = ctx.site.body(msg);
-      if (!body) continue;
-      let note = msg.querySelector<HTMLElement>(`.${NOTE}`);
-      if (!note) {
-        note = ctx.doc.createElement('span');
-        note.className = NOTE;
-        body.after(note);
-      }
-      note.textContent = `(${text})`;
-    }
+  /** Empties the queue (another channel, no longer a mod, new settings); returns what won't be sent. */
+  function dropQueue(): string[] {
+    lost = [];
+    queue.stop();
+    const all = lost;
+    lost = null;
+    return all;
   }
 
-  /** Sends one action now (through the queue); once it went, says so, with an undo for timeouts and bans. */
-  function run(action: ModAction, quiet = false): boolean {
+  function sayUnsent(all: string[]) {
+    if (all.length) toast(`Not sent: ${all[0]}${all.length > 1 ? ` and ${all.length - 1} more` : ''}`);
+  }
+
+  function placeNote(msg: Element, text: string) {
+    const body = ctx?.site.body(msg);
+    if (!ctx || !body) return;
+    let note = msg.querySelector<HTMLElement>(`.${NOTE}`);
+    if (!note) {
+      note = ctx.doc.createElement('span');
+      note.className = NOTE;
+      body.after(note);
+    }
+    note.textContent = `(${text})`;
+  }
+
+  /** Notes on a person's lines what was done ("timed out 10m", "banned"), also on those not drawn now. */
+  function noteLines(login: string, text: string) {
+    if (!ctx || !m.reasonLines) return;
+    for (const id of seen.idsOf(login)) {
+      notes.delete(id);
+      notes.set(id, text);
+      if (notes.size > SEEN_MAX) notes.delete(notes.keys().next().value!);
+    }
+    const list = ctx.site.chatList(ctx.doc);
+    if (list) for (const msg of ctx.site.messages(list)) if (ctx.site.login(msg) === login) placeNote(msg, text);
+  }
+
+  const idOf = (msg: Element, info: MessageInfo) => info.id ?? ctx!.site.messageId(msg);
+
+  /** A line made anew (or rewritten) says again what was done. */
+  function noteAgain(msg: Element, info: MessageInfo) {
+    const id = notes.size ? idOf(msg, info) : null;
+    const text = id ? notes.get(id) : undefined;
+    if (text) placeNote(msg, text);
+  }
+
+  /** Sends one action now (through the queue); once it went, says so, with an undo for timeouts and bans (or in the words of `sent`). */
+  function run(action: ModAction, sent?: string): boolean {
     if (!ctx || !on) return false;
     const text = command(platform(), action);
     if (!text) {
       toast(`${describe(action)} isn’t possible here.`);
       return false;
     }
-    const what = 'login' in action ? `${describe(action)}: ${action.login}` : describe(action);
+    const what = nameOf(action);
     const wait = queue.waiting ? Infinity : queue.delay();
     queue.push([text], 'single', (ok) => {
-      if (!ok) toast(`Not sent: ${what}`);
-      else if (!quiet) said(action);
+      if (!ok) {
+        if (lost) lost.push(what);
+        else toast(`Not sent: ${what}`);
+      } else if (sent) toast(`Sent: ${sent}`);
+      else said(action);
     });
     if (wait > WAIT_NOTE_MS && queue.waiting) toast(`Waiting to send: ${what}`);
     return true;
   }
+
+  const nameOf = (action: ModAction) => ('login' in action ? `${describe(action)}: ${action.login}` : describe(action));
 
   function said(action: ModAction) {
     if (action.kind === 'timeout' || action.kind === 'ban') {
@@ -586,8 +629,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   }
 
   function modeAction(mode: ChatMode, on: boolean, value?: number) {
-    run({ kind: 'mode', mode, on, value }, true);
-    toast(`Sent: ${MODE_LABEL[mode]} ${on ? (value !== undefined ? (mode === 'slow' ? formatDuration(value) : value === 0 ? 'any follower' : formatDuration(value * 60)) : 'on') : 'off'}`);
+    run({ kind: 'mode', mode, on, value }, `${MODE_LABEL[mode]} ${on ? (value !== undefined ? (mode === 'slow' ? formatDuration(value) : value === 0 ? 'any follower' : formatDuration(value * 60)) : 'on') : 'off'}`);
   }
 
   /** Mod tools off (or back on) in this channel, saved with the settings. */
@@ -640,8 +682,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       for (const secs of plus.adPresets)
         row.append(
           button(formatDuration(secs), () => {
-            run({ kind: 'commercial', seconds: secs }, true);
-            toast(`Sent: Ad break ${formatDuration(secs)}`);
+            run({ kind: 'commercial', seconds: secs }, `Ad break ${formatDuration(secs)}`);
           }, '', `Run a ${formatDuration(secs)} ad break`),
         );
       grid.append(div('cyextv-mp-label', 'Ad break'), row);
@@ -652,8 +693,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
         clear.textContent = CLEAR_AGAIN;
         return;
       }
-      run({ kind: 'clear' }, true);
-      toast('Sent: Clear chat');
+      run({ kind: 'clear' }, 'Clear chat');
       closePanel();
     });
     clear.dataset.wide = CLEAR_AGAIN;
@@ -720,10 +760,32 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     cancel.focus();
   }
 
-  function nukeCommands(action: ModAction['kind'], logins: string[], ids: string[], seconds: number): string[] {
-    const p = platform();
-    if (action === 'delete') return ids.flatMap((id) => command(p, { kind: 'delete', id }) ?? []);
-    return logins.flatMap((login) => command(p, action === 'ban' ? { kind: 'ban', login, reason: 'nuked' } : { kind: 'timeout', login, seconds, reason: 'nuked' }) ?? []);
+  function nukeActions(action: ModAction['kind'], logins: string[], ids: string[], seconds: number): ModAction[] {
+    if (action === 'delete') return ids.map((id) => ({ kind: 'delete', id }));
+    return logins.map((login) => (action === 'ban' ? { kind: 'ban', login, reason: 'nuked' } : { kind: 'timeout', login, seconds, reason: 'nuked' }));
+  }
+
+  /** Queues a nuke's (or its undo's) commands; `done` for each person, whether theirs went. False when there are none. */
+  function sendGroup(group: string, actions: ModAction[], done: (login: string, ok: boolean) => void): boolean {
+    const jobs = actions.flatMap((a) => {
+      const text = command(platform(), a);
+      return text ? [{ a, text }] : [];
+    });
+    queue.push(jobs.map((j) => j.text), group, (ok, i) => {
+      const { a } = jobs[i]!;
+      if (!ok) lost?.push(nameOf(a));
+      if ('login' in a) done(a.login, ok);
+    });
+    return jobs.length > 0;
+  }
+
+  /** What a nuke does to people: a line's note only once it went; who wasn't reached is not undone, and may be hit again. */
+  function sendNuke(group: string, record: typeof lastNuke, actions: ModAction[], seconds: number): boolean {
+    return sendGroup(group, actions, (login, ok) => {
+      if (ok) return noteLines(login, record?.action === 'ban' ? 'banned' : `timed out ${formatDuration(seconds)}`);
+      if (record) record.logins = record.logins.filter((l) => l !== login);
+      if (live?.group === group) live.hit.delete(login);
+    });
   }
 
   function progressCard(group: string, label: string) {
@@ -768,22 +830,19 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     if (!ctx) return;
     closePanel();
     const group = `nuke-${++nukeCount}`;
-    lastNuke = { logins: [...logins], action: c.action };
+    const record = (lastNuke = { logins: [...logins], action: c.action });
     const label = 'Nuke';
     const view = progressCard(group, label);
     progressView = { group, label, ...view };
     if (c.ahead) {
-      live = { match, until: ctx.now() + c.ahead * 1000, hit: new Set(logins), action: c.action, seconds: c.seconds, group };
+      live = { match, from: ctx.now(), until: ctx.now() + c.ahead * 1000, hit: new Set(logins), action: c.action, seconds: c.seconds, group };
       setTimeout(() => {
         if (live?.group !== group) return;
         live = null;
         if (progressView?.group === group && !queue.waiting) onProgress({ group, done: 0, failed: 0, total: 0, waiting: 0 });
       }, c.ahead * 1000 + 50);
     }
-    const texts = nukeCommands(c.action, logins, ids, c.seconds);
-    if (texts.length) queue.push(texts, group);
-    else onProgress({ group, done: 0, failed: 0, total: 0, waiting: 0 });
-    if (c.action !== 'delete') for (const l of logins) noteLines(l, c.action === 'ban' ? 'banned' : `timed out ${formatDuration(c.seconds)}`);
+    if (!sendNuke(group, record, nukeActions(c.action, logins, ids, c.seconds), c.seconds)) onProgress({ group, done: 0, failed: 0, total: 0, waiting: 0 });
   }
 
   function undoNuke() {
@@ -792,34 +851,44 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const n = lastNuke;
     lastNuke = null;
     live = null;
-    const texts = n.logins.flatMap((login) => command(platform(), n.action === 'ban' ? { kind: 'unban', login } : { kind: 'untimeout', login }) ?? []);
-    if (!texts.length) return toast('Nothing to undo.');
+    const actions = n.logins.map((login): ModAction => (n.action === 'ban' ? { kind: 'unban', login } : { kind: 'untimeout', login }));
+    if (!actions.some((a) => command(platform(), a))) return toast('Nothing to undo.');
     const group = `undo-${++nukeCount}`;
     const view = progressCard(group, 'Undo nuke');
     progressView = { group, label: 'Undo nuke', ...view };
-    queue.push(texts, group);
-    for (const l of n.logins) noteLines(l, n.action === 'ban' ? 'unbanned' : 'timeout removed');
+    sendGroup(group, actions, (login, ok) => {
+      if (ok) noteLines(login, n.action === 'ban' ? 'unbanned' : 'timeout removed');
+    });
+  }
+
+  /** A message of this chat, drawn or not: logged once, and judged by a nuke that keeps watching. */
+  function saw(info: MessageInfo, id: string | null, badges: readonly string[]) {
+    if (!ctx || !info.login) return;
+    // Lines already on the page at load (at 0) are kept for the card, but no nuke reaches them.
+    const s: Seen = { login: info.login, text: info.text, at: info.at || ctx.now(), id, badges, backlog: info.at === 0 };
+    if (seen.add(s) && on) nukeLive(s, info.sent);
   }
 
   /** While a nuke keeps watching: new matches go into the same group. */
-  function nukeLive(info: MessageInfo, msg: Element, badges: readonly string[]) {
-    if (!live || !ctx || !info.login) return;
+  function nukeLive(s: Seen, sent: number | undefined) {
+    if (!live || !ctx) return;
     if (ctx.now() > live.until) {
       const g = live.group;
       live = null;
       if (progressView?.group === g && !queue.waiting) onProgress({ group: g, done: 0, failed: 0, total: 0, waiting: 0 });
       return;
     }
-    if (protectedLogin(info.login, badges) || live.match.ranges(info.text).length === 0) return;
+    // Not news, or written before the nuke was confirmed (the site's times are whole seconds).
+    if (s.backlog || s.at < live.from || (sent !== undefined && sent < Math.floor(live.from / 1000) * 1000)) return;
+    if (protectedLogin(s.login, s.badges) || live.match.ranges(s.text).length === 0) return;
     if (live.action === 'delete') {
-      const id = ctx.site.messageId(msg);
-      if (id) queue.push(nukeCommands('delete', [], [id], 0), live.group);
+      if (s.id) sendNuke(live.group, lastNuke, nukeActions('delete', [], [s.id], 0), 0);
       return;
     }
-    if (live.hit.has(info.login)) return;
-    live.hit.add(info.login);
-    lastNuke?.logins.push(info.login);
-    queue.push(nukeCommands(live.action, [info.login], [], live.seconds), live.group);
+    if (live.hit.has(s.login)) return;
+    live.hit.add(s.login);
+    lastNuke?.logins.push(s.login);
+    sendNuke(live.group, lastNuke, nukeActions(live.action, [s.login], [], live.seconds), live.seconds);
   }
 
   // --- User card ------------------------------------------------------------------------------
@@ -962,11 +1031,12 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       };
       const current = () => ctx === c && on && here() && (c.channel()?.login ?? null) === channelLogin;
       const send = deps.sender?.(c);
-      queue = new CommandQueue((text) => {
+      queue = new CommandQueue((text, done) => {
         if (!current()) return false;
-        if (send) return send(text);
+        if (send) return send(text, done);
         const login = channelLogin;
-        return chatSender(c.doc, c.site, undefined, () => current() && channelLogin === login)(text);
+        // Whether it went shows only once Enter is pressed.
+        if (!chatSender(c.doc, c.site, undefined, () => current() && channelLogin === login)(text, done)) return false;
       }, onProgress, deps.timers);
       seen.clear();
       on = false;
@@ -1005,11 +1075,12 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       if (!ctx || !info.login) return;
       refreshChannel();
       const badges = ctx.site.badges(msg);
-      // Lines already on the page at load (at 0) are kept for the card, but no nuke reaches them.
-      seen.add({ login: info.login, text: info.text, at: info.at || ctx.now(), id: ctx.site.messageId(msg), badges, backlog: info.at === 0 });
+      // Without an ID, a message that is heard would count twice.
+      if (info.id || !info.told) saw(info, idOf(msg, info), badges);
       if (own.has(info.login) && roles.sawOwnLine(badges)) updateActive();
       if (!on) return;
       decorate(msg);
+      noteAgain(msg, info);
       if (cardLogin && info.login === cardLogin) { msg.setAttribute(CARDED, ''); scheduleCard(); }
       const flags = ctx.site.modFlags(msg).filter((f) => m.flags[f as keyof ModSettings['flags']]);
       if (flags.length && !msg.hasAttribute(FLAG)) {
@@ -1021,7 +1092,15 @@ export function moderation(deps: ModerationDeps = {}): Feature {
         chip.title = 'Only mods see this';
         body?.before(chip);
       }
-      nukeLive(info, msg, badges);
+    },
+    rewritten(msg: Element, info: MessageInfo) {
+      if (ctx && on) noteAgain(msg, info);
+    },
+    // Kick draws only the rows near the view: the rest counts too.
+    heard(info: HeardInfo) {
+      if (!ctx) return;
+      refreshChannel();
+      saw(info, info.id, info.badges);
     },
     stop() {
       if (!ctx) return;
@@ -1041,10 +1120,11 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       checkTimer = null;
       if (frame) d.defaultView?.cancelAnimationFrame(frame);
       frame = 0;
-      queue.stop();
+      const unsent = dropQueue();
       drag = null;
       removeAll();
       closeToast(d, TOAST);
+      sayUnsent(unsent);
       modesButton = null;
       style?.remove();
       style = null;

@@ -29,10 +29,12 @@ export class CommandQueue {
   private last = -Infinity;
   private timer: unknown = null;
   private groups = new Map<string, Progress>();
+  /** Typed, but not known to have gone out yet: the next one waits for it. */
+  private going: Job | null = null;
 
   constructor(
-    /** Types and sends one command; false when it couldn't (no message box). */
-    private send: (text: string) => boolean,
+    /** Types and sends one command: whether it went, or nothing when `done` will say so. */
+    private send: (text: string, done: (ok: boolean) => void) => boolean | void,
     private onProgress: (p: Progress) => void = () => {},
     private timers: Timers = realTimers,
     private max = QUEUE_MAX,
@@ -40,34 +42,37 @@ export class CommandQueue {
     private gapMs = QUEUE_GAP_MS,
   ) {}
 
-  /** Adds commands to the end; they go out as soon as the limit allows. `done`: for each, whether it went. */
-  push(texts: string[], group = 'single', done?: (ok: boolean) => void): void {
+  /** Adds commands to the end; they go out as soon as the limit allows. `done`: for each (by its place in `texts`), whether it went. */
+  push(texts: string[], group = 'single', done?: (ok: boolean, i: number) => void): void {
     if (!texts.length) return;
     const p = this.groups.get(group) ?? { group, done: 0, failed: 0, total: 0, waiting: 0 };
     p.total += texts.length;
     p.waiting += texts.length;
     this.groups.set(group, p);
-    for (const text of texts) this.jobs.push({ text, group, done });
+    texts.forEach((text, i) => this.jobs.push({ text, group, done: done && ((ok) => done(ok, i)) }));
     this.onProgress({ ...p });
     this.pump();
   }
 
   /** Drops what hasn't gone out yet (all of it, or one group's); returns how many. */
   cancel(group?: string): number {
-    const before = this.jobs.length;
-    this.jobs = group === undefined ? [] : this.jobs.filter((j) => j.group !== group);
-    for (const p of this.groups.values()) {
+    const dropped = this.jobs.filter((j) => group === undefined || j.group === group);
+    this.jobs = this.jobs.filter((j) => !dropped.includes(j));
+    for (const p of [...this.groups.values()]) {
       if (group !== undefined && p.group !== group) continue;
-      p.total -= p.waiting;
-      p.waiting = 0;
+      // The one being typed now still goes out.
+      const left = this.going?.group === p.group ? 1 : 0;
+      p.total -= p.waiting - left;
+      p.waiting = left;
       this.onProgress({ ...p });
-      this.groups.delete(p.group);
+      if (!left) this.groups.delete(p.group);
     }
     if (!this.jobs.length && this.timer !== null) {
       this.timers.clear(this.timer);
       this.timer = null;
     }
-    return before - this.jobs.length;
+    for (const j of dropped) j.done?.(false);
+    return dropped.length;
   }
 
   get waiting(): number {
@@ -84,7 +89,7 @@ export class CommandQueue {
   }
 
   private pump(): void {
-    if (this.timer !== null || !this.jobs.length) return;
+    if (this.going || this.timer !== null || !this.jobs.length) return;
     const wait = this.delay();
     if (wait > 0) {
       this.timer = this.timers.set(() => {
@@ -95,9 +100,17 @@ export class CommandQueue {
     }
     const job = this.jobs.shift()!;
     const now = this.timers.now();
-    const ok = this.send(job.text);
+    this.going = job;
     this.last = now;
     this.sent.push(now);
+    const ok = this.send(job.text, (ok) => this.settle(job, ok));
+    if (typeof ok === 'boolean') this.settle(job, ok);
+  }
+
+  private settle(job: Job, ok: boolean): void {
+    // Told already, or stopped since.
+    if (this.going !== job) return;
+    this.going = null;
     const p = this.groups.get(job.group);
     if (p) {
       p.waiting--;
@@ -110,10 +123,14 @@ export class CommandQueue {
     this.pump();
   }
 
+  /** Drops everything; each command that didn't go out is told so. */
   stop(): void {
+    const dropped = this.going ? [this.going, ...this.jobs] : this.jobs;
+    this.going = null;
     this.jobs = [];
     this.groups.clear();
     if (this.timer !== null) this.timers.clear(this.timer);
     this.timer = null;
+    for (const j of dropped) j.done?.(false);
   }
 }

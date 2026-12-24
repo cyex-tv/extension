@@ -2,7 +2,8 @@
 // copies of what was on screen, faded, above the (now empty) list, under a "Chat was cleared"
 // label, so a mod (or anyone) can still see what was said. The copies are ours; the site's own
 // list is never touched. Told apart from the site pruning old lines (one or two at a time from
-// the top) by every line going at once, and from a channel change by the address staying the same.
+// the top) by every line going at once, and from a channel change by the lines being of the channel
+// the address still names.
 import { loginFromPath } from '../../sites/index';
 import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
@@ -11,6 +12,8 @@ const KEPT = 'data-cyextv-cleared';
 /** At least this many lines must vanish at once for it to count as a clear. */
 export const CLEAR_MIN = 3;
 export const KEEP_MAX = 150;
+/** Looks at the list (one every 2 s) after which lines still there in another channel are that channel's. */
+const SETTLED = 5;
 /** The block with the kept lines, and the channel it belongs to. */
 const handover = new Handover<{ box: Element | null; channel: string }>();
 
@@ -24,7 +27,9 @@ export function keepOnClear(): Feature {
   let watched: Element | null = null;
   let style: HTMLStyleElement | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
-  let path = '';
+  /** The channel the lines in the list are of: still the old one while an old list stands in a new channel. */
+  let of = '';
+  let elsewhere = 0;
   /** The channel the kept lines are of. */
   let channel = '';
 
@@ -39,16 +44,21 @@ export function keepOnClear(): Feature {
 
   function cleared(records: MutationRecord[]) {
     if (!ctx || !watched) return;
-    if (here() !== path) {
-      path = here();
-      return;
-    }
     const gone: Element[] = [];
     for (const r of records) for (const n of r.removedNodes) if (n instanceof Element && !n.hasAttribute(KEPT)) gone.push(...linesOf(n));
-    if (gone.length < CLEAR_MIN || ctx.site.messages(watched).length > 0) return;
+    const from = of;
+    const left = from !== channelHere();
+    if (gone.length < (left ? 1 : CLEAR_MIN) || ctx.site.messages(watched).length > 0) return;
+    // Empty: the next line says whose list it is.
+    of = '';
+    if (left) return;
     const d = ctx.doc;
     let box = d.querySelector(`[${KEPT}]`);
-    if (!box || !box.isConnected) {
+    if (box && channel !== from) {
+      box.remove();
+      box = null;
+    }
+    if (!box) {
       box = d.createElement('div');
       box.setAttribute(KEPT, '');
       box.setAttribute('data-cyextv', '');
@@ -57,7 +67,7 @@ export function keepOnClear(): Feature {
       label.textContent = 'Chat was cleared. Kept here, only for you';
       box.append(label);
       watched.before(box);
-      channel = channelHere();
+      channel = from;
     }
     for (const msg of gone) {
       const copy = msg.cloneNode(true) as HTMLElement;
@@ -96,11 +106,14 @@ export function keepOnClear(): Feature {
       channel = '';
     }
     const list = ctx.site.chatList(ctx.doc);
-    if (list === watched) return;
-    observer?.disconnect();
-    watched = list;
-    path = here();
-    if (list) observer?.observe(list, { childList: true, subtree: true });
+    if (list !== watched) {
+      observer?.disconnect();
+      watched = list;
+      of = '';
+      if (list) observer?.observe(list, { childList: true, subtree: true });
+    }
+    elsewhere = of && of !== channelHere() ? elsewhere + 1 : 0;
+    if (list && (!of || elsewhere >= SETTLED) && ctx.site.messages(list).length) of = channelHere();
   }
 
   return {
@@ -124,6 +137,7 @@ export function keepOnClear(): Feature {
     },
     message() {
       if (!watched?.isConnected) watch();
+      of ||= channelHere();
     },
     stop() {
       if (!ctx) return;
@@ -134,6 +148,7 @@ export function keepOnClear(): Feature {
       observer?.disconnect();
       observer = null;
       watched = null;
+      of = '';
       if (timer) clearInterval(timer);
       timer = null;
       style?.remove();
