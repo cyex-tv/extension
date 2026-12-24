@@ -45,6 +45,12 @@ export function tabComplete(): Feature {
   let roles: RoleWatch | null = null;
   let mine = new Set<string>();
 
+  /** Your own message says what you are here. */
+  const sawMine = (c: FeatureContext, badges: string[]) => {
+    roles?.sawOwnLine(badges);
+    sawOwnBadges(c, badges);
+  };
+
   const endCycle = () => {
     const c = cycle;
     cycle = null;
@@ -157,11 +163,7 @@ export function tabComplete(): Feature {
     message(message, info) {
       if (!ctx || !info.login) return;
       roles?.setChannel(ctx.channel()?.login ?? null);
-      if (mine.has(info.login)) {
-        const badges = ctx.site.badges(message);
-        roles?.sawOwnLine(badges);
-        sawOwnBadges(ctx, badges);
-      }
+      if (mine.has(info.login)) sawMine(ctx, ctx.site.badges(message));
       // Another channel: its chatters, not the last one's.
       const id = ctx.channel()?.id ?? null;
       if (id && id !== channelId) {
@@ -175,6 +177,12 @@ export function tabComplete(): Feature {
       chatters.delete(info.login);
       chatters.set(info.login, name);
       if (chatters.size > MAX_CHATTERS) chatters.delete(chatters.keys().next().value as string);
+    },
+    // Your last message may not be drawn (Kick draws only the rows near the view).
+    heard(info) {
+      if (!ctx || !info.login || !mine.has(info.login)) return;
+      roles?.setChannel(ctx.channel()?.login ?? null);
+      sawMine(ctx, info.badges);
     },
     stop() {
       ctx?.doc.removeEventListener('keydown', onKey, true);

@@ -19,6 +19,7 @@ import { command, supports } from '../src/features/moderation/commands';
 import { moderation } from '../src/features/moderation/index';
 import { pinFromMenu } from '../src/features/moderation/pin';
 import { nameClicks } from '../src/features/names/clicks';
+import { commandInBox, freeBox } from '../src/features/moderation/send';
 import { bellAlerts, bellRise } from '../src/features/notify/bell';
 import { liveAlerts } from '../src/features/notify/live';
 import { readNotifyRequest } from '../src/features/notify/rules';
@@ -52,6 +53,7 @@ function ctx(settings: Settings, extra: Partial<FeatureContext> = {}, site: Site
 
 let running: Feature | null = null;
 beforeEach(() => {
+  freeBox(document);
   document.head.innerHTML = '';
   document.body.innerHTML = '';
   delete document.documentElement.dataset.cyextvRole;
@@ -937,6 +939,8 @@ describe('a command that never went out says so', () => {
     await tick(3);
     expect(note()).toBe('');
     box().textContent = '';
+    // The first one is done with the box by then.
+    await vi.waitFor(() => expect(commandInBox(document)).toBe(false));
     click(hi);
     box().textContent += '!';
     await tick(2);

@@ -235,6 +235,17 @@ describe('name clicks', () => {
     delete document.documentElement.dataset.cyextvRole;
     f.stop!();
   });
+
+  it('knows you are a mod from your own message that isn’t drawn', () => {
+    const f = nameClicks();
+    f.start!(ctx(twitch, withS({ chat: { ...DEFAULTS.chat, myNames: ['me'] }, names: { display: 'both', click: { plain: 'ban', ctrl: 'card', shift: 'card', middle: 'card' } } })));
+    const m = say(f, 'hi', 'nora');
+    const click = () => twitch.nameElement(m)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(click()).toBe(true);
+    f.heard!({ sender: null, login: 'me', text: 'hi', at: 1, id: 'a', sent: 1, badges: ['moderator'], replyTo: null, name: 'me', color: '' });
+    expect(click()).toBe(false);
+    f.stop!();
+  });
 });
 
 describe('scroll marks', () => {
