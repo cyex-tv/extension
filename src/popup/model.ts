@@ -85,7 +85,8 @@ export function setChannel(s: Settings, key: string, on: boolean): Settings {
 
 /** The channel's page; logins are checked, so nothing else can end up in the address. */
 export function channelUrl(platform: 'twitch' | 'kick', login: string): string {
-  const safe = /^[a-z0-9_]{1,25}$/i.test(login) ? login.toLowerCase() : '';
+  // Kick's addresses can have a dash, Twitch's can't.
+  const safe = (platform === 'kick' ? /^[a-z0-9_-]{1,25}$/i : /^[a-z0-9_]{1,25}$/i).test(login) ? login.toLowerCase() : '';
   return platform === 'kick' ? `https://kick.com/${safe}` : `https://www.twitch.tv/${safe}`;
 }
 

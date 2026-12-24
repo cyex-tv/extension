@@ -364,6 +364,8 @@ describe('mentions list', () => {
     expect(mentionTime(new Date(2026, 0, 2).getTime(), now)).toBe('2026/01/02');
     expect(channelUrl('twitch', 'Chan')).toBe('https://www.twitch.tv/chan');
     expect(channelUrl('kick', 'x/../evil')).toBe('https://kick.com/');
+    expect(channelUrl('kick', 'Some-Name')).toBe('https://kick.com/some-name');
+    expect(channelUrl('twitch', 'some-name')).toBe('https://www.twitch.tv/');
   });
 });
 
