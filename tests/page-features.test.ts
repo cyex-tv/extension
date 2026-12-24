@@ -2,6 +2,7 @@
 // Page features (phase 5b): player tweaks, side bar previews, chat replay, whispers, drops,
 // streamer mode and the compatibility check, against markup shaped like twitch.tv's.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { STYLES } from '../src/chat/render';
 import { App } from '../src/content/app';
 import { FEATURES } from '../src/features/index';
 import { shouldNotifyMention } from '../src/features/notify/rules';
@@ -497,6 +498,19 @@ describe('chat replay', () => {
     expect(twitch.timeSlot(line)).toBeNull();
     document.body.innerHTML = `<div aria-hidden="true">${TWITCH_CHAT}</div>`;
     expect(twitch.messages(document).map((m) => twitch.replay!(m))).toEqual([false, false]);
+  });
+
+  it('gives an emote over a clip its full height: Twitch cuts the words off at the lines’ edge there', () => {
+    document.head.innerHTML = `<style>${STYLES}</style>`;
+    document.body.innerHTML = TWITCH_CLIP_CHAT + TWITCH_CHAT;
+    const margin = (line: Element) => {
+      const emote = document.createElement('span');
+      emote.className = 'cyextv-emote';
+      twitch.body(line)!.append(emote);
+      return getComputedStyle(emote).marginTop;
+    };
+    expect(margin(document.querySelector('[aria-hidden] > div')!)).toBe('0px');
+    expect(margin(document.querySelector('.chat-line__message')!)).toBe('-0.3em');
   });
 
   it('knows a clip’s page, where nothing is live', () => {

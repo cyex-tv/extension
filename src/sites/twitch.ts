@@ -128,7 +128,7 @@ const LOGIN = /^[a-z0-9_]{2,25}$/;
 
 const MESSAGE = '[data-a-target="chat-line-message"]';
 const CHAT_LIST = '[data-test-selector="chat-scrollable-area__message-container"], .chat-scrollable-area__message-container[role="log"]';
-const SCROLLER = '[data-a-target="chat-scroller"] .simplebar-scroll-content, .simplebar-scroll-content, [data-a-target="chat-scroller"]';
+const SCROLLER = '[data-a-target="chat-scroller"] .simplebar-scroll-content, .simplebar-scroll-content, [data-a-target="chat-scroller"], .chat-scroller';
 
 // Site notice rows (subs, gifts, raids, announcements, watch streaks). Twitch draws them outside
 // the message markup; the page script names the kind from their props where it can, and the

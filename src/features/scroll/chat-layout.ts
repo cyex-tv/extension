@@ -24,7 +24,7 @@ html[data-cyextv-paused] body [data-cx-scroll-notice]{display:none!important}
 .chat-room__content > .chat-input .chat-input-tray__open{position:relative!important;inset:auto!important}
 .chat-room__content > .chat-input .chat-input-container__input-wrapper{margin-bottom:0!important}
 .chat-room__content > .chat-list--default{min-height:0!important;flex:1 1 0!important;position:relative;overflow:hidden!important}
-.chat-list--default [data-a-target="chat-scroller"]{max-height:100%;overscroll-behavior-y:contain}
+.chat-list--default :is([data-a-target="chat-scroller"],.chat-scroller){max-height:100%;overscroll-behavior-y:contain}
 .chat-room__content > .chat-input [data-a-target="emote-picker-button"]{display:inline-flex;align-items:center;justify-content:center}
 .chat-room__content > .chat-input [data-a-target="emote-picker-button"] svg{display:block;translate:0 1px}
 .chat-room__content,.chat-room,.stream-chat,.chat-shell__expanded{min-height:0!important}
