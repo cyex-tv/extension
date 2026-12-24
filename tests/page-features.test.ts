@@ -22,7 +22,7 @@ import { DEFAULTS, type Settings, merge } from '../src/settings';
 import { PAGE_PARTS } from '../src/sites/index';
 import { kick } from '../src/sites/kick';
 import { TWITCH_PAGE, twitch } from '../src/sites/twitch';
-import { TWITCH_PAGE_FIXTURE, TWITCH_REPLAY, TWITCH_REPLAY_LIVE, twitchReplayProps } from './site-fixtures';
+import { TWITCH_CHAT, TWITCH_CLIP_CHAT, TWITCH_PAGE_FIXTURE, TWITCH_REPLAY, TWITCH_REPLAY_LIVE, twitchReplayProps } from './site-fixtures';
 
 const withPage = (page: Partial<Settings['page']>, more: Partial<Settings> = {}): Settings => ({ ...DEFAULTS, ...more, page: { ...DEFAULTS.page, ...page } });
 const ctx = (settings: Settings, site = twitch): FeatureContext => ({ doc: document, site, settings, index: null as never, now: Date.now, channel: () => null, others: () => [], local: null });
@@ -478,6 +478,39 @@ describe('chat replay', () => {
     expect(twitch.badgeSlot(line!)?.classList.contains('video-chat__message-author')).toBe(true);
     expect(twitch.login(line!)).toBe('nora_9');
     expect(line!.querySelector(twitch.hide.replayTimes![0]!)?.textContent).toBe('59:51');
+  });
+
+  it('finds the lines, name, badge slot and words of the chat over a clip', () => {
+    document.body.innerHTML = TWITCH_CLIP_CHAT;
+    const list = document.querySelector('[aria-hidden]')!;
+    const lines = twitch.messages(document);
+    expect(lines).toEqual([...list.children]);
+    // As they come in, one by one or with their list.
+    expect(twitch.messages(lines[1]!)).toEqual([lines[1]]);
+    expect(twitch.messages(list)).toEqual(lines);
+    const line = lines[0]!;
+    expect(twitch.replay!(line)).toBe(true);
+    expect(twitch.body(line)?.textContent).toBe('hello KEKW ');
+    expect(twitch.login(line)).toBe('nora_9');
+    expect(twitch.nameElement(line)?.textContent).toBe('Nora_9');
+    expect(twitch.badgeSlot(line)).toBe(twitch.nameElement(line));
+    expect(twitch.timeSlot(line)).toBeNull();
+    document.body.innerHTML = `<div aria-hidden="true">${TWITCH_CHAT}</div>`;
+    expect(twitch.messages(document).map((m) => twitch.replay!(m))).toEqual([false, false]);
+  });
+
+  it('knows a clip’s page, where nothing is live', () => {
+    const at = (path: string) => twitch.replayPage!({ location: { pathname: path } } as unknown as Document);
+    expect(['/videos/123', '/nora/clip/Abc-1', '/clip/Abc'].map(at)).toEqual([true, true, true]);
+    expect(['/nora', '/nora/clips', '/videos', '/clip', '/popout/nora/chat'].map(at)).toEqual([false, false, false, false, false]);
+  });
+
+  it('the page script reads a clip line’s author, and the clip’s channel from the line', () => {
+    const line = document.createElement('div');
+    const props = [{ message: { id: 'x', comment: { channelId: '42', commenter: '77' }, author: { id: '77', name: 'nora_9' } } }, {}, { clip: { video: { id: '5' }, broadcaster: { id: '42', login: 'olga' } } }];
+    (line as unknown as Record<string, unknown>)['__reactFiber$t'] = props.reduceRight<unknown>((up, memoizedProps) => ({ memoizedProps, return: up }), null);
+    expect(twitchReplaySender(line)).toBe('77');
+    expect(twitchReplayChannel(line)).toEqual({ id: '42', login: 'olga' });
   });
 
   it('the page script reads the player’s numbers through its getters, and nothing else', () => {
