@@ -43,6 +43,14 @@ const NEXT_BATCH_MS = 1500;
 export const PENDING_MAX = 500;
 /** A message that waited longer than this for the features (its channel was unknown) is no news any more. */
 const HEARD_LATE_MS = 60_000;
+/** Lines drawn before the browser gets its turn, on a page that keeps every line in it (Twitch). */
+const SLICE = 16;
+const SLICE_MS = 5;
+/**
+ * Kick draws only the rows near the view (about 36), and all of them anew for each message once its
+ * list is full: they are done together, or the words of emotes would show until their turn came.
+ */
+const SLICE_REDRAWN = 100;
 /** Messages heard of that a new App goes through again, for the features' logs. */
 const HEARD_AGAIN = 500;
 /** Chatters remembered as recently asked about (personal emotes, cyex.tv looks), at most; the oldest go. */
@@ -777,6 +785,7 @@ export class App {
 
   private drain = () => {
     this.drawingFrame = true;
+    const whole = !!this.deps.site.redrawn;
     const start = performance.now();
     let count = 0;
     try {
@@ -786,7 +795,7 @@ export class App {
         if (!line.isConnected) continue;
         if (mode === 'full') this.process(line);
         else this.refreshLook(line);
-        if (++count >= 16 || performance.now() - start >= 5) break;
+        if (whole ? ++count >= SLICE_REDRAWN : ++count >= SLICE || performance.now() - start >= SLICE_MS) break;
       }
     } finally {
       this.drawingFrame = !this.stopped && this.drawing.size > 0;
