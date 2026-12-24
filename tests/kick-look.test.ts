@@ -12,7 +12,7 @@ import type { Feature, FeatureContext, MessageInfo } from '../src/features/types
 import type { Site } from '../src/sites/index';
 import { kick } from '../src/sites/kick';
 import { kickCss } from '../src/sites/kick-appearance';
-import { PILL_ARM_MS, USER_SCROLL_MS, chatMoved, chatPause, firstBelow, topIn } from '../src/features/scroll/pause';
+import { AFTER_MS, PILL_ARM_MS, USER_SCROLL_MS, chatMoved, chatPause, firstBelow, topIn } from '../src/features/scroll/pause';
 import { chatLayout } from '../src/features/scroll/chat-layout';
 import { highlights } from '../src/features/highlights/highlights';
 import { mentionStyle } from '../src/features/lines/messages';
@@ -144,6 +144,22 @@ describe('pause on hover on Kick', () => {
     Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => state.top, set: (v: number) => void (state.top = Math.min(900, Math.max(0, v))) });
     over(document.body);
     expect(state.top).toBe(900);
+    f.stop!();
+  });
+
+  it('keeps Kick’s own button away for the moment it takes to leave after a pause, and only then', () => {
+    vi.useFakeTimers();
+    const f = chatPause();
+    f.start!(fctx(DEFAULTS, site));
+    box.parentElement!.insertAdjacentHTML('beforeend', KICK_PAUSED);
+    const native = document.querySelector<HTMLButtonElement>('.col-start-1 > button')!;
+    over(box.querySelector('[data-index="28"]')!);
+    expect(getComputedStyle(native).display).toBe('none');
+    over(document.body);
+    expect(document.querySelector('.cyextv-paused')).toBeNull();
+    expect(getComputedStyle(native).display).toBe('none');
+    vi.advanceTimersByTime(AFTER_MS);
+    expect(getComputedStyle(native).display).not.toBe('none');
     f.stop!();
   });
 

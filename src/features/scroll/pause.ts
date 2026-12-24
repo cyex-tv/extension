@@ -28,6 +28,9 @@ export const AT_BOTTOM_PX = 30;
 export const PILL_ARM_MS = 400;
 /** Twitch has taken over the pause by then. */
 const HANDOVER_MS = 150;
+/** Set for a moment after a pause, while the site takes its own "Chat paused" button away. */
+const AFTER_ATTR = 'data-cyextv-resumed';
+export const AFTER_MS = 700;
 
 const CSS = `
 .${PILL}{position:sticky;bottom:0;height:0;display:flex;align-items:flex-start;justify-content:center;z-index:3;pointer-events:none}
@@ -36,7 +39,7 @@ const CSS = `
 .${PILL}>button:hover{background:var(--cx-over)}
 .${PILL}>button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 html[${ATTR}] :is(.chat-paused-footer,[data-a-target="chat-paused-footer"],[class*="chat-paused-footer"]){display:none!important}
-html[${ATTR}] :is([data-cx-scroll-notice],[data-chat-entries] > .grid > div > button[data-part="root"]){display:none!important}
+html:is([${ATTR}],[${AFTER_ATTR}]) :is([data-cx-scroll-notice],[data-chat-entries] > .grid > div > button[data-part="root"]){display:none!important}
 @layer base{:where([data-chat-entries][data-cyextv-pill]){position:relative}}
 [data-chat-entries] > .${PILL}{position:absolute;inset:auto 0 0}
 `;
@@ -319,8 +322,16 @@ export function chatPause(): Feature {
     box.addEventListener('scroll', onScroll, { passive: true });
     for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.addEventListener(e, onUser, { passive: true });
     ctx.doc.documentElement.setAttribute(ATTR, '');
+    afterPause(false);
     kickTurn(askKick);
     drawPill();
+  };
+
+  let afterTimer: ReturnType<typeof setTimeout> | null = null;
+  const afterPause = (on: boolean) => {
+    if (afterTimer) clearTimeout(afterTimer);
+    afterTimer = on ? setTimeout(() => afterPause(false), AFTER_MS) : null;
+    ctx?.doc.documentElement.toggleAttribute(AFTER_ATTR, on);
   };
 
   /** `press`: Twitch's own pause is let go too, where it has taken over. */
@@ -336,6 +347,7 @@ export function chatPause(): Feature {
         if (press && siteHolds(ctx?.site.chatList(ctx.doc))) releaseSite(panelOf(box));
         box.scrollTop = box.scrollHeight;
         kickTurn(releaseKick);
+        if (ctx?.site.platform === 'kick') afterPause(true);
       }
     }
     ctx?.doc.documentElement.removeAttribute(ATTR);
@@ -518,6 +530,7 @@ export function chatPause(): Feature {
       c?.doc.removeEventListener('wheel', cancelResume, true);
       reasons.clear();
       end();
+      afterPause(false);
       if (stillTimer) clearTimeout(stillTimer);
       stillTimer = null;
       if (c) {
