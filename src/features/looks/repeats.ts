@@ -65,6 +65,9 @@ const judged = new WeakSet<Element>();
 /** `id` and `sent`: the first message's, where the site has them (Kick, which makes its rows anew). `members`: the repeats, by ID or else by their line. */
 type Group = { key: string; id?: string; sent?: number; anchor: Element; count: number; last: number; chatters: Set<string>; members: Map<string | Element, Element>; counter: HTMLElement | null };
 
+/** When the oldest and the newest line on the page were sent. */
+type Drawn = { first: number; last: number };
+
 /** The groups on screen, and the names that were yours when they formed. */
 const handover = new Handover<{ groups: Map<string, Group>; byAnchor: WeakMap<Element, Group>; byId: ById<Group>; mine: Set<string> }>();
 
@@ -127,33 +130,36 @@ export function repeats(): Feature {
     if (list) observer?.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-cyextv-hidden'] });
   };
 
-  /** When the oldest line drawn was sent, or null. */
-  const oldest = (): number | null => {
+  /** When the oldest and the newest line drawn were sent, or null. */
+  const drawn = (): Drawn | null => {
     if (!ctx?.site.sent) return null;
-    for (const m of watched?.querySelectorAll(ctx.site.messageSelector) ?? []) {
-      const tag = ctx.site.sent(m);
-      if (tag) return tag.at;
-    }
-    return null;
+    const rows = [...(watched?.querySelectorAll(ctx.site.messageSelector) ?? [])];
+    let first: number | undefined;
+    for (let i = 0; first === undefined && i < rows.length; i++) first = ctx.site.sent(rows[i]!)?.at;
+    if (first === undefined) return null;
+    let last: number | undefined;
+    for (let i = rows.length - 1; last === undefined; i--) last = ctx.site.sent(rows[i]!)?.at;
+    return { first, last };
   };
 
   /**
    * Whether the group's first message is no longer in chat. Out of the page isn't enough where the
-   * site only draws the rows near the view: there an older one has to be drawn without it.
+   * site only draws the rows near the view: there an older and a newer one (or one of its repeats)
+   * have to be drawn without it. Only older ones: you scrolled up, and it is further down.
    */
-  const gone = (g: Group, first?: number | null): boolean => {
+  const gone = (g: Group, now?: Drawn | null): boolean => {
     if (g.anchor.isConnected) return false;
     if (g.sent === undefined) return true;
-    if (first === undefined) first = oldest();
-    return first !== null && first < g.sent;
+    if (now === undefined) now = drawn();
+    return now !== null && now.first < g.sent && (now.last > g.sent || [...g.members.values()].some((m) => m.isConnected));
   };
 
   const checkSoon = (g: Group) => {
     away.add(g);
     awayTimer ??= setTimeout(() => {
       awayTimer = null;
-      const first = oldest();
-      for (const a of away) if (gone(a, first)) release(a);
+      const now = drawn();
+      for (const a of away) if (gone(a, now)) release(a);
       away.clear();
     }, AWAY_MS);
   };
@@ -162,9 +168,9 @@ export function repeats(): Feature {
   const prune = (now: number) => {
     if (now - pruned < PRUNE_MS && now >= pruned) return;
     pruned = now;
-    const first = oldest();
+    const seen = drawn();
     for (const g of [...groups.values()]) {
-      if (gone(g, first)) release(g);
+      if (gone(g, seen)) release(g);
       else if (now - g.last > REPEAT_WINDOW_MS) forget(g);
     }
   };

@@ -130,6 +130,23 @@ describe('repeats', () => {
     expect(a.id).not.toBe(b.id);
   });
 
+  it('stay folded when you scroll up past them', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    start(repeats(), on);
+    const before = say('hello', 'z');
+    const a = say('that was close', 'a');
+    const b = say('that was close', 'b');
+    const all = [...lines];
+    // Only older lines are drawn: the first one is further down, not gone.
+    remount([before]);
+    await Promise.resolve();
+    vi.advanceTimersByTime(5000);
+    remount([before, a]);
+    expect(counter(a)).toBe('×2');
+    remount(all);
+    expect([mark(a), counter(a), mark(b)]).toEqual([null, '×2', 'hidden']);
+  });
+
   it('show again when only the first one leaves a quiet chat', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     start(repeats(), on);
