@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 // With a full list Kick takes all its rows out and makes them anew on every message: the same
 // message ID on a new element, with no time of arrival. What a line showed has to come back.
+// @ts-expect-error node's own module: the project has no node types
+import { setFlagsFromString } from 'node:v8';
+// @ts-expect-error node's own module: the project has no node types
+import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { richTooltips } from '../src/features/cleanup/rich-tooltips';
 import { chatBox } from '../src/features/composer/box';
@@ -145,6 +149,21 @@ describe('repeats', () => {
     expect(counter(a)).toBe('×2');
     remount(all);
     expect([mark(a), counter(a), mark(b)]).toEqual([null, '×2', 'hidden']);
+  });
+
+  it('don’t hold on to the rows Kick took out', async () => {
+    setFlagsFromString('--expose-gc');
+    const gc = runInNewContext('gc') as () => void;
+    start(repeats(), on);
+    const rows: WeakRef<Element>[] = [];
+    for (let i = 0; i < 20; i++) rows.push(new WeakRef(rowOf(say(i % 2 ? 'again and again' : `something else ${i}`, `n${i}`))));
+    list().replaceChildren();
+    // The observer lets go of what it was told of, and the timers have run.
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setTimeout(r, 0));
+      gc();
+    }
+    expect(rows.filter((r) => r.deref()).length).toBeLessThan(5);
   });
 
   it('show again when only the first one leaves a quiet chat', async () => {
