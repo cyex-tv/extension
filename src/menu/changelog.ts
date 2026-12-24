@@ -24,6 +24,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'The settings button is there in chat popouts, theatre mode and narrow windows.',
       'Long streams no longer make the tab use more and more memory.',
       'Setup asks about recent chat history, and Home links to help, privacy and source.',
+      'New defaults, if you never changed them: recent chat history is on, and usercards read messages from it instead of logs.cyex.app.',
       'Zero-width emotes now sit on top of emoji, Twitch emotes and other extensions’ emotes too.',
       'Reply sits at the end of a Twitch message. Pin is at the top right for moderators. The Copy button is gone.',
       'Twitch chat does less work as new messages arrive. Usercards take up less space.',
