@@ -69,6 +69,7 @@ export function foldMap(text: string): { folded: string; map: number[] } {
 /** A matcher that also finds look-alikes: it runs on the folded text and gives ranges in `text`. */
 export function lookalikeMatcher(inner: Matcher): Matcher {
   return {
+    has: (text) => inner.has(fold(text)),
     ranges(text) {
       const { folded, map } = foldMap(text);
       return inner.ranges(folded).map(([a, b]) => [map[a]!, map[b]!] as [number, number]);

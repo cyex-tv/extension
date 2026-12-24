@@ -16,8 +16,6 @@ export type Verdict = {
   sound: boolean;
   /** Colour only the matched words; the line stays plain. */
   wordsOnly: boolean;
-  /** Where the winning word rule matched in the text; empty for the other kinds. */
-  ranges: [number, number][];
   /** The winning word rule's matcher, for marking words inside separate text nodes. */
   matcher: Matcher | null;
   /** Also keep it in the mentions list (your name always is, while the list is on). */
@@ -51,8 +49,12 @@ const NO_ENV: WhenEnv = { channel: null, role: null, live: null, first: false };
 /** Text handed to a regex rule is cut to this many characters, so even a large pattern stays cheap. */
 export const REGEX_TEXT_MAX = 200;
 
-/** A compiled rule: every non-empty match in a text, as [start, end) in UTF-16 units. */
-export type Matcher = { ranges(text: string): [number, number][] };
+/** A compiled rule. `ranges`: every non-empty match in a text, as [start, end) in UTF-16 units. */
+export type Matcher = {
+  ranges(text: string): [number, number][];
+  /** Whether there is one: stops at the first, which a big pattern on a line full of matches needs. */
+  has(text: string): boolean;
+};
 
 /**
  * RE2's own words for what it refuses, turned into a sentence for the settings page. Regex rules
@@ -98,11 +100,16 @@ function compileRe2(pattern: string, flags: number): RE2JS | string {
 function re2Matcher(pattern: string, matchCase: boolean): Matcher | null {
   const re = compileRe2(pattern, matchCase ? 0 : RE2JS.CASE_INSENSITIVE);
   if (typeof re === 'string') return null;
+  const matcher = (text: string) => re.matcher(text.length > REGEX_TEXT_MAX ? text.slice(0, REGEX_TEXT_MAX) : text);
   return {
+    has(text) {
+      const m = matcher(text);
+      while (m.find()) if (m.end() > m.start()) return true;
+      return false;
+    },
     ranges(text) {
-      const s = text.length > REGEX_TEXT_MAX ? text.slice(0, REGEX_TEXT_MAX) : text;
       const out: [number, number][] = [];
-      const m = re.matcher(s);
+      const m = matcher(text);
       while (m.find()) {
         const a = m.start();
         const b = m.end();
@@ -113,8 +120,15 @@ function re2Matcher(pattern: string, matchCase: boolean): Matcher | null {
   };
 }
 
+/** `re`: an escaped literal, so never an empty match. */
 function nativeMatcher(re: RegExp): Matcher {
   return {
+    has: (text) => {
+      re.lastIndex = 0;
+      const found = re.test(text);
+      re.lastIndex = 0;
+      return found;
+    },
     ranges(text) {
       const out: [number, number][] = [];
       re.lastIndex = 0;
@@ -194,7 +208,6 @@ export function compileRules(chat: ChatSettings, self: string | null, highlight?
     color: color || COLORS[kind],
     sound,
     wordsOnly: false,
-    ranges: [],
     matcher: null,
     show: false,
     notify: false,
@@ -215,13 +228,12 @@ export function compileRules(chat: ChatSettings, self: string | null, highlight?
       const person = login ? (people.get(login) ?? []).find((p) => holds(p.when, here)) : undefined;
       if (person) return verdict('person', person.color, person.sound, alert(person));
       if (login) {
-        const hit = peopleRe.find(({ re, rule }) => re.ranges(login).length > 0 && holds(rule.when, here));
+        const hit = peopleRe.find(({ re, rule }) => re.has(login) && holds(rule.when, here));
         if (hit) return verdict('person', hit.rule.color, hit.rule.sound, alert(hit.rule));
       }
       for (const { rule, re } of words) {
         if (!holds(rule.when, here)) continue;
-        const found = ranges(re, who.text);
-        if (found.length) return verdict('word', rule.color, rule.sound, { wordsOnly: rule.wordsOnly, ranges: found, matcher: re, ...alert(rule) });
+        if (re.has(who.text)) return verdict('word', rule.color, rule.sound, { wordsOnly: rule.wordsOnly, matcher: re, ...alert(rule) });
       }
       const points = b?.redeemed;
       if (points?.on && who.redeemed) return verdict('redeemed', points.color, points.sound, { show: points.show, notify: points.notify });
@@ -263,7 +275,7 @@ export function compileIgnores(chat: ChatSettings, self: string | null, opts: { 
       const login = who.login?.toLowerCase();
       if (login && hidden.has(login)) return true;
       if (login && env.channel && hiddenIn.has(`${env.channel} ${login}`)) return true;
-      return hide.some(({ rule, re }) => holds(rule.when, env) && ranges(re, who.text).length > 0);
+      return hide.some(({ rule, re }) => holds(rule.when, env) && re.has(who.text));
     },
     swap(text, env = NO_ENV) {
       let out = text;
