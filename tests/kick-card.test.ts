@@ -173,17 +173,17 @@ describe('Kick card parts', () => {
     expect(kickSlug(p)).toBe('viewer-1');
   });
 
-  it('lets the card scroll only in the room below it, so its end stays in the window', () => {
+  it('leaves the card its height: Kick itself moves it up until its end is in the window', () => {
     document.body.innerHTML = CARD();
     const p = kickParts(document.querySelector('#user-identity')!);
-    p.card.getBoundingClientRect = () => ({ top: 300 }) as DOMRect;
+    // Kick's top follows from the height: a limit taken from it made the card shrink step by step.
+    p.card.getBoundingClientRect = () => ({ top: innerHeight - 355 }) as DOMRect;
+    const before = p.card.style.cssText;
     markKick(p, {} as never, NOW);
-    expect(p.card.style.getPropertyValue('--cx-room')).toBe(`${innerHeight - 308}px`);
+    expect(p.card.style.cssText).toBe(before);
     // The card itself: the panel would cut off Kick's header, which reaches past it.
-    expect(KICK_CSS).toContain('[data-cyextv-kc="card"]:not([data-vaul-drawer]){max-height:min(82dvh,760px,var(--cx-room,82dvh));overflow-y:auto');
+    expect(KICK_CSS).toContain('[data-cyextv-kc="card"]:not([data-vaul-drawer]){max-height:min(82dvh,760px);overflow-y:auto');
     expect(KICK_CSS).not.toMatch(/"panel"\]\{[^}]*overflow/);
-    unmarkKick(document);
-    expect(p.card.style.getPropertyValue('--cx-room')).toBe('');
   });
 
   it('falls back when the classes change', () => {

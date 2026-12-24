@@ -165,14 +165,6 @@ export function markKick(parts: KickParts, f: Facts, now: number): void {
   };
   mark(parts.card, 'card');
   if (parts.panel !== parts.card) mark(parts.panel, 'panel');
-  // The card scrolls inside the room below its top, so its end is never past the window's. The
-  // card, not the panel in it: Kick's header (the skin's frame) reaches past the panel's edges.
-  // (Dragging keeps the whole card inside the window, so a later move never needs more.)
-  const win = parts.card.ownerDocument.defaultView;
-  if (win && !parts.card.matches(SHEET)) {
-    const room = `${Math.max(200, Math.floor(win.innerHeight - parts.card.getBoundingClientRect().top - 8))}px`;
-    if (parts.card.style.getPropertyValue('--cx-room') !== room) parts.card.style.setProperty('--cx-room', room);
-  }
   mark(parts.banner, 'banner');
   mark(parts.avatar, 'avatar');
   mark(parts.badges, 'badges');
@@ -202,10 +194,7 @@ export function markKick(parts: KickParts, f: Facts, now: number): void {
 
 /** Takes our marks and ages off Kick's card. */
 export function unmarkKick(doc: Document): void {
-  for (const el of doc.querySelectorAll<HTMLElement>(`[${MARK}]`)) {
-    el.removeAttribute(MARK);
-    el.style.removeProperty('--cx-room');
-  }
+  for (const el of doc.querySelectorAll(`[${MARK}]`)) el.removeAttribute(MARK);
   for (const el of doc.querySelectorAll<HTMLElement>(`[${AGE}]`)) {
     el.removeAttribute(AGE);
     el.removeAttribute('title');
@@ -375,7 +364,7 @@ const K = `[${MARK}="card"]`;
 
 /** Our layer on Kick's card, in Kick's dark surfaces; rounded by default, sharp on request. */
 export const KICK_CSS = `
-${K}:not(${SHEET}){max-height:min(82dvh,760px,var(--cx-room,82dvh));overflow-y:auto;overscroll-behavior:contain}${slimScroll(K)}
+${K}:not(${SHEET}){max-height:min(82dvh,760px);overflow-y:auto;overscroll-behavior:contain}${slimScroll(K)}
 ${K} [${MARK}="banner"]:not(.absolute,.fixed){position:relative}
 ${K}:not(${SHEET}) [${MARK}="banner"]{cursor:grab;touch-action:none}
 ${K}:not(${SHEET}) [${MARK}="banner"]:active{cursor:grabbing}
