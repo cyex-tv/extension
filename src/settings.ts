@@ -943,7 +943,7 @@ export function syncBytes(settings: Settings): number {
   return bytesOf(compact(settings));
 }
 
-const kb = (bytes: number) => (Math.round(bytes / 102.4) / 10).toFixed(1).replace(/\.0$/, '');
+const kb = (bytes: number) => (Math.round(bytes / 102.4) / 10).toFixed(1).replace(/\.0$/, '').replace('.', ',');
 
 /** The human message for settings that don't fit synced storage. */
 export const tooBigMessage = (bytes: number) => `Too big to sync: ${kb(bytes)} KB of ${SYNC_QUOTA_BYTES / 1024} KB. Remove some rules or names.`;

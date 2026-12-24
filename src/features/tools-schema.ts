@@ -57,7 +57,7 @@ export const USERCARD_SECTIONS: Section[] = [
         key: 'card.buttons',
         label: 'Buttons',
         fields: [
-          { key: 'command', label: 'Command', kind: 'text', placeholder: 'a command, like /shoutout {user}' },
+          { key: 'command', label: 'Command', kind: 'text', placeholder: 'Command, like /shoutout {user}' },
           { key: 'label', label: 'Label', kind: 'text', placeholder: 'Shoutout' },
         ],
         blank: { label: '', command: '' },
@@ -73,7 +73,7 @@ export const BADGE_SETS_SECTION: Section = {
     { kind: 'toggle', key: 'badgeSets.ffzap', label: 'FFZ:AP', hint: 'Supporters of the FrankerFaceZ Add-On Pack, run by Lordmau5. From api.ffzap.com.' },
     { kind: 'toggle', key: 'badgeSets.chatsen', label: 'Chatsen', hint: 'Badges of the Chatsen mobile app. Its list sits on GitHub (raw.githubusercontent.com).' },
     { kind: 'toggle', key: 'badgeSets.dankchat', label: 'DankChat', hint: 'Badges of the DankChat Android app, run by flex3r. From flxrs.com.' },
-    { kind: 'toggle', key: 'badgeSets.satorino', label: 'Satorino', hint: 'Show equipped Twitch badges from satorino.satos.cc.' },
+    { kind: 'toggle', key: 'badgeSets.satorino', label: 'Satorino', hint: 'Twitch badges people equipped there. From satorino.satos.cc.' },
     { kind: 'toggle', key: 'badgeSets.homies', label: 'Chatterino Homies', hint: 'The Homies team’s badges and ones people made. From chatterinohomies.com and itzalex.github.io.' },
   ],
 };

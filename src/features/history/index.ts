@@ -122,7 +122,7 @@ export function history(): Feature {
   const older = (ctx: FeatureContext, block: HTMLElement, login: string, before: number) => {
     const button = ctx.doc.createElement('button');
     button.type = 'button';
-    button.textContent = 'Load older messages';
+    button.textContent = 'Load earlier messages';
     const head = block.firstElementChild!;
     head.append(button);
     button.onclick = async () => {
@@ -133,7 +133,7 @@ export function history(): Feature {
         block.querySelectorAll('[data-cyextv-history]').length;
       const full = () => {
         button.disabled = false;
-        button.textContent = 'Increase messages kept';
+        button.textContent = 'Raise Messages kept to load more';
         button.onclick = () => ctx.openUsercardSettings?.('chat.scrollback');
       };
       if (room() <= 0) return full();
@@ -146,7 +146,7 @@ export function history(): Feature {
         if (!block.isConnected || ctx.channel()?.login !== login || !list.isConnected) return;
         const page = readHistory(logLines(data), limit).filter(l => l.at > 0 && l.at < before);
         if (!page.length) {
-          button.textContent = 'No older messages available';
+          button.textContent = 'No earlier messages found';
           return;
         }
         const available = room();
@@ -162,14 +162,14 @@ export function history(): Feature {
         const bottom = box ? box.scrollHeight - box.scrollTop : 0;
         head.after(fragment);
         if (box) box.scrollTop = box.scrollHeight - bottom;
-        button.textContent = 'Load older messages';
+        button.textContent = 'Load earlier messages';
         button.disabled = false;
       } catch (error) {
         if (String(error).includes('no_permission')) {
           block.setAttribute('data-needs-logs','');
-          button.textContent = 'Allow cyex logs';
+          button.textContent = 'Allow logs.cyex.app';
           button.onclick = () => ctx.openUsercardSettings?.('history.enabled');
-        } else button.textContent = 'Retry older messages';
+        } else button.textContent = 'Couldn’t load. Try again';
         button.disabled = false;
       } finally {
         button.removeAttribute('aria-busy');

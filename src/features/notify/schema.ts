@@ -27,7 +27,7 @@ export const NOTIFY_SECTIONS: Section[] = [
     title: 'Live alerts',
     hint: 'For “When a followed channel goes live”, and the sound on its own.',
     items: [
-      { kind: 'toggle', key: 'alerts.liveSound', label: 'Sound', hint: 'Plays the mention sound in the Twitch tab. Works without notifications.' },
+      { kind: 'toggle', key: 'alerts.liveSound', label: 'Sound', hint: 'Plays your alert sound in the Twitch tab. Works without notifications.' },
       {
         kind: 'choice',
         key: 'alerts.liveScope',

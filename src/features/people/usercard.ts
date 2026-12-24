@@ -159,7 +159,7 @@ const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
 .cyextv-native-tabs [data-cyextv-usercard] .cyextv-uc-head{display:none}
 [data-cyextv-usercard][hidden]{display:none!important}
-[${SECTION}]{color:inherit;font-size:13px;padding:10px 12px;border-top:1px solid ${BORDER};text-align:left}
+[${SECTION}]{color:inherit;font-size:13px;padding:10px;border-top:1px solid ${BORDER};text-align:left}
 [${SECTION}] .cyextv-uc-head{display:flex;align-items:center;gap:6px;font-weight:600;margin-bottom:6px}
 [${SECTION}] .cyextv-uc-count{font-weight:400;padding:0 6px;border:1px solid ${BORDER};border-radius:var(--cx-r-c);font-variant-numeric:tabular-nums}
 [${SECTION}] .cyextv-uc-list{max-height:clamp(84px,17dvh,158px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:3px}${slimScroll(`[${SECTION}] .cyextv-uc-list`)}
@@ -178,12 +178,12 @@ const CSS = `
 [${SECTION}] .cyextv-uc-empty{opacity:.6}
 [${SECTION}] .cyextv-uc-foot{font-size:11px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:6px}
 [${SECTION}] .cyextv-uc-from{flex:1 1 auto;min-width:0;opacity:.6}
-[${SECTION}] .cyextv-uc-btn{font:inherit;color:inherit;background:transparent;border:1px solid ${BORDER};border-radius:var(--cx-r-c);padding:2px 8px;cursor:pointer}
-[${SECTION}] .cyextv-uc-btn:hover{background:color-mix(in srgb, currentColor 8%, transparent)}
+[${SECTION}] .cyextv-uc-btn{font:inherit;font-size:12px;color:inherit;background:transparent;border:1px solid ${BORDER};border-radius:var(--cx-r-c);padding:2px 8px;cursor:pointer}
+[${SECTION}] .cyextv-uc-btn:hover{background:color-mix(in srgb, currentColor 12%,transparent)}
 [${SECTION}] .cyextv-uc-btn:active{opacity:.6;transition:none}
-[${SECTION}] .cyextv-uc-btn:disabled{opacity:.5;cursor:default}
+[${SECTION}] .cyextv-uc-btn:disabled{opacity:.4;background:transparent;cursor:default}
 [${SECTION}] .cyextv-uc-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-[${SECTION}] .cyextv-uc-link{border:0;padding:0;text-decoration:underline}
+[${SECTION}] .cyextv-uc-link{font-size:inherit;border:0;padding:0;text-decoration:underline}
 [${SECTION}] .cyextv-uc-names{margin-top:6px;opacity:.75;overflow-wrap:anywhere}
 `;
 

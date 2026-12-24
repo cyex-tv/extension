@@ -370,7 +370,6 @@ const SURFACE = 'rgb(24 27 31)';
 const RAISED = 'rgb(35 39 43)';
 const SUBTLE = 'rgb(169 173 181)';
 const LINE = 'rgb(255 255 255 / .08)';
-const ROUND = `html:not([data-cyextv-corners="sharp"])`;
 const SHARP = `html[data-cyextv-corners="sharp"]`;
 const K = `[${MARK}="card"]`;
 
@@ -417,12 +416,10 @@ ${K} [data-cyextv-cardfacts] .cyextv-cf-note{color:${SUBTLE};opacity:1}
 ${K} :is([data-cyextv-cardfacts],[data-cyextv-usercard],[data-cyextv-usercard-notes]) .cyextv-cf-btn,${K} .cyextv-uc-btn{border-color:${LINE};background:rgb(255 255 255 / .04)}
 ${K} :is(.cyextv-cf-btn,.cyextv-uc-btn):hover{background:rgb(255 255 255 / .1)}
 ${K} [data-cyextv-usercard]{border-top:1px solid ${LINE};padding:8px 4px;color:#fff}
+${K} [data-cyextv-usercard-notes]{border-color:${LINE};padding-inline:4px;color:#fff}
+${K} .cyextv-uc-btn:disabled{background:transparent}
 ${K} [data-cyextv-usercard] .cyextv-uc-time{color:${SUBTLE};opacity:1}
-/* Kick's own radii: 8px on groups, 4px on the controls in them. */
-${ROUND} ${K} .cyextv-tools{border-radius:8px}
-${ROUND} ${K} :is(.cyextv-tools :is(button,a),.cyextv-name-copy,.cyextv-cf-btn,.cyextv-uc-btn,.cyextv-uc-count,[data-cyextv-usercard-notes] :is(input,textarea,.cyextv-nc-clear)){border-radius:4px}
-${ROUND} ${K} :is(.cyextv-cf-chip,.cyextv-paint-hint){border-radius:9999px}
-${SHARP} ${K} :is(.cyextv-tools,.cyextv-tools :is(button,a),.cyextv-name-copy,.cyextv-cf-btn,.cyextv-uc-btn,.cyextv-uc-count,.cyextv-cf-chip,.cyextv-paint-hint){border-radius:3px}
-${SHARP} ${K} [${MARK}="avatar"] .cyextv-pic-switch{border-radius:3px}
+${K} .cyextv-tools{border-radius:var(--cx-r-s)}
+${SHARP} ${K} [${MARK}="avatar"] .cyextv-pic-switch{border-radius:var(--cx-r-c)}
 @media (prefers-reduced-motion:no-preference){${K} :is(.cyextv-tools :is(button,a),.cyextv-name-copy,.cyextv-cf-btn,.cyextv-uc-btn){transition:background-color .12s ease,color .12s ease}}
 `;

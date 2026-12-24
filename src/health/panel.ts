@@ -49,7 +49,7 @@ li:hover { background: var(--hover); }
 .st.ok { color: var(--text); font-weight: 700; }
 .empty { margin: 0; padding: 18px 14px; color: var(--dim); text-align: center; }
 footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); flex: none; }
-.btn { height: 30px; padding: 0 12px; white-space: nowrap; border: 1px solid var(--strong); border-radius: var(--cx-r-c); background: var(--surface); font-weight: 600; font-size: 13px; cursor: pointer; }
+.btn { height: 28px; padding: 0 10px; white-space: nowrap; border: 1px solid var(--strong); border-radius: var(--cx-r-c); background: var(--surface); font-weight: 600; font-size: 13px; cursor: pointer; }
 .btn:hover { background: var(--hover); }
 .btn.go { color: var(--text); }
 /* One line of its own when the buttons leave no room (a narrow panel): never three. */
@@ -264,7 +264,7 @@ export class HealthPanel {
     } catch {
       ok = false;
     }
-    if (this.note) this.note.textContent = ok ? 'Report copied' : 'Couldn’t copy; allow clipboard access';
+    if (this.note) this.note.textContent = ok ? 'Report copied' : 'Couldn’t copy. Allow clipboard access';
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = null;

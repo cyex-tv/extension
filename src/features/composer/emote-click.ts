@@ -304,10 +304,10 @@ export function emoteClick(): Feature {
 .cyextv-emote-card :is(img,button,a){border-radius:var(--cx-r-c)}
 .cyextv-emote-card .cyextv-tip-part{display:grid;grid-template-columns:82px minmax(0,1fr);gap:4px 12px;align-items:start}
 .cyextv-emote-card img{grid-row:1/4;width:82px;height:82px;object-fit:contain;background:var(--cx-well);padding:5px;margin:0;box-sizing:border-box}
-.cyextv-emote-card .cyextv-tip-name{font-size:16px;line-height:1.25;padding-right:20px;grid-column:2}
+.cyextv-emote-card .cyextv-tip-name{font-size:16px;line-height:1.25;padding-right:24px;grid-column:2}
 .cyextv-emote-card .cyextv-tip-by{color:var(--cx-dim);grid-column:2}
 .cyextv-emote-card button,.cyextv-emote-card a{display:inline-block;padding:4px;color:inherit;background:none;border:0;font:inherit;cursor:pointer}
-.cyextv-emote-card .cx-dismiss{position:absolute;right:7px;top:5px;font-size:18px;line-height:1;width:24px;height:24px;padding:0;display:grid;place-items:center}
+.cyextv-emote-card .cx-dismiss{position:absolute;right:5px;top:5px;font-size:18px;line-height:1;width:28px;height:28px;padding:0;display:grid;place-items:center}
 .cyextv-emote-card .cx-dismiss svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .cyextv-emote-card .cx-copy{justify-self:start;grid-column:2;color:var(--cx-muted);min-height:24px;padding:0 3px;margin-left:-3px}
 .cyextv-emote-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0 0}

@@ -119,12 +119,13 @@ const MENU_CSS = `
 .who { display: grid; min-width: 0; }
 .who b { font-weight: 600; overflow-wrap: anywhere; }
 .who span { color: var(--dim); font-size: 12px; }
-button { display: block; width: calc(100% - 8px); height: 34px; margin: 4px 4px 0; padding: 0 6px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+button { display: block; width: calc(100% - 8px); height: 30px; margin: 4px 4px 0; padding: 0 6px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 button:hover { background: var(--hover); }
 button:focus-visible { background: var(--hover); outline: 2px solid currentColor; outline-offset: -2px; }
 button:active { opacity: .6; }
-input { display: block; width: calc(100% - 16px); height: 30px; margin: 6px 8px 4px; padding: 0 8px; background: var(--hover); color: var(--text); border: 1px solid var(--cx-field); border-radius: var(--cx-r-c); font: inherit; outline: none; }
+input { display: block; width: calc(100% - 16px); height: 30px; margin: 6px 8px 4px; padding: 0 8px; background: var(--cx-raised); color: var(--text); border: 1px solid var(--cx-field); border-radius: var(--cx-r-c); font: inherit; outline: none; }
 input:focus { border-color: var(--text); }
+input:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 `;
 
 /** What a right-clicked emote element is, or null when it can't be told (no ID). */

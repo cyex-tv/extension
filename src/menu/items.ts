@@ -641,7 +641,7 @@ function backupItem(ctx: ItemCtx): HTMLElement {
     pending = result;
     importButton.textContent = 'Click again to replace';
     importArmed = setTimeout(disarm, 8000);
-    ctx.toast(`Ready to import. This replaces ${BACKED_UP} with the file’s. Click Import again to go on.`);
+    ctx.toast(`Ready to import. This replaces ${BACKED_UP} with the file’s. Click the button again to go on.`);
   });
   const importButton = button('Import', 'btn', () => {
     if (!pending) return picker.click();
@@ -649,6 +649,7 @@ function backupItem(ctx: ItemCtx): HTMLElement {
     disarm();
     void applyImport(go);
   });
+  importButton.dataset.wide = 'Click again to replace';
   // Of this button only: drawn anew it asks again, as its label says.
   let resetArmed: ReturnType<typeof setTimeout> | null = null;
   const reset = button('Reset everything', 'btn danger', () => {
@@ -666,6 +667,7 @@ function backupItem(ctx: ItemCtx): HTMLElement {
     void applyAndGiveBack(ctx, () => DEFAULTS);
     ctx.toast('Every setting is back to its default.', () => void applyAndGiveBack(ctx, () => before));
   });
+  reset.dataset.wide = 'Click again to reset';
   return el(
     'div',
     { className: 'panel' },

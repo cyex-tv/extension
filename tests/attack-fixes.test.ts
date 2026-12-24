@@ -34,7 +34,7 @@ describe('synced storage quota', () => {
     expect(syncBytes(big(n))).toBeLessThanOrEqual(SYNC_QUOTA_BYTES);
     const over = fits(big(n + 1));
     expect(over.ok).toBe(false);
-    expect(!over.ok && over.message).toMatch(/^Too big to sync: \d+(\.\d)? KB of 8 KB\. Remove some rules or names\.$/);
+    expect(!over.ok && over.message).toMatch(/^Too big to sync: \d+(,\d)? KB of 8 KB\. Remove some rules or names\.$/);
   });
 
   it('trySave writes nothing when too big, and never throws when the browser refuses', async () => {
@@ -108,7 +108,7 @@ describe('the page and the quota', () => {
     expect(document.querySelectorAll('#page .rule:not(.new)').length).toBe(n);
     const before = JSON.stringify(data.sync[STORAGE_KEY]);
     await addRule('y'.repeat(200));
-    expect(document.querySelector('#toast')!.textContent).toMatch(/^Too big to sync: \d+(\.\d)? KB of 8 KB\. Remove some rules or names\.$/);
+    expect(document.querySelector('#toast')!.textContent).toMatch(/^Too big to sync: \d+(,\d)? KB of 8 KB\. Remove some rules or names\.$/);
     expect(JSON.stringify(data.sync[STORAGE_KEY])).toBe(before);
     expect(syncSet).not.toHaveBeenCalled();
     expect(document.querySelectorAll('#page .rule:not(.new)').length).toBe(n);

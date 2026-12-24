@@ -331,7 +331,6 @@ describe('Kick card header and facts', () => {
   });
 
   it('styles rounded by default and sharp on request, in Kick colours', () => {
-    expect(KICK_CSS).toContain('html:not([data-cyextv-corners="sharp"]) [data-cyextv-kc="card"]');
     expect(KICK_CSS).toContain('html[data-cyextv-corners="sharp"] [data-cyextv-kc="card"]');
     expect(KICK_CSS).toContain('rgb(83 252 24)');
     expect(KICK_CSS).toContain('prefers-reduced-motion');

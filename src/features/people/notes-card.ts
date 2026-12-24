@@ -9,7 +9,7 @@ import { NICK_MAX, NOTE_MAX, type NotePlatform, type NotesStore, notes } from '.
 const ATTR = 'data-cyextv-usercard-notes';
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
-[${ATTR}]{padding:0 12px;border-top:1px solid ${BORDER};font-size:12px;text-align:left;color:inherit}
+[${ATTR}]{padding:0 10px;border-top:1px solid ${BORDER};font-size:12px;text-align:left;color:inherit}
 [${ATTR}] .cyextv-nc-head{font-weight:500;cursor:pointer;padding:6px 0;opacity:.8}
 [${ATTR}] .cyextv-nc-head:hover,[${ATTR}][open] .cyextv-nc-head{opacity:1}
 [${ATTR}] .cyextv-nc-fields{display:grid;gap:5px;padding-bottom:8px}
@@ -22,7 +22,7 @@ const CSS = `
 [${ATTR}] .cyextv-nc-color{display:inline-flex;align-items:center;gap:6px}
 [${ATTR}] input[type="color"]{width:32px;height:22px;padding:0 2px}
 [${ATTR}] .cyextv-nc-clear:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
-[${ATTR}] :is(input,textarea,.cyextv-nc-clear):focus-visible{outline:2px solid currentColor;outline-offset:1px}
+[${ATTR}] :is(.cyextv-nc-head,input,textarea,.cyextv-nc-clear):focus-visible{outline:2px solid currentColor;outline-offset:1px}
 [${ATTR}] .cyextv-nc-clear{min-height:24px;padding:2px 6px;border:1px solid ${BORDER};border-radius:var(--cx-r-c);background:transparent;color:inherit;font:inherit;cursor:pointer}
 `;
 

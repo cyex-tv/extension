@@ -47,7 +47,7 @@ const CSS = `
 .line { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .line b { color: var(--text); font-weight: 600; }
 .rule { border-top: 1px solid var(--border); }
-img { display: block; max-width: 100%; height: auto; border-radius: var(--cx-r-c); object-fit: contain; background: rgba(127,127,127,.12); }
+img { display: block; max-width: 100%; height: auto; border-radius: var(--cx-r-c); object-fit: contain; background: var(--cx-well); }
 img.nsfw { filter: blur(14px); }
 .empty { color: var(--dim); font-size: 12px; }
 `;

@@ -142,6 +142,7 @@ body > main, body > main > section { grid-template-columns: minmax(0, 1fr); }
 .mention .body { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wide { display: block; width: 100%; height: var(--control-h); border: 0; border-top: 1px solid var(--border); background: none; color: var(--accent-text); font-weight: 600; cursor: pointer; }
 .wide:hover { background: var(--surface-hover); }
+.wide:disabled { background: none; color: var(--dim); cursor: default; }
 
 /* A checkbox: a small square, filled with a tick when on. */
 .box { flex: none; appearance: none; position: relative; width: 16px; height: 16px; margin: 0; border: 1.5px solid var(--dim); border-radius: min(var(--radius-sm), 4px); background: none; cursor: pointer; }

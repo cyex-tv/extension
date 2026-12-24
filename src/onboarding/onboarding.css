@@ -52,7 +52,7 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 .row.pick { flex-wrap: wrap; }
 .row.pick > .seg, .row.pick > .chips { flex: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.chip { display: inline-flex; align-items: center; height: var(--chip-h); padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: .78rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.chip { display: inline-flex; align-items: center; height: var(--chip-h); padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 .warn { display: block; font-size: .78rem; color: var(--red); }
 .value { flex: none; color: var(--muted); font-size: .85rem; }
 .later { margin-top: 2px; }
@@ -63,8 +63,8 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px -20px -20px; padding: 12px 20px; border-top: 1px solid var(--border); }
 .actions .grow { flex: 1; }
-.btn { display: inline-flex; align-items: center; justify-content: center; height: var(--control-h); padding: 0 14px; border: 1px solid var(--border-strong); border-radius: var(--radius);
-  background: none; color: var(--text); font: 600 .87rem/1 var(--font-ui); text-decoration: none; cursor: pointer; transition: background-color var(--fast), border-color var(--fast); }
+.btn { display: inline-flex; align-items: center; justify-content: center; height: var(--control-h); padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: none; color: var(--text); font: 600 13px/1 var(--font-ui); text-decoration: none; cursor: pointer; transition: background-color var(--fast), border-color var(--fast); }
 .btn:hover { background: var(--surface-hover); }
 .btn:active { opacity: .6; transition: none; }
 .btn.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }

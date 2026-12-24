@@ -10,6 +10,7 @@ import { loginFromPath } from '../../sites/index';
 import { boxText, sendClicked, setBox, submit } from '../moderation/send';
 import { ById } from '../by-id';
 import { Handover } from '../handover';
+import { askCss } from '../../ui/site-tokens';
 import type { Feature, FeatureContext } from '../types';
 
 export const LIMIT = 500;
@@ -92,13 +93,9 @@ const CSS = `
 .cyextv-boxinfo{position:fixed;z-index:2147483000;pointer-events:none;padding:1px 6px;border-radius:var(--cx-r-c);background:var(--cx-surface);color:var(--cx-text);border:1px solid var(--cx-border);font:11px/1.5 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cyextv-boxinfo[data-over]{border-color:var(--cx-danger)}
 .cyextv-boxinfo[data-over] [data-count]{color:var(--cx-danger)}
-.cyextv-cheer-ask{position:fixed;z-index:2147483000;display:grid;gap:8px;max-width:min(320px,calc(100vw - 16px));padding:10px 12px;border-radius:var(--cx-r-s);background:var(--cx-surface);color:var(--cx-text);border:1px solid var(--cx-border);box-shadow:var(--cx-lift);font:13px/1.45 Inter,system-ui,sans-serif}
+${askCss('.cyextv-cheer-ask', '.cyextv-cheer-yes', 'var(--cx-text)', 'var(--cx-surface)')}
+.cyextv-cheer-ask{display:grid}
 .cyextv-cheer-ask div{display:flex;gap:6px}
-.cyextv-cheer-ask button{font:inherit;color:inherit;background:transparent;border:1px solid var(--cx-border);border-radius:var(--cx-r-c);min-height:28px;padding:3px 10px;cursor:pointer}
-.cyextv-cheer-ask button:hover{background:var(--cx-over)}
-.cyextv-cheer-ask button.cyextv-cheer-yes{background:var(--cx-text);border-color:var(--cx-text);color:var(--cx-surface)}
-.cyextv-cheer-ask button:active{opacity:.6}
-.cyextv-cheer-ask button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 `;
 
 type Later = (fn: () => void, ms: number) => void;
@@ -257,7 +254,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     card.className = 'cyextv-cheer-ask';
     card.setAttribute('data-cyextv', '');
     card.setAttribute('role', 'alertdialog');
-    card.setAttribute('aria-label', `Send ${bits} Bits?`);
+    card.setAttribute('aria-label', `Send ${count(bits)} Bits?`);
     const q = c.doc.createElement('span');
     q.textContent = `This cheers ${count(bits)} Bits. Send it?`;
     const row = c.doc.createElement('div');

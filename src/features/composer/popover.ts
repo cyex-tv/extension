@@ -32,9 +32,9 @@ export const POPOVER_CSS = `
 .x:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .empty{padding:10px;color:var(--dim)}
 .foot{display:flex;gap:6px;padding:6px;border-top:1px solid var(--border)}
-.btn{all:unset;box-sizing:border-box;height:28px;padding:0 10px;border:1px solid var(--border);border-radius:var(--cx-r-c);background:var(--raised);color:var(--text);cursor:pointer;font:inherit}
-.btn:hover{background:var(--hover)}
-.btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.btn{all:unset;box-sizing:border-box;height:28px;padding:0 10px;border:1px solid var(--border);border-radius:var(--cx-r-c);background:var(--raised);color:var(--text);cursor:pointer;font:600 13px/1 var(--font)}
+.btn:not([disabled]):hover{background:var(--hover)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .btn[disabled]{opacity:.4;cursor:default}
 `;
 

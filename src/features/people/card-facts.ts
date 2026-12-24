@@ -57,7 +57,7 @@ const CSS = `
 [${ATTR}] .cyextv-cf-key{opacity:.75}
 [${ATTR}] .cyextv-cf-buttons{margin-top:3px;gap:6px}
 [${ATTR}] .cyextv-cf-buttons .cyextv-cf-btn{font-weight:500;font-size:12px;padding:2px 6px;background:color-mix(in srgb,currentColor 5%,transparent)}
-[${ATTR}] .cyextv-cf-buttons .cyextv-cf-btn:hover{background:color-mix(in srgb,currentColor 13%,transparent)}
+[${ATTR}] .cyextv-cf-buttons .cyextv-cf-btn:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
 [${ATTR}] .cyextv-cf-badges{gap:3px}
 [${ATTR}] .cyextv-cf-val .cyextv-cf-mini[aria-expanded]{text-decoration:none;border:1px solid ${BORDER};padding:1px 5px;opacity:1}
 [${ATTR}] .cyextv-cf-mini[aria-expanded=true]{background:color-mix(in srgb,currentColor 12%,transparent)}
@@ -67,14 +67,14 @@ const CSS = `
 [${ATTR}] .cyextv-cf-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;border:1px solid ${BORDER};vertical-align:middle}
 [${ATTR}] .cyextv-cf-note{opacity:.6}
 [${ATTR}] .cyextv-cf-btn{font:inherit;color:inherit;background:transparent;border:1px solid ${BORDER};border-radius:var(--cx-r-c);padding:2px 8px;cursor:pointer;text-decoration:none;display:inline-block}
-[${ATTR}] .cyextv-cf-btn:hover{background:color-mix(in srgb, currentColor 8%, transparent)}
+[${ATTR}] .cyextv-cf-btn:hover{background:color-mix(in srgb, currentColor 12%,transparent)}
 [${ATTR}] .cyextv-cf-btn:active{opacity:.6;transition:none}
 [${ATTR}] .cyextv-cf-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 [${ATTR}] .cyextv-cf-mini{border:0;padding:0 2px;text-decoration:underline;opacity:.75}
 [${ATTR}] [data-role]::after{content:" ▾"}
 [${ATTR}] [data-role][aria-expanded=true]::after{content:" ▴"}
 [${ATTR}] .cyextv-cf-list a{display:block;padding:4px 7px;border-radius:var(--cx-r-c);color:inherit}
-[${ATTR}] .cyextv-cf-list a:hover{background:color-mix(in srgb,currentColor 13%,transparent)}
+[${ATTR}] .cyextv-cf-list a:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
 [${ATTR}] .cyextv-cf-list{max-height:120px;border:1px solid ${BORDER};border-radius:var(--cx-r-c);padding:3px;overflow-y:auto;overscroll-behavior:contain}${slimScroll(`[${ATTR}] .cyextv-cf-list`)}
 [${ATTR}] .cyextv-cf-off{opacity:.5;text-decoration:line-through}
 `;
@@ -269,7 +269,7 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
   if (sub && !f.self) {
     if (s.sub) fact('Sub', subText(sub, s.gifter));
     else if (s.gifter && sub.gift) fact('Gift from', sub.gifter ?? 'someone anonymous');
-    if (s.followAge) fact('Follows', sub.followedAt !== null ? `since ${day(sub.followedAt)} (${ago(sub.followedAt, hooks.now)})` : 'not following');
+    if (s.followAge) fact('Follows', sub.followedAt !== null ? `since ${day(sub.followedAt)} (${ago(sub.followedAt, hooks.now)})` : 'Not following');
   } else if (!f.self && f.sub.state !== 'off') {
     if (s.sub) blankRow('Sub', f.sub.state);
     if (s.followAge) blankRow('Follows', f.sub.state);
@@ -309,7 +309,7 @@ export function fillFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: F
         list.append(a);
       });
       if (p.total > p.channels.length) list.append(` and ${count(p.total - p.channels.length)} more`);
-      if (!p.channels.length) list.textContent = 'None listed.';
+      if (!p.channels.length) list.textContent = 'No channels listed';
     } else list.textContent = 'roles.tv didn’t answer.';
     parts.push(list);
   }
