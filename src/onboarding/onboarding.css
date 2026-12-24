@@ -69,9 +69,9 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 .btn.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
 .btn.primary:hover { background: var(--accent-2); border-color: var(--accent-2); }
 .btn:disabled, .btn.primary:disabled { opacity: .4; cursor: default; background: none; border-color: var(--border-strong); color: var(--muted); }
-/* Quiet: the same size as the others, a hairline border and muted text, so Back and Skip read as options. */
-.btn.quiet { border-color: var(--border); color: var(--muted); }
-.btn.quiet:hover { border-color: var(--border-strong); color: var(--text); background: var(--surface-hover); }
+/* Quiet: muted text on a fill of its own. With only a faint outline it looked smaller than the filled button beside it. */
+.btn.quiet { background: var(--elevated); color: var(--muted); }
+.btn.quiet:hover { background: var(--surface-hover); color: var(--text); }
 
 @media (prefers-reduced-motion: no-preference) {
   .step > :not(.strip-wrap) { animation: step-in var(--base) ease-out both; }
