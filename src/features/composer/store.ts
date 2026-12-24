@@ -156,7 +156,8 @@ export class Store {
         this.marks.clear();
         this.uses.clear();
         try {
-          await local.set({ [FAVORITES_KEY]: this.favorites, [USAGE_KEY]: this.usage });
+          // Only what changed: another tab may be writing the other one this very moment.
+          await local.set({ ...(marks.size ? { [FAVORITES_KEY]: this.favorites } : {}), ...(uses.size ? { [USAGE_KEY]: this.usage } : {}) });
         } catch (e) {
           // Still to be written, under what changed meanwhile.
           for (const [key, on] of this.marks) marks.set(key, on);

@@ -188,6 +188,17 @@ describe('store', () => {
     expect(a.isFavorite('ffz:9')).toBe(true);
   });
 
+  it('keeps a favourite saved at the very moment another tab counts a use', async () => {
+    const data: Record<string, unknown> = {};
+    const area = { get: async () => structuredClone(data), set: async (v: object) => void Object.assign(data, structuredClone(v)) } as unknown as ExtStorageArea;
+    const [a, b] = [new Store(area), new Store(area)];
+    await Promise.all([a.ready, b.ready]);
+    a.toggleFavorite('7tv:1');
+    b.bump('7tv:2');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(data).toEqual({ emoteFavorites: ['7tv:1'], emoteUsage: { '7tv:2': 1 } });
+  });
+
   it('caps usage at 500 entries, dropping the least used', () => {
     const s = new Store(null);
     for (let i = 0; i < USAGE_CAP; i++) s.usage[`p:${i}`] = 10 + i;
