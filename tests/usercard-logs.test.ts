@@ -463,8 +463,14 @@ describe('the feature on Twitch', () => {
       await open('bea');
       answer(new Error('no_permission'));
       await vi.waitFor(() => expect(list()!.hasAttribute('data-room')).toBe(false));
+      // The next card says so from the start: "Looking…" would grow into that note a moment later.
+      const note = document.querySelector('.cyextv-uc-foot')!.textContent;
       await open('cleo');
       expect(list()!.hasAttribute('data-room')).toBe(false);
+      expect(document.querySelector('.cyextv-uc-foot')!.textContent).toBe(note);
+      // Asked again all the same.
+      answer({ messages: [] });
+      await vi.waitFor(() => expect(document.querySelector('.cyextv-uc-foot')?.textContent).not.toBe(note));
     } finally { f.stop?.(); }
   });
 

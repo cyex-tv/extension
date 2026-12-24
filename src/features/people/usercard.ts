@@ -407,11 +407,11 @@ export function usercardMessages(): Feature {
     if (id !== null) channelId = id;
   }
 
-  /** The last lookup had no permission: the next card keeps no room for lines that won't come. */
-  let refused = false;
+  /** The last lookup had no permission: the next card says so at once, and keeps no room for lines that won't come. */
+  let refused: CardView['note'] = null;
 
   const retryLogs = () => {
-    refused = false;
+    refused = null;
     if (!lookup?.view.note?.settings || !ctx) return;
     lookup = null;
     schedule();
@@ -465,7 +465,7 @@ export function usercardMessages(): Feature {
       else if (fetch && id === 'recent') sources.push(recentSource(fetch, ch.login, login, idNow()));
       else if (fetch) sources.push(logsSource(fetch, ch.login, { login, id: idNow }, c.now));
     }
-    const l: Lookup = { key, login, source: null, next: null, view: { room: sources.length > 0 && !refused, loading: sources.length > 0, lines: null, from: null, more: false, busy: false, note: null, names: null } };
+    const l: Lookup = { key, login, source: null, next: null, view: { room: sources.length > 0 && !refused, loading: sources.length > 0 && !refused, lines: null, from: null, more: false, busy: false, note: sources.length ? refused : null, names: null } };
     lookup = l;
     const current = () => lookup === l && ctx === c;
     void (async () => {
@@ -480,8 +480,9 @@ export function usercardMessages(): Feature {
           l.view.lines = got.lines;
           l.view.from = got.source.id;
           l.view.more = got.next !== null;
+          l.view.note = null;
         } else l.view.note = emptyText(got.why);
-        refused = !got.source && got.why.some((w) => w.result.kind === 'error' && w.result.reason === 'permission');
+        refused = !got.source && got.why.some((w) => w.result.kind === 'error' && w.result.reason === 'permission') ? l.view.note : null;
         if (refused) l.view.room = false;
         schedule();
       }
