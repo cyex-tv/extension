@@ -214,7 +214,10 @@ export const twitch: Site = {
     return doc.querySelector<HTMLElement>('[data-a-target="chat-input"]');
   },
   inputButtonSlot(doc) {
-    return doc.querySelector('[data-a-target="emote-picker-button"]')?.closest('div') ?? null;
+    const picker = doc.querySelector('[data-a-target="emote-picker-button"]');
+    if (picker) return picker.closest('div');
+    // Some chats have no emote button of Twitch's own (seen signed out, followers only): beside the Cheer button then.
+    return doc.querySelector('.chat-input__textarea [data-a-target="bits-button"]')?.closest('div')?.parentElement ?? null;
   },
   deletedNotice(message) {
     return message.querySelector('[data-a-target="chat-deleted-message-placeholder"], .chat-line__message--deleted-notice');
