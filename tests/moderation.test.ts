@@ -889,6 +889,21 @@ describe('keep messages on clear chat', () => {
     // The copies don't count as chat lines.
     expect(twitch.messages(document)).toHaveLength(0);
   });
+  it('share the room with a list that scrolls by itself, and can be put away', async () => {
+    document.body.innerHTML = PAGE(line('a', 'one', 1) + line('b', 'two', 2) + line('c', 'three', 3));
+    const f = keepOnClear();
+    feature = f;
+    const list = twitch.chatList(document) as HTMLElement;
+    f.start!({ ...ctx(settingsWith()), site: { ...twitch, chatScroller: () => list } });
+    list.replaceChildren();
+    await Promise.resolve();
+    const room = list.parentElement!;
+    expect(room.hasAttribute('data-cyextv-cleared-in')).toBe(true);
+    expect(document.getElementById('cyextv-keepOnClear')!.textContent).toMatch(/\[data-cyextv-cleared-in\]>\[data-cyextv-cleared\]\{[^}]*max-height:40%;overflow-y:auto/);
+    document.querySelector<HTMLButtonElement>('.cyextv-cleared-hide')!.click();
+    expect(document.querySelector('[data-cyextv-cleared]')).toBeNull();
+    expect(room.hasAttribute('data-cyextv-cleared-in')).toBe(false);
+  });
   it('are not shown in another channel, also when a restart follows', async () => {
     history.replaceState(null, '', '/one');
     document.body.innerHTML = PAGE(line('a', 'one', 1) + line('b', 'two', 2) + line('c', 'three', 3));
@@ -937,7 +952,7 @@ describe('keep messages on clear chat', () => {
     await Promise.resolve();
     const kept = document.querySelector('[data-cyextv-cleared]')!;
     expect(kept.textContent).toContain('nora');
-    expect(kept.querySelector('button')).toBeNull();
+    expect(kept.querySelector('button:not(.cyextv-cleared-hide)')).toBeNull();
     const row = kept.children[1] as HTMLElement;
     expect([row.style.position, row.style.transform]).toEqual(['static', 'none']);
   });
