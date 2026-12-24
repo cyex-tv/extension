@@ -133,7 +133,7 @@ export function history(): Feature {
         block.querySelectorAll('[data-cyextv-history]').length;
       const full = () => {
         button.disabled = false;
-        button.textContent = 'Raise Messages kept to load more';
+        button.textContent = 'Raise “Messages kept” to load more';
         button.onclick = () => ctx.openUsercardSettings?.('chat.scrollback');
       };
       if (room() <= 0) return full();
