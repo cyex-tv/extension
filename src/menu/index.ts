@@ -98,6 +98,7 @@ async function build(doc: Document): Promise<Open> {
     openPage: (page) => void send({ type: OPEN_PAGE_MESSAGE, page }).catch(() => {}),
     hasPermission: (key, next, ask) =>
       send({ type: HAS_PERMISSION_MESSAGE, key, settings: next, ask }).then((r) => {
+        if (r === 'page') return r;
         const token = (r as { token?: unknown } | null)?.token;
         return typeof token === 'string' ? { token } : r === true;
       }, () => false),

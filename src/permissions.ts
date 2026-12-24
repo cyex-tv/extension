@@ -82,7 +82,8 @@ export const needsPermission = (key: string): key is PermissionKey => (PERMISSIO
 /** The menu over a site asks the background (content scripts have no permissions API). */
 export const HAS_PERMISSION_MESSAGE = 'has-permission';
 export const INLINE_PERMISSION_MESSAGE = 'inline-permission';
-export type PermissionAnswer = boolean | { token: string };
+/** `token`: a button of ours in the page may ask (Chrome). `page`: only the settings page can (Firefox). */
+export type PermissionAnswer = boolean | { token: string } | 'page';
 export const RELEASE_UNUSED_MESSAGE = 'release-unused';
 
 export type Group = 'shareEmoteCounts' | 'sevenPresence' | 'history' | 'links' | 'notify' | 'translate' | 'usercard' | 'card' | 'badgeSets';

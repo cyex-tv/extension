@@ -4,10 +4,10 @@
 // page the background asks, with a packaged button when another click is needed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MENU_ID, openMenu, resetMenuForTests } from '../src/menu/index';
-import { PERMISSION_DENIED, PERMISSION_ELSEWHERE } from '../src/menu/items';
+import { PERMISSION_DENIED, PERMISSION_ELSEWHERE, PERMISSION_ON_PAGE } from '../src/menu/items';
 import { Menu } from '../src/menu/view';
 import { pageOf } from '../src/options/schema';
-import { CHATSEN_ORIGIN, FFZAP_ORIGIN, HISTORY_ORIGIN, LOGS_ORIGIN, IVR_ORIGIN, TRANSLATE_ORIGIN } from '../src/permissions';
+import { CHATSEN_ORIGIN, FFZAP_ORIGIN, HISTORY_ORIGIN, LOGS_ORIGIN, IVR_ORIGIN, PERMISSION_KEYS, TRANSLATE_ORIGIN } from '../src/permissions';
 import { menuPermissions } from '../src/background/pages';
 import { STORAGE_KEY, merge } from '../src/settings';
 import { backupFile } from '../src/options/model';
@@ -46,6 +46,8 @@ describe('deep links to the options page', () => {
     expect(pageOf('translate.enabled')).toBe('chat/translate');
     expect(pageOf('notify.live')).toBe('notifications/desktop');
     expect(pageOf('nope')).toBeNull();
+    // The background opens only addresses of this shape.
+    for (const key of PERMISSION_KEYS) expect(`options.html#${pageOf(key)}`, key).toMatch(/^options\.html#[a-z-]{1,30}\/[a-z-]{1,30}$/);
   });
 });
 
@@ -378,14 +380,37 @@ describe('in the menu over a site', () => {
     expect(access.take(4, answer.token)).toBeNull();
   });
 
-  it('keeps Firefox website consent in the inline request', async () => {
+  it('on Firefox sends you to the settings page: a frame of ours in a site has no permissions API there', async () => {
     const { api } = stubChrome(sync, { granted: false });
     vi.spyOn(chrome!.runtime, 'getURL').mockReturnValue('moz-extension://abc/');
     const access = menuPermissions();
-    const answer = await access.ask(4, { key: 'card.ivr', settings: { card: { ivr: true } } });
-    if (typeof answer !== 'object') throw new Error('inline confirmation missing');
+    expect(await access.ask(4, { key: 'card.ivr', settings: { card: { ivr: true } } })).toBe('page');
     expect(api!.request).not.toHaveBeenCalled();
-    expect(access.take(4, answer.token)).toEqual({ origins: [IVR_ORIGIN], data_collection: ['websiteContent'] });
+    expect(api!.contains).toHaveBeenCalledWith({ origins: [IVR_ORIGIN], data_collection: ['websiteContent'] });
+    api!.contains.mockResolvedValue(true);
+    expect(await access.ask(4, { key: 'card.ivr', settings: { card: { ivr: true } } })).toBe(true);
+  });
+
+  it('opens the settings page at the switch, and drops the note once it is on', async () => {
+    let changed: (c: Record<string, unknown>, area: string) => void = () => {};
+    const { sendMessage } = stubChrome(sync);
+    chrome!.storage.onChanged.addListener = (cb) => void (changed = cb as typeof changed);
+    sync[STORAGE_KEY] = { history: { enabled: false } };
+    sendMessage.mockImplementation(async (...args: unknown[]) => ((args[0] as { ask?: boolean }).ask ? 'page' : false));
+    await open();
+    historySwitch().click();
+    await flush();
+    const note = () => shadow().querySelector('#sp-chat-history .perm-note');
+    expect(historySwitch().checked).toBe(false);
+    expect(note()!.textContent).toContain(PERMISSION_ON_PAGE);
+    expect(note()!.querySelector('iframe')).toBeNull();
+    note()!.querySelector('button')!.click();
+    expect(sendMessage).toHaveBeenLastCalledWith({ type: 'open-page', page: 'options.html#chat/history' });
+    sendMessage.mockResolvedValue(true);
+    changed({ [STORAGE_KEY]: { newValue: { history: { enabled: true } } } }, 'sync');
+    await flush();
+    expect(historySwitch().checked).toBe(true);
+    expect(note()?.textContent ?? '').not.toContain(PERMISSION_ON_PAGE);
   });
 
   it('a change that needs nothing (switching off, other settings) saves as usual', async () => {

@@ -69,7 +69,8 @@ ext().runtime.onMessage.addListener((message, sender, reply) => {
   }
   // The menu on Twitch or Kick opens the extension's pages through here (a site's page can't).
   if (sender.id === ext().runtime.id && m?.type === OPEN_PAGE_MESSAGE) {
-    if (m.page === 'onboarding.html') void ext().tabs.create({ url: ext().runtime.getURL('onboarding.html') }).catch(() => {});
+    // The setup page, or the settings page at one of its own views.
+    if (typeof m.page === 'string' && /^(?:onboarding\.html|options\.html#[a-z-]{1,30}\/[a-z-]{1,30})$/.test(m.page)) void ext().tabs.create({ url: ext().runtime.getURL(m.page) }).catch(() => {});
     return false;
   }
   // Only this extension's own pages and content scripts.
