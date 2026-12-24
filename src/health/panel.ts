@@ -20,7 +20,7 @@ const CSS = `
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 button { font: inherit; color: inherit; }
 header { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border); flex: none; }
-header .mark .b { fill: var(--text); } header .mark .l { fill: var(--accent); }
+header .mark rect { fill: none; stroke-width: 2; } header .mark .b { stroke: var(--text); } header .mark .l { stroke: var(--accent); }
 h2 { margin: 0; flex: 1; font-size: 15px; font-weight: 700; }
 .x { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--muted); cursor: pointer; }
 .x:hover { background: var(--hover); color: var(--text); }
@@ -156,13 +156,13 @@ export class HealthPanel {
     mark.setAttribute('width', '20');
     mark.setAttribute('height', '18');
     mark.setAttribute('aria-hidden', 'true');
-    for (const [cls, x, y, w] of [['b', 3, 5, 15], ['l', 10, 13, 18], ['b', 3, 21, 15]] as const) {
+    for (const [cls, x, y, w] of [['b', 4, 6, 13], ['l', 11, 14, 16], ['b', 4, 22, 13]] as const) {
       const rect = doc.createElementNS(SVG, 'rect');
       rect.setAttribute('class', cls);
       rect.setAttribute('x', String(x));
       rect.setAttribute('y', String(y));
       rect.setAttribute('width', String(w));
-      rect.setAttribute('height', '6');
+      rect.setAttribute('height', '4');
       mark.append(rect);
     }
     const xs = doc.createElementNS(SVG, 'svg');

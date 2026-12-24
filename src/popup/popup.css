@@ -69,8 +69,9 @@
 }
 
 /* The mark: three square bars, the middle one lit. */
-.mark .bar { fill: var(--text); }
-.mark .lit { fill: var(--brand); }
+.mark rect { fill: none; stroke-width: 2; }
+.mark .bar { stroke: var(--text); }
+.mark .lit { stroke: var(--brand); }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
