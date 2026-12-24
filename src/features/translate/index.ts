@@ -13,7 +13,7 @@ const STYLE_ID = 'cyextv-translate-style';
 /** Lucide "languages". */
 const ICON = 'm5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6';
 const CSS = `
-.${OUT_CLASS} { display: block; margin-top: 2px; padding: 3px 8px; border-radius: var(--cx-r-s); background: color-mix(in srgb, currentColor 7%, transparent); overflow-wrap: anywhere; }
+.${OUT_CLASS} { display: block; margin-top: 2px; padding: 3px 8px; border-radius: var(--cx-r-c); background: color-mix(in srgb, currentColor 7%, transparent); overflow-wrap: anywhere; }
 /* Kick's rows run edge to edge and pad the message inside them: the box lines up with that. */
 #chatroom-messages .${OUT_CLASS} { margin-inline: 8px; }
 .${OUT_CLASS} small { display: block; font-size: 11px; color: color-mix(in srgb, currentColor 62%, transparent); }
@@ -84,7 +84,7 @@ export function translate(): Feature {
           text.textContent = t.text;
         }
       } catch (e) {
-        note.textContent = /no_permission/.test(String(e)) ? 'Translation needs its permission: switch Translate off and on again in the extension’s settings.' : 'Couldn’t reach Google Translate. Try again in a moment.';
+        note.textContent = /no_permission/.test(String(e)) ? 'Translation needs its permission: switch “Translate button” off and on again in the extension’s settings.' : 'Couldn’t reach Google Translate. Try again in a moment.';
       } finally {
         button.removeAttribute('aria-busy');
       }

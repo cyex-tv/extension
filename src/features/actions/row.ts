@@ -15,11 +15,11 @@ export function actionsCss(messageSelector: string): string {
 @layer cyextv-anchor { :where([data-cyextv-anchor]) { position: relative; } }
 .${ROW_CLASS} { position: absolute; top: 2px; right: 44px; z-index: 2; display: inline-flex; gap: 2px; padding: 1px;
   border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: var(--cx-r-s);
-  background: var(--color-background-base, var(--color-background-body, #18181b)); opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+  background: var(--color-background-base, var(--color-background-body, var(--cx-surface))); opacity: 0; pointer-events: none; transition: opacity .12s ease; }
 :is(${messageSelector}, [data-cyextv-history]):hover .${ROW_CLASS}, .${ROW_CLASS}:focus-within { opacity: 1; pointer-events: auto; }
 .${ROW_CLASS} button { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: var(--cx-r-c); background: none; color: inherit; cursor: pointer; opacity: .75; }
 .${ROW_CLASS} button:hover { opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent); }
-.${ROW_CLASS} button:focus-visible { opacity: 1; outline: 2px solid color-mix(in srgb, currentColor 70%, transparent); outline-offset: 1px; }
+.${ROW_CLASS} button:focus-visible { opacity: 1; outline: 2px solid currentColor; outline-offset: 1px; }
 .${ROW_CLASS} button:active { opacity: .5; }
 .${ROW_CLASS} button[aria-busy='true'] { opacity: .45; cursor: progress; }
 .${ROW_CLASS} svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

@@ -36,7 +36,7 @@ html[data-cyextv-paused] body [data-cx-scroll-notice]{display:none!important}
 .right-column--beside .channel-root__right-column--expanded > .cyextv-chat-grip,
 .right-column--theatre.right-column--beside:not(.right-column--collapsed) .channel-root__right-column > .cyextv-chat-grip{
  display:block;position:absolute;inset:54px auto 0 -4px;width:8px;touch-action:none;cursor:ew-resize;z-index:11}
-.cyextv-chat-grip:is(:hover,:focus-visible,[data-moving]){background:linear-gradient(90deg,transparent 3px,#999 3px 5px,transparent 5px)}
+.cyextv-chat-grip:is(:hover,:focus-visible,[data-moving]){background:linear-gradient(90deg,transparent 3px,var(--cx-dim) 3px 5px,transparent 5px)}
 html[data-cx-width]{--cx-chat:min(var(--cx-preferred),45vw)}
 html[data-cx-width] .right-column--beside .channel-root__right-column--expanded{
  width:var(--cx-chat)!important;right:calc(-1 * var(--cx-chat))!important;transform:translateX(-100%)!important;transition:none!important}

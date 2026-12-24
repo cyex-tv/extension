@@ -10,6 +10,7 @@ import { chatSender } from '../moderation/send';
 import { loginFromPath } from '../../sites/index';
 import { ownNames } from '../highlights/match';
 import type { ClickKey, NameClick } from '../chat-settings';
+import { askCss } from '../../ui/site-tokens';
 import type { Feature, FeatureContext } from '../types';
 
 /** Asked of the user card logs (features/people) once the site's card is open: show that person's logs. */
@@ -34,12 +35,8 @@ export function clickKey(e: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 
 
 const BAN_STYLE = 'cyextv-ban-ask-style';
 // The mod panels' look (moderation/style.ts), the danger red only on the button that bans.
-const BAN_CSS = `.cyextv-ban-ask{position:fixed;z-index:2147483000;display:flex;align-items:center;gap:6px;padding:10px 12px;border-radius:var(--cx-r-s);background:var(--cx-surface);color:var(--cx-text);border:1px solid var(--cx-border);font:13px/1.45 Inter,system-ui,sans-serif;box-shadow:var(--cx-lift)}
-.cyextv-ban-ask button{font:inherit;color:inherit;background:transparent;border:1px solid var(--cx-border);border-radius:var(--cx-r-c);min-height:28px;padding:3px 10px;cursor:pointer}
-.cyextv-ban-ask button:hover{background:var(--cx-over)}
-.cyextv-ban-ask button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-.cyextv-ban-ask .cyextv-ban-yes{background:var(--cx-danger-fill);border-color:var(--cx-danger-fill);color:#fff}
-.cyextv-ban-ask button:active{opacity:.6}`;
+const BAN_CSS = `${askCss('.cyextv-ban-ask', '.cyextv-ban-yes', 'var(--cx-danger-fill)', '#fff')}
+.cyextv-ban-ask{display:flex;flex-wrap:wrap;align-items:center}`;
 
 /** Events we send ourselves (opening the card for "logs"): our own handler lets them through. */
 const ours = new WeakSet<Event>();
@@ -161,9 +158,10 @@ export function nameClicks(): Feature {
     });
     const r = anchor.getBoundingClientRect();
     const vw = doc.defaultView?.innerWidth ?? 1024;
-    card.style.left = `${Math.max(8, Math.min(r.left, vw - 240))}px`;
     card.style.top = `${Math.max(8, r.bottom + 4)}px`;
     doc.body.append(card);
+    // A long name makes it wider: measured, so the buttons are never past the window's edge.
+    card.style.left = `${Math.max(8, Math.min(r.left, vw - (card.offsetWidth || 240) - 8))}px`;
     confirm = card;
     no.focus();
   };

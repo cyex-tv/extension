@@ -28,7 +28,7 @@ const CSS = `
 .tick{position:absolute;right:0;width:${WIDTH}px;height:12px;margin-top:-6px;padding:0;border:0;background:none;pointer-events:auto;cursor:pointer}
 .tick::after{content:'';position:absolute;right:0;top:4px;width:3px;height:4px;border-radius:1px;background:var(--c,var(--accent));opacity:.9}
 .tick:hover::after{width:6px;opacity:1}
-.tick:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.tick:focus-visible{outline:2px solid var(--cx-text);outline-offset:-2px}
 .tick:focus-visible::after{width:6px;opacity:1}
 @media (prefers-reduced-motion:no-preference){.tick::after{transition:width .12s ease}}
 `;
