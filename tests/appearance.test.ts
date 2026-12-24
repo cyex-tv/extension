@@ -5,7 +5,7 @@ import { compact, merge } from '../src/settings';
 import { contrast, parseColor } from '../src/features/looks/readable';
 import { accentOn } from '../src/sites/accent';
 import { twitchChatCss, twitchLayoutCss } from '../src/sites/twitch-appearance';
-import { twitch } from '../src/sites/twitch';
+import { twitch, TWITCH_HIDE_SELECTORS } from '../src/sites/twitch';
 import { kick } from '../src/sites/kick';
 
 it.each([twitch, kick])('scopes Sharp to Twitch even before channel detection on $platform', (site) => {
@@ -91,4 +91,25 @@ it('restores native styles on toggle, disabled channels and teardown without a n
   expect(styled()).toBe(true);
   app.stop();
   expect(styled()).toBe(false);
+});
+
+it('squares Streaming Together and stories in Sharp, and hides both pictures with Avatars off', () => {
+  const nav = document.createElement('div');
+  nav.id = 'side-nav';
+  // As Twitch draws them (2026/12/24): two pictures in one wrapper, and rings around the story pictures.
+  nav.innerHTML = `<div class="storiesLeftNavSection--TTJzc"><button><div class="row"><div class="ring"></div><div class="tw-avatar"><img class="tw-image-avatar"></div></div></button></div>
+    <a class="side-nav-card__link" href="/nora"><div class="pictures"><div><div class="tw-avatar"><img></div><div class="primary-with-small-avatar__mini-avatar"><div class="primary-with-small-avatar__mini-outer-border"><div class="primary-with-small-avatar__mini-inner-border"></div></div></div></div></div><div class="words">nora +1</div></a>`;
+  const style = document.createElement('style');
+  style.textContent = `.ring { border-radius: 1.9rem; } ${twitchLayoutCss(merge({ corners: 'sharp' }))}`;
+  document.body.append(nav, style);
+  try {
+    for (const part of ['.ring', '.primary-with-small-avatar__mini-avatar', '.primary-with-small-avatar__mini-outer-border', '.primary-with-small-avatar__mini-inner-border']) {
+      expect(getComputedStyle(nav.querySelector(part)!).borderRadius, part).toBe('3px');
+    }
+    const hidden = [...nav.querySelectorAll(TWITCH_HIDE_SELECTORS.sidebarAvatars!.join(','))].map((e) => e.className);
+    expect(hidden).toEqual(['pictures']);
+  } finally {
+    nav.remove();
+    style.remove();
+  }
 });

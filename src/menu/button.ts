@@ -32,13 +32,16 @@ button:hover { color: var(--color-fill-button-icon-hover, currentColor); }
 `;
 
 // Kick's top bar: the buttons on its right are 48px with 12px corners and only change colour under the
-// pointer; the group spaces them (measured on kick.com 2026/12/23). In Sharp our button follows its neighbours.
+// pointer. Ours shows a box, so it is 40px in a 48px place, with the focus ring inside: at 48px the ring
+// ran into the player on smaller windows. In Sharp our button follows its neighbours.
 const KICK_CSS = `
-:host { display: flex; align-items: center; flex: none; position: relative; }
+:host { display: flex; align-items: center; flex: none; position: relative; margin: 0 4px; }
 button { --hover: var(--edge-color-state-hovered, color-mix(in srgb, currentColor 5%, transparent)); --active: color-mix(in srgb, currentColor 12%, transparent);
-  width: 48px; height: 48px; border-radius: var(--radius-xl, 12px); color: var(--edge-color-surface-fg-default, currentColor); outline-offset: 2px; }
+  width: 40px; height: 40px; border-radius: var(--radius-xl, 12px); color: var(--edge-color-surface-fg-default, currentColor); }
+button:focus-visible { outline-offset: -2px; }
 .tip { top: calc(100% + 4px); background: #232729; color: #fff; border-radius: var(--edge-radius-md, 8px); font-size: 12px; font-weight: 600; line-height: 1.2; padding: 6px 10px; }
-@media (max-width: 1023px) { button { width: 40px; height: 40px; } }
+@media (max-width: 1023px) { :host { margin: 0; } }
+:host([data-place="chat"]) { margin: 0; }
 `;
 
 // Under the message box: the size and corners of the site's own icon buttons there, the tooltip above.

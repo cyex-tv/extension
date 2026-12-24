@@ -751,3 +751,11 @@ describe('scroll-spy', () => {
     vi.unstubAllGlobals();
   });
 });
+
+it('keeps the box and the focus ring of Kick’s button inside its 48px place in the bar', () => {
+  const css = menuButton(document, 'kick', () => {}).shadowRoot!.querySelector('style')!.textContent!;
+  expect(css).toMatch(/:host \{[^}]*margin: 0 4px;/);
+  expect(css).toMatch(/width: 40px; height: 40px;/);
+  expect(css.lastIndexOf('outline-offset: -2px')).toBeGreaterThan(css.lastIndexOf('outline-offset: 1px'));
+  expect(css).not.toContain('48px');
+});

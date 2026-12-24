@@ -66,7 +66,8 @@ export const TWITCH_HIDE_SELECTORS: Record<TwitchHide, HideSelectors> = {
   clipButton: ['[data-a-target="player-clip-button"]', '.player-controls button[aria-label^="Clip" i]'],
   // Page features (phase 5b). Twitch gives few of these a stable target, so most need a live check.
   sidebarViewers: [`${SIDE} [data-a-target="side-nav-live-status"]`, `${SIDE} .side-nav-card__live-status`],
-  sidebarAvatars: [`${SIDE} .side-nav-card__avatar`, `${SIDE} [class*="side-nav-card__avatar"]`],
+  // Streaming Together draws two pictures in a wrapper of its own, with no name but the small one's.
+  sidebarAvatars: [`${SIDE} .side-nav-card__avatar`, `${SIDE} [class*="side-nav-card__avatar"]`, `${SIDE} .side-nav-card__link > div:has([class*="primary-with-small-avatar"])`],
   subDiscount: ['[data-test-selector*="sub-discount" i]', '[data-test-selector*="gift-discount" i]', '[class*="subDiscount"]', '[class*="sub-discount"]'],
   campaigns: [
     '[data-test-selector*="community-challenge" i]',
