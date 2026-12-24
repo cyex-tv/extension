@@ -105,36 +105,76 @@ export function submit(doc: Document, site: Site, box: HTMLElement): void {
   }
 }
 
-export type Sender = (text: string) => boolean;
+/** False: there is no message box. Otherwise `done` says, a moment later, whether the text really went. */
+export type Sender = (text: string, done?: (ok: boolean) => void) => boolean;
 type Later = (fn: () => void, ms: number) => void;
 
-/** A deferred Enter belongs to exactly one editor, route and draft. */
+/** A deferred Enter belongs to exactly one editor, route and draft. `done`: whether it was pressed. */
 export function sendLater(
   doc: Document, site: Site, box: HTMLElement, text: string, restore: string | null,
-  later: Later, active: () => boolean = () => true,
+  later: Later, active: () => boolean = () => true, done?: (ok: boolean) => void,
 ): void {
   const path = doc.location?.pathname;
   const current = () => active() && doc.location?.pathname === path && site.chatInput(doc) === box;
   setBox(doc, box, text);
   later(() => {
     // Kick adds a space after an emote at the end.
-    if (!current() || boxText(box).trimEnd() !== text.trimEnd()) return;
+    if (!current() || boxText(box).trimEnd() !== text.trimEnd()) {
+      done?.(false);
+      return;
+    }
     submit(doc, site, box);
+    done?.(true);
     if (restore?.trim()) later(() => {
       if (current() && !boxText(box)) setBox(doc, box, restore);
     }, 120);
   }, 30);
 }
 
+/** What was typed into the box while our `text` stood in it, over the `draft` it replaced. */
+function typedOver(now: string, text: string, draft: string): string {
+  let start = 0;
+  while (start < now.length && start < text.length && now[start] === text[start]) start++;
+  let end = 0;
+  while (end < now.length - start && end < text.length - start && now.at(-1 - end) === text.at(-1 - end)) end++;
+  let typed = now;
+  // All of our text is still there, with something typed into it or after it.
+  if (start + end === text.length) typed = now.slice(start, now.length - end);
+  // Only a piece of it is left, or none.
+  else if (start + end === now.length) typed = '';
+  // Its start is still there: never leave a piece of a command in the box.
+  else if (start > 1) typed = now.slice(start);
+  // The box hadn't taken our text yet, or added it to the draft.
+  return draft && typed.startsWith(draft) ? typed.slice(draft.length) : typed;
+}
+
 /**
  * A sender for the queue: puts `text` in the box, sends it on the next frame (the editors update
- * their state from the input first), then puts the viewer's draft back.
+ * their state from the input first), then puts the viewer's draft back, with whatever they typed
+ * in the meantime. When they typed into it, or left the chat, nothing is sent.
  */
 export function chatSender(doc: Document, site: Site, later: Later = (fn, ms) => void setTimeout(fn, ms), active?: () => boolean): Sender {
-  return (text) => {
+  return (text, done) => {
     const box = site.chatInput(doc);
     if (!box) return false;
-    sendLater(doc, site, box, text, boxText(box), later, active);
+    const draft = boxText(box);
+    const path = doc.location?.pathname;
+    const putBack = (went: boolean) => {
+      const at = site.chatInput(doc);
+      if (!at || (at !== box && doc.location?.pathname !== path)) return;
+      const now = boxText(at);
+      // The site didn't take it: it stays for the viewer to see.
+      if (went && now.trimEnd() === text.trimEnd()) return;
+      const typed = typedOver(now, text, draft);
+      // Another box, with words of its own.
+      if (at !== box && now && typed === now) return;
+      if (draft + typed !== now) setBox(doc, at, draft + typed);
+    };
+    sendLater(doc, site, box, text, null, later, active, (ok) => {
+      if (ok) later(() => putBack(true), 120);
+      else putBack(false);
+      done?.(ok);
+    });
     return true;
   };
 }
