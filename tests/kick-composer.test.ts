@@ -465,6 +465,33 @@ describe('slow mode and timeouts on Kick', () => {
     expect(chip()).toBe('Timed out: 1m');
   });
 
+  it('does not count again from a notice whose row Kick makes anew, but does from the next one', async () => {
+    page(message(7, 'viewer1') + message(8, 'viewer2'));
+    start(chatBox({ storage: null }));
+    const words = 'You are timed out for 2 minutes.';
+    list().insertAdjacentHTML('beforeend', notice(words, 9));
+    await Promise.resolve();
+    expect(chip()).toBe('Timed out: 2m');
+    // Scrolled up a little, it stays the last row drawn while messages come in below.
+    const parent = list().querySelector('[data-index]')!.parentElement!;
+    const anew = (...more: string[]) => {
+      clock += 60_000;
+      const rows = [...parent.children].map((r) => r.outerHTML);
+      parent.innerHTML = [...rows, ...more].join('');
+      return Promise.resolve();
+    };
+    // The chip is only drawn again on a tick or a notice; one that says nothing new leaves it.
+    await anew();
+    expect(chip()).toBe('Timed out: 2m');
+    list().insertAdjacentHTML('beforeend', notice('Please wait 8 seconds before sending another message.', 10));
+    await Promise.resolve();
+    expect(chip()).toBe('Timed out: 1m');
+    // The same words again, under the one made anew, are a new notice.
+    list().lastElementChild!.remove();
+    await anew(notice(words, 10));
+    expect(chip()).toBe('Timed out: 2m');
+  });
+
   it('follows a chat list that mounts after it started', async () => {
     vi.useFakeTimers();
     document.body.innerHTML = COMPOSER;
