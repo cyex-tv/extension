@@ -5,6 +5,7 @@
 import type { HideSelectors, TwitchHide } from '../hide';
 import { clipLines, isClipLine } from './clip-lines';
 import { noticeFromMarkup, TWITCH_NOTICE as NOTICE } from './twitch-notices';
+import { TWITCH_OFFLINE_PICTURE } from './twitch-offline';
 import { allOf, barSlot, childOf, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type PagePart, type Site, scrollerOf, shownOf, taggedBadges, taggedFlags, taggedNotice } from './index';
 
 // What "Hide on Twitch" hides. Several selectors per part, most stable first (data attributes,
@@ -124,6 +125,7 @@ export const TWITCH_PAGE: Record<PagePart, readonly string[]> = {
   whispers: [...(TWITCH_HIDE_SELECTORS.whispers ?? []), '[data-a-target="whisper-box-button"]', '[data-a-target="top-nav__whisper-button"]'],
   avatars: [...SIDE_AVATARS, '.viewer-card-header__avatar', '[data-a-target="viewer-card"] .tw-image-avatar'],
   replayList: ['.video-chat__message-list-wrapper', '[data-test-selector="video-chat-message-list-wrapper"]'],
+  offlinePicture: TWITCH_OFFLINE_PICTURE,
 };
 
 // Chat replay of a past broadcast or a clip ("VOD chat"): its own line markup. The author sits in

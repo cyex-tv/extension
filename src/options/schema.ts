@@ -118,6 +118,22 @@ const PLAYER_TWEAKS: Section = {
     },
   ],
 };
+const OFFLINE_CHANNELS: Section = {
+  title: 'Offline channels',
+  items: [
+    {
+      kind: 'choice',
+      key: 'page.offlineScreens',
+      label: 'Offline screens',
+      hint: 'A cyex.tv subscriber’s own screen in place of their offline picture, always without sound.',
+      options: [
+        ['animated', 'Animated'],
+        ['still', 'Still'],
+        ['off', 'Off'],
+      ],
+    },
+  ],
+};
 const SIDEBAR_TWEAKS: Section = {
   title: 'Previews',
   hint: LEFT_TO_7TV,
@@ -728,7 +744,7 @@ export const CATEGORIES: Category[] = [
           REPLAY,
         ],
       },
-      { id: 'player', title: 'Player', sections: [PLAYER_TWEAKS, ...hideSections(TWITCH_HIDE, 'chat.hide', ['Player'])] },
+      { id: 'player', title: 'Player', sections: [PLAYER_TWEAKS, OFFLINE_CHANNELS, ...hideSections(TWITCH_HIDE, 'chat.hide', ['Player'])] },
     ],
   },
   {

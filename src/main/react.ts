@@ -48,6 +48,25 @@ export function twitchChannelId(el: Element): string | null {
 
 type KickNotes = { replay: boolean; deleted: boolean };
 
+/**
+ * The channel an offline picture belongs to, as `login:id`: the player's `props.content` must be a
+ * channel (`live`, not a past video), and the chat beside it must be the same one's, since only
+ * the chat's props hold the ID. While the page moves to another channel the two differ: null.
+ */
+export function twitchOffline(picture: Element, chat: Element): string | null {
+  const player = climb(picture, 80, (p) => {
+    const c = p.content as { $$typeof?: unknown; type?: unknown; channelLogin?: unknown } | undefined;
+    if (!c || typeof c !== 'object' || c.$$typeof || typeof c.type !== 'string') return null;
+    return { login: c.type === 'live' && typeof c.channelLogin === 'string' ? c.channelLogin.toLowerCase() : '' };
+  });
+  if (!player?.login) return null;
+  const room = climb(chat, 40, (p) => {
+    const id = idText(p.channelID);
+    return id && typeof p.channelLogin === 'string' ? { id, login: p.channelLogin.toLowerCase() } : null;
+  });
+  return room?.login === player.login ? `${room.login}:${room.id}` : null;
+}
+
 /** A Kick chat entry's sender: `props.message.sender.id` (or `props.sender.id`). */
 function senderIn(p: Props): string | null {
   const m = p.message as { sender?: { id?: unknown } } | undefined;

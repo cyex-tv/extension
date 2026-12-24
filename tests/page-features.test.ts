@@ -41,7 +41,7 @@ afterEach(() => {
 
 describe('settings', () => {
   it('start off, except chat replay, and streamer mode automatic', () => {
-    expect(DEFAULTS.page).toEqual({ skipMature: false, stats: false, videoClick: 'none', sidePreview: false, sideExpand: false, replay: true, whispers: 'never', claimDrops: false });
+    expect(DEFAULTS.page).toEqual({ skipMature: false, stats: false, videoClick: 'none', sidePreview: false, sideExpand: false, replay: true, whispers: 'never', claimDrops: false, offlineScreens: 'animated' });
     expect(DEFAULTS.streamer.when).toBe('auto');
   });
 

@@ -150,6 +150,7 @@ export const PAGE_PARTS = [
   'whispers',
   'avatars',
   'replayList',
+  'offlinePicture',
 ] as const;
 export type PagePart = (typeof PAGE_PARTS)[number];
 

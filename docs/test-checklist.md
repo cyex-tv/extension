@@ -62,3 +62,4 @@ Automated tests cover parsing, settings and most edge cases. This list is for wh
 - [ ] Switch the extension off for a channel from the popup: that chat is untouched, and back on restores it without a reload.
 - [ ] Menu → Extension → Backup: export, reset, import.
 - [ ] A busy chat scrolls smoothly after ten minutes.
+- [ ] An offline Twitch channel with a cyex.tv offline screen: it loops silently under Twitch's buttons, and goes at once when you change channel or it goes live. Still and Off apply without a reload.

@@ -281,6 +281,8 @@ export type ModSettings = {
 export type VideoClick = 'none' | 'pause' | 'mute';
 /** Whisper windows and the whisper button: never hidden, only while something is full screen, or always. */
 export type WhisperHide = 'never' | 'fullscreen' | 'always';
+/** A subscriber's offline screen on an offline channel: moving, its still picture, or not at all. */
+export type OfflineScreens = 'animated' | 'still' | 'off';
 export type PageSettings = {
   /** Click Twitch's own "Start watching" on a mature-content warning. */
   skipMature: boolean;
@@ -297,9 +299,11 @@ export type PageSettings = {
   whispers: WhisperHide;
   /** Click Twitch's own claim button for a finished drop on the page you're on. */
   claimDrops: boolean;
+  offlineScreens: OfflineScreens;
 };
 export const VIDEO_CLICKS: readonly VideoClick[] = ['none', 'pause', 'mute'];
 export const WHISPER_HIDES: readonly WhisperHide[] = ['never', 'fullscreen', 'always'];
+export const OFFLINE_SCREENS: readonly OfflineScreens[] = ['animated', 'still', 'off'];
 
 /** Streamer mode: when it's on, and what it hides or mutes while on. */
 export type StreamerWhen = 'auto' | 'always' | 'never';
@@ -610,7 +614,7 @@ export const DEFAULTS: Settings = {
   composer: COMPOSER_DEFAULTS,
   emoteFx: EMOTE_FX_DEFAULTS,
   // Page features change how Twitch's own page behaves, so they start off; chat replay draws what chat does.
-  page: { skipMature: false, stats: false, videoClick: 'none', sidePreview: false, sideExpand: false, replay: true, whispers: 'never', claimDrops: false },
+  page: { skipMature: false, stats: false, videoClick: 'none', sidePreview: false, sideExpand: false, replay: true, whispers: 'never', claimDrops: false, offlineScreens: 'animated' },
   streamer: { when: 'auto', shortcut: true, links: true, avatars: true, modNotes: true, whispers: true, sounds: true, notifications: true },
   // Deck tools (src/features/tools-settings.ts): lookups and badge lists need a permission, so they start off.
   card: CARD_DEFAULTS,
@@ -806,6 +810,7 @@ export function mergePage(v: unknown): PageSettings {
     replay: b('replay'),
     whispers: oneOf(o.whispers, WHISPER_HIDES, d.whispers),
     claimDrops: b('claimDrops'),
+    offlineScreens: oneOf(o.offlineScreens, OFFLINE_SCREENS, d.offlineScreens),
   };
 }
 
