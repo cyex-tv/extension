@@ -904,6 +904,23 @@ describe('keep messages on clear chat', () => {
     expect(document.querySelector('[data-cyextv-cleared]')).toBeNull();
     expect(room.hasAttribute('data-cyextv-cleared-in')).toBe(false);
   });
+  it('can still be put away after a settings change, which makes the feature anew', async () => {
+    document.body.innerHTML = PAGE(line('a', 'one', 1) + line('b', 'two', 2) + line('c', 'three', 3));
+    const list = twitch.chatList(document) as HTMLElement;
+    const c = () => ({ ...ctx(settingsWith()), site: { ...twitch, chatScroller: () => list } });
+    const before = keepOnClear();
+    before.start!(c());
+    list.replaceChildren();
+    await Promise.resolve();
+    before.stop!();
+    const f = keepOnClear();
+    feature = f;
+    f.start!(c());
+    const hide = document.querySelectorAll<HTMLButtonElement>('.cyextv-cleared-hide');
+    expect(hide).toHaveLength(1);
+    hide[0]!.click();
+    expect(document.querySelector('[data-cyextv-cleared]')).toBeNull();
+  });
   it('are not shown in another channel, also when a restart follows', async () => {
     history.replaceState(null, '', '/one');
     document.body.innerHTML = PAGE(line('a', 'one', 1) + line('b', 'two', 2) + line('c', 'three', 3));

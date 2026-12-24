@@ -65,7 +65,9 @@ export function keepOnClear(): Feature {
     watched.before(box);
     const shares = ctx.site.chatScroller?.(ctx.doc) === watched;
     watched.parentElement?.toggleAttribute(SHARED, shares);
-    if (!shares || box.querySelector('.cyextv-cleared-hide')) return;
+    // One kept over a settings change still has the button of the run before, which does nothing any more.
+    box.querySelector('.cyextv-cleared-hide')?.remove();
+    if (!shares) return;
     const hide = ctx.doc.createElement('button');
     hide.type = 'button';
     hide.className = 'cyextv-cleared-hide';
