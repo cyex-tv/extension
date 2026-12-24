@@ -130,6 +130,19 @@ describe('repeats', () => {
     expect(a.id).not.toBe(b.id);
   });
 
+  it('show again when only the first one leaves a quiet chat', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    start(repeats(), on);
+    say('hello', 'z');
+    const a = say('that was close', 'a');
+    const b = say('that was close', 'b');
+    expect(mark(b)).toBe('hidden');
+    rowOf(a).remove();
+    await Promise.resolve();
+    vi.advanceTimersByTime(5000);
+    expect(mark(b)).toBeNull();
+  });
+
   it('show again when the first one was deleted', () => {
     start(repeats(), on);
     const a = say('that was close', 'a');

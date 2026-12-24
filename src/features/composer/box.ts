@@ -512,6 +512,12 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       // puts every row under the message selector, so there a row without a sender is one.
       if (c.settings.box.countdown)
         observer = new MutationObserver((records) => {
+          // Kick makes rows anew: a notice that went and came in one go was read before.
+          const went: string[] = [];
+          if (c.site.platform === 'kick')
+            for (const r of records)
+              // Out of the list, so the message selector (which names the list) no longer finds it.
+              for (const n of r.removedNodes) if (n instanceof Element && n.hasAttribute('data-index') && c.site.login(n) === null && n.textContent) went.push(n.textContent);
           for (const r of records)
             for (const n of r.addedNodes) {
               if (!(n instanceof Element)) continue;
@@ -519,6 +525,12 @@ export function chatBox(deps: BoxDeps = {}): Feature {
               if (row && (c.site.platform === 'twitch' || c.site.login(row) !== null)) continue;
               // Kick draws old rows again when scrolling back up: only a row at the bottom counts.
               const at = row ?? n;
+              const same = went.length ? went.indexOf(at.textContent ?? '') : -1;
+              if (same >= 0) {
+                went.splice(same, 1);
+                read.add(at);
+                continue;
+              }
               if (!fresh(at)) continue;
               // The whole row: Kick can draw a notice's parts one by one. Not read until it says something.
               const said = readNotice(at.textContent ?? '');

@@ -230,7 +230,8 @@ export function repeats(): Feature {
           // A line the site took out of the list: nothing stays hidden behind it.
           r.removedNodes.forEach((n) => {
             if (!(n instanceof Element)) return;
-            for (const m of n.matches(sel) ? [n] : n.querySelectorAll(sel)) {
+            // Itself first: off the page, a selector that names the list (Kick's) no longer finds it.
+            for (const m of byAnchor.has(n) ? [n] : n.querySelectorAll(sel)) {
               const g = byAnchor.get(m);
               if (!g || m.isConnected) continue;
               if (g.sent === undefined) release(g);
