@@ -1011,3 +1011,28 @@ describe('page script readers', () => {
     expect(twitchViewerRole(room)).toBeNull();
   });
 });
+
+describe('an old list in a new channel', () => {
+  afterEach(() => history.replaceState(null, '', '/'));
+  it('emptied after one more line is no clear, and a clear there later is', async () => {
+    history.replaceState(null, '', '/one');
+    document.body.innerHTML = PAGE(line('a', 'one', 1) + line('b', 'two', 2) + line('c', 'three', 3));
+    const f = (feature = keepOnClear());
+    f.start!(ctx(settingsWith()));
+    const list = twitch.chatList(document)!;
+    const add = async (n: number) => {
+      list.insertAdjacentHTML('beforeend', line('d', `line ${n}`, n));
+      f.message!(twitch.messages(document).at(-1)!, { sender: null, login: 'd', text: '', at: now });
+      await Promise.resolve();
+    };
+    history.replaceState(null, '', '/two');
+    await add(4);
+    list.replaceChildren();
+    await Promise.resolve();
+    expect(document.querySelector('[data-cyextv-cleared]')).toBeNull();
+    for (const n of [5, 6, 7]) await add(n);
+    list.replaceChildren();
+    await Promise.resolve();
+    expect(document.querySelectorAll('[data-cyextv-cleared] > *')).toHaveLength(4);
+  });
+});
