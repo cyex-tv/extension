@@ -11,7 +11,7 @@ import { type Imported, backupFile, readBackup, regexNotice } from '../options/m
 import { type Item, type RuleField, getPath, setPath, unmet } from '../options/schema';
 import { ext } from '../ext';
 import type { PermissionAnswer } from '../permissions';
-import { type PermissionKey, LOGS_GRANTED, PERMISSION_KEYS, addedFor, hasFor, needsFor, needsPermission, only, permissionSpec, releaseUnused, requestFor, wantsAccess } from '../permissions';
+import { type PermissionKey, LOGS_GRANTED, PERMISSION_KEYS, addedFor, announceAccess, hasFor, needsFor, needsPermission, only, permissionSpec, releaseUnused, requestFor, wantsAccess } from '../permissions';
 import { COSMETIC_LABEL, PROVIDER_LABEL, providerHint, channelEntry, move, setCosmetics, setEmotes } from '../popup/model';
 import type { ProviderId } from '../providers/types';
 import { DEFAULTS, type Settings, merge, parseDuration } from '../settings';
@@ -91,9 +91,11 @@ function setGuarded(ctx: ItemCtx, key: string, value: unknown): void {
   // A change that only takes away (off, or a source that needs no more) never asks.
   const asks = value !== false && (logs || sends || added.permissions.length + added.origins.length > 0 || (value === true && needs.permissions.length + needs.origins.length > 0));
   const save = async () => {
-    if (logs && getPath(before, key) === value) {
+    // Already on (turned on before, imported or synced): only the access is new.
+    if (asks && getPath(before, key) === value) {
       ctx.notePermission({key, text: 'Browser access granted.'});
       ctx.doc.dispatchEvent(new Event(LOGS_GRANTED));
+      announceAccess();
       return;
     }
     if (await set(ctx, key, value)) await giveBack(ctx);

@@ -10,6 +10,8 @@ import { BADGE_SETS, type BadgeSet } from './features/tools-settings';
 export const HISTORY_ORIGIN = 'https://recent-messages.zneix.eu/*';
 export const LOGS_GRANTED = 'cyextv:logs-granted';
 export const LOGS_ORIGIN = 'https://logs.cyex.app/*';
+/** Stamped in this device's storage to tell open tabs that access was granted. */
+export const ACCESS_GRANTED_KEY = 'accessGranted';
 export const CYEX_RESOLVER_ORIGIN = 'https://embed.cyex.app/*';
 export const CHATTERINO_RESOLVER_ORIGIN = 'https://braize.pajlada.com/*';
 export const TRANSLATE_ORIGIN = 'https://translate.googleapis.com/*';
@@ -217,6 +219,11 @@ export async function hasFor(key: PermissionKey, s: Settings): Promise<boolean> 
   const api = ext().permissions;
   if (!api) return false;
   return api.contains(want).catch(() => false);
+}
+
+/** Access for something already on changes no setting, so open tabs are told this way. */
+export function announceAccess(): void {
+  void ext().storage.local.set({ [ACCESS_GRANTED_KEY]: Date.now() }).catch(() => {});
 }
 
 /** The optional permissions `s` doesn't need. */

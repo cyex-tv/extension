@@ -6,6 +6,7 @@ import { useSevenMirror } from '../providers/cdn';
 import { DEV_BUILD, devContent } from '../dev/reload';
 import { ext } from '../ext';
 import type { FetchJson } from '../providers/types';
+import { ACCESS_GRANTED_KEY, LOGS_GRANTED } from '../permissions';
 import { HIDDEN_EMOTES_KEY, hiddenEmotes } from '../features/cleanup/hide-emote';
 import { NOTES_KEY, notes } from '../features/people/notes';
 import { listsChanged, loadLists, localLists } from '../features/composer/lists';
@@ -135,6 +136,10 @@ function applySettings(settings: Settings) {
 ext().storage.onChanged.addListener((changes, area) => {
   if (area === 'sync' && STORAGE_KEY in changes) void start();
   if (area === 'local') app?.usage?.changed(changes);
+  if (area === 'local' && ACCESS_GRANTED_KEY in changes) {
+    void app?.loadBadges();
+    document.dispatchEvent(new Event(LOGS_GRANTED));
+  }
   // Nicknames and notes changed in another tab or on the settings page: redraw, no restart.
   if (area === 'local' && NOTES_KEY in changes) notes.replace(changes[NOTES_KEY]?.newValue);
   if (area === 'local' && HIDDEN_EMOTES_KEY in changes) hiddenEmotes.replace(changes[HIDDEN_EMOTES_KEY]?.newValue);

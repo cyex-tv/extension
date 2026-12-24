@@ -441,6 +441,8 @@ describe('the page', () => {
     expect(allow().textContent).toBe('Allowed');
     expect(allow().disabled).toBe(true);
     expect(writes).toBe(0);
+    // No setting changed: open tabs are told the access is there.
+    expect(data.local.accessGranted).toEqual(expect.any(Number));
   });
 
   it('a refusal leaves the button and the settings as they were', async () => {

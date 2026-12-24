@@ -4,7 +4,7 @@
 // touches a Twitch or Kick tab, so chat works whether or not it's ever finished.
 import { formatDuration } from '../features/moderation/commands';
 import { ext } from '../ext';
-import { hasFor, requestFor } from '../permissions';
+import { announceAccess, hasFor, requestFor } from '../permissions';
 import { hollowMark } from '../menu/mark';
 import { STORAGE_KEY, type Settings, load } from '../settings';
 import { showMenu } from '../menu/launcher';
@@ -272,7 +272,11 @@ function historyRow(): HTMLElement[] {
   if (!now.history.enabled) return [];
   const allow = button('Allow', 'btn history-allow', () => {
     // No await before the request: browsers only prompt straight from the click.
-    void requestFor('history.enabled', now).then((ok) => (ok ? granted() : toast('The browser didn’t allow it, so nothing changed.')));
+    void requestFor('history.enabled', now).then((ok) => {
+      if (!ok) return toast('The browser didn’t allow it, so nothing changed.');
+      granted();
+      announceAccess();
+    });
   });
   const granted = () => {
     allow.textContent = 'Allowed';
