@@ -217,7 +217,9 @@ export function readBackup(text: string): Imported {
   if (!o || o.app !== BACKUP_APP || typeof o.settings !== 'object' || o.settings === null || Array.isArray(o.settings)) return { ok: false, error: 'That isn’t a cyex.tv settings file.' };
   if (typeof o.version !== 'number') return { ok: false, error: 'That isn’t a cyex.tv settings file.' };
   if (o.version > BACKUP_VERSION) return { ok: false, error: 'That file is from a newer version of the extension. Update it first.' };
-  const { settings, count } = switchRegexOff(merge(o.settings));
+  const { settings: off, count } = switchRegexOff(merge(o.settings));
+  // As it reads back from storage: a people rule without its regex is a plain name.
+  const settings = merge(off);
   const size = fits(settings);
   if (!size.ok) return { ok: false, error: `That file’s settings are ${size.message.replace(/^Too big to sync/, 'too big to sync')}` };
   const lists = {

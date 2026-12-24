@@ -91,6 +91,15 @@ describe('the backup file', () => {
     expect(stored.map((p) => [p.name, p.regex ?? false])).toEqual([['^\\S+Bot$', false], ['nora', false]]);
   });
 
+  it('gives the settings of a file as they read back once stored', () => {
+    const chat = { people: [{ name: 'Nora', regex: true }, { name: '^\\S+Bot$', regex: true, color: '#112233' }], highlights: [{ pattern: 'a+', regex: true }], ignores: [{ pattern: 'b+', regex: true }] };
+    const read = readBackup(JSON.stringify({ app: BACKUP_APP, version: BACKUP_VERSION, settings: { chat } }));
+    if (!read.ok) throw new Error(read.error);
+    expect(merge(JSON.parse(JSON.stringify(read.settings)))).toEqual(read.settings);
+    expect(read.settings.chat.people.map((p) => p.name)).toEqual(['nora', '^\\S+Bot$']);
+    expect(read.regexOff).toBe(4);
+  });
+
   it('does not call a file without a version newer', () => {
     expect(readBackup(JSON.stringify({ app: BACKUP_APP, settings: {} }))).toMatchObject({ ok: false, error: 'That isn’t a cyex.tv settings file.' });
   });
