@@ -306,6 +306,8 @@ export class App {
     if (this.settings.animations !== 'on' || !this.settings.animateOnlyFocused) return;
     const view = this.doc.defaultView;
     this.active = isActive(this.doc);
+    // Pictures kept from the run before a settings change were released when it stopped.
+    if (!this.active) setPaused(this.doc, true);
     const change = () => {
       const now = isActive(this.doc);
       if (this.stopped || now === this.active) return;
@@ -1570,15 +1572,21 @@ export class App {
       }
       this.startFeatures();
       this.hearAgain();
-      const lines = this.deps.site.messages(this.doc);
-      for (const m of lines) this.seen.delete(m);
-      // These lines were counted for emote use when they came; judging them again isn't a new use.
-      for (const m of lines) this.rejudged.add(m);
-      this.draw(lines);
+      this.judgeAgain();
     });
   }
+  /** The lines on the page go through the features anew: their marks went when the features stopped. */
+  private judgeAgain() {
+    const lines = this.deps.site.messages(this.doc);
+    for (const m of lines) {
+      this.seen.delete(m);
+      // They were counted for emote use when they came; judging them again isn't a new use.
+      this.rejudged.add(m);
+    }
+    this.draw(lines);
+  }
   private selfAfterRestart = false;
-  /** Lines judged again after the signed-in name came: not counted for emote use a second time. */
+  /** Lines judged again: not counted for emote use a second time. */
   private rejudged = new WeakSet<Element>();
 
   private restarting = false;
@@ -1618,7 +1626,7 @@ export class App {
       if (this.selfAfterRestart) {
         this.selfAfterRestart = false;
         this.selfChanged();
-      }
+      } else if (!this.stopped) this.judgeAgain();
     });
   }
 

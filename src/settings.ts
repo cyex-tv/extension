@@ -692,7 +692,8 @@ export function hiddenInRule(o: Obj): HiddenIn | null {
   if (both) [rawName, rawChannel] = [both[1], both[2]];
   const name = names([rawName])[0];
   const channel = names([typeof rawChannel === 'string' ? rawChannel.trim().replace(/^#/, '') : rawChannel])[0];
-  const login = /^[a-z0-9_]{2,25}$/;
+  // Kick's channel addresses can have hyphens.
+  const login = /^[a-z0-9_-]{2,40}$/;
   return name && channel && login.test(name) && login.test(channel) ? { name, channel } : null;
 }
 

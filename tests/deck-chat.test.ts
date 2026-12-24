@@ -752,6 +752,7 @@ describe('filters: hidden in one chat', () => {
   it('reads "name in channel" and hides only there', () => {
     expect(hiddenInRule({ name: 'Nora in #Lumen_Fox' })).toEqual({ name: 'nora', channel: 'lumen_fox' });
     expect(hiddenInRule({ name: 'nora', channel: 'chan' })).toEqual({ name: 'nora', channel: 'chan' });
+    expect(hiddenInRule({ name: 'nora in some-name' })).toEqual({ name: 'nora', channel: 'some-name' });
     expect(hiddenInRule({ name: 'nora' })).toBeNull();
     const chat = merge({ chat: { hiddenIn: [{ name: 'nora', channel: 'chan' }] } }).chat;
     const ig = compileIgnores(chat, null);

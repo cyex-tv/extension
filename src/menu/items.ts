@@ -505,6 +505,8 @@ function hiddenEmotesItem(ctx: ItemCtx): HTMLElement {
   return panel;
 }
 
+const COMMAND_NAMES = 'Command names are letters, digits, _ and -, up to 25, and each once.';
+
 /** A new command being saved: drawn again in its fields when that fails. */
 let newCommand: { name: string; body: string } | null = null;
 
@@ -530,8 +532,15 @@ function localListItem(ctx: ItemCtx, item: Extract<Item, { kind: 'localList' }>)
   if (item.list === 'commands') {
     const all = lists.commands.list();
     all.forEach((c, i) => {
-      const name = textInput(`/${c.name}`, '/name', (v) => void saved(ctx, lists.commands.edit(all, i, (x) => ({ ...x, name: v }))), `Name of /${c.name}`);
-      const body = textInput(c.body, 'What it sends', (v) => void saved(ctx, lists.commands.edit(all, i, (x) => ({ ...x, body: v }))), `What /${c.name} sends`);
+      /** One that can't be used would be dropped from the list: the field gets its old words back instead. */
+      const save = (field: HTMLInputElement, change: Partial<typeof c>) => {
+        const next = all.map((x, at) => (at === i ? { ...x, ...change } : x));
+        if (readCommands(next).length === all.length) return void saved(ctx, lists.commands.edit(all, i, (x) => ({ ...x, ...change })));
+        field.value = field.dataset.base!;
+        ctx.toast(change.body === undefined ? COMMAND_NAMES : 'A command needs something to send. Use × to remove it.');
+      };
+      const name = textInput(`/${c.name}`, '/name', (v) => save(name, { name: v }), `Name of /${c.name}`);
+      const body = textInput(c.body, 'What it sends', (v) => save(body, { body: v }), `What /${c.name} sends`);
       body.maxLength = COMMAND_BODY_MAX;
       wrap.append(el('div', { className: 'rule' }, name, body, removeButton(`Remove /${c.name}`, () => void saved(ctx, lists.commands.edit(all, i, () => null)))));
     });
@@ -544,7 +553,7 @@ function localListItem(ctx: ItemCtx, item: Extract<Item, { kind: 'localList' }>)
         const typed = { name: name.value, body: body.value };
         if (!typed.name.trim() || !typed.body.trim()) return;
         const now = lists.commands.list();
-        if (readCommands([...now, typed]).length === now.length) return void ctx.toast('Command names are letters, digits, _ and -, up to 25, and each once.');
+        if (readCommands([...now, typed]).length === now.length) return void ctx.toast(COMMAND_NAMES);
         newCommand = typed;
         // Empty again before the list is drawn with it, or the row would be kept as not saved yet.
         name.value = body.value = '';

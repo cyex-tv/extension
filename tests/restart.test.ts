@@ -341,3 +341,24 @@ describe('the usercard’s messages', () => {
     expect(await openCard('nora')).toEqual(['two', 'two']);
   });
 });
+
+describe('another extension found after the first lines', () => {
+  it('leaves hidden people hidden and marked words marked', async () => {
+    await run(() => ignores(), { chat: { hiddenPeople: ['troll'] } });
+    const m = await say('hello', 'troll');
+    expect(m.dataset.cyextvHidden).toBe('ignore');
+    const again = async () => {
+      (app as unknown as { restart(): void }).restart();
+      await settle();
+      await drawn();
+    };
+    await again();
+    expect(m.dataset.cyextvHidden).toBe('ignore');
+    await run(highlights, { chat: { highlights: [{ pattern: 'Hydra', sound: true }] } });
+    const h = await say('a Hydra word');
+    const mark = h.dataset.cyextvHl;
+    expect(mark).toBeTruthy();
+    await again();
+    expect(h.dataset.cyextvHl).toBe(mark);
+  });
+});

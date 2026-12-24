@@ -166,6 +166,20 @@ describe('the app follows the window', () => {
     app.stop();
   });
 
+  it('keeps the pictures of the run before frozen when a setting changes in the background', () => {
+    const old = setup(settings({ animateOnlyFocused: true }));
+    focusTo(false);
+    const next = settings({ animateOnlyFocused: true, theme: 'light' });
+    const known = old.known(next);
+    const app = new App({ known, site: twitch, fetch: table({}).fetch, settings: next, sockets: null });
+    old.stop({ restoreText: true, keepDrawn: true });
+    app.start();
+    expect(imgs()[0]!.getAttribute('src')).toBe(STILL);
+    focusTo(true);
+    expect(imgs()[0]!.getAttribute('src')).toBe(MOVING);
+    app.stop();
+  });
+
   it('only matters with Animations on', () => {
     for (const animations of ['off', 'hover'] as const) {
       const app = setup(settings({ animateOnlyFocused: true, animations }));

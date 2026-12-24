@@ -475,6 +475,26 @@ describe('the dialog', () => {
     expect(typed()).toEqual(['', '']);
   });
 
+  it('never drops a command that is edited into one that can’t be used', async () => {
+    const kept = [{ name: 'so', body: 'follow {1}' }, { name: 'hi', body: 'hello' }];
+    const local: Data = { customCommands: kept };
+    const m = await withLists(local, 'custom commands');
+    const edit = async (label: string, value: string) => {
+      const field = m.input(label);
+      field.value = value;
+      field.dispatchEvent(new Event('change'));
+      await flush();
+    };
+    for (const [label, value, was] of [['Name of /so', '/a b', '/so'], ['Name of /hi', '/so', '/hi'], ['Name of /so', '', '/so'], ['What /so sends', ' ', 'follow {1}']] as const) {
+      await edit(label, value);
+      expect(local.customCommands).toEqual(kept);
+      expect(m.input(label).value).toBe(was);
+      expect(shadow().querySelector('#toast')!.textContent).toMatch(/Command names are|needs something to send/);
+    }
+    await edit('Name of /so', '/shout');
+    expect(local.customCommands).toEqual([{ name: 'shout', body: 'follow {1}' }, kept[1]]);
+  });
+
   it('keeps a half typed command whole when something else changes, and saves it once', async () => {
     const local: Data = { customCommands: [] };
     const m = await withLists(local, 'custom commands');
