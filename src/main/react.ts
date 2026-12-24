@@ -46,23 +46,29 @@ export function twitchChannelId(el: Element): string | null {
   return climb(el, 40, (p) => idText(p.channelID));
 }
 
+type KickNotes = { replay: boolean; deleted: boolean };
+
 /** A Kick chat entry's sender: `props.message.sender.id` (or `props.sender.id`). */
-export function kickSender(el: Element): string | null {
-  const button = el.querySelector('button[title]') ?? el;
-  return climb(button, 12, (p) => {
-    const m = p.message as { sender?: { id?: unknown } } | undefined;
-    const s = (p.sender as { id?: unknown } | undefined) ?? m?.sender;
-    return idText(s?.id);
-  });
+function senderIn(p: Props): string | null {
+  const m = p.message as { sender?: { id?: unknown } } | undefined;
+  const s = (p.sender as { id?: unknown } | undefined) ?? m?.sender;
+  return idText(s?.id);
 }
 
-/** When a Kick chat entry was sent and its ID, as `<ms> <id>` (`props.message.created_at`, `.id`). */
-export function kickSent(el: Element): string | null {
-  return climb(el.querySelector('button[title]') ?? el, 12, (p) => {
-    const m = p.message as { id?: unknown; created_at?: unknown; sender?: unknown } | undefined;
-    const at = m?.sender && typeof m.created_at === 'string' ? Date.parse(m.created_at) : NaN;
-    return at > 0 && typeof m!.id === 'string' && /^[\w-]{1,64}$/.test(m!.id) ? `${at} ${m!.id}` : null;
-  });
+/** When it was sent and its ID, as `<ms> <id>` (`props.message.created_at`, `.id`). */
+function sentIn(p: Props): string | null {
+  const m = p.message as { id?: unknown; created_at?: unknown; sender?: unknown } | undefined;
+  const at = m?.sender && typeof m.created_at === 'string' ? Date.parse(m.created_at) : NaN;
+  return at > 0 && typeof m!.id === 'string' && /^[\w-]{1,64}$/.test(m!.id) ? `${at} ${m!.id}` : null;
+}
+
+/** Its sender's badges: `sender.identity.badges[].type`. */
+function badgesIn(p: Props): string | null {
+  const m = p.message as { sender?: unknown } | undefined;
+  const s = (isProps(p.sender) ? p.sender : null) ?? (isProps(m?.sender) ? m.sender : null);
+  const identity = s && isProps(s.identity) ? s.identity : null;
+  if (!identity || !Array.isArray(identity.badges)) return null;
+  return badgeList(identity.badges.flatMap((b) => (isProps(b) && typeof b.type === 'string' ? [b.type] : [])));
 }
 
 /**
@@ -70,17 +76,30 @@ export function kickSent(el: Element): string | null {
  * or clip's chat has the video time (`adjusted_timestamp`), a removed one how it went (`deleted`).
  * React keeps two versions of a component and a removal is never taken back, so either one counts.
  */
-export function kickNotes(el: Element): { replay: boolean; deleted: boolean } {
+function notesIn(p: Props, fiber: Fiber): KickNotes | null {
   const messageOf = (props: unknown): Props | null => (isProps(props) && isProps(props.message) && props.message.sender ? props.message : null);
-  const notes = (m: Props): Props => (isProps(m.ui_metadata) ? m.ui_metadata : {});
-  const found = climb(el.querySelector('button[title]') ?? el, 12, (p, fiber) => {
-    const now = messageOf(p);
-    if (!now) return null;
-    // The other version can still be of the message this row showed before.
-    const other = messageOf(fiber.alternate?.memoizedProps);
-    return other && other.id === now.id ? [notes(now), notes(other)] : [notes(now)];
+  const now = messageOf(p);
+  if (!now) return null;
+  // The other version can still be of the message this row showed before.
+  const other = messageOf(fiber.alternate?.memoizedProps);
+  const notes = (other && other.id === now.id ? [now, other] : [now]).map((m): Props => (isProps(m.ui_metadata) ? m.ui_metadata : {}));
+  return { replay: notes.some((n) => typeof n.adjusted_timestamp === 'number'), deleted: notes.some((n) => !!n.deleted) };
+}
+
+/** All that is read of a Kick chat entry, in one walk up its props: Kick makes every row anew for each message once its list is full. */
+export function kickLine(el: Element, name = el.querySelector('button[title]')): { sender: string | null; sent: string | null; badges: string; notes: KickNotes } {
+  let sender: string | null = null;
+  let sent: string | null = null;
+  let badges: string | null = null;
+  let notes: KickNotes | null = null;
+  climb(name ?? el, 12, (p, fiber) => {
+    sender ??= senderIn(p);
+    sent ??= sentIn(p);
+    badges ??= badgesIn(p);
+    notes ??= notesIn(p, fiber);
+    return sender !== null && sent !== null && badges !== null && notes ? true : null;
   });
-  return { replay: !!found?.some((n) => typeof n.adjusted_timestamp === 'number'), deleted: !!found?.some((n) => !!n.deleted) };
+  return { sender, sent, badges: badges ?? '', notes: notes ?? { replay: false, deleted: false } };
 }
 
 /** The name each tagged Kick row was tagged for. */
@@ -91,8 +110,9 @@ const kickTagged = new WeakMap<Element, string>();
  * another message) is tagged again. False while React's props don't name the sender yet.
  */
 export function tagKickLine(el: Element): boolean {
-  const name = el.querySelector('button[title]')?.getAttribute('title') ?? '';
-  const { replay, deleted } = kickNotes(el);
+  const button = el.querySelector('button[title]');
+  const name = button?.getAttribute('title') ?? '';
+  const { sender, sent, badges, notes: { replay, deleted } } = kickLine(el, button);
   if (el.hasAttribute('data-cyextv-replay') !== replay) el.toggleAttribute('data-cyextv-replay', replay);
   if (el.hasAttribute('data-cyextv-removed') !== deleted) el.toggleAttribute('data-cyextv-removed', deleted);
   if (el.hasAttribute('data-cyextv-uid')) {
@@ -102,14 +122,11 @@ export function tagKickLine(el: Element): boolean {
     el.removeAttribute('data-cyextv-badges');
     el.removeAttribute('data-cyextv-sent');
   }
-  const badges = kickBadges(el);
   if (badges) el.setAttribute('data-cyextv-badges', badges);
-  const id = kickSender(el);
-  if (!id) return false;
+  if (!sender) return false;
   kickTagged.set(el, name);
-  const sent = kickSent(el);
   if (sent) el.setAttribute('data-cyextv-sent', sent);
-  el.setAttribute('data-cyextv-uid', id);
+  el.setAttribute('data-cyextv-uid', sender);
   return true;
 }
 
@@ -299,20 +316,6 @@ export function twitchViewerId(el: Element): string | null {
     const id = idText(p.currentUserID ?? p.currentUserId ?? current?.id);
     return id && /^\d{1,20}$/.test(id) ? id : null;
   });
-}
-
-/** A Kick chat entry's sender badges: `sender.identity.badges[].type`. */
-export function kickBadges(el: Element): string {
-  const button = el.querySelector('button[title]') ?? el;
-  return (
-    climb(button, 12, (p) => {
-      const m = p.message as { sender?: unknown } | undefined;
-      const s = (isProps(p.sender) ? p.sender : null) ?? (isProps(m?.sender) ? m.sender : null);
-      const identity = s && isProps(s.identity) ? s.identity : null;
-      if (!identity || !Array.isArray(identity.badges)) return null;
-      return badgeList(identity.badges.flatMap((b) => (isProps(b) && typeof b.type === 'string' ? [b.type] : [])));
-    }) ?? ''
-  );
 }
 
 /**
