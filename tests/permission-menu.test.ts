@@ -122,6 +122,30 @@ describe('on the options page', () => {
   });
 });
 
+describe('access for something already on', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.unstubAllGlobals();
+  });
+
+  it('a badge set on without access: allowing it tells open tabs, which save nothing to hear of', async () => {
+    const sync: Data = { [STORAGE_KEY]: { badgeSets: { ffzap: true } } };
+    const local: Data = {};
+    const { api } = stubChrome(sync, { granted: false });
+    chrome!.storage.local = area(local);
+    const menu = new Menu({ doc: document, root: document, mode: 'page', storage: chrome!.storage, version: '1', channel: () => null, openPage: vi.fn(), onTheme: () => {} });
+    document.body.replaceChildren(menu.element, menu.toastElement);
+    const [id, page] = pageOf('badgeSets.ffzap')!.split('/') as [string, string];
+    await menu.start({ view: 'category', id, page });
+    await flush();
+    api!.request.mockResolvedValue(true);
+    api!.contains.mockResolvedValue(true);
+    document.querySelector<HTMLButtonElement>('[data-setting="badgeSets.ffzap"] .perm-note button')!.click();
+    await flush();
+    expect(local.accessGranted).toEqual(expect.any(Number));
+  });
+});
+
 describe('access on the options page', () => {
   let sync: Data;
   let menu: Menu;

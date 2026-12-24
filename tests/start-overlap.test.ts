@@ -18,7 +18,9 @@ vi.mock('../src/content/app', () => ({
     loadGlobals() {
       return new Promise<void>((r) => loads.push(r));
     }
+    badges = 0;
     loadBadges() {
+      this.badges++;
       return Promise.resolve();
     }
     known() {
@@ -47,6 +49,7 @@ describe('content start', () => {
   it('starts chat before any provider answers, never starts a superseded App, and stops the previous one', async () => {
     await import('../src/content/index');
     await tick();
+    const changed = onChanged as unknown as (c: object, a: string) => void;
     // Fail open: the first App runs while its global sets are still loading.
     expect(apps).toHaveLength(1);
     expect(apps[0]!.started).toBe(true);
@@ -86,5 +89,13 @@ describe('content start', () => {
     onChanged();
     await tick();
     expect(apps[4]!.started).toBe(true);
+    // Access granted elsewhere: the running App loads the badges again, with no restart.
+    const granted = vi.fn();
+    document.addEventListener('cyextv:logs-granted', granted);
+    const loaded = (apps[4] as unknown as { badges: number }).badges;
+    changed({ accessGranted: { newValue: 1 } }, 'local');
+    expect((apps[4] as unknown as { badges: number }).badges).toBe(loaded + 1);
+    expect(granted).toHaveBeenCalledTimes(1);
+    expect(apps).toHaveLength(5);
   });
 });
