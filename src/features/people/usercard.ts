@@ -398,6 +398,8 @@ export function usercardMessages(): Feature {
     if (moved) log.clear();
     if (moved || (id !== null && id !== channelId)) {
       lookup = null;
+      // A card still open shows the channel we are in now.
+      if (shown) schedule();
       shown = null;
     }
     if (login !== null && login !== channelKey) channelId = null;

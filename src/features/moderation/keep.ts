@@ -31,6 +31,12 @@ export function keepOnClear(): Feature {
   const here = () => ctx?.doc.defaultView?.location.pathname ?? '';
   const channelHere = () => loginFromPath(here()) ?? here();
 
+  /** The chat lines in something taken off the page. Kick's rows are known by the list around them, which is gone by then. */
+  function linesOf(n: Element): Element[] {
+    if (ctx!.site.platform !== 'kick') return ctx!.site.messages(n);
+    return n.matches('[data-index]') ? [n] : [...n.querySelectorAll('[data-index]')];
+  }
+
   function cleared(records: MutationRecord[]) {
     if (!ctx || !watched) return;
     if (here() !== path) {
@@ -38,7 +44,7 @@ export function keepOnClear(): Feature {
       return;
     }
     const gone: Element[] = [];
-    for (const r of records) for (const n of r.removedNodes) if (n instanceof Element && !n.hasAttribute(KEPT)) gone.push(...ctx.site.messages(n));
+    for (const r of records) for (const n of r.removedNodes) if (n instanceof Element && !n.hasAttribute(KEPT)) gone.push(...linesOf(n));
     if (gone.length < CLEAR_MIN || ctx.site.messages(watched).length > 0) return;
     const d = ctx.doc;
     let box = d.querySelector(`[${KEPT}]`);

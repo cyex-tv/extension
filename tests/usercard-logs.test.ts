@@ -444,25 +444,26 @@ describe('the feature on Twitch', () => {
     const fetch = vi.fn(() => new Promise((ok, no) => { answer = (v) => (v instanceof Error ? no(v) : ok(v)); }));
     const f = usercardMessages();
     const list = () => document.querySelector('.cyextv-uc-list');
-    const open = async () => {
+    // Each time someone else: a person is looked up once.
+    const open = async (who: string) => {
       document.querySelector('.viewer-card, [data-a-target="viewer-card"]')?.remove();
       await new Promise((r) => setTimeout(r, 40));
       const asked = fetch.mock.calls.length;
-      document.body.insertAdjacentHTML('beforeend', card);
+      document.body.insertAdjacentHTML('beforeend', card.replaceAll('vay', who).replaceAll('Vay', who));
       await vi.waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(asked));
       await vi.waitFor(() => expect(list()).not.toBeNull());
     };
     try {
       f.start?.(ctx(merge({chat:{usercardLogs:'twitch-logs'}}), fetch as never));
-      await open();
+      await open('ada');
       expect(list()!.hasAttribute('data-room')).toBe(true);
       answer({ messages: [] });
       await vi.waitFor(() => expect(document.querySelector('.cyextv-uc-from')?.textContent).not.toContain('Looking'));
       expect(list()!.hasAttribute('data-room')).toBe(true);
-      await open();
+      await open('bea');
       answer(new Error('no_permission'));
       await vi.waitFor(() => expect(list()!.hasAttribute('data-room')).toBe(false));
-      await open();
+      await open('cleo');
       expect(list()!.hasAttribute('data-room')).toBe(false);
     } finally { f.stop?.(); }
   });

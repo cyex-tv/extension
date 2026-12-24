@@ -95,6 +95,14 @@ export function listChange<T>(before: readonly T[], after: readonly T[]): (now: 
   };
 }
 
+/** Whether two entries with several fields differ in just one of them. */
+function oneFieldApart(a: unknown, b: unknown): boolean {
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  const keys = [...new Set([...Object.keys(x), ...Object.keys(y)])];
+  return keys.length > 1 && keys.filter((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k])).length === 1;
+}
+
 /**
  * The change of one entry: `i` in `before`, the list as it was drawn. It is looked for in the list as
  * it is now, so an entry added or removed elsewhere meanwhile doesn't shift it; null removes it.
@@ -103,8 +111,8 @@ export function entryChange<T>(before: readonly T[], i: number, change: (entry: 
   const drawn = before.map((x) => JSON.stringify(x));
   return (now) => {
     let at = now.findIndex((x) => JSON.stringify(x) === drawn[i]);
-    // Another field of the same entry was saved first: it is still in its place, with words not drawn before.
-    if (at < 0 && now.length === before.length && !drawn.includes(JSON.stringify(now[i])) && now.every((x, j) => j === i || JSON.stringify(x) === drawn[j])) at = i;
+    // Another field of the same entry was saved first: it is still in its place, and only that field differs.
+    if (at < 0 && now.length === before.length && oneFieldApart(before[i], now[i]) && !drawn.includes(JSON.stringify(now[i])) && now.every((x, j) => j === i || JSON.stringify(x) === drawn[j])) at = i;
     const next = change(at < 0 ? before[i]! : now[at]!);
     if (at < 0) return next === null ? now : [...now, next];
     return next === null ? now.filter((_, j) => j !== at) : now.map((x, j) => (j === at ? next : x));

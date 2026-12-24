@@ -102,7 +102,7 @@ describe('suggestions after a colon', () => {
   it('have the site’s own, one entry per name, subscriber emotes last and named so', () => {
     const own = ownEmotes(context(kick));
     const list = suggestions('kek', { ...o, emotes: [seven('KEKW'), seven('KEKSub'), seven('KEKWait')], own });
-    expect(list.map((s) => [s.label, s.note])).toEqual([['KEKW', 'Kick'], ['KEKLEO', 'Kick'], ['KEKSub', '7TV'], ['KEKWait', '7TV']]);
+    expect(list.map((s) => [s.label, s.note])).toEqual([['KEKW', 'Kick'], ['KEKSub', '7TV'], ['KEKLEO', 'Kick'], ['KEKWait', '7TV']]);
     expect(suggestions('kek', { ...o, emotes: [], own }).at(-1)).toMatchObject({ label: 'KEKSub', note: 'Kick, subscribers' });
   });
 

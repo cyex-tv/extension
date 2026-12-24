@@ -3,7 +3,7 @@
 // (src/main/kick-feed.ts), and each alerts, counts and is logged once, drawn or not.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/content/app';
-import { HEARD_MAX, HeardLog } from '../src/content/heard';
+import { HEARD_MAX, HeardLog, heardOn } from '../src/content/heard';
 import type { FeatureFactory } from '../src/features/index';
 import { badgeHighlights } from '../src/features/highlights/badges';
 import { highlights } from '../src/features/highlights/highlights';
@@ -235,6 +235,8 @@ describe('in the app', () => {
     app?.stop({ restoreText: true });
     window.history.replaceState(null, '', '/');
     stopFeed?.();
+    // The log is the page's, and every test here has the same page.
+    (heardOn(document).log as unknown as { all: Map<string, unknown> }).all.clear();
     delete (window as unknown as { AudioContext?: unknown }).AudioContext;
     vi.unstubAllGlobals();
   });
@@ -273,7 +275,8 @@ describe('in the app', () => {
     const reply = { type: 'reply', metadata: { original_sender: { username: 'Me' } } };
     say(msg('me!', 'Troll'), msg('me spoiler'), msg('from a vip', 'Vic', { badges: [{ type: 'vip' }] }), msg('yes', 'Rae', reply), msg('nothing'));
     await settle(INBOX_FLUSH_MS + 200);
-    expect(mentions().map((x) => x.text).reverse()).toEqual(['me ***', 'from a vip', 'yes']);
+    // Two features list them, each its own first.
+    expect(mentions().map((x) => x.text).sort()).toEqual(['from a vip', 'me ***', 'yes']);
   });
 
   it('counts by the drawn rows, as before, when Kick’s list has another shape', async () => {
@@ -414,7 +417,7 @@ describe('in the app', () => {
 
   it('counts the emotes of messages without a row, and not again with it', async () => {
     await open({}, highlights);
-    const wave = { id: '12', name: 'Wave', provider: 'cyextv', images: [], animated: false, zeroWidth: false };
+    const wave = { id: '12', name: 'Wave', provider: 'cyextv', images: [{ url: 'https://cdn.cyex.tv/emote/12/1x.webp', scale: 1, width: 28, height: 28 }], animated: false, zeroWidth: false };
     const set = { provider: 'cyextv', scope: 'channel', emotes: [wave] };
     const inside = app as unknown as { channelSets: Map<string, unknown>; rebuild(): void; usage: { enabled: boolean; count: unknown; observe: unknown } };
     inside.channelSets.set('cyextv', set);

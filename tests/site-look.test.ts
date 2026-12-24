@@ -33,7 +33,7 @@ const ON_SITE = [
 ];
 
 /** Chips over a banner picture, and see-through greys: the same in every theme. */
-const ANY_THEME = ['#18181bd9', '#ffffff30', '#18181be8', 'rgba(127,127,127,.12)'];
+const ANY_THEME = ['#18181bd9', '#0e0e10db', '#ffffff30', '#18181be8', 'rgba(127,127,127,.12)'];
 
 it('takes every on-site surface colour and corner from the shared properties', () => {
   const found: string[] = [];

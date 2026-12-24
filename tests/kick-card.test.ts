@@ -180,7 +180,7 @@ describe('Kick card parts', () => {
     markKick(p, {} as never, NOW);
     expect(p.card.style.getPropertyValue('--cx-room')).toBe(`${innerHeight - 308}px`);
     // The card itself: the panel would cut off Kick's header, which reaches past it.
-    expect(KICK_CSS).toContain('[data-cyextv-kc="card"]{max-height:min(82dvh,760px,var(--cx-room,82dvh));overflow-y:auto');
+    expect(KICK_CSS).toContain('[data-cyextv-kc="card"]:not([data-vaul-drawer]){max-height:min(82dvh,760px,var(--cx-room,82dvh));overflow-y:auto');
     expect(KICK_CSS).not.toMatch(/"panel"\]\{[^}]*overflow/);
     unmarkKick(document);
     expect(p.card.style.getPropertyValue('--cx-room')).toBe('');
