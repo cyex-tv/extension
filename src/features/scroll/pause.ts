@@ -120,6 +120,8 @@ export function chatPause(): Feature {
   /** Where the pointer was last over chat, and whether it rested there long enough to let chat go. */
   let lastAt = '';
   let rested = false;
+  /** The site replaced the list during a pause: it goes on in the new one as soon as that can be held. */
+  let moving = false;
   /** The pill was clicked: hover doesn't pause again until the pointer leaves chat. */
   let hoverOff = false;
   /** The last pointer was a finger or pen: its stand-in mouse events aren't hovering. */
@@ -358,6 +360,18 @@ export function chatPause(): Feature {
     count = 0;
   };
 
+  /** The list held is gone from the page: that pause ends, and what asked for it holds the new list. */
+  const renew = () => {
+    if (pinned && !box?.isConnected) {
+      end(false);
+      box = null;
+      moving = true;
+    }
+    if (!moving) return;
+    if (reasons.size) begin();
+    moving = !pinned && reasons.size > 0;
+  };
+
   const set = (reason: string, on: boolean) => {
     if (on) reasons.add(reason);
     else reasons.delete(reason);
@@ -368,6 +382,7 @@ export function chatPause(): Feature {
   // Hover: over the chat's scroll area.
   const inChat = (t: EventTarget | null) => {
     if (!ctx || !(t instanceof Node)) return false;
+    if (pinned && !box?.isConnected) renew();
     if (!box?.isConnected) {
       // Browse pages often have no chat. Avoid a document scan on every mouse sample.
       const time = now();
@@ -479,7 +494,9 @@ export function chatPause(): Feature {
 
   /** One more message while paused. */
   const came = (info: MessageInfo) => {
-    if (!pinned || !cameSince(info, startedAt)) return;
+    if (!cameSince(info, startedAt)) return;
+    renew();
+    if (!pinned) return;
     count++;
     flagJump();
     if (count <= 1000 || !pill?.isConnected) drawPill();
@@ -492,7 +509,7 @@ export function chatPause(): Feature {
       ctx = c;
       current = { set, moved: () => void (pinned && remember()) };
       startedAt = c.now();
-      hoverOff = rested = false;
+      hoverOff = rested = moving = false;
       lastAt = '';
       touch = false;
       // Capture: the pointer's kind is known before the mouse events that follow it.
@@ -511,7 +528,9 @@ export function chatPause(): Feature {
       c.doc.defaultView?.addEventListener('blur', onBlur);
     },
     message(_m, info) {
-      if (!pinned || !cameSince(info, startedAt)) return;
+      if (!cameSince(info, startedAt)) return;
+      renew();
+      if (!pinned) return;
       if (!info.told) came(info);
       // Read geometry once after the batch of message writes.
       if (!pendingPin) {
