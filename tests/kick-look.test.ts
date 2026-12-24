@@ -235,6 +235,57 @@ describe('pause on hover on Kick', () => {
     f.stop!();
   });
 
+  /** Rows with Kick's IDs; `remove` takes some out, as a ban does, and moves the rest up. */
+  const tagged = () => {
+    const rows = () => [...box.querySelectorAll<HTMLElement>('[data-index]')];
+    rows().forEach((r, i) => r.setAttribute('data-cyextv-sent', `1798092660000 id-${i}`));
+    return {
+      rows,
+      remove(...which: number[]) {
+        for (const i of which) box.querySelector(`[data-cyextv-sent$=" id-${i}"]`)!.remove();
+        rows().forEach((r, i) => r.setAttribute('style', `transform: translateY(${i * 30}px);`));
+      },
+    };
+  };
+
+  it('holds the next line where it was when the held one is removed with others', () => {
+    const { rows, remove } = tagged();
+    const f = chatPause();
+    f.start!(fctx(DEFAULTS, site));
+    over(rows()[28]!);
+    // A ban takes the held line (23), the one after it and three further up; line 25 was at 50px.
+    remove(3, 7, 9, 23, 24);
+    box.dispatchEvent(new Event('scroll'));
+    expect(state.top).toBe(550);
+    // And that one is held from here on.
+    remove(4);
+    box.dispatchEvent(new Event('scroll'));
+    expect(state.top).toBe(520);
+    f.stop!();
+  });
+
+  it('puts the view back as soon as the list’s height changes, not at the next message', () => {
+    const watched: { fn: () => void; on: Element[] }[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      private own = { fn: () => {}, on: [] as Element[] };
+      constructor(fn: () => void) { this.own.fn = fn; watched.push(this.own); }
+      observe(el: Element) { this.own.on.push(el); }
+      disconnect() { this.own.on = []; }
+    });
+    const { rows, remove } = tagged();
+    const f = chatPause();
+    f.start!(fctx(DEFAULTS, site));
+    over(rows()[28]!);
+    const own = watched.find((w) => w.on.includes(rows()[0]!.parentElement!))!;
+    remove(3);
+    own.fn();
+    expect(state.top).toBe(670);
+    over(document.body);
+    expect(own.on).toEqual([]);
+    f.stop!();
+    vi.unstubAllGlobals();
+  });
+
   it('looks the top row up once a frame while you scroll, not on every scroll event', async () => {
     const f = chatPause();
     f.start!(fctx(DEFAULTS, site));
