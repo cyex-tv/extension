@@ -27,7 +27,7 @@ import { EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, cyexChannel, chatterS
 import type { EmoteSet, FetchJson, ProviderId } from '../providers/types';
 import { FEATURES } from '../features/index';
 import { EMOTE_CHANGES_EVENT, emoteChange } from '../features/emotes/changes';
-import { type Feature, type FeatureContext, type MessageInfo, type Other, shouldRun } from '../features/types';
+import { cameSince, type Feature, type FeatureContext, type MessageInfo, type Other, shouldRun } from '../features/types';
 import type { Settings } from '../settings';
 import { twitchChatCss, twitchLayoutCss } from '../sites/twitch-appearance';
 import { kickCss } from '../sites/kick-appearance';
@@ -616,7 +616,10 @@ export class App {
         seventv: on.includes('7tv'),
         session: id => { if (ch === this.channel) this.presence?.hello(id); },
         seventvCosmetics: this.seventvLooks ?? undefined,
-        looks: (ids) => this.relook(ids),
+        looks: (ids) => {
+          this.relook(ids);
+          this.capLooks();
+        },
       },
       () => {
         if (this.channel !== ch || this.stopped) return;
@@ -1045,7 +1048,7 @@ export class App {
       this.applyPaint(message, sender);
     }
     if (body) renderEmotes(body, (w) => this.index.find(w, sender), this.deps.site.skip, this.renderOptions());
-    if (fresh && !replay && !info.told && !this.rejudged.has(message) && info.at && info.at >= this.startedAt && body && this.usage?.enabled) this.usage.observe(body, this.channelSets.get('cyextv'), this.deps.site.messageId(message));
+    if (fresh && !replay && !info.told && !this.rejudged.has(message) && cameSince(info, this.startedAt) && body && this.usage?.enabled) this.usage.observe(body, this.channelSets.get('cyextv'), this.deps.site.messageId(message));
     if (fresh) for (const f of this.running) if (replay ? f.replay : f.message) guard(f, () => (replay ? f.replay!(message) : f.message!(message, info)));
     if (again) for (const f of this.running) if (f.rewritten) guard(f, () => f.rewritten!(message, info));
     if (sender && this.allowPersonal) this.wantPersonal(sender);
@@ -1094,6 +1097,7 @@ export class App {
         const changed = looks.setUsers(batch, found);
         this.cyexLive?.watchUsers(batch);
         this.relook(changed);
+        this.capLooks();
       } catch {
         // Try these chatters again on their next message.
         if (generation !== this.looksGeneration || this.stopped) return;
@@ -1166,6 +1170,7 @@ export class App {
       this.holderChanged(data);
     } else if (this.cyexLooks) {
       this.relook(this.cyexLooks.handle(type, data));
+      this.capLooks();
     }
   }
 
@@ -1321,6 +1326,13 @@ export class App {
       // Messages already shown from these chatters get their emotes too.
       this.redrawChatters(batch.filter((id) => found.personal.has(id) || found.holders.has(id)));
     }
+  }
+
+  /** What chatters show stays bounded too; nobody on screen loses theirs, and the rest are asked about again. */
+  private capLooks() {
+    const visible = () => new Set(this.onScreen().map((m) => m.dataset.cyextvUid ?? ''));
+    for (const id of this.cyexLooks?.trim(visible) ?? []) this.looksSeen.delete(id);
+    this.seventvLooks?.trim(visible);
   }
 
   /** The maps of what chatters hold stay within SEEN_MAX (the oldest go, as in `remember`). */

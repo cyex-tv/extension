@@ -2,7 +2,7 @@
 // The same for names and words (highlights.ts), badges (badges.ts) and notices (notices.ts).
 import type { Channel } from '../../sites/index';
 import { MentionNotifier } from '../notify/mentions';
-import type { FeatureContext, MessageInfo } from '../types';
+import { cameSince, type FeatureContext, type MessageInfo } from '../types';
 import { CHIME_WARMUP_MS, Chime } from './chime';
 import { Inbox, heardListed, inboxed, noteListed } from './inbox';
 import { isSilent } from './when';
@@ -35,7 +35,7 @@ export class Alerts {
     const silent = isSilent(this.c.settings.highlight.muted, channel?.login ?? null);
     // Lines that arrived before this start and are judged again (a settings change, Kick learning
     // who you are) had their chance: no second alert. Nor history lines and the backlog (at 0).
-    const live = info.at > 0 && info.at >= this.startedAt;
+    const live = cameSince(info, this.startedAt);
     if (rule.sound && !silent && live && this.c.now() - this.startedAt >= CHIME_WARMUP_MS) this.chime?.play();
     if (!info.login || !channel) return;
     const listed = typeof key === 'string' ? heardListed.has(key) : inboxed.has(key);

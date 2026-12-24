@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../src/content/app';
-import { SeventvCosmetics, paint, rgba } from '../src/cosmetics/seventv';
+import { SeventvCosmetics, WEARERS_MAX, paint, rgba } from '../src/cosmetics/seventv';
 import { SEVENTV_EVENTS } from '../src/live/sources';
 import type { SocketLike } from '../src/live/socket';
 import { DEFAULTS } from '../src/settings';
@@ -101,6 +101,22 @@ describe('7TV cosmetics in a channel', () => {
     expect(looks.paintOf('100816422')).toBeUndefined();
     expect(new SeventvCosmetics('kick').handle(entitlement('PAINT', 'P1'))).toEqual(['8547806']);
     expect(looks.handle({ type: 'user.update', body: {} })).toEqual([]);
+  });
+
+  it('forgets the wearers told of longest ago past the cap, and nobody on screen', () => {
+    const looks = new SeventvCosmetics('twitch');
+    const wears = (id: number) => looks.handle({ type: 'entitlement.create', body: { object: { kind: 'PAINT', ref_id: 'P1', user: { connections: [{ platform: 'TWITCH', id: String(id) }] } } } });
+    looks.handle(PAINT);
+    for (let i = 1; i <= WEARERS_MAX; i++) wears(i);
+    const keep = vi.fn(() => new Set(['1']));
+    expect(looks.trim(keep)).toEqual([]);
+    expect(keep).not.toHaveBeenCalled();
+    // Told again: no longer among the oldest.
+    wears(2);
+    wears(WEARERS_MAX + 1);
+    const gone = looks.trim(keep);
+    expect(gone).toHaveLength(WEARERS_MAX * 0.1 + 1);
+    expect([1, 2, 3, WEARERS_MAX + 1].map((i) => !!looks.paintOf(String(i)))).toEqual([true, true, false, true]);
   });
 
   it('subscribes for the channel and paints a chatter’s name when their look arrives', async () => {

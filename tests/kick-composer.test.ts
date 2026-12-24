@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Emote card, picker button, inline reply, recall and the countdown on Kick, on markup shaped as
 // kick.com drew it (names made up). The composer's own markup wasn't captured: it is a guess.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
 import { EMOTE_CLASS } from '../src/chat/render';
 import { inlineReply } from '../src/features/actions/reply';
@@ -490,6 +490,77 @@ describe('slow mode and timeouts on Kick', () => {
     list().lastElementChild!.remove();
     await anew(notice(words, 10));
     expect(chip()).toBe('Timed out: 2m');
+  });
+
+  describe('after a jump up the list', () => {
+    /** A row as the page script tags it: its message's time and ID. */
+    const tagged = (index: number, sent: number, name = 'viewer1') => message(index, name).replace('data-index', `data-cyextv-sent="${1_790_000_000_000 + sent * 1000} m${index}" data-index`);
+    const jump = async (...rows: string[]) => {
+      // Two steps, as the rows before are out of the page by then.
+      list().innerHTML = '';
+      await Promise.resolve();
+      list().innerHTML = rows.join('');
+      await Promise.resolve();
+    };
+    const WORDS = 'You are timed out for 2 minutes.';
+    const info = (sent: number, login = 'viewer1'): MessageInfo => ({ sender: null, login, text: 'hi', at: clock, sent: 1_790_000_000_000 + sent * 1000 });
+
+    it('does not read an old notice as the last row drawn', async () => {
+      page(tagged(200, 900));
+      const f = start(chatBox({ storage: null }));
+      f.message!(list().lastElementChild!, info(900));
+      await jump(tagged(11, 100), notice(WORDS, 12));
+      expect(chip()).toBeNull();
+      // Newer ones Kick doesn't draw count too.
+      await jump(tagged(200, 900), notice(WORDS, 201));
+      expect(chip()).toBe('Timed out: 2m');
+    });
+
+    it('reads a timeout in a quiet channel opened after a busy one', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+        history.replaceState(null, '', '/');
+      });
+      history.replaceState(null, '', '/busy');
+      page(tagged(200, 900));
+      const f = start(chatBox({ storage: null }));
+      f.message!(list().lastElementChild!, info(900));
+      history.replaceState(null, '', '/quiet');
+      vi.advanceTimersByTime(1000);
+      await jump(tagged(8, 100));
+      list().insertAdjacentHTML('beforeend', notice(WORDS, 9));
+      await Promise.resolve();
+      expect(chip()).toBe('Timed out: 2m');
+    });
+
+    it('does not read a notice twice when nothing was said since', async () => {
+      page(tagged(8, 100));
+      start(chatBox({ storage: null }));
+      list().insertAdjacentHTML('beforeend', notice(WORDS, 9));
+      await Promise.resolve();
+      clock += 60_000;
+      await jump(tagged(1, 50));
+      await jump(tagged(8, 100), notice(WORDS, 9));
+      // One with nothing new to say draws the time left.
+      list().insertAdjacentHTML('beforeend', notice('Please wait 8 seconds before sending another message.', 10));
+      await Promise.resolve();
+      expect(chip()).toBe('Timed out: 1m');
+      // The same words on a row below are a new one.
+      list().insertAdjacentHTML('beforeend', notice(WORDS, 11));
+      await Promise.resolve();
+      expect(chip()).toBe('Timed out: 2m');
+    });
+
+    it('reads a timeout although it took your own last messages away', async () => {
+      page(tagged(8, 100));
+      const f = start(chatBox({ storage: null }), context({ ...kick, self: () => 'viewer2' }));
+      f.heard!({ ...info(100), id: 'm8', badges: [], replyTo: null, name: 'viewer1', color: '', sent: 1_790_000_100_000 });
+      f.heard!({ ...info(160, 'viewer2'), id: 'm9', badges: [], replyTo: null, name: 'viewer2', color: '', sent: 1_790_000_160_000 });
+      list().insertAdjacentHTML('beforeend', notice(WORDS, 9));
+      await Promise.resolve();
+      expect(chip()).toBe('Timed out: 2m');
+    });
   });
 
   it('follows a chat list that mounts after it started', async () => {

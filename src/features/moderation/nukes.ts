@@ -196,7 +196,7 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
     if (ctx.now() > live.until) return endWatch(live.group);
     // Not news, or written before the nuke was confirmed (the site's times are whole seconds).
     if (s.backlog || s.at < live.from || (sent !== undefined && sent < Math.floor(live.from / 1000) * 1000)) return;
-    if (protectedLogin(s.login, s.badges) || live.match.ranges(s.text).length === 0) return;
+    if (protectedLogin(s.login, s.badges) || !live.match.has(s.text)) return;
     if (live.action === 'delete') {
       if (s.id) sendNuke(live.group, lastNuke, nukeActions('delete', [], [s.id], 0), 0);
       return;

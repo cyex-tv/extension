@@ -11,7 +11,7 @@ import { boxText, sendClicked, setBox, submit } from '../moderation/send';
 import { ById } from '../by-id';
 import { Handover } from '../handover';
 import { askCss } from '../../ui/site-tokens';
-import type { Feature, FeatureContext } from '../types';
+import type { Feature, FeatureContext, MessageInfo } from '../types';
 
 export const LIMIT = 500;
 /** `/me` is sent wrapped in ACTION, which takes 9 of the 500. */
@@ -98,6 +98,9 @@ ${askCss('.cyextv-cheer-ask', '.cyextv-cheer-yes', 'var(--cx-text)', 'var(--cx-s
 .cyextv-cheer-ask div{display:flex;gap:6px}
 `;
 
+/** Kick's times are whole seconds, and messages can come slightly out of order. */
+const NOTICE_LATE_MS = 5000;
+
 type Later = (fn: () => void, ms: number) => void;
 
 /** Whether the caret is on the first line drawn of the box (true where that can't be measured). */
@@ -115,7 +118,7 @@ function onFirstLine(doc: Document, box: HTMLElement): boolean {
 export type BoxDeps = { storage?: Storage | null; later?: Later };
 
 /** What the message box keeps over a settings change: the messages sent here and the countdown. */
-const handover = new Handover<{ channel: string | null; sent: string[]; since: number; slow: number; waitUntil: number; waitWhy: 'slow' | 'timeout'; exempt: boolean }>();
+const handover = new Handover<{ channel: string | null; sent: string[]; since: number; slow: number; waitUntil: number; waitWhy: 'slow' | 'timeout'; exempt: boolean; noticed: ById<true>; newest: number }>();
 
 export function chatBox(deps: BoxDeps = {}): Feature {
   let ctx: FeatureContext | null = null;
@@ -141,6 +144,24 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       if (other !== row && Number(other.getAttribute('data-index')) > at) return false;
     }
     return true;
+  };
+  /** Notices drawn before (Kick makes rows anew), by their place and what they said. */
+  let noticed = new ById<true>(50);
+  /** When the newest message of someone else was sent (yours go from the list with a timeout). */
+  let newest = 0;
+  const sawSent = (info: MessageInfo) => {
+    if (info.sent && info.sent > newest && !(info.login && mine.has(info.login))) newest = info.sent;
+  };
+  /** Where a Kick notice is: the message above it and how many rows down. Null where Kick's rows have no IDs. */
+  const placeOf = (row: Element, site: FeatureContext['site']): { key: string; at: number } | null => {
+    let down = 1;
+    for (let above = row.previousElementSibling; above; above = above.previousElementSibling, down++) {
+      if (site.login(above) === null) continue;
+      if (!site.sent?.(above)) site.tagNow?.(above);
+      const tag = site.sent?.(above);
+      return tag ? { key: `${tag.id} ${down}`, at: tag.at } : null;
+    }
+    return null;
   };
   /** The chat list the countdown watches for notices. */
   let watched: Element | null = null;
@@ -454,6 +475,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     slow = 0;
     waitUntil = 0;
     exempt = false;
+    newest = 0;
     known = null;
   }
 
@@ -496,7 +518,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       ctx = c;
       const was = handover.take();
       channel = null;
-      if (was) ({ channel, sent, since, slow, waitUntil, waitWhy, exempt } = was);
+      if (was) ({ channel, sent, since, slow, waitUntil, waitWhy, exempt, noticed, newest } = was);
       known = null;
       held = new WeakMap();
       style = c.doc.createElement('style');
@@ -531,14 +553,21 @@ export function chatBox(deps: BoxDeps = {}): Feature {
                 read.add(at);
                 continue;
               }
-              if (!fresh(at)) continue;
+              const last = fresh(at);
               // The whole row: Kick can draw a notice's parts one by one. Not read until it says something.
               const said = readNotice(at.textContent ?? '');
               if (!said) {
-                const kept = at.closest('[data-index]');
+                const kept = last && at.closest('[data-index]');
                 if (kept) read.delete(kept);
                 continue;
               }
+              const place = c.site.platform === 'kick' ? placeOf(at, c.site) : null;
+              const key = place && `${place.key} ${JSON.stringify(said)}`;
+              const before = noticed.get(key);
+              noticed.set(key, true);
+              // An old one can be the last row drawn too, after a jump up the list: read before, or
+              // under a message that isn't the latest any more.
+              if (!last || before || (place && place.at < newest - NOTICE_LATE_MS)) continue;
               if ('slow' in said) {
                 slow = said.slow;
                 if (!slow && waitWhy === 'slow') waitUntil = 0;
@@ -557,6 +586,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     },
     message(m, info) {
       const c = ctx;
+      sawSent(info);
       if (!c || !info.login || !mine.has(info.login)) return;
       const again = mineSeen.get(info.id);
       mineSeen.set(info.id, true);
@@ -568,9 +598,13 @@ export function chatBox(deps: BoxDeps = {}): Feature {
       }
       exempt = c.site.badges(m).some((b) => EXEMPT.has(b));
     },
+    // Also the ones Kick doesn't draw, scrolled up.
+    heard: (info) => sawSent(info),
     stop() {
       // The same channel's sent messages and countdown go on after a settings change.
-      if (ctx) handover.leave({ channel, sent, since: ctx.now(), slow, waitUntil, waitWhy, exempt });
+      if (ctx) handover.leave({ channel, sent, since: ctx.now(), slow, waitUntil, waitWhy, exempt, noticed, newest });
+      noticed = new ById(50);
+      newest = 0;
       sent = [];
       since = 0;
       draft = recalled = '';

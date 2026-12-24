@@ -49,7 +49,7 @@ export function noticeHighlights(): Feature {
     // One without words is only heard.
     const info = { sender: null, login: (text && ctx.channel()?.login) || null, text, at: ctx.now() };
     alerts?.raise(b, info, row, (n, channel) => {
-      if (b.notify) n.highlight(channel, info, false);
+      if (b.notify) n.notify('highlight', channel, info, false);
     });
   };
 

@@ -37,8 +37,8 @@ export function highlights(): Feature {
 
   const alert = (v: Verdict, info: MessageInfo, key: Element | string) =>
     alerts?.raise(v, info, key, (n, channel) => {
-      if (v.kind === 'mention') n.mention(channel, info, info.login === ctx!.site.self(ctx!.doc));
-      else if (v.notify) n.highlight(channel, info, mine.has(info.login!));
+      if (v.kind === 'mention') n.notify('mention', channel, info, info.login === ctx!.site.self(ctx!.doc));
+      else if (v.notify) n.notify('highlight', channel, info, mine.has(info.login!));
     });
 
   return {

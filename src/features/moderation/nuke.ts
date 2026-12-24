@@ -156,7 +156,7 @@ export type Target = { login: string; ids: string[] };
 export function nukeTargets(seen: readonly Seen[], match: Matcher, skip: (s: Seen) => boolean): Target[] {
   const out = new Map<string, Target>();
   for (const s of seen) {
-    if (skip(s) || match.ranges(s.text).length === 0) continue;
+    if (skip(s) || !match.has(s.text)) continue;
     const t = out.get(s.login) ?? { login: s.login, ids: [] };
     if (s.id) t.ids.push(s.id);
     out.set(s.login, t);
