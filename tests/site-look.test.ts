@@ -167,7 +167,7 @@ describe('theme and corners', () => {
 
 it('gives the three buttons by the message box one look', () => {
   const rule = iconButtonCss('.x');
-  for (const part of ['width:32px;height:32px', 'border-radius:var(--cx-r-i)', 'width:18px;height:18px', 'stroke-width:1.8', '.x:active', 'outline:2px solid currentColor']) {
+  for (const part of ['width:32px;height:32px', 'border-radius:var(--cx-r-i)', 'width:20px;height:20px', 'stroke-width:2.2', '.x:active', 'outline:2px solid currentColor']) {
     expect(rule).toContain(part);
   }
   for (const [file, name] of [['features/composer/menu.ts', 'cyextv-em-btn'], ['features/composer/quick.ts', 'cyextv-qr-btn'], ['features/moderation/style.ts', 'cyextv-modes-btn']]) {
