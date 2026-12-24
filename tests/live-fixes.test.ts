@@ -64,3 +64,12 @@ describe('the hover buttons on a line the site positions itself', () => {
     expect(actionsCss('#chatroom-messages [data-index]')).not.toMatch(/data-index\][^{]*\{\s*position/);
   });
 });
+
+it('leaves the rows of Kick’s list where Kick places them', () => {
+  // As Kick draws them: placed by a class, nothing in the style but the offset.
+  document.body.innerHTML = '<div id="chatroom-messages"><div data-index="4" class="absolute inset-x-0 top-0" style="transform: translateY(128px);"></div></div>';
+  const row = document.querySelector('[data-index]')!;
+  addAction(row, { id: 'x', label: 'X', icon: 'M0 0', run() {} });
+  expect(row.querySelector('.cyextv-actions')).not.toBeNull();
+  expect(row.hasAttribute('data-cyextv-anchor')).toBe(false);
+});
