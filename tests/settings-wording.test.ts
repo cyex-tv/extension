@@ -2,7 +2,7 @@
 // The settings pages: backup of the lists, search words, typed entries, lengths, ranges and wording.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import manifest from '../scripts/manifest.mjs?raw';
-import { type ItemCtx, itemNode } from '../src/menu/items';
+import { type ItemCtx, type RuleError, itemNode } from '../src/menu/items';
 import permissionPage from '../src/menu/permission.html?raw';
 import { Menu } from '../src/menu/view';
 import { ALSO, BACKUP_APP, BACKUP_VERSION, backupFile, readBackup, search, wantsChangelog } from '../src/options/model';
@@ -53,6 +53,19 @@ const add = (node: HTMLElement, value: string) => type(node.querySelector<HTMLIn
 beforeEach(() => {
   toasts = [];
   saved = null;
+});
+
+it('a regex that is turned down stays in its field to be corrected, with the reason, and is not saved', () => {
+  const settings = merge({ chat: { ignores: [{ pattern: 'fine', regex: true, swap: '***' }] } } as never);
+  const refused: RuleError[] = [];
+  const item = itemOf('chat.ignores');
+  const first = itemNode(ctx(settings, { refuse: (e) => void refused.push(e) }), item);
+  type(first.querySelector<HTMLInputElement>('.rule input[type="text"]')!, '(');
+  expect(refused).toMatchObject([{ key: 'chat.ignores', index: 0, field: 'pattern', typed: '(' }]);
+  expect(saved).toBeNull();
+  const again = itemNode(ctx(settings, { ruleError: refused[0]! }), item);
+  expect(again.querySelector<HTMLInputElement>('.rule input[type="text"]')!.value).toBe('(');
+  expect(again.querySelector('[role="alert"]')!.textContent).toBe(refused[0]!.text);
 });
 
 describe('the backup file', () => {

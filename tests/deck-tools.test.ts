@@ -770,6 +770,17 @@ describe('message box helpers', () => {
     box.textContent = 'hi';
     enter(box);
     expect(document.querySelector('.cyextv-boxinfo')!.textContent).toBe('Slow mode: 30s');
+    // Enter again while it runs: Twitch turns that message down, so the wait doesn't start over.
+    const at = now;
+    try {
+      now += 20_000;
+      box.textContent = 'hi again';
+      enter(box);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(document.querySelector('.cyextv-boxinfo')!.textContent).toBe('Slow mode: 10s');
+    } finally {
+      now = at;
+    }
   });
 });
 
