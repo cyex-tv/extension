@@ -53,7 +53,7 @@ export function badgeHighlights(): Feature {
   };
   const alert = (rule: BadgeRule, info: MessageInfo, key: Element | string) =>
     alerts?.raise(rule, info, key, (n, channel) => {
-      if (rule.notify) n.highlight(channel, info, false);
+      if (rule.notify) n.notify('highlight', channel, info, false);
     });
 
   return {

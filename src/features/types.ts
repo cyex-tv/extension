@@ -60,6 +60,9 @@ export type MessageInfo = {
 /** A message heard of, whether or not its line is ever drawn. */
 export type HeardInfo = MessageInfo & { id: string; sent: number; badges: string[]; replyTo: string | null; name: string; color: string };
 
+/** Whether a message came in while a run that started at `since` was on: not the backlog (at 0), nor a line judged again after a settings change. */
+export const cameSince = (info: Pick<MessageInfo, 'at'>, since: number): boolean => info.at > 0 && info.at >= since;
+
 export interface Feature {
   readonly id: string;
   /**

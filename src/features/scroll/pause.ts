@@ -14,7 +14,7 @@
 // for every row there: positions are read with `getBoundingClientRect`, relative to the scroller,
 // which works on both sites. Kick has its own "N new messages" jump button; while our pill shows it
 // is hidden, and our pill's click presses it, so Kick follows live chat again too.
-import type { Feature, FeatureContext, MessageInfo } from '../types';
+import { cameSince, type Feature, type FeatureContext, type MessageInfo } from '../types';
 import { askKick, askSite, nearTop, releaseKick, releaseSite, siteHolds } from './hold';
 
 const PILL = 'cyextv-paused';
@@ -479,7 +479,7 @@ export function chatPause(): Feature {
 
   /** One more message while paused. */
   const came = (info: MessageInfo) => {
-    if (!pinned || info.at === 0 || info.at < startedAt) return;
+    if (!pinned || !cameSince(info, startedAt)) return;
     count++;
     flagJump();
     if (count <= 1000 || !pill?.isConnected) drawPill();
@@ -511,7 +511,7 @@ export function chatPause(): Feature {
       c.doc.defaultView?.addEventListener('blur', onBlur);
     },
     message(_m, info) {
-      if (!pinned || info.at === 0 || info.at < startedAt) return;
+      if (!pinned || !cameSince(info, startedAt)) return;
       if (!info.told) came(info);
       // Read geometry once after the batch of message writes.
       if (!pendingPin) {
