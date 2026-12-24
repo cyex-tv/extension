@@ -82,7 +82,7 @@ export const MODERATION_SECTIONS: Section[] = [
         hint: NUKE_HINT,
         needs: NUKE,
         options: [
-          ['timeout', 'Timeout'],
+          ['timeout', 'Time out'],
           ['delete', 'Delete'],
           ['ban', 'Ban'],
         ],

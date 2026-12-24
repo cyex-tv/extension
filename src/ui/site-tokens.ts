@@ -28,6 +28,13 @@ ${sel}:active{opacity:.6}
 ${sel} svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 `;
 
+/** A button with a fill of its own: it keeps it under the pointer, and stands out in contrast themes. */
+export const filledCss = (button: string, fill: string, ink: string): string => `
+${button},${button}:hover{background:${fill};border-color:${fill};color:${ink}}
+${button}:hover{filter:brightness(.92)}
+@media (forced-colors:active){${button},${button}:hover{forced-color-adjust:none;background:Highlight;border-color:Highlight;color:HighlightText}}
+`;
+
 /**
  * A small question over the page (ban by click, a large cheer): one surface and one kind of button for all of them.
  * `yes` is the button that acts; it keeps its own fill under the pointer.
@@ -36,11 +43,9 @@ export const askCss = (sel: string, yes: string, fill: string, ink: string): str
 ${sel}{position:fixed;z-index:2147483000;box-sizing:border-box;max-width:min(320px,calc(100vw - 16px));gap:8px;padding:10px 12px;overflow-wrap:anywhere;background:var(--cx-surface);color:var(--cx-text);border:1px solid var(--cx-border);border-radius:var(--cx-r-s);box-shadow:var(--cx-lift);font:13px/1.45 Inter,system-ui,sans-serif}
 ${sel} button{box-sizing:border-box;height:28px;padding:0 10px;border:1px solid var(--cx-border);border-radius:var(--cx-r-c);background:var(--cx-raised);color:inherit;font:600 13px/1 Inter,system-ui,sans-serif;white-space:nowrap;cursor:pointer}
 ${sel} button:hover{background:var(--cx-over)}
-${sel} button${yes},${sel} button${yes}:hover{background:${fill};border-color:${fill};color:${ink}}
-${sel} button${yes}:hover{filter:brightness(.92)}
+${filledCss(`${sel} button${yes}`, fill, ink)}
 ${sel} button:active{opacity:.6}
 ${sel} button:focus-visible{outline:2px solid var(--cx-text);outline-offset:2px}
-@media (forced-colors:active){${sel} button${yes},${sel} button${yes}:hover{forced-color-adjust:none;background:Highlight;border-color:Highlight;color:HighlightText}}
 `;
 
 type Platform = 'twitch' | 'kick';

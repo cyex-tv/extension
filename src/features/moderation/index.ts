@@ -9,6 +9,7 @@ import { closeToast, siteToast } from '../../ui/site-toast';
 import { ById } from '../by-id';
 import { ownNames } from '../highlights/match';
 import type { Feature, FeatureContext, HeardInfo, MessageInfo } from '../types';
+import { count } from '../people/card-data';
 import { cardBar } from './card-bar';
 import { type ModAction, command, describe, describeWhom, formatDuration, timeoutLength } from './commands';
 import { HEAD, MOD, lineButtons } from './line-buttons';
@@ -170,7 +171,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
   }
 
   function sayUnsent(all: string[]) {
-    if (all.length) toast(`Not sent: ${all[0]}${all.length > 1 ? ` and ${all.length - 1} more` : ''}`);
+    if (all.length) toast(`Not sent: ${all[0]}${all.length > 1 ? ` and ${count(all.length - 1)} more` : ''}`);
   }
 
   function placeNote(msg: Element, text: string) {

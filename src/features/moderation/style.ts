@@ -4,7 +4,7 @@
 // px: Twitch's root font is 10px, Kick's 16px, so a rem is not the same text on both.
 import { MOD_FLAGS, type ModSettings } from '../../settings';
 import { slimScroll } from '../../ui/scrollbar';
-import { iconButtonCss } from '../../ui/site-tokens';
+import { askCss, filledCss, iconButtonCss } from '../../ui/site-tokens';
 
 export const DANGER = 'var(--cx-danger)';
 const SURFACE = 'var(--cx-raised)';
@@ -76,38 +76,37 @@ ${flags}
 [data-cyextv-modbar]{display:grid;gap:6px;padding:8px 10px;border-top:1px solid ${HAIR};font-size:12px;text-align:left;color:inherit}
 [data-cyextv-modbar] .cyextv-mb-label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.65}
 [data-cyextv-modbar] .cyextv-mb-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-[data-cyextv-modbar] button,.cyextv-mp button{all:unset;box-sizing:border-box;height:26px;padding:0 8px;display:inline-flex;align-items:center;border:1px solid ${HAIR};border-radius:var(--cx-r-c);cursor:pointer;font:600 12px/1 ${FONT};font-variant-numeric:tabular-nums;color:inherit;white-space:nowrap}
+[data-cyextv-modbar] button,.cyextv-mp button{all:unset;box-sizing:border-box;height:28px;padding:0 8px;display:inline-flex;align-items:center;border:1px solid ${HAIR};border-radius:var(--cx-r-c);cursor:pointer;font:600 13px/1 ${FONT};font-variant-numeric:tabular-nums;color:inherit;white-space:nowrap}
 [data-cyextv-modbar] button:hover{background:${HAIR}}
-[data-cyextv-modbar] button:active,.cyextv-mp button:active{opacity:.6;transition:none}
-[data-cyextv-modbar] button:focus-visible,.cyextv-mp button:focus-visible,[data-cyextv-modbar] input:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+[data-cyextv-modbar] button:active{opacity:.6;transition:none}
+[data-cyextv-modbar] :is(button,input):focus-visible,.cyextv-mp input:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 [data-cyextv-modbar] button[disabled]{opacity:.4;cursor:default}
 [data-cyextv-modbar] button.cyextv-mb-danger:hover{color:${DANGER};border-color:${DANGER}}
-[data-cyextv-modbar] input{flex:1;min-width:0;height:26px;box-sizing:border-box;padding:0 6px;border:1px solid ${FIELD};border-radius:var(--cx-r-c);background:transparent;color:inherit;font:inherit}
-
-.cyextv-mp{position:fixed;z-index:2147483000;box-sizing:border-box;max-width:min(360px,calc(100vw - 16px));padding:10px 12px;display:grid;gap:8px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;background:var(--cx-surface);color:${TEXT};border:1px solid ${STRONG};border-radius:var(--cx-r-s);box-shadow:var(--cx-lift);font:13px/1.45 ${FONT};animation:cyextv-mp-in .2s ease-out}
+[data-cyextv-modbar] input{flex:1;min-width:0;height:28px;box-sizing:border-box;padding:0 6px;border:1px solid ${FIELD};border-radius:var(--cx-r-c);background:transparent;color:inherit;font:13px/1.45 ${FONT}}
+${askCss('.cyextv-mp', '.cyextv-mp-primary', TEXT, 'var(--cx-surface)')}${filledCss('.cyextv-mp button.cyextv-mp-danger', 'var(--cx-danger-fill)', '#fff')}
+.cyextv-mp{max-width:min(360px,calc(100vw - 16px));display:grid;overflow:auto;overscroll-behavior:contain;animation:cyextv-mp-in .2s ease-out}
 .cyextv-mp *{box-sizing:border-box}
 .cyextv-mp-title{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px}
 .cyextv-mp-chip{padding:0 6px;border:1px solid ${DANGER};border-radius:var(--cx-r-c);color:var(--cx-danger);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .cyextv-mp-label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:${MUTED}}
 .cyextv-mp-hint{color:${MUTED};font-size:12px}
 .cyextv-mp-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.cyextv-mp button{height:28px;border-color:${STRONG};background:${SURFACE};color:${TEXT}}
-.cyextv-mp button:hover{background:var(--cx-over)}
-.cyextv-mp button.cyextv-mp-primary{background:${TEXT};border-color:${TEXT};color:var(--cx-surface)}
-.cyextv-mp button.cyextv-mp-danger{background:var(--cx-danger-fill);border-color:var(--cx-danger-fill);color:#fff}
 .cyextv-mp button[data-armed]{border-color:${DANGER};color:var(--cx-danger)}
-.cyextv-mp input{height:28px;padding:0 8px;background:${SURFACE};color:${TEXT};border:1px solid var(--cx-field);border-radius:var(--cx-r-c);font:inherit;outline:none;width:100%}
-.cyextv-mp input:focus{border-color:${TEXT}}
+.cyextv-mp input{height:28px;padding:0 8px;background:${SURFACE};color:${TEXT};border:1px solid var(--cx-field);border-radius:var(--cx-r-c);font:inherit;width:100%}
 .cyextv-mp-names{color:${MUTED};font-size:12px}
 [data-cyextv-modbar] input::placeholder,.cyextv-mp input::placeholder{color:inherit;opacity:.7}
 /* Both labels take the room from the start, so asking again never moves the button beside it. */
 .cyextv-mp button[data-wide]{flex-direction:column;justify-content:center}
 .cyextv-mp button[data-wide]::after{content:attr(data-wide);height:0;overflow:hidden;visibility:hidden}
 .cyextv-mp[data-kind="progress"]{width:240px;font-variant-numeric:tabular-nums}
+/* Room for two lines from the start: a count that grows, or a failure, never moves the bar and Stop. */
+.cyextv-mp-sent{display:grid;align-content:end;min-height:2.9em}
 ${slimScroll('.cyextv-mp')}
 .cyextv-mp-bar{height:4px;border-radius:999px;background:${SURFACE};overflow:hidden}
 .cyextv-mp-bar>span{display:block;height:100%;background:currentColor;transition:width .12s ease-out}
 .cyextv-mp-modes{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
+/* Closer, so that the followers lengths stay on two lines. */
+.cyextv-mp-modes button{padding:0 8px}
 @media (max-width:300px){.cyextv-mp-modes{grid-template-columns:1fr}.cyextv-mp-modes>.cyextv-mp-row{margin-bottom:4px}}
 ${iconButtonCss('.cyextv-modes-btn')}
 @keyframes cyextv-mp-in{from{opacity:0;transform:translateY(4px) scale(.98)}}

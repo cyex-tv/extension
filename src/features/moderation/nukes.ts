@@ -1,6 +1,7 @@
 // Running /nuke (nuke.ts reads what was typed): the card that asks first, the commands and how they
 // are getting on, watching for new matches, and undo.
 import type { Matcher } from '../highlights/match';
+import { count } from '../people/card-data';
 import { type ModAction, command, formatDuration, supports, timeoutLength } from './commands';
 import type { Mod } from './mod';
 import { type NukeCommand, type Seen, type SeenLog, nukeMatcher, nukeTargets, parseNuke } from './nuke';
@@ -41,7 +42,7 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
     const targets = nukeTargets(seen.since(now - c.lookback * 1000), match, (s: Seen) => !!s.backlog || protectedLogin(s.login, s.badges));
     if (!targets.length && !c.ahead) return toast(`Nobody said that in the last ${formatDuration(c.lookback)}.`);
 
-    const what = c.action === 'ban' ? 'Ban' : c.action === 'delete' ? 'Delete the messages of' : `Timeout ${formatDuration(c.seconds)} for`;
+    const what = c.action === 'ban' ? 'Ban' : c.action === 'delete' ? 'Delete the messages of' : `Time out ${formatDuration(c.seconds)}:`;
     const card = div('');
     card.dataset.kind = 'nuke';
     card.setAttribute('role', 'alertdialog');
@@ -51,15 +52,15 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
     chip.className = 'cyextv-mp-chip';
     chip.textContent = 'Powerful';
     title.append(chip);
-    const people = targets.length === 1 ? '1 person' : `${targets.length} people`;
+    const people = targets.length === 1 ? '1 person' : `${count(targets.length)} people`;
     const ahead = c.ahead ? `, and anyone who says it in the next ${formatDuration(c.ahead)}` : '';
     const summary = div('', targets.length
       ? `${what} ${people} who said “${c.pattern}” in the last ${formatDuration(c.lookback)}${ahead}.`
       : `Nobody said “${c.pattern}” in the last ${formatDuration(c.lookback)}. ${what} anyone who says it in the next ${formatDuration(c.ahead)}.`);
-    const names = div('cyextv-mp-names', targets.slice(0, 12).map((t) => t.login).join(', ') + (targets.length > 12 ? ` and ${targets.length - 12} more` : ''));
+    const names = div('cyextv-mp-names', targets.slice(0, 12).map((t) => t.login).join(', ') + (targets.length > 12 ? ` and ${count(targets.length - 12)} more` : ''));
     const hint = div('cyextv-mp-hint', 'Never the broadcaster, mods or you. Sent a few a second; /nuke undo takes it back.');
     const row = div('cyextv-mp-row');
-    const go = button(!targets.length ? 'Start' : c.action === 'ban' ? `Ban ${targets.length}` : c.action === 'delete' ? 'Delete' : `Time out ${targets.length}`, () => confirmNuke(c, match, targets.map((t) => t.login), targets.flatMap((t) => t.ids)), 'cyextv-mp-danger');
+    const go = button(!targets.length ? 'Start' : c.action === 'ban' ? `Ban ${count(targets.length)}` : c.action === 'delete' ? 'Delete' : `Time out ${count(targets.length)}`, () => confirmNuke(c, match, targets.map((t) => t.login), targets.flatMap((t) => t.ids)), 'cyextv-mp-danger');
     const cancel = button('Cancel', () => panels.close(true));
     row.append(go, cancel);
     card.append(title, summary);
@@ -88,7 +89,7 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
   // How each one is getting on: its card, with the only Stop there is, stays until it is through.
   type View = { group: string; card: HTMLElement; show: (p: Progress) => void; at: Progress | null };
   const views = new Map<string, View>();
-  let count = 0;
+  let made = 0;
   const NONE = { done: 0, failed: 0, total: 0, waiting: 0 };
 
   const busy = (v: View) => views.has(v.group) && (!!v.at?.waiting || live?.group === v.group);
@@ -106,7 +107,7 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
     const card = div('');
     card.dataset.kind = 'progress';
     card.setAttribute('role', 'status');
-    const text = div('', `${label}: starting`);
+    const text = div('cyextv-mp-sent', `${label}: starting`);
     const bar = div('cyextv-mp-bar');
     const fill = ctx.doc.createElement('span');
     fill.style.width = '0%';
@@ -123,7 +124,7 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
     card.append(text, bar, row);
     const show = (p: Progress) => {
       const sent = p.done + p.failed;
-      text.textContent = `${label}: ${sent} of ${p.total} sent${p.failed ? ` (${p.failed} failed)` : ''}`;
+      text.textContent = `${label}: ${count(sent)} of ${count(p.total)} sent${p.failed ? ` (${count(p.failed)} failed)` : ''}`;
       fill.style.width = `${p.total ? Math.round((sent / p.total) * 100) : 100}%`;
     };
     const v: View = { group, card, show, at: null };
@@ -152,7 +153,7 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
   }
 
   function confirmNuke(c: Extract<NukeCommand, { kind: 'nuke' }>, match: Matcher, logins: string[], ids: string[]) {
-    const group = `nuke-${++count}`;
+    const group = `nuke-${++made}`;
     const record = (lastNuke = { logins: [...logins], action: c.action, group });
     if (c.ahead) {
       live = { match, from: ctx.now(), until: ctx.now() + c.ahead * 1000, hit: new Set(logins), action: c.action, seconds: c.seconds, group };
@@ -181,7 +182,7 @@ export function nukes(mod: Mod, queue: CommandQueue, seen: SeenLog, noteLines: (
       endView(n.group);
       const actions = n.logins.map((login): ModAction => (n.action === 'ban' ? { kind: 'unban', login } : { kind: 'untimeout', login }));
       if (!actions.some((a) => command(platform, a))) return toast('Nothing to undo.');
-      const group = `undo-${++count}`;
+      const group = `undo-${++made}`;
       progressCard(group, 'Undo nuke');
       mod.send(actions, group, (a, ok) => {
         if (ok && 'login' in a) noteLines(a.login, n.action === 'ban' ? 'unbanned' : 'timeout removed');
