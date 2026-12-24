@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
 import { emoteMenu, MENU_EVENT } from '../src/features/composer';
-import { panelBox, spanOf } from '../src/features/composer/menu';
+import { panelBox, rowsOf, spanOf } from '../src/features/composer/menu';
 import { INSERT_EVENT, readInsert } from '../src/features/composer/insert-event';
 import { insertion, MAX_CHATTERS, tabComplete } from '../src/features/composer/tab';
 import { complete, fold, rank, search, type Cand } from '../src/features/composer/rank';
@@ -833,6 +833,89 @@ describe('emote menu', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  describe('with a thousand emotes', () => {
+    const many = Array.from({ length: 1000 }, (_, i) => emote(`emote${i}`));
+    const start = () => {
+      f.start!(context(twitch, { index: makeIndex([{ provider: '7tv', scope: 'channel', emotes: many }, { provider: '7tv', scope: 'global', emotes: [emote('last')] }]) }));
+      toggle();
+    };
+    const all = [...many.map((e) => e.name), 'last'];
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it('draws what is visible at once and the rest after, in order', () => {
+      start();
+      expect(cellEls().length).toBeLessThan(200);
+      expect(titles()).toEqual(['Channel', 'Global']);
+      vi.advanceTimersByTime(1000);
+      expect(cellNames()).toEqual(all);
+    });
+
+    it('has the full height from the start, so the scroll bar stays put', () => {
+      const real = window.getComputedStyle.bind(window);
+      const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation((e, p) =>
+        e.classList.contains('cyextv-em-grid') ? ({ gridTemplateColumns: Array(10).fill('37.6px').join(' ') } as CSSStyleDeclaration) : real(e, p));
+      try {
+        start();
+        const grid = () => document.querySelectorAll<HTMLElement>('.cyextv-em-grid');
+        expect([...grid()].map((g) => g.style.minHeight)).toEqual([`${100 * 38 - 2}px`, '36px']);
+        vi.advanceTimersByTime(1000);
+        expect([...grid()].map((g) => g.style.minHeight)).toEqual(['', '']);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('has them all as soon as it is scrolled or an arrow key moves between them', () => {
+      start();
+      document.querySelector('.cyextv-em-body')!.dispatchEvent(new Event('scroll'));
+      expect(cellNames()).toEqual(all);
+      toggle();
+      toggle();
+      const at = cellEls().at(-1)!;
+      expect(cellEls().length).toBeLessThan(200);
+      at.focus();
+      at.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      expect(document.activeElement!.getAttribute('aria-label')).toBe(all[all.indexOf(at.getAttribute('aria-label')!) + 1]);
+      expect(cellNames()).toEqual(all);
+    });
+
+    it('puts nothing of the old tab into a search or another tab', () => {
+      start();
+      searchFor('last');
+      vi.advanceTimersByTime(1000);
+      expect(cellNames()).toEqual(['last']);
+    });
+  });
+
+  it('counts the rows of a grid the way the browser fills it', () => {
+    expect(rowsOf([], 8)).toBe(0);
+    expect(rowsOf(Array(16).fill(1), 8)).toBe(2);
+    // The wide one doesn't fit in what is left of the first row, and the gap stays empty.
+    expect(rowsOf([1, 1, 1, 1, 1, 1, 3, 1], 8)).toBe(2);
+    expect(rowsOf([4, 4, 4], 6)).toBe(3);
+  });
+
+  it('holds the place of a picture until it has loaded or failed', () => {
+    f.start!(context(twitch));
+    toggle();
+    const [a, b] = cellEls();
+    expect(cellEls().every((c) => 'wait' in c.dataset)).toBe(true);
+    a!.querySelector('img')!.dispatchEvent(new Event('load'));
+    b!.querySelector('img')!.dispatchEvent(new Event('error'));
+    expect([a, b, cellEls()[2]].map((c) => 'wait' in c!.dataset)).toEqual([false, false, true]);
+    const css = document.getElementById('cyextv-emoteMenu')!.textContent!;
+    // Laid over the cell, so nothing changes its size.
+    expect(css).toMatch(/\.cyextv-em-cell\[data-wait\]::before\{content:"";position:absolute;[^}]*background:var\(--cx-raised\)/);
+  });
+
+  it('has a real focus ring on the search field', () => {
+    f.start!(context(twitch));
+    const css = document.getElementById('cyextv-emoteMenu')!.textContent!;
+    expect(css).toMatch(/\.cyextv-em-search:focus\{[^}]*outline:2px solid/);
+    expect(css).not.toMatch(/\.cyextv-em-search\{[^}]*outline:none/);
   });
 
   it('gives a wide emote more columns, up to four', () => {

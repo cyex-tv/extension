@@ -46,14 +46,20 @@ const HINT = 'Point at an emote to see it larger. Right-click to favorite it.';
 const MOST_USED = 30;
 const MAX_RESULTS = 120;
 const CHECK_MS = 1000;
+/** Emotes drawn at once (more than the panel shows), and how many follow per step after that. */
+const FIRST_CELLS = 120;
+const MORE_CELLS = 250;
+/** A row of the grid and the gap between two (px); as in the CSS below. */
+const ROW = 36;
+const GAP = 2;
 
 const CSS = `
 ${iconButtonCss('.cyextv-em-btn')}
 .cyextv-em{position:fixed;z-index:2147483000;display:flex;flex-direction:column;background:var(--cx-surface);color:var(--cx-text);border:1px solid var(--cx-border);border-radius:var(--cx-r-s);box-shadow:var(--cx-lift);font:13px/1.4 Inter,system-ui,sans-serif;overflow:hidden}
 .cyextv-em *{box-sizing:border-box}
-.cyextv-em-search{margin:8px 8px 0;height:30px;padding:0 8px;background:var(--cx-raised);color:var(--cx-text);border:1px solid var(--cx-field);border-radius:var(--cx-r-c);font:inherit;outline:none}
+.cyextv-em-search{margin:8px 8px 0;height:30px;padding:0 8px;background:var(--cx-raised);color:var(--cx-text);border:1px solid var(--cx-field);border-radius:var(--cx-r-c);font:inherit}
 .cyextv-em-search::placeholder{color:var(--cx-dim)}
-.cyextv-em-search:focus{border-color:var(--cx-text)}
+.cyextv-em-search:focus{border-color:currentColor;outline:2px solid currentColor;outline-offset:-1px}
 .cyextv-em-tabs{display:flex;flex-wrap:nowrap;gap:2px;padding:6px 8px;border-bottom:1px solid var(--cx-border);flex:none;overflow-x:auto}${slimScroll('.cyextv-em-tabs')}
 .cyextv-em-tab{all:unset;box-sizing:border-box;flex:1 0 auto;text-align:center;padding:6px 4px;color:var(--cx-muted);cursor:pointer;border-radius:var(--cx-r-c);white-space:nowrap;font:inherit}
 .cyextv-em-tab:first-child{flex:0 0 30px}
@@ -63,11 +69,14 @@ ${iconButtonCss('.cyextv-em-btn')}
 .cyextv-em-tab:active,.cyextv-em-cell:active{opacity:.6}
 .cyextv-em-body{flex:1;overflow-y:auto;padding:4px 8px 8px;min-height:0}${slimScroll('.cyextv-em-body')}
 .cyextv-em-title{margin:10px 0 4px;color:var(--cx-dim);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
-.cyextv-em-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(36px,1fr));gap:2px}
-.cyextv-em-cell{all:unset;box-sizing:border-box;position:relative;min-width:0;height:36px;display:flex;align-items:center;justify-content:center;border-radius:var(--cx-r-c);cursor:pointer}
+.cyextv-em-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(36px,1fr));gap:${GAP}px;align-content:start}
+.cyextv-em-cell{all:unset;box-sizing:border-box;position:relative;min-width:0;height:${ROW}px;display:flex;align-items:center;justify-content:center;border-radius:var(--cx-r-c);cursor:pointer}
 .cyextv-em-cell:hover{background:var(--cx-over)}
 .cyextv-em-cell:focus-visible{outline:2px solid currentColor;outline-offset:-2px;background:var(--cx-over)}
 .cyextv-em-cell img{max-width:calc(100% - 4px);max-height:32px;object-fit:contain}
+/* Until the picture is there; not at all when it comes at once. */
+.cyextv-em-cell[data-wait]::before{content:"";position:absolute;inset:2px;border-radius:var(--cx-r-c);background:var(--cx-raised);animation:cyextv-em-wait 1ms .12s backwards}
+@keyframes cyextv-em-wait{from{opacity:0}}
 .cyextv-em-fav::after{content:"\\2605";position:absolute;top:-1px;right:1px;font-size:10px;color:var(--cx-text)}
 .cyextv-em-empty{padding:16px 4px;color:var(--cx-dim)}
 .cyextv-em-view{flex:none;display:flex;align-items:center;gap:10px;height:72px;padding:0 8px;border-top:1px solid var(--cx-border);overflow:hidden}
@@ -99,6 +108,22 @@ export function spanOf(images: readonly EmoteImage[] | undefined): number {
   const one = images?.[0];
   const ratio = one && one.width > 0 && one.height > 0 ? one.width / one.height : 1;
   return Math.min(MAX_SPAN, Math.max(1, Math.round(ratio)));
+}
+
+/** How many rows a grid of `columns` takes for cells this wide, placed in order as the browser does. */
+export function rowsOf(spans: Iterable<number>, columns: number): number {
+  let rows = 0;
+  let left = 0;
+  for (const span of spans) {
+    // A cell wider than the grid makes the grid wider; it has a row to itself here.
+    const wide = Math.min(span, columns);
+    if (wide > left) {
+      rows++;
+      left = columns;
+    }
+    left -= wide;
+  }
+  return rows;
 }
 
 /** Where the panel goes: over the message box, on its edges, and always inside the window. */
@@ -135,6 +160,10 @@ export function emoteMenu(): Feature {
   let picked = false;
   /** What the panel shows now, by key. */
   let known = new Map<string, Item>();
+  /** Emotes of the grids that aren't drawn yet, top to bottom. */
+  let rest: { grid: HTMLElement; list: Item[] }[] = [];
+  /** How many more this draw may put in at once. */
+  let room = 0;
   /** The emote in the preview. */
   let viewed: string | null = null;
   let bigTimer: ReturnType<typeof setTimeout> | null = null;
@@ -388,6 +417,7 @@ export function emoteMenu(): Feature {
     img.alt = '';
     img.loading = 'lazy';
     img.decoding = 'async';
+    b.dataset.wait = '';
     draw(img, it);
     b.append(img);
     return b;
@@ -435,8 +465,47 @@ export function emoteMenu(): Feature {
     if (list.length === 0) return;
     body.append(el(ctx!.doc, 'div', 'cyextv-em-title', title));
     const grid = el(ctx!.doc, 'div', 'cyextv-em-grid');
-    for (const e of list) grid.append(cell(e));
+    for (const e of list.slice(0, room)) grid.append(cell(e));
+    if (list.length > room) rest.push({ grid, list: list.slice(room) });
+    room = Math.max(0, room - list.length);
     body.append(grid);
+  }
+
+  /** Gives the grids still being filled the height they will have, so the scroll bar is right from the start. */
+  function reserve() {
+    const win = ctx!.doc.defaultView!;
+    for (const { grid, list } of rest) {
+      const columns = win.getComputedStyle(grid).gridTemplateColumns.match(/[\d.]+px(?=\s|$)/g)?.length;
+      if (!columns) return;
+      const before = [...grid.children].map((c) => spanOf(known.get((c as HTMLElement).dataset.key!)?.emote?.images));
+      const rows = rowsOf([...before, ...list.map((i) => spanOf(i.emote?.images))], columns);
+      grid.style.minHeight = `${rows * (ROW + GAP) - GAP}px`;
+    }
+  }
+
+  /** Draws up to `most` of the emotes that are still missing. */
+  function fill(most = Infinity) {
+    while (rest.length && most > 0) {
+      const next = rest[0]!;
+      const now = next.list.splice(0, most);
+      most -= now.length;
+      next.grid.append(...now.map(cell));
+      if (next.list.length) return;
+      next.grid.style.minHeight = '';
+      rest.shift();
+    }
+  }
+
+  /** The missing ones, step by step, each after the page was painted. */
+  function fillLater() {
+    const mine = rest;
+    const step = () => {
+      if (!panel || rest !== mine || !rest.length) return;
+      fill(MORE_CELLS);
+      next();
+    };
+    const next = () => ctx?.doc.defaultView?.requestAnimationFrame(() => setTimeout(step));
+    next();
   }
 
   function render() {
@@ -448,6 +517,9 @@ export function emoteMenu(): Feature {
     const onTab = !!active?.dataset.tab;
     const onKey = active?.dataset.key;
     body.replaceChildren();
+    rest = [];
+    // Scrolled down, or with the focus on an emote, the place to go back to may be anywhere.
+    room = top > 0 || onKey ? Infinity : FIRST_CELLS;
     const all = items();
     const SITE_TAB: string = siteTab();
     const shown = tabIds();
@@ -509,6 +581,10 @@ export function emoteMenu(): Feature {
       section('Global', mine.filter((i) => !ctx!.index.isChannel(i.emote!)));
     }
     if (viewed && !keys.has(viewed)) preview(null);
+    if (rest.length) {
+      reserve();
+      fillLater();
+    }
     body.scrollTop = top;
     if (onTab) tabStop()?.focus();
     else if (onKey) (cells().find((c) => c.dataset.key === onKey) ?? searchBox).focus({ preventScroll: true });
@@ -572,6 +648,8 @@ export function emoteMenu(): Feature {
       return;
     }
     const t = e.target as HTMLElement;
+    // Moving between emotes needs all of them there.
+    if (t.classList?.contains('cyextv-em-cell')) fill();
     const list = cells();
     if (e.key === 'Tab') {
       // Three stops, round and round: the search box, the tab picked, the emotes.
@@ -715,6 +793,11 @@ export function emoteMenu(): Feature {
     tabsBar.setAttribute('role', 'tablist');
     tabsBar.setAttribute('aria-label', 'Emotes from');
     body = el(doc, 'div', 'cyextv-em-body');
+    body.addEventListener('scroll', () => fill(), { passive: true });
+    // Loaded or failed, the placeholder goes (neither event bubbles).
+    const come = (e: Event) => (e.target as Element).closest?.('[data-wait]')?.removeAttribute('data-wait');
+    body.addEventListener('load', come, true);
+    body.addEventListener('error', come, true);
     view = el(doc, 'div', 'cyextv-em-view');
     const what = el(doc, 'div', 'cyextv-em-what');
     what.append(el(doc, 'div', 'cyextv-em-name'), el(doc, 'div', 'cyextv-em-from', HINT));
@@ -775,6 +858,7 @@ export function emoteMenu(): Feature {
     bigTimer = null;
     panel.remove();
     panel = null;
+    rest = [];
     known = new Map();
     button?.setAttribute('aria-expanded', 'false');
     const f = field();
