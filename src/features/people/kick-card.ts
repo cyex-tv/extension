@@ -417,6 +417,8 @@ ${K} :is([data-cyextv-cardfacts],[data-cyextv-usercard],[data-cyextv-usercard-no
 ${K} :is(.cyextv-cf-btn,.cyextv-uc-btn):hover{background:rgb(255 255 255 / .1)}
 ${K} [data-cyextv-usercard]{border-top:1px solid ${LINE};padding:8px 4px;color:#fff}
 ${K} [data-cyextv-usercard-notes]{border-color:${LINE};padding-inline:4px;color:#fff}
+/* Kick's phone sheet ends its buttons with a line of its own: not a second one from us. */
+${K} .h-px + [data-cyextv-usercard-notes]{border-top:0}
 ${K} .cyextv-uc-btn:disabled{background:transparent}
 ${K} [data-cyextv-usercard] .cyextv-uc-time{color:${SUBTLE};opacity:1}
 ${K} .cyextv-tools{border-radius:var(--cx-r-s)}

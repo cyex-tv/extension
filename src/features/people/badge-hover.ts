@@ -1,5 +1,7 @@
 
 const BUTTON = '.viewer-card button:has(img[src*="/badges/v1/"]), .cyextv-native-badges button';
+/** On <html> while our tooltip shows: Twitch's own, with the same name in it, stays hidden (card-header.ts). */
+const OURS = 'data-cyextv-badge-tip';
 const BADGE = BUTTON + ', .cyextv-cf-badges img';
 
 // Twitch sometimes returns the channel's localized subscriber title even in English.
@@ -22,6 +24,7 @@ export function badgeHover(doc: Document) {
   let active: Element | null = null;
   const hide = () => {
     tip?.remove();
+    doc.documentElement.removeAttribute(OURS);
     tip = active = null;
   };
   // Kick's own badges keep Kick's tooltips; ours on its card (`[data-cyextv-kc]`) get this one.
@@ -48,6 +51,7 @@ export function badgeHover(doc: Document) {
     tip.append(label);
     if (details && details !== title) tip.append(doc.createTextNode(details));
     doc.body.append(tip);
+    doc.documentElement.setAttribute(OURS, '');
     const rect = img.getBoundingClientRect();
     const {width,height} = tip.getBoundingClientRect();
     const win = doc.defaultView!;

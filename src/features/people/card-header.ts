@@ -162,6 +162,7 @@ export const LAYER_CSS = `
 .cyextv-paint-hint{display:block;margin:2px 0;max-width:155px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:var(--cx-r-c);background-size:cover;color:white;font:600 11px/19px Inter,system-ui,sans-serif;padding:0 6px;text-shadow:0 1px 3px #000;box-shadow:inset 0 0 0 20px #0005}
 .cyextv-tools svg.cyextv-seven-logo,.cyextv-pic-switch svg.cyextv-seven-logo{width:16px;height:13px;stroke:none;fill:currentColor}
 .cyextv-badge-tip{position:fixed;z-index:2147482999;background:var(--cx-surface);border:1px solid var(--cx-border);box-shadow:var(--cx-lift);box-sizing:border-box;width:max-content;max-width:min(260px,100vw - 8px);border-radius:var(--cx-r-s);padding:7px 9px;color:var(--cx-muted);pointer-events:none;text-align:left;font:12px/1.45 Inter,system-ui,sans-serif;overflow:hidden;overflow-wrap:anywhere}
+html[data-cyextv-badge-tip] .tw-tooltip-layer{visibility:hidden!important}
 .cyextv-badge-tip strong{display:block;color:var(--cx-text);font-size:13px}
 .cyextv-tools{position:absolute;right:8px;bottom:4px;display:flex;align-items:center;gap:1px;z-index:2}
 .cyextv-name-copy,.cyextv-tools :is(button,a),.cyextv-pic-switch{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;background:transparent;color:#efeff1;font:600 11px/1 sans-serif;cursor:pointer;border-radius:var(--cx-r-c);text-decoration:none}

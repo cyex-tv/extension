@@ -9,6 +9,7 @@
 //
 // Every string goes into the card with textContent; our emotes are drawn from the emote index,
 // Twitch's from Twitch's CDN by checked id.
+import { parseColor, readable } from '../looks/readable';
 import type { Find } from '../../chat/tokenize';
 import { tokenize } from '../../chat/tokenize';
 import { EMOTE_CLASS, type RenderOptions, emoteElement } from '../../chat/render';
@@ -258,8 +259,15 @@ export function nativeParts(body: Element, site: Pick<Site, 'nativeEmote'>): Car
   return out.filter((p) => p.kick || p.text);
 }
 
+/** A name's colour as "Readable name colors" draws it in chat: light enough for the card, dark enough for Twitch's light one. */
+function onCard(doc: Document, color: string): string {
+  const own = parseColor(color);
+  const light = doc.documentElement.classList.contains('tw-root--theme-light');
+  return own ? `rgb(${readable(own, light ? [255, 255, 255] : [24, 24, 27]).join(', ')})` : color;
+}
+
 /** One fetched line: time, then the message with our emotes and Twitch's. Text only through textContent. */
-export function lineRow(doc: Document, l: CardLine, find: Find, opts: RenderOptions, now: number): HTMLElement {
+export function lineRow(doc: Document, l: CardLine, find: Find, opts: RenderOptions & { readable?: boolean }, now: number): HTMLElement {
   const row = doc.createElement('div');
   row.className = 'cyextv-uc-row';
   if (l.deleted) row.setAttribute('data-deleted', '');
@@ -310,7 +318,7 @@ export function lineRow(doc: Document, l: CardLine, find: Find, opts: RenderOpti
     const name = doc.createElement('bdi');
     name.className = 'cyextv-uc-name';
     name.textContent = l.name;
-    if (l.color && /^(?:#[a-f0-9]{6}|rgb\(\d{1,3}, ?\d{1,3}, ?\d{1,3}\))$/i.test(l.color)) name.style.color = l.color;
+    if (l.color && /^(?:#[a-f0-9]{6}|rgb\(\d{1,3}, ?\d{1,3}, ?\d{1,3}\))$/i.test(l.color)) name.style.color = opts.readable ? onCard(doc, l.color) : l.color;
     body.append(name, ': ');
   }
   body.append(x);
