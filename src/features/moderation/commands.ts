@@ -208,6 +208,9 @@ export function describe(a: ModAction): string {
   }
 }
 
+/** The same with the person it is done to: "Ban: nora". */
+export const describeWhom = (a: ModAction): string => ('login' in a ? `${describe(a)}: ${a.login}` : describe(a));
+
 export const MODE_LABEL: Record<ChatMode, string> = {
   slow: 'Slow mode',
   followers: 'Followers-only',

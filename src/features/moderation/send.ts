@@ -5,6 +5,7 @@
 // the site's send button is clicked instead.
 import { askInsert } from '../composer/insert-event';
 import type { Site } from '../../sites/index';
+import { siteToast } from '../../ui/site-toast';
 
 const isField = (el: HTMLElement): el is HTMLTextAreaElement | HTMLInputElement => el.tagName === 'TEXTAREA' || el.tagName === 'INPUT';
 
@@ -177,4 +178,13 @@ export function chatSender(doc: Document, site: Site, later: Later = (fn, ms) =>
     });
     return true;
   };
+}
+
+/** Says that a command didn't go out. Not the mod tools' own note, which closes when the chat changes. */
+export const sayNotSent = (doc: Document, what: string): void => siteToast(doc, 'cyextv-not-sent', `Not sent: ${what}`, { ms: 5000 });
+
+/** Sends one text from outside the mod tools' queue, and says so when it didn't go out. */
+export function sendOrSay(doc: Document, text: string, what: string, send: Sender): void {
+  const done = (ok: boolean) => void (ok || sayNotSent(doc, what));
+  if (!send(text, done)) done(false);
 }

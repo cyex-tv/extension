@@ -8,7 +8,7 @@ import { loginFromPath } from '../../sites/index';
 import { ownNames } from '../highlights/match';
 import { watchCard } from '../people/card-watch';
 import type { Feature, FeatureContext, HeardInfo, MessageInfo } from '../types';
-import { type ChatMode, type ModAction, MODE_LABEL, command, describe, formatDuration, supports, validLogin } from './commands';
+import { type ChatMode, type ModAction, MODE_LABEL, command, describe, describeWhom, formatDuration, supports, validLogin } from './commands';
 import { type NukeCommand, SEEN_MAX, SeenLog, type Seen, nukeMatcher, nukeTargets, parseNuke } from './nuke';
 import { CommandQueue, type Progress } from './queue';
 import { RoleWatch, type Role, isProtected } from './roles';
@@ -228,7 +228,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
       toast(`${describe(action)} isn’t possible here.`);
       return false;
     }
-    const what = nameOf(action);
+    const what = describeWhom(action);
     const wait = queue.waiting ? Infinity : queue.delay();
     queue.push([text], 'single', (ok) => {
       if (!ok) {
@@ -240,8 +240,6 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     if (wait > WAIT_NOTE_MS && queue.waiting) toast(`Waiting to send: ${what}`);
     return true;
   }
-
-  const nameOf = (action: ModAction) => ('login' in action ? `${describe(action)}: ${action.login}` : describe(action));
 
   function said(action: ModAction) {
     if (action.kind === 'timeout' || action.kind === 'ban') {
@@ -773,7 +771,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     });
     queue.push(jobs.map((j) => j.text), group, (ok, i) => {
       const { a } = jobs[i]!;
-      if (!ok) lost?.push(nameOf(a));
+      if (!ok) lost?.push(describeWhom(a));
       if ('login' in a) done(a.login, ok);
     });
     return jobs.length > 0;
