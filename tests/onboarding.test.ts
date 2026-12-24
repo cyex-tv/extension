@@ -274,6 +274,20 @@ describe('run again', () => {
   });
 });
 
+describe('run again with hide sets that share keys', () => {
+  const both = finish(picked('viewer', 'streamer'));
+  const again = () => ({ ...(['viewer', 'streamer'] as Role[]).reduce(toggleRole, next(initial(both))), step: 'done' as const });
+
+  it.each([
+    ['cleanTwitch', 'liveClutter', CLEAN_TWITCH, STREAMER_HIDE],
+    ['liveClutter', 'cleanTwitch', STREAMER_HIDE, CLEAN_TWITCH],
+  ])('switching %s off leaves %s, not touched, fully on', (off, kept, offKeys, keptKeys) => {
+    const out = apply(both, setValue(again(), off, false));
+    expect(KNOBS[kept]!.read(out)).toBe(true);
+    for (const k of offKeys) expect(out.chat.hide[k], k).toBe(keptKeys.includes(k));
+  });
+});
+
 describe('when it opens', () => {
   it('opens on a fresh install only, and not again once finished', () => {
     expect(shouldShow('install', undefined)).toBe(true);

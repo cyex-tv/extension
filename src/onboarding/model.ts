@@ -348,6 +348,11 @@ export function apply(current: Settings, state: State): Settings {
   const ordered = [...ids.filter((id) => state.values[id] === false), ...ids.filter((id) => state.values[id] !== false)];
   let s = current;
   for (const id of ordered) s = KNOBS[id]!.write(s, state.values[id]!);
+  // A control left alone that was on, and lost a key it shares with one switched off, stays on.
+  for (const id of knobsFor(state.roles).filter((i) => !ids.includes(i))) {
+    const knob = KNOBS[id]!;
+    if (knob.read(current) === true && knob.read(s) === false) s = knob.write(s, true);
+  }
   return same(s, current) ? current : merge(s);
 }
 
