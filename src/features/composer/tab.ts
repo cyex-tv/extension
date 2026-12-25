@@ -108,7 +108,7 @@ export function tabComplete(): Feature {
     return true;
   };
 
-  /** Kick's box makes its own emote of a name it has too; the next pick replaces that emote. */
+  /** Both sites' boxes make their own emote of a name they have too; the next pick replaces that emote. */
   const held = (c: Cycle, caret: Caret): number | null => {
     const name = c.list[c.i]!.name;
     if (!caret.before.trim() && emoteBefore(caret) === name) return name.length + caret.before.length;
@@ -120,8 +120,12 @@ export function tabComplete(): Feature {
     const length = held(c, caret);
     if (length === null) return false;
     const n = c.list.length;
+    const was = c.i;
     c.i = (((c.i + by) % n) + n) % n;
-    apply(c, caret, length);
+    if (!apply(c, caret, length)) {
+      c.i = was;
+      return false;
+    }
     carousel?.go(by, quick);
     return true;
   };
@@ -154,16 +158,28 @@ export function tabComplete(): Feature {
       return;
     }
     const caret = caretOf(ctx.doc, field);
-    if (!caret) return;
-
-    if (cycle && cycle.field === field && step(cycle, caret, e.shiftKey ? -1 : 1, e.repeat)) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
+    const word = caret?.before.split(SPACE).pop() ?? '';
+    // While cycling, Tab never moves on to the site's buttons. Its editor may still be redrawing the
+    // last pick: then this one goes in a frame later. A word there is new text (dictated or dropped).
+    if (cycle && cycle.field === field) {
+      const c = cycle;
+      const by = e.shiftKey ? -1 : 1;
+      const went = !!caret && step(c, caret, by, e.repeat);
+      if (went || !word) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!went) {
+          requestAnimationFrame(() => {
+            const again = ctx && cycle === c ? caretOf(ctx.doc, field) : null;
+            if (again) step(c, again, by, true);
+          });
+        }
+        return;
+      }
     }
     if (cycle) endCycle();
+    if (!caret) return;
 
-    const word = caret.before.split(SPACE).pop() ?? '';
     const mention = word.startsWith('@');
     const query = mention ? word.slice(1) : word;
     if (!query) return;

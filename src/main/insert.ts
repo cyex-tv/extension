@@ -8,6 +8,7 @@ import { fiberOf } from './react';
 
 type Point = { path: number[]; offset: number };
 type SlateLike = {
+  children: unknown[];
   selection: { anchor: Point; focus: Point } | null;
   insertText(text: string): void;
   select(target: unknown): void;
@@ -34,6 +35,21 @@ export function editorOf(box: Element): SlateLike | null {
 }
 
 /**
+ * Selects the `replace` characters before the caret when they start with one of Twitch's own emotes
+ * (the editor makes one of a word that names it, and it counts as its name); false when they don't.
+ */
+function selectEmoteBack(editor: SlateLike, at: Point, replace: number): boolean {
+  const [line, i] = at.path;
+  if (at.path.length !== 2 || line === undefined || i === undefined || i < 2) return false;
+  const nodes = (editor.children[line] as { children?: { type?: unknown; emoteName?: unknown; text?: unknown }[] } | undefined)?.children;
+  const emote = nodes?.[i - 1];
+  const before = nodes?.[i - 2]?.text;
+  if (emote?.type !== 'emote' || typeof emote.emoteName !== 'string' || emote.emoteName.length !== replace - at.offset || typeof before !== 'string') return false;
+  editor.select({ anchor: { path: [line, i - 2], offset: before.length }, focus: at });
+  return true;
+}
+
+/**
  * Inserts at the editor's caret (its end when it has none), with a space first when `spaced` and
  * the character before isn't one. `replace` first removes that many characters before the caret,
  * or everything in the box.
@@ -46,7 +62,9 @@ export function insert(editor: SlateLike, text: string, spaced: boolean, replace
       if (!text) return true;
     }
     if (!editor.selection) editor.select(editor.end([]));
-    if (typeof replace === 'number' && replace > 0) editor.delete({ distance: replace, reverse: true, unit: 'character' });
+    const caret = editor.selection?.focus;
+    if (typeof replace === 'number' && caret && replace > caret.offset && selectEmoteBack(editor, caret, replace)) editor.deleteFragment();
+    else if (typeof replace === 'number' && replace > 0) editor.delete({ distance: replace, reverse: true, unit: 'character' });
     const at = editor.selection?.focus;
     if (!at) return false;
     const prev = spaced ? editor.string({ anchor: editor.start([]), focus: at }).slice(-1) : '';

@@ -51,10 +51,13 @@ export function caretOf(doc: Document, field: HTMLElement): Caret | null {
   };
 }
 
-/** The name of Kick's own emote right before the caret's text: its box turns a word that names one into it. */
+/** The name of the site's own emote right before the caret's text: both boxes turn a word that names one into it. */
 export function emoteBefore(caret: Caret): string | null {
-  const before = caret.node?.parentElement?.closest('[data-lexical-text]')?.previousElementSibling;
-  return before?.querySelector('[data-emote-name]')?.getAttribute('data-emote-name') ?? null;
+  const text = caret.node?.parentElement;
+  const twitch = text?.closest('[data-slate-node="text"]')?.previousElementSibling;
+  if (twitch?.matches('[data-a-target="wysiwyg-chat-input-emote"]')) return twitch.getAttribute('aria-label');
+  const kick = text?.closest('[data-lexical-text]')?.previousElementSibling;
+  return kick?.querySelector('[data-emote-name]')?.getAttribute('data-emote-name') ?? null;
 }
 
 function typed(doc: Document, field: HTMLElement, text: string): boolean {
@@ -85,9 +88,11 @@ export function replaceBefore(doc: Document, field: HTMLElement, caret: Caret, l
   if (!sel || !caret.node) return false;
   // The site's editor replaces it itself (the page script), so what it sends is what the box shows.
   const kick = field.hasAttribute('data-lexical-editor');
-  if (askInsert(doc, field, text, false, kick ? length : Math.min(length, caret.offset))) return true;
+  const emote = length > caret.offset && emoteBefore(caret) !== null;
+  if (askInsert(doc, field, text, false, kick || emote ? length : Math.min(length, caret.offset))) return true;
   // Kick's editor learns of a new selection too late for typing over it: nothing, or text twice.
-  if (kick) return false;
+  // An emote of the site's own can't be typed over either.
+  if (kick || emote) return false;
   const range = doc.createRange();
   range.setStart(caret.node, Math.max(0, caret.offset - length));
   range.setEnd(caret.node, caret.offset);
