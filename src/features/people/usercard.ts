@@ -9,14 +9,16 @@ import { watchCard } from './card-watch';
 import type { Find } from '../../chat/tokenize';
 import { LOGS_GRANTED } from '../../permissions';
 import { loginFromPath } from '../../sites/index';
+import { Handover } from '../handover';
 import { LOGS_EVENT } from '../names/clicks';
-import type { Feature, FeatureContext, MessageInfo } from '../types';
+import type { Feature, FeatureContext, HeardInfo, MessageInfo } from '../types';
 import {
   type CardLine,
   type CardPart,
   type LineSource,
   type NameChange,
   type SourceId,
+  type LineBadge,
   type LineIdentity,
   FROM_TEXT,
   day,
@@ -34,7 +36,19 @@ import {
 } from './card-logs';
 
 /** `parts` only when the line had the site's own emotes (Kick's), drawn as pictures in the card. */
-export type Entry = LineIdentity & { time: number; text: string; id?: string; parts?: CardPart[] };
+export type Entry = LineIdentity & { time: number; text: string; id?: string; parts?: CardPart[]; row?: number; deleted?: boolean };
+
+const MINUTE = 60_000;
+/**
+ * Whether `a` was sent after `b`. Kick prints whole minutes: within one, a line drawn `again` goes by
+ * its row number. A new line doesn't (Kick renumbers its rows when it drops old ones): it goes last.
+ */
+function after(a: Entry, b: Entry, again: boolean): boolean {
+  const apart = Math.floor(a.time / MINUTE) - Math.floor(b.time / MINUTE);
+  if (apart) return apart > 0;
+  if (a.row === undefined || b.row === undefined) return a.time > b.time;
+  return again && a.row > b.row;
+}
 
 export const PER_USER = 100;
 export const MAX_USERS = 2000;
@@ -43,6 +57,18 @@ export const SHOWN = PER_USER;
 export function messageCount(n: number, more: boolean) {
   if (n > 999) return '999+';
   return more && n >= 100 ? Math.floor(n / 100) * 100 + '+' : String(n);
+}
+
+/** One object per badge: thousands of kept messages share a few dozen of them. */
+const badgesKnown = new Map<string, LineBadge>();
+function sameBadge(src: string, label: string): LineBadge {
+  const key = `${src} ${label}`;
+  let badge = badgesKnown.get(key);
+  if (!badge) {
+    if (badgesKnown.size >= 500) badgesKnown.clear();
+    badgesKnown.set(key, (badge = { src, label }));
+  }
+  return badge;
 }
 
 /** Latest messages per login; the least recently active logins are dropped past the cap. */
@@ -57,11 +83,16 @@ export class MessageLog {
     private maxUsers = MAX_USERS,
   ) {}
 
-  add(login: string, text: string, time: number, identity?: LineIdentity & { id?: string; parts?: CardPart[] }): void {
+  /** Kept in the order sent: Kick draws older lines later, on scrolling up. `again`: maybe a line already here. */
+  add(login: string, text: string, time: number, identity?: LineIdentity & { id?: string; parts?: CardPart[]; row?: number; deleted?: boolean }, again = false): void {
     const list = this.users.get(login) ?? [];
+    const entry: Entry = { time, text, ...identity };
+    if (again && list.some((e) => e.text === text && Math.floor(e.time / MINUTE) === Math.floor(time / MINUTE))) return;
     this.users.delete(login);
     this.total -= list.length;
-    list.push({ time, text, ...identity });
+    let i = list.length;
+    while (i > 0 && after(list[i - 1]!, entry, again)) i--;
+    list.splice(i, 0, entry);
     if (list.length > this.perUser) list.splice(0, list.length - this.perUser);
     this.users.set(login, list);
     this.total += list.length;
@@ -70,6 +101,13 @@ export class MessageLog {
       this.total -= this.users.get(oldest)!.length;
       this.users.delete(oldest);
     }
+  }
+
+  /** Adds to the entry with this ID what is known now; false when there is none. */
+  fill(login: string, id: string, more: Partial<Entry>): boolean {
+    const entry = this.users.get(login)?.find((e) => e.id === id);
+    if (entry) Object.assign(entry, more);
+    return !!entry;
   }
 
   /** Newest first. */
@@ -121,10 +159,12 @@ const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
 .cyextv-native-tabs [data-cyextv-usercard] .cyextv-uc-head{display:none}
 [data-cyextv-usercard][hidden]{display:none!important}
-[${SECTION}]{color:inherit;font-size:13px;padding:10px 12px;border-top:1px solid ${BORDER};text-align:left}
+[${SECTION}]{color:inherit;font-size:13px;padding:10px;border-top:1px solid ${BORDER};text-align:left}
 [${SECTION}] .cyextv-uc-head{display:flex;align-items:center;gap:6px;font-weight:600;margin-bottom:6px}
-[${SECTION}] .cyextv-uc-count{font-weight:400;padding:0 6px;border:1px solid ${BORDER};border-radius:3px;font-variant-numeric:tabular-nums}
+[${SECTION}] .cyextv-uc-count{font-weight:400;padding:0 6px;border:1px solid ${BORDER};border-radius:var(--cx-r-c);font-variant-numeric:tabular-nums}
 [${SECTION}] .cyextv-uc-list{max-height:clamp(84px,17dvh,158px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:3px}${slimScroll(`[${SECTION}] .cyextv-uc-list`)}
+[${SECTION}] .cyextv-uc-list[data-room]{height:clamp(84px,17dvh,158px)}
+[${SECTION}] .cyextv-uc-list > .cyextv-uc-more{flex:none;align-self:center}
 [${SECTION}] .cyextv-uc-row{flex:none;display:flex;gap:7px;line-height:1.4;padding:2px 0}
 [${SECTION}] .cyextv-uc-row + .cyextv-uc-row{border-top:1px solid color-mix(in srgb,currentColor 6%, transparent)}
 [${SECTION}] .cyextv-uc-time{flex:none;opacity:.7;font-size:12px;font-variant-numeric:tabular-nums}
@@ -132,23 +172,25 @@ const CSS = `
 [${SECTION}] .cyextv-uc-body{min-width:0;overflow-wrap:anywhere}
 [${SECTION}] .cyextv-uc-name{font-weight:600}
 [${SECTION}] .cyextv-uc-badge{display:inline-block;width:auto;height:15px;max-width:24px;object-fit:contain;vertical-align:middle;margin-right:3px}
-[${SECTION}] .cyextv-uc-tag{display:inline-block;font-size:11px;line-height:15px;border:1px solid #8886;padding:0 3px;margin-right:3px}
+[${SECTION}] .cyextv-uc-tag{display:inline-block;font-size:11px;line-height:15px;border:1px solid ${BORDER};border-radius:var(--cx-r-c);padding:0 3px;margin-right:3px}
 [${SECTION}] .cyextv-uc-row[data-deleted] .cyextv-uc-text{text-decoration:line-through;opacity:.6}
 [${SECTION}] .cyextv-uc-text .cyextv-emote img,[${SECTION}] .cyextv-uc-emote{display:inline-block;height:20px;width:auto;vertical-align:middle;margin:-3px 0}
 [${SECTION}] .cyextv-uc-empty{opacity:.6}
 [${SECTION}] .cyextv-uc-foot{font-size:11px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:6px}
 [${SECTION}] .cyextv-uc-from{flex:1 1 auto;min-width:0;opacity:.6}
-[${SECTION}] .cyextv-uc-btn{font:inherit;color:inherit;background:transparent;border:1px solid ${BORDER};border-radius:3px;padding:2px 8px;cursor:pointer}
-[${SECTION}] .cyextv-uc-btn:hover{background:color-mix(in srgb, currentColor 8%, transparent)}
+[${SECTION}] .cyextv-uc-btn{font:inherit;font-size:12px;color:inherit;background:transparent;border:1px solid ${BORDER};border-radius:var(--cx-r-c);padding:2px 8px;cursor:pointer}
+[${SECTION}] .cyextv-uc-btn:hover{background:color-mix(in srgb, currentColor 12%,transparent)}
 [${SECTION}] .cyextv-uc-btn:active{opacity:.6;transition:none}
-[${SECTION}] .cyextv-uc-btn:disabled{opacity:.5;cursor:default}
+[${SECTION}] .cyextv-uc-btn:disabled{opacity:.4;background:transparent;cursor:default}
 [${SECTION}] .cyextv-uc-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-[${SECTION}] .cyextv-uc-link{border:0;padding:0;text-decoration:underline}
+[${SECTION}] .cyextv-uc-link{font-size:inherit;border:0;padding:0;text-decoration:underline}
 [${SECTION}] .cyextv-uc-names{margin-top:6px;opacity:.75;overflow-wrap:anywhere}
 `;
 
 /** What the card shows besides the messages seen in this tab. */
 export type CardView = {
+  /** Lines from a source are on their way or here: the list has its full height from the start. */
+  room?: boolean;
   /** Still asking the first source. */
   loading: boolean;
   /** Lines from a source (newest first), once one had some. */
@@ -179,7 +221,7 @@ export type SectionHooks = {
   localLimit?: number;
   artwork?: () => Record<string, string>;
   find: Find;
-  opts: { animations: FeatureContext['settings']['animations']; tooltips: boolean };
+  opts: { animations: FeatureContext['settings']['animations']; tooltips: boolean; readable?: boolean };
   now: number;
   loadMore?: () => void;
   openSettings?: () => void;
@@ -261,7 +303,7 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
     if (!entries.length) list.append(div(doc, 'cyextv-uc-empty', EMPTY));
     for (const e of entries) {
       if (hooks) {
-        list.append(lineRow(doc, { ...e, id: e.id ?? '', name:e.name ?? login, at: e.time, parts: e.parts ?? [{ text: e.text }], deleted: false }, hooks.find, hooks.opts, hooks.now));
+        list.append(lineRow(doc, { ...e, id: e.id ?? '', name:e.name ?? login, at: e.time, parts: e.parts ?? [{ text: e.text }], deleted: !!e.deleted }, hooks.find, hooks.opts, hooks.now));
         continue;
       }
       const row = div(doc, 'cyextv-uc-row');
@@ -275,9 +317,10 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
       list.append(row);
     }
   }
+  list.toggleAttribute('data-room', !!view?.room);
   el.replaceChildren(head, list);
   if (localMore && hooks?.loadMore) {
-    list.before(btn(doc, 'cyextv-uc-btn cyextv-uc-more', 'Load more', hooks.loadMore));
+    list.prepend(btn(doc, 'cyextv-uc-btn cyextv-uc-more', 'Load more', hooks.loadMore));
     list.addEventListener('scroll', () => {
       if (list.scrollTop <= 16 && list.scrollHeight > list.clientHeight) hooks.loadMore?.();
     }, { passive: true });
@@ -294,7 +337,8 @@ export function fillSection(el: HTMLElement, login: string, log: MessageLog, vie
   if (fetched && view.more && hooks?.loadMore) {
     const more = btn(doc, 'cyextv-uc-btn cyextv-uc-more', view.busy ? 'Loading…' : 'Load more', hooks.loadMore);
     more.disabled = view.busy;
-    list.before(more);
+    // Above the oldest line, inside the list: it takes no room of its own on the card.
+    list.prepend(more);
     if (!view.busy && !view.note) list.addEventListener('scroll', () => {
       if (list.scrollTop <= 16 && list.scrollHeight > list.clientHeight) hooks.loadMore?.();
     }, { passive: true });
@@ -317,9 +361,15 @@ type Lookup = {
   next: string | null;
 };
 
+/** What a settings change hands on: the lines seen here, which rows they came from, and their channel. */
+type Seen = { log: MessageLog; logged: WeakMap<Element, string>; channelKey: string | null; channelId: string | null };
+const handover = new Handover<Seen>();
+
 export function usercardMessages(): Feature {
   let ctx: FeatureContext | null = null;
-  const log = new MessageLog(1000);
+  let log = new MessageLog(1000);
+  /** The words each row was logged with: after a settings change the rows on screen come by again. */
+  let logged: Seen['logged'] = new WeakMap();
   let localLimit = SHOWN;
   /** The channel the log's lines are from: its login, and its id once looked up. */
   let channelKey: string | null = null;
@@ -348,6 +398,8 @@ export function usercardMessages(): Feature {
     if (moved) log.clear();
     if (moved || (id !== null && id !== channelId)) {
       lookup = null;
+      // A card still open shows the channel we are in now.
+      if (shown) schedule();
       shown = null;
     }
     if (login !== null && login !== channelKey) channelId = null;
@@ -355,7 +407,11 @@ export function usercardMessages(): Feature {
     if (id !== null) channelId = id;
   }
 
+  /** The last lookup had no permission: the next card says so at once, and keeps no room for lines that won't come. */
+  let refused: CardView['note'] = null;
+
   const retryLogs = () => {
+    refused = null;
     if (!lookup?.view.note?.settings || !ctx) return;
     lookup = null;
     schedule();
@@ -368,7 +424,7 @@ export function usercardMessages(): Feature {
     return {
       artwork: () => artwork ??= readBadgeArt(c.doc),
       find: (w) => c.index.find(w, id ?? undefined),
-      opts: { animations: c.settings.animations, tooltips: c.settings.tooltips },
+      opts: { animations: c.settings.animations, tooltips: c.settings.tooltips, readable: c.settings.chat.readableColors },
       now: c.now(),
       localLimit,
       loadMore: () => {
@@ -409,7 +465,7 @@ export function usercardMessages(): Feature {
       else if (fetch && id === 'recent') sources.push(recentSource(fetch, ch.login, login, idNow()));
       else if (fetch) sources.push(logsSource(fetch, ch.login, { login, id: idNow }, c.now));
     }
-    const l: Lookup = { key, login, source: null, next: null, view: { loading: sources.length > 0, lines: null, from: null, more: false, busy: false, note: null, names: null } };
+    const l: Lookup = { key, login, source: null, next: null, view: { room: sources.length > 0 && !refused, loading: sources.length > 0 && !refused, lines: null, from: null, more: false, busy: false, note: sources.length ? refused : null, names: null } };
     lookup = l;
     const current = () => lookup === l && ctx === c;
     void (async () => {
@@ -424,7 +480,10 @@ export function usercardMessages(): Feature {
           l.view.lines = got.lines;
           l.view.from = got.source.id;
           l.view.more = got.next !== null;
+          l.view.note = null;
         } else l.view.note = emptyText(got.why);
+        refused = !got.source && got.why.some((w) => w.result.kind === 'error' && w.result.reason === 'permission') ? l.view.note : null;
+        if (refused) l.view.room = false;
         schedule();
       }
       if (!s.usercardNames || !fetch) return;
@@ -541,13 +600,31 @@ export function usercardMessages(): Feature {
     else sync();
   }
 
+  /** A message with an ID: one entry, whether it is heard, drawn or deleted first. Only the site's own words count. */
+  function put(info: MessageInfo, more: Partial<Entry>): void {
+    const what = { ...more, ...(info.deleted ? { deleted: true } : {}) };
+    if (!info.login || !info.id || log.fill(info.login, info.id, what) || !info.text) return;
+    log.add(info.login, info.text, info.sent ?? info.at, { ...what, id: info.id, ...(info.parts?.some((p) => p.emote) && !more.parts ? { parts: info.parts } : {}) });
+  }
+  function heard(info: HeardInfo): void {
+    if (!ctx || !info.login) return;
+    follow(ctx);
+    put(info, { name: info.name, ...(info.color ? { color: info.color } : {}) });
+    if (info.sender) log.setId(info.login, info.sender);
+    redraw(info.login);
+  }
+  function redraw(login: string): void {
+    if (shown?.login !== login) return;
+    shown.sig = '';
+    schedule();
+  }
+
   return {
     id: 'usercardMessages',
     enabled: (s) => s.chat.usercardMessages,
     start(c) {
       ctx = c;
-      log.clear();
-      channelKey = channelId = null;
+      ({ log, logged, channelKey, channelId } = handover.take() ?? { log: new MessageLog(1000), logged: new WeakMap(), channelKey: null, channelId: null });
       lookup = null;
       wanted = null;
       onLogs = (e) => {
@@ -575,6 +652,10 @@ export function usercardMessages(): Feature {
       });
       schedule();
     },
+    heard,
+    unsaid: (info) => {
+      if (info.login && log.fill(info.login, info.id, { deleted: true })) redraw(info.login);
+    },
     message(_m: Element, info: MessageInfo) {
       if (!ctx || !info.login) return;
       follow(ctx);
@@ -582,7 +663,7 @@ export function usercardMessages(): Feature {
       const badges: NonNullable<LineIdentity['badges']> = ctx.site.platform === 'kick' ? kickLineBadges(_m) : [];
       if (ctx.site.platform !== 'kick') for (const img of _m.querySelectorAll<HTMLImageElement>('img.chat-badge,[data-a-target="chat-badge"] img,.cyextv-badges img')) {
         const src = img.currentSrc || img.src;
-        if (src.length <= 2048 && /^https:\/\//.test(src)) badges.push({ src, label: (img.alt || img.title).slice(0, 100) });
+        if (src.length <= 2048 && /^https:\/\//.test(src)) badges.push(sameBadge(src, (img.alt || img.title).slice(0, 100)));
         if (badges.length >= 12) break;
       }
       const author = ctx.site.nameElement(_m);
@@ -593,8 +674,15 @@ export function usercardMessages(): Feature {
       const body = ctx.site.platform === 'kick' ? ctx.site.body(_m) : null;
       const parts = body && nativeParts(body, ctx.site);
       // Kick prints a time on each line; those it loads with the chat are older than now.
-      const at = sentAt(ctx.site.siteTime?.(_m)?.textContent ?? '', ctx.now());
-      log.add(info.login, info.text, at, { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}), ...(parts ? {parts} : {}) });
+      const row = ctx.site.platform === 'kick' ? _m.getAttribute('data-index') : null;
+      // A message known by its ID is there once, however often its line is drawn.
+      if (info.id && info.sent) put(info, { name, ...(color ? { color } : {}), ...(badges.length ? { badges } : {}), ...(parts && !info.deleted ? { parts } : {}) });
+      else {
+        const at = sentAt(ctx.site.siteTime?.(_m)?.textContent ?? '', ctx.now());
+        const said = `${messageId ?? ''} ${info.login} ${info.text}`;
+        if (logged.get(_m) !== said) log.add(info.login, info.text, at, { name, color, ...(messageId ? {id:messageId} : {}), ...(badges.length ? {badges} : {}), ...(parts ? {parts} : {}), ...(row === null ? {} : {row: Number(row)}) }, !!ctx.site.redrawn?.(_m));
+        logged.set(_m, said);
+      }
       if (info.sender && /^\d{1,20}$/.test(info.sender)) log.setId(info.login, info.sender);
       // While a card is open: its count, or the person it shows, may have changed.
       if (shown?.login === info.login) {
@@ -622,7 +710,7 @@ export function usercardMessages(): Feature {
       shown = null;
       lookup = null;
       ctx = null;
-      log.clear();
+      handover.leave({ log, logged, channelKey, channelId });
     },
   };
 }

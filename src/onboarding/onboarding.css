@@ -1,7 +1,7 @@
 /* The welcome page, on popup.css's tokens and controls: one card in the middle of the window,
    drawn like the settings menu (hairline head, square panels, rows and switches). */
 body.welcome { width: auto; min-height: 100vh; display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center; padding: 24px 16px 0; }
-.card { width: min(620px, 100%); background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-dialog); }
+.card { width: min(620px, 100%); background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-surface); box-shadow: var(--shadow-dialog); }
 .card-head { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--border); }
 .card-head .head-mark { color: var(--text); flex: none; }
 .card-head .sub { color: var(--dim); font-size: .85rem; }
@@ -20,32 +20,23 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 .strip-wrap { margin: 0 -20px 4px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
 .strip { display: flex; align-items: center; height: 38px; gap: 2px; margin: 0; padding: 0 14px; list-style: none; }
 .strip li { display: flex; align-items: center; gap: 6px; flex: none; height: 28px; padding: 0 8px; color: var(--dim); font-size: .8rem; white-space: nowrap; }
-.strip li[aria-current='step'] { background: var(--accent-dim); border-radius: 3px; }
+.strip li[aria-current='step'] { background: var(--accent-dim); border-radius: var(--radius); }
 .strip .num { display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--border-strong); border-radius: 50%; font-size: .68rem; font-variant-numeric: tabular-nums; }
 .strip li.past { color: var(--muted); }
 .strip li.past .num { border-color: var(--dim); }
 .strip li[aria-current='step'] { color: var(--accent-text); }
 .strip li[aria-current='step'] .num { border-color: var(--accent); color: var(--accent-text); }
 
-/* The thin bar across the role steps. */
-.progress { height: 3px; margin: -6px 0 2px; border-radius: 999px; overflow: hidden; background: var(--border); }
-.progress span { display: block; height: 100%; background: var(--accent); }
-@media (prefers-reduced-motion: no-preference) {
-  .progress span { transition: width var(--base) var(--ease); }
-}
-
 .hero-mark { display: grid; place-items: start; color: var(--text); padding-top: 12px; }
 
-/* Role cards: a checkbox each; a picked card gets an accent border and a filled box with a tick. */
+/* Role cards: a checkbox each; a picked card is filled. */
 .roles { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
-.role { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
-.role:hover { background: var(--surface-hover); border-color: var(--border-strong); }
-.role.on { border-color: var(--accent); }
+.role { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-surface); cursor: pointer; }
+.role:hover { background: var(--surface-hover); }
+.role.on { background: color-mix(in srgb, var(--text) 12%, var(--surface)); }
 .role:has(.box:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.box { flex: none; appearance: none; position: relative; width: 16px; height: 16px; margin: 2px 0 0; border: 1.5px solid var(--dim); border-radius: var(--radius-sm); cursor: pointer; }
-.box:focus-visible { outline: none; }
-.box:checked { border-color: var(--accent); background: var(--accent); }
-.box:checked::after { content: ''; position: absolute; left: 4px; top: 0; width: 4px; height: 9px; border: solid var(--accent-ink); border-width: 0 2px 2px 0; rotate: 45deg; }
+.role .box { margin-top: 2px; }
+.role .box:focus-visible { outline: none; }
 .need { margin-top: -4px; }
 
 /* Rows: a choice sits under its label when space is short. */
@@ -54,29 +45,45 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
 .row.pick { flex-wrap: wrap; }
 .row.pick > .seg, .row.pick > .chips { flex: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.chip { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: .78rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.chip { display: inline-flex; align-items: center; height: var(--chip-h); padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 .warn { display: block; font-size: .78rem; color: var(--red); }
 .value { flex: none; color: var(--muted); font-size: .85rem; }
-.later { margin-top: 2px; }
-.links { display: flex; flex-wrap: wrap; gap: 8px; }
+.sites { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.btn.site { height: 48px; gap: 9px; background: var(--surface); }
+.site svg { flex: none; }
+.brand { fill: currentColor; stroke: none; }
+/* Their own colours; Kick's green is unreadable on white, so its mark follows the text there. */
+.brand.twitch { color: #9146ff; }
+.brand.kick { color: #53fc18; }
+:root[data-theme='light'] .brand.kick { color: inherit; }
+.step a:not(.btn) { color: var(--text); text-underline-offset: 2px; }
+/* Wide enough for both labels, so nothing moves when access is allowed. */
+.history-allow { flex: none; min-width: 84px; }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px -20px -20px; padding: 12px 20px; border-top: 1px solid var(--border); }
 .actions .grow { flex: 1; }
-.btn { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: var(--radius);
-  background: none; color: var(--text); font: 600 .87rem/1 var(--font-ui); text-decoration: none; cursor: pointer; transition: background-color var(--fast), border-color var(--fast); }
+.btn { display: inline-flex; align-items: center; justify-content: center; height: var(--control-h); padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: none; color: var(--text); font: 600 13px/1 var(--font-ui); text-decoration: none; cursor: pointer; transition: background-color var(--fast), border-color var(--fast); }
 .btn:hover { background: var(--surface-hover); }
 .btn:active { opacity: .6; transition: none; }
 .btn.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
 .btn.primary:hover { background: var(--accent-2); border-color: var(--accent-2); }
-.btn:disabled, .btn.primary:disabled { opacity: .45; cursor: default; background: none; border-color: var(--border-strong); color: var(--muted); }
-/* Quiet: the same size as the others, a hairline border and muted text, so Back and Skip read as options. */
-.btn.quiet { border-color: var(--border); color: var(--muted); }
-.btn.quiet:hover { border-color: var(--border-strong); color: var(--text); background: var(--surface-hover); }
+.btn:disabled, .btn.primary:disabled { opacity: .4; cursor: default; background: none; border-color: var(--border-strong); color: var(--muted); }
+/* Quiet: muted text on a fill of its own. With only a faint outline it looked smaller than the filled button beside it. */
+.btn.quiet { background: var(--elevated); color: var(--muted); }
+.btn.quiet:hover { background: var(--surface-hover); color: var(--text); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .step > :not(.strip-wrap, .progress) { animation: step-in var(--base) ease-out both; }
+  .step > :not(.strip-wrap) { animation: step-in var(--base) ease-out both; }
 }
 @keyframes step-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (forced-colors: active) {
+  .role.on, .role.on .text > *, .strip li[aria-current='step'], .strip li[aria-current='step'] .num { forced-color-adjust: none; }
+  .role.on, .strip li[aria-current='step'] { background: Highlight; color: HighlightText; }
+  .role.on .text > *, .strip li[aria-current='step'] .num { color: HighlightText; border-color: HighlightText; }
+  .role.on .box { border-color: HighlightText; }
+}
 
 @media (max-width: 520px) {
   body.welcome { padding: 0; align-items: start; }
@@ -86,8 +93,10 @@ html[data-keys] .step h1:focus-visible { outline: 2px solid var(--focus-ring); o
   .strip { padding: 0 8px; }
   .strip li { padding: 0 4px; gap: 4px; }
   .actions { margin: 8px -16px -16px; padding: 12px 16px; }
+  .sites { grid-template-columns: minmax(0, 1fr); }
   .actions .grow { display: none; }
   .actions .btn.primary { order: -1; width: 100%; }
+  .row.static > .text:has(+ .chips) { flex-basis: 160px; }
   .row.pick > .seg { flex: 1 1 100%; flex-wrap: wrap; }
   .row.pick > .seg button { flex: 1 1 auto; padding: 0 6px; }
   .welcome .fine { padding: 14px 16px 18px; }

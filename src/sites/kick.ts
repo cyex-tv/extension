@@ -3,12 +3,14 @@
 // comes from Kick's public channel endpoint (same origin): cyex.tv and 7TV key Kick channels by
 // the broadcaster's user ID.
 import type { HideSelectors, KickHide } from '../hide';
-import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, loginFromPath, type Site, scrollerOf, shownOf, taggedBadges } from './index';
+import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, firstOf, loginFromPath, type Site, scrollerOf, shown, shownOf, taggedBadges } from './index';
+import { TAG_EVENT } from './kick-feed';
 
 // Every Kick selector the extension uses is in this file.
 
 const LIST = '#chatroom-messages';
 const MESSAGE = `${LIST} [data-index]`;
+const SHEET = '[data-vaul-drawer]';
 
 // Finding what is drawn walks the styles, and these are asked for on every message and keystroke:
 // an answer is kept while its element is in the page and not marked hidden, until the window is resized (Kick switches
@@ -57,7 +59,7 @@ const EMOTE_ID = /^\d{1,20}$/;
 const OURS = ':not([data-cyextv])';
 export const KICK_HIDE_SELECTORS: Record<KickHide, HideSelectors> = {
   sidebar: ['#sidebar-wrapper', '[data-testid="sidebar"]', 'nav[data-sidebar]'],
-  sidebarFollowing: ['[data-testid="sidebar-following"]', '#sidebar-wrapper [data-testid*="following"]', '#sidebar-wrapper [aria-label*="Following"]'],
+  sidebarFollowing: ['#sidebar-wrapper [data-testid="sidebar-following"]', '#sidebar-wrapper [data-testid*="following"]', '#sidebar-wrapper [aria-label*="Following"]'],
   // The entries are `sidebar-recommended-channel-N`; the section holding them (heading and "show
   // more") goes too, unless it also holds the Following list (then only the entries go).
   sidebarRecommended: [
@@ -65,12 +67,14 @@ export const KICK_HIDE_SELECTORS: Record<KickHide, HideSelectors> = {
     '#sidebar-wrapper [data-testid*="recommended"]',
     '#sidebar-wrapper [aria-label*="ecommended"]',
     '#sidebar-wrapper :is(section, div):has(> [data-testid^="sidebar-recommended-channel"]):not(:has([data-testid*="following"]))',
+    '#sidebar-wrapper section:has([data-testid^="sidebar-recommended-channel"]):not(:has([data-testid*="following"]))',
   ],
   pinned: ['[data-testid="pinned-message"]', '[data-testid*="pinned-message"]'],
   predictions: ['[data-testid*="prediction"]', '[data-testid*="poll"]'],
   giftBanners: ['[data-testid*="gift-banner"]', '[data-testid*="sub-gift"]'],
   // Only inside the chat: the home page has a "Featured Leaderboards" section of its own.
   leaderboard: [
+    '#channel-chatroom [data-leaderboard]',
     '#channel-chatroom [data-testid*="leaderboard"]',
     '[id^="chatroom"] [data-testid*="leaderboard"]',
     '#channel-chatroom button[aria-label*="eaderboard" i]',
@@ -82,9 +86,11 @@ export const KICK_HIDE_SELECTORS: Record<KickHide, HideSelectors> = {
 
 // The top bar, and the controls on its right the cyex.tv button goes before (notifications, the user
 // menu, or the language globe, Log In and Sign Up when signed out). Kick keeps two top bars in the
-// page, a phone one (`nav.z-navbar`) and the desktop one (`nav.z-[402]`), and hides one of them by
-// screen width: the button goes in the one drawn. Checked live (kick.com, 2026-11).
-const TOP_BAR = ['[data-testid="navbar"]', '#nav-main', 'nav:not([data-sidebar])', 'header'];
+// page, one for narrow windows and one for wide ones, and hides one of them by screen width: the
+// button goes in the one drawn. A `header` bar's last child is the group on the right, whatever is
+// in it; its links in the middle are a `nav` of their own. An older layout has a `nav` as the whole
+// bar. Checked live (kick.com, 2026/12/23, signed out).
+const TOP_BAR = '[data-testid="navbar"], #nav-main, header, nav:not([data-sidebar])';
 const TOP_RIGHT = [
   '[data-testid="navbar-display-language"]',
   '[data-testid*="notification"]',
@@ -95,6 +101,9 @@ const TOP_RIGHT = [
   '[data-testid="sign-up"]',
   '[data-testid="signup"]',
 ];
+
+// Kick's chat settings, under the message box (its label is translated, its icon isn't).
+const CHAT_SETTINGS = ['button[aria-label="Chat settings" i]', 'button svg[data-ds-icon="Settings"]'];
 
 let cached: { login: string; request: Promise<Channel | null>; retryAt: number } | null = null;
 
@@ -114,13 +123,70 @@ async function lookup(login: string): Promise<Channel | null> {
 
 /** The highest row index seen in each of Kick's chat lists (see `redrawn`). */
 const highestIndex = new WeakMap<Element, number>();
+/** When the newest message seen in each list was sent (ms). */
+const newestSent = new WeakMap<Element, number>();
+/** Messages already seen, by Kick's ID, and what `redrawn` said for each row (asked more than once per row). */
+const seenIds = new Set<string>();
+const SEEN_IDS_MAX = 2000;
+const verdicts = new WeakMap<Element, { id: string; old: boolean }>();
+/** Kick's times are whole seconds, and messages can come in slightly out of order (ms). */
+const OUT_OF_ORDER_MS = 5000;
+
+/** The message's ID and time, as the page script noted them on the row. */
+function sentOf(message: Element): { id: string; at: number } | null {
+  const m = /^(\d{12,14}) ([\w-]{1,64})$/.exec(message.getAttribute('data-cyextv-sent') ?? '');
+  return m ? { id: m[2]!, at: Number(m[1]) } : null;
+}
+
+/** A past broadcast (`/name/videos/id`) or a clip (`/name/clips/id`). */
+const REPLAY_PAGE = /^\/[^/]+\/(?:videos|clips)\/[^/]/;
+
+/** `redrawn` by the message's own ID and time, which the page script notes on the row; null without them. */
+function redrawnById(message: Element, list: Element): boolean | null {
+  const tag = sentOf(message);
+  if (!tag) return null;
+  const { id, at: sent } = tag;
+  const known = verdicts.get(message);
+  if (known?.id === id) return known.old;
+  const newest = newestSent.get(list) ?? -Infinity;
+  const old = seenIds.has(id) || sent < newest - OUT_OF_ORDER_MS;
+  verdicts.set(message, { id, old });
+  seenIds.add(id);
+  if (seenIds.size > SEEN_IDS_MAX) seenIds.delete(seenIds.values().next().value!);
+  if (sent > newest) newestSent.set(list, sent);
+  return old;
+}
+
+// Every feature asks for a row's name and text, and Kick makes all its rows anew for each message
+// once its list is full: what was found is kept with the row, and looked for again once it left it.
+const names = new WeakMap<Element, HTMLElement>();
+const separators = new WeakMap<Element, Element>();
+
+/** The chatter's name in a row. */
+function nameIn(message: Element): HTMLElement | null {
+  const kept = names.get(message);
+  if (kept?.hasAttribute('title') && message.contains(kept)) return kept;
+  const name = message.querySelector<HTMLElement>('button[title]');
+  if (name) names.set(message, name);
+  return name;
+}
+
+const separates = (el: Element) => el.textContent?.trim() === ':';
+/** The ": " after the name. */
+function separatorIn(message: Element): Element | null {
+  const kept = separators.get(message);
+  if (kept && message.contains(kept) && separates(kept)) return kept;
+  const found = [...message.querySelectorAll('span[aria-hidden="true"]')].find(separates);
+  if (found) separators.set(message, found);
+  return found ?? null;
+}
 
 export const kick: Site = {
   platform: 'kick',
   messageSelector: MESSAGE,
   // Before the block with the name (Kick's own clock, when it shows one, stays ahead of ours).
   timeSlot(message) {
-    return message.querySelector('button[title]')?.parentElement ?? null;
+    return nameIn(message)?.parentElement ?? null;
   },
   messages(root) {
     const out = root instanceof Element && root.matches(MESSAGE) ? [root] : [];
@@ -135,7 +201,7 @@ export const kick: Site = {
   body(message) {
     // The ": " after the username closes the name block; the text is what follows it, either
     // right after it or after the block it ends (both seen on kick.com).
-    const separator = [...message.querySelectorAll('span[aria-hidden="true"]')].find((s) => s.textContent?.trim() === ':');
+    const separator = separatorIn(message);
     if (!separator) return null;
     return separator.nextElementSibling ?? separator.parentElement?.nextElementSibling ?? null;
   },
@@ -145,7 +211,7 @@ export const kick: Site = {
     return id && CHANNEL_ID.test(id) ? id : null;
   },
   login(message) {
-    return message.querySelector('button[title]')?.getAttribute('title')?.toLowerCase() ?? null;
+    return nameIn(message)?.getAttribute('title')?.toLowerCase() ?? null;
   },
   async channel(): Promise<Channel | null> {
     const login = loginFromPath(location.pathname);
@@ -164,7 +230,7 @@ export const kick: Site = {
   // Kick's own badge row before the name. A chatter without Kick badges has none, so we make the
   // same row; `display: contents` keeps it from shifting the name while nothing of ours is there.
   badgeSlot(message, make = true) {
-    const name = message.querySelector('button[title]');
+    const name = nameIn(message);
     const block = name?.parentElement;
     if (!name || !block) return null;
     const row = [...block.children].find((c) => c.matches('[data-cyextv="badge-slot"], div.items-center.self-center.pr-1'));
@@ -177,12 +243,14 @@ export const kick: Site = {
     name.before(made);
     return made;
   },
-  // New rows come in index order, each at least the highest so far (Kick may cap its index, so
-  // the newest can share the top one); a row drawn again on scrolling back up is below it. Asked
-  // once per row, as it is first seen.
+  // Past 300 messages Kick drops the oldest and numbers its rows anew, so the message's own ID and
+  // time decide. Without them: new rows come in index order, each at least the highest so far; a
+  // row drawn again on scrolling back up is below it.
   redrawn(message) {
     const at = Number(message.getAttribute('data-index'));
     const list = message.parentElement;
+    const byId = list && redrawnById(message, list);
+    if (typeof byId === 'boolean') return byId;
     if (!list || !message.hasAttribute('data-index') || !Number.isFinite(at)) return false;
     const top = highestIndex.get(list) ?? -Infinity;
     if (at < top) return true;
@@ -190,7 +258,7 @@ export const kick: Site = {
     return false;
   },
   nameElement(message) {
-    return message.querySelector<HTMLElement>('button[title]');
+    return nameIn(message);
   },
   // Written by the page script (src/main), which asks Kick who is signed in.
   self(doc) {
@@ -202,7 +270,7 @@ export const kick: Site = {
   // Kick's own time at the start of a line ("02:06 AM"), when its timestamps are on.
   siteTime(message) {
     // Beside the name block, not the line's first span: a reply's quote comes before it.
-    const block = message.querySelector('button[title]')?.parentElement;
+    const block = nameIn(message)?.parentElement;
     for (let n = block?.previousElementSibling; n; n = n.previousElementSibling) {
       if (n.tagName === 'SPAN' && !ours(n) && TIME.test(n.textContent ?? '')) return n;
     }
@@ -226,7 +294,7 @@ export const kick: Site = {
     }
     return null;
   },
-  userCardSelector: '#user-identity',
+  userCardSelector: `#user-identity, ${SHEET}`,
   nativeEmote(el) {
     const emote = el.closest('[data-emote-id]');
     const id = emote?.getAttribute('data-emote-id') ?? '';
@@ -248,13 +316,40 @@ export const kick: Site = {
   inputButtonSlot(doc) {
     return this.chatInput(doc)?.parentElement?.nextElementSibling ?? null;
   },
+  // Kick strikes the words through for a moderator. For everyone else it puts one bold note in their
+  // place; the page script reads the deletion from Kick's data, and the note is known by its shape
+  // too (the text's block turned grey, holding only that), never by its words: they are translated.
   deletedNotice(message) {
-    return message.querySelector('[data-cyextv-deleted], .line-through');
+    const struck = message.querySelector('.line-through');
+    if (struck) return struck;
+    const removed = message.hasAttribute('data-cyextv-removed');
+    const body = removed || message.querySelector('span.text-neutral > span.font-semibold') ? this.body(message) : null;
+    const own = body ? [...body.children].filter((c) => !ours(c)) : [];
+    if (own.length !== 1 || !own[0]!.matches('span') || own[0]!.hasAttribute('data-emote-id')) return null;
+    return removed || (body!.matches('span.text-neutral') && own[0]!.matches('.font-semibold')) ? own[0]! : null;
+  },
+  sent: sentOf,
+  tagNow(message) {
+    message.dispatchEvent(new Event(TAG_EVENT, { bubbles: true }));
+  },
+  replay(message) {
+    return message.hasAttribute('data-cyextv-replay') || this.replayPage!(message.ownerDocument);
+  },
+  replayPage(doc) {
+    return REPLAY_PAGE.test(doc.location?.pathname ?? '');
   },
   isFirst(message) {
     return message.getAttribute('data-cyextv-first') === '';
   },
   hide: KICK_HIDE_SELECTORS,
+  // In the side bar and on a user card (which `people/kick-card.ts` marks), by where Kick keeps
+  // people's pictures and by its avatar component.
+  avatars: [
+    '#sidebar-wrapper img[src*="/profile_image/"]',
+    '#sidebar-wrapper [data-slot="avatar"]',
+    '#user-identity img[src*="/profile_image/"]',
+    '#user-identity [data-cyextv-kc="avatar"]',
+  ],
   claimButton() {
     return null;
   },
@@ -268,6 +363,13 @@ export const kick: Site = {
       const link = [...identity.querySelectorAll('a[title]')].find((a) => !a.closest('[data-cyextv]'));
       const login = loginOf(link?.getAttribute('title'));
       return login ? { card: identity, login } : null;
+    }
+    // On a phone-width page the card is a sheet from the bottom, one of several Kick opens: this one has
+    // a person's name as a titled link.
+    for (const card of doc.querySelectorAll(SHEET)) {
+      const link = [...card.querySelectorAll('a[title][href*="kick.com/"]')].find((a) => !a.closest(`[data-cyextv], ${LIST}`));
+      const login = loginOf(link?.getAttribute('title'));
+      if (login) return { card, login };
     }
     for (const card of doc.querySelectorAll('[data-testid*="user-card"], [data-testid*="user-info"], [role="dialog"], [data-radix-popper-content-wrapper]')) {
       if (card.closest(LIST)) continue;
@@ -291,13 +393,26 @@ export const kick: Site = {
   sendButton(doc) {
     return memo(doc, 'send', () => shownOf(doc, ['#send-message-button, [data-testid="send-message-button"], button[aria-label="Send message" i]']) as HTMLElement | null);
   },
+  chatMenuSlot(doc) {
+    // The gear nearest to the message box: the player has one with the same icon.
+    let scope = this.chatInput(doc)?.parentElement;
+    for (let i = 0; scope && i < 7 && scope !== doc.body; i++, scope = scope.parentElement) {
+      const gear = shownOf(scope, CHAT_SETTINGS)?.closest('button');
+      const row = gear?.parentElement;
+      if (row) return { parent: row, before: [...row.children].find((c) => !c.hasAttribute('data-cyextv')) ?? null };
+    }
+    return null;
+  },
   menuSlot(doc) {
-    const bar = shownOf(doc, TOP_BAR);
+    const bars = [...doc.querySelectorAll(TOP_BAR)].filter((b) => shown(b));
+    // Nothing known on the right: the bar with Kick's logo. A channel's tabs are a `nav` too, the only one left in theatre mode.
+    const bar = bars.find((b) => firstOf(b, TOP_RIGHT)) ?? bars.find((b) => b.querySelector('a[href="/"]'));
     if (!bar) return null;
     const right = allOf(bar, TOP_RIGHT);
-    if (right.length) return barSlot(bar, null, right[0]!, right);
-    // Nothing known: the start of the bar's last group (its right-hand side).
-    const last = [...bar.children].filter((c) => !c.hasAttribute('data-cyextv')).pop();
-    return last ? { parent: last, before: last.firstChild } : null;
+    const groups = [...bar.children].filter((c) => !c.hasAttribute('data-cyextv'));
+    if (right.length && bar.tagName !== 'HEADER') return barSlot(bar, null, right[0]!, right);
+    const last = groups.find((g) => right.some((r) => g !== r && g.contains(r))) ?? groups.pop();
+    if (!last) return null;
+    return last.matches('button, a') ? { parent: bar, before: last } : { parent: last, before: last.firstChild };
   },
 };

@@ -3,10 +3,17 @@
 <meta charset="utf-8">
 <title>Allow access</title>
 <style>
-  body { margin: 0; }
-  button { width: 100%; height: 28px; border: 1px solid #8888; background: #8882; color: inherit; font: 600 12px system-ui; cursor: pointer; }
-  button:hover { background: #8884; }
-  button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+  /* The menu's own button, on a clear page: the menu says which theme and corners to use. */
+  :root { --text: #e8e8ea; --border: #43454d; --hover: #2d2e34; --radius: 6px; }
+  :root[data-theme='light'] { --text: #1b1c20; --border: #c4c6cc; --hover: #f6f6f7; }
+  :root[data-corners='sharp'] { --radius: 3px; }
+  html, body { margin: 0; background: transparent; }
+  button { display: block; width: 100%; height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text);
+    font: 600 13px/1.45 'IBM Plex Sans', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; white-space: nowrap; cursor: pointer; -webkit-font-smoothing: antialiased; }
+  button:hover { background: var(--hover); }
+  button:active { opacity: .6; }
+  button:disabled { opacity: .4; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--text); outline-offset: -4px; }
 </style>
 <button disabled>Allow access</button>
 <script src="permission.js"></script>

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/content/app';
 import {
-  CyexCosmetics,
+  CyexCosmetics, SHOWN_MAX,
   type CyexPaint,
   MAX_SHADOWS,
   MAX_STOPS,
@@ -14,11 +14,10 @@ import {
   parsePaint,
   safeColor,
 } from '../src/cosmetics/cyextv';
-import { badgeTooltip } from '../src/cosmetics/badges';
 import { CosmeticsLive, MAX_USER_TOPICS } from '../src/live/cosmetics';
 import type { SocketLike } from '../src/live/socket';
 import { CYEXTV_EVENTS } from '../src/live/sources';
-import { DEFAULTS } from '../src/settings';
+import { DEFAULTS, merge } from '../src/settings';
 import { twitch } from '../src/sites/twitch';
 
 const CDN = 'https://cdn.cyex.tv/cosmetics/badges/abc123';
@@ -157,7 +156,6 @@ describe('reading the catalog', () => {
     expect(b).toMatchObject({ provider: 'cyextv', id: 'B1', title: 'Early supporter' });
     expect(b.urls).toEqual([`${CDN}/1x.webp`, `${CDN}/2x.webp`, `${CDN}/4x.webp`]);
     expect(b.stills).toEqual([`${CDN}/1x_static.webp`, `${CDN}/2x_static.webp`, `${CDN}/4x_static.webp`]);
-    expect(badgeTooltip(b)).toBe('Early supporter\ncyex.tv');
   });
 
   it('skips a badge without ready files or from a foreign host', () => {
@@ -346,16 +344,37 @@ describe('the app', () => {
     expect(names[0]!.dataset.cyextvPaint).toBe('cyextv:P1');
     expect(names[0]!.style.backgroundImage).toBe('linear-gradient(90deg, #ff8800 0%, #aa00ffcc 100%)');
     expect(names[0]!.style.color).toBe('transparent');
-    expect(names[0]!.title).toBe('Sunset\ncyex.tv paint');
+    expect(names[0]!.dataset.cyextvPaintName).toBe('Sunset (cyex.tv)');
     expect(names[1]!.dataset.cyextvPaint).toBeUndefined();
     const imgs = [...document.querySelectorAll<HTMLImageElement>('.cyextv-badges img')];
     expect(imgs).toHaveLength(2);
-    expect(imgs[0]!.title).toBe('Early supporter\ncyex.tv');
+    expect(imgs[0]!.alt).toBe('Early supporter');
+    expect(imgs[0]!.title).toBe('');
     expect(imgs[0]!.srcset).toBe(`${CDN}/1x.webp 1x, ${CDN}/2x.webp 2x, ${CDN}/4x.webp 4x`);
     app.stop();
     expect(document.querySelector('.cyextv-badges')).toBeNull();
     expect(names[0]!.style.backgroundImage).toBe('');
     expect(names[0]!.hasAttribute('title')).toBe(false);
+  });
+
+  it('asks for the catalog again soon when it couldn’t be read', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = row('1', 'lumen');
+    let down = true;
+    const answer = answers();
+    const fetch = async (url: string) => {
+      if (down && url.endsWith('/v1/cosmetics')) throw new Error('503');
+      return answer(url);
+    };
+    const app = new App({ site, fetch, settings: quiet, sockets: null });
+    app.start();
+    await settleAll();
+    const name = document.querySelector<HTMLElement>('.chat-author__display-name')!;
+    expect(name.dataset.cyextvPaint).toBeUndefined();
+    down = false;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(name.dataset.cyextvPaint).toBe('cyextv:P1');
+    app.stop();
   });
 
   it('leaves a name’s own title alone (Kick’s is the login the adapter reads)', async () => {
@@ -432,4 +451,27 @@ describe('the app', () => {
     expect(document.querySelector('.cyextv-badges')).toBeNull();
     app.stop();
   });
+});
+
+it('keeps what chatters show bounded: nobody on screen loses it, and who is forgotten is asked about again', async () => {
+  document.body.innerHTML = `<div data-test-selector="chat-scrollable-area__message-container"><div data-a-target="chat-line-message" data-cyextv-uid="1"><span class="chat-line__username"><span class="chat-author__display-name">Nora</span></span><span data-a-target="chat-line-message-body"></span></div></div>`;
+  const quiet = merge({ emotes: { '7tv': false, bttv: false, ffz: false, cyextv: false }, cosmetics: { '7tv': false, bttv: false, ffz: false, cyexdeck: false } } as never);
+  const fetch = async (url: string) => {
+    if (url.endsWith('/v1/cosmetics')) return { badges: [], paints: [RAW_PAINT] };
+    const ids = new URL(url).searchParams.get('ids');
+    return ids ? { users: ids.split(',').map((id) => ({ platform_user_id: id, paint_id: 'P1' })) } : null;
+  };
+  const app = new App({ site: { ...twitch, channel: async () => ({ platform: 'twitch' as const, id: '5', login: 'x' }) }, fetch, settings: quiet, sockets: null });
+  app.start();
+  const name = () => document.querySelector<HTMLElement>('.chat-author__display-name')!;
+  await vi.waitFor(() => expect(name().dataset.cyextvPaint).toBe('cyextv:P1'));
+  const inside = app as unknown as { cyexLooks: CyexCosmetics; looksSeen: Map<string, number>; wantLooks(id: string): void; flushLooks(): Promise<void>; relook(ids: string[]): void };
+  for (let i = 2; i <= SHOWN_MAX + 1; i++) inside.wantLooks(String(i));
+  await inside.flushLooks();
+  const has = (id: number) => !!inside.cyexLooks.paintOf(String(id));
+  expect([has(1), has(2), has(SHOWN_MAX + 1)]).toEqual([true, false, true]);
+  inside.relook(['1']);
+  expect(name().dataset.cyextvPaint).toBe('cyextv:P1');
+  expect(inside.looksSeen.has('2')).toBe(false);
+  app.stop();
 });

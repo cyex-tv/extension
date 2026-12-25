@@ -13,13 +13,18 @@
 // - Twitch notice rows: `data-cyextv-notice` (sub, raid, announcement or streak);
 // - <html>: `data-cyextv-channel` (Twitch's channel ID), `data-cyextv-others` (other emote
 //   extensions found: 7tv, bttv, ffz), `data-cyextv-role` (Twitch: broadcaster, mod or none in this chat);
+// - Twitch's offline picture: `data-cyextv-offline` (its channel, `login:id`), for offline screens;
 // - chat replay lines (past broadcasts, clips): `data-cyextv-uid`, and on <html> the video owner's
 //   `data-cyextv-channel` and `data-cyextv-channel-login`;
-// - Kick: <html> `data-cyextv-self` (the signed-in name, from Kick's own user endpoint);
+// - Kick: <html> `data-cyextv-self` (the signed-in name, from Kick's own user endpoint), on rows
+//   `data-cyextv-sent` (when, and the message's ID), `data-cyextv-replay` (a past broadcast's or
+//   clip's chat) and `data-cyextv-removed` (deleted), and while the content script asks, every
+//   message Kick holds, drawn or not (./kick-feed.ts);
 // - only while the content script asks (`data-cyextv-want-stats` on <html>, the stats overlay):
 //   `data-cyextv-player-stats`, numbers read from Twitch's player once a second.
 import {
   badgeInfo,
+  hydrated,
   publicCard,
   kickSelf,
   tagKickLine,
@@ -32,6 +37,7 @@ import {
   twitchMessage,
   twitchLine,
   twitchNotice,
+  twitchOffline,
   twitchPlayerStats,
   twitchReplayChannel,
   twitchReplaySender,
@@ -41,10 +47,14 @@ import {
   twitchViewerRole,
   twitchViewerId,
 } from './react';
+import { listenKickFeed } from './kick-feed';
 import { listenProfiles } from './card-profile';
 import { listen } from './modlogs';
 import { listenInsert, listenKickInsert } from './insert';
 import { listen as listenEmotes } from './site-emotes';
+import { HYDRATED_EVENT } from '../sites/hydrated';
+import { clipLines } from '../sites/clip-lines';
+import { OFFLINE_TAG, TWITCH_OFFLINE_PICTURE } from '../sites/twitch-offline';
 import { noticeFromMarkup, TWITCH_NOTICE } from '../sites/twitch-notices';
 
 const TWITCH_MESSAGE = '[data-a-target="chat-line-message"]';
@@ -118,6 +128,7 @@ function tagIn(root: Element | Document, replay = !!document.querySelector(TWITC
   each(kick ? KICK_MESSAGE : TWITCH_MESSAGE, tag);
   if (kick) return;
   each(TWITCH_NOTICE, tagNotice);
+  clipLines(root).forEach(tagReplay);
   if (!replay) return;
   each(TWITCH_REPLAY, tagReplay);
 }
@@ -128,6 +139,25 @@ function tagReplay(el: Element) {
   if (id) el.setAttribute('data-cyextv-uid', id);
 }
 
+/** Looks left for an offline picture whose channel the props don't name yet. */
+const OFFLINE_TRIES = 20;
+let offlineTries = OFFLINE_TRIES;
+function tagOffline(chat: Element | null) {
+  const picture = document.querySelector(TWITCH_OFFLINE_PICTURE.join(', '));
+  if (!picture) {
+    offlineTries = OFFLINE_TRIES;
+    return;
+  }
+  const channel = chat ? twitchOffline(picture, chat) : null;
+  if (channel) {
+    offlineTries = OFFLINE_TRIES;
+    if (picture.getAttribute(OFFLINE_TAG) !== channel) picture.setAttribute(OFFLINE_TAG, channel);
+    return;
+  }
+  picture.removeAttribute(OFFLINE_TAG);
+  if (offlineTries-- > 0) setTimeout(soonMeta, 500);
+}
+
 /** The channel, your role and a replay's owner, read from the page's props above the lists. */
 function meta() {
   for (const el of [...retry]) {
@@ -136,6 +166,7 @@ function meta() {
   }
   if (!kick) {
     const container = document.querySelector('[data-test-selector="chat-scrollable-area__message-container"]');
+    tagOffline(container);
     const channel = container ? twitchChannelId(container) : null;
     if (channel && html.dataset.cyextvChannel !== channel) html.dataset.cyextvChannel = channel;
     const role = container ? twitchViewerRole(container) : null;
@@ -145,10 +176,12 @@ function meta() {
       else if (!viewer) delete html.dataset.cyextvViewer;
     }
     if (role && html.dataset.cyextvRole !== role) html.dataset.cyextvRole = role;
-    const replay = document.querySelector(TWITCH_REPLAY_LIST);
+    const clip = container ? [] : clipLines(document);
+    const replay = document.querySelector(TWITCH_REPLAY_LIST) ?? clip[0];
     if (replay) {
       // Lines drawn before React filled in their props: the list is short, so look again here.
       replay.querySelectorAll(`${TWITCH_REPLAY}:not([data-cyextv-uid])`).forEach(tagReplay);
+      clip.forEach(tagReplay);
       // A live chat on the same page names the channel already.
       const owner = container ? null : twitchReplayChannel(replay);
       if (owner && html.dataset.cyextvChannel !== owner.id) html.dataset.cyextvChannel = owner.id;
@@ -247,6 +280,7 @@ if (kick) {
     flush();
   });
   void kickSelf(html);
+  listenKickFeed(document);
 } else watchTwitch();
 tagIn(document);
 meta();
@@ -269,7 +303,7 @@ if (!kick) {
   });
   document.addEventListener('cyextv-badge-info', e => {
     const img = e.target;
-    if (img instanceof HTMLImageElement && img.matches('.viewer-card button img[src*="/badges/v1/"]')) badgeInfo(img);
+    if (img instanceof HTMLImageElement && img.matches(':is(.viewer-card button, [data-a-target="chat-badge"]) img[src*="/badges/v1/"]')) badgeInfo(img);
   });
   document.addEventListener('cyextv-badge-catalogue', e => {
     const list = e.target;
@@ -286,4 +320,9 @@ if (!kick) {
     }
   }, true);
   listenInsert(document);
-} else listenKickInsert(document);
+} else {
+  listenKickInsert(document);
+  document.addEventListener(HYDRATED_EVENT, (e) => {
+    if (e.target instanceof Element && hydrated(e.target)) e.preventDefault();
+  });
+}

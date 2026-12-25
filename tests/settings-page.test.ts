@@ -30,7 +30,7 @@ describe('categories', () => {
       for (const p of c.pages) expect(p.sections.length, `${c.id}/${p.id}`).toBeGreaterThan(0);
     }
     expect(CATEGORIES.filter((c) => c.group === 'Chat').map((c) => c.id)).toEqual(['chat', 'emotes', 'highlights', 'filters', 'users', 'moderation', 'notifications', 'writing']);
-    expect(findCategory('twitch')!.pages.map((p) => p.title)).toEqual(['Navigation', 'Sidebar', 'Channel and chat', 'Player']);
+    expect(findCategory('twitch')!.pages.map((p) => p.title)).toEqual(['Navigation', 'Side bar', 'Channel and chat', 'Player']);
   });
 
   it('every item key points at a real setting', () => {
@@ -43,14 +43,16 @@ describe('categories', () => {
     const since = ['shareEmoteCounts', 'mod.', 'history.', 'links.', 'notify.', 'translate.', 'chat.usercardLogs', 'chat.usercardNames', 'page.', 'streamer.', 'names.', 'lines.', 'similar.', 'highlight.', 'composer.', 'emoteFx.', 'card.', 'badgeSets.', 'modPlus.', 'box.', 'alerts.',
       'sevenMirror', 'sevenPresence', 'corners', 'twitchColor', 'twitchAccent', 'twitchCorners',
       // Deck parity, chat part.
-      'chat.pause', 'chat.scrollback', 'chat.hiddenIn', 'chat.emoteChanges', 'chat.plainNames', 'chat.emoteMenuOnly'];
+      'chat.pause', 'chat.scrollback', 'chat.hiddenIn', 'chat.emoteChanges', 'chat.plainNames', 'chat.emoteMenuOnly', 'chat.tabPreview', 'chat.badgeCards'];
     const isNew = (k: string) => since.some((p) => k.startsWith(p));
     const keys = all.filter((k) => !k.startsWith('chat.hide.') && !k.startsWith('chat.hideKick.') && !isNew(k));
     expect([...keys].sort()).toEqual([...KEYS_BEFORE].sort());
     // Settings added since (Moderation, history, link previews, notifications, translation) are each drawn once too.
     const added = all.filter(isNew);
     expect(new Set(added).size).toBe(added.length);
-    for (const kind of DRAWN_BEFORE) expect(items.filter((i) => i.kind === kind), kind).toHaveLength(1);
+    // The other list of this kind says how to drag the chat's width.
+    const drawn = items.filter((i) => !(i.kind === 'shortcuts' && i.keys[0]![0] === 'Drag'));
+    for (const kind of DRAWN_BEFORE) expect(drawn.filter((i) => i.kind === kind), kind).toHaveLength(1);
   });
 
   it('old page ids still find their category', () => {
@@ -85,7 +87,7 @@ describe('search', () => {
 
   it('groups hits by category, in menu order', () => {
     const groups = groupHits(search(CATEGORIES, 'sidebar'));
-    expect(groups.map((g) => g.category.id)).toEqual(['twitch', 'kick']);
+    expect(groups.map((g) => g.category.id)).toEqual(['notifications', 'twitch', 'kick', 'streamer']);
     expect(groups.every((g) => g.hits.every((h) => h.category === g.category))).toBe(true);
   });
 });
@@ -179,9 +181,9 @@ describe('the options page', () => {
     const open = document.querySelector('.nav-item[aria-current="page"]')!;
     expect(open.textContent).toBe('Twitch');
     expect(open.getAttribute('aria-expanded')).toBe('true');
-    expect([...document.querySelectorAll('.nav-sub')].map((b) => b.textContent)).toEqual(['Navigation', 'Sidebar', 'Channel and chat', 'Player']);
+    expect([...document.querySelectorAll('.nav-sub')].map((b) => b.textContent)).toEqual(['Navigation', 'Side bar', 'Channel and chat', 'Player']);
     expect(document.querySelector('#page h1')!.textContent).toBe('Twitch');
-    expect([...document.querySelectorAll('#page .sub-page .sub-head h2')].map((h) => h.textContent)).toEqual(['Navigation', 'Sidebar', 'Channel and chat', 'Player']);
+    expect([...document.querySelectorAll('#page .sub-page .sub-head h2')].map((h) => h.textContent)).toEqual(['Navigation', 'Side bar', 'Channel and chat', 'Player']);
     // No dialog chrome on the page.
     expect(document.querySelector('.menu .close')).toBeNull();
   });
@@ -233,7 +235,9 @@ describe('the options page', () => {
     expect(page.querySelector('h1')!.textContent).toBe('Home');
     expect(page.textContent).toContain('Version 0.1.0');
     expect([...page.querySelectorAll<HTMLAnchorElement>('a.btn')].map((a) => a.href)).toEqual(expect.arrayContaining(['https://cyex.tv/', 'https://cyex.tv/emotes']));
-    expect(page.querySelector<HTMLAnchorElement>('a[href="onboarding.html"]')!.textContent).toBe('Run setup');
+    expect(page.querySelector<HTMLAnchorElement>('a[href="onboarding.html"]')!.textContent).toBe('Run setup again');
+    // Every group of links says what it is.
+    for (const s of page.querySelectorAll('.home > .section')) expect(s.querySelectorAll('.panel').length, s.querySelector('h2')!.textContent!).toBeLessThanOrEqual(1);
     expect(page.querySelectorAll('.switch').length).toBe(4);
     [...page.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Open backup')!.click();
     expect(location.hash).toBe('#extension/backup');

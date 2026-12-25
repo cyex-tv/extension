@@ -22,11 +22,12 @@ export function menuPermissions() {
       const spec = permissionSpec(m.key, merge(m.settings));
       pending.delete(tab);
       if (!spec.permissions?.length && !spec.origins?.length && !spec.data_collection?.length) return true;
+      // Firefox prompts only for a click in a page of ours, and gives a frame of ours inside a
+      // site no permissions API at all.
+      if (ext().runtime.getURL('').startsWith('moz-extension:')) return (await api.contains(spec)) || 'page';
       // No await before request. A rejection can mean no user activation,
       // whereas a resolved false is a refusal and must never prompt again.
-      if (!ext().runtime.getURL('').startsWith('moz-extension:')) {
-        try { return await api.request(spec); } catch { /* use the inline button */ }
-      }
+      try { return await api.request(spec); } catch { /* use the inline button */ }
       if (await api.contains(spec)) return true;
       const token = crypto.randomUUID();
       const expires = Date.now() + 60_000;
@@ -41,6 +42,16 @@ export function menuPermissions() {
       return item.expires > Date.now() ? item.spec : null;
     },
   };
+}
+
+/**
+ * A 7TV presence post the user hasn't switched on or allowed: the switch syncs between devices, and Firefox can
+ * take the data consent back, so it is checked again as it is sent. Never throws.
+ */
+export async function presenceRefused(request: { url?: unknown; method?: unknown }, area: ExtStorageArea, check: typeof hasFor = hasFor): Promise<boolean> {
+  if (request.method !== 'POST' || typeof request.url !== 'string' || !/^https:\/\/7tv\.io\/v3\/users\/[A-Za-z0-9]+\/presences$/.test(request.url)) return false;
+  const s = await load(area).catch(() => null);
+  return !s?.sevenPresence || !(await check('sevenPresence', s).catch(() => false));
 }
 
 /** `release-unused`: reads the saved settings itself (nothing the asker says), then gives back the rest. Never throws. */

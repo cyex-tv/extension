@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 // Emote card, picker button, inline reply, recall and the countdown on Kick, on markup shaped as
 // kick.com drew it (names made up). The composer's own markup wasn't captured: it is a guess.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
 import { EMOTE_CLASS } from '../src/chat/render';
 import { inlineReply } from '../src/features/actions/reply';
 import { emoteMenu } from '../src/features/composer';
 import { chatBox, readNotice } from '../src/features/composer/box';
 import { emoteClick } from '../src/features/composer/emote-click';
+import { boxText } from '../src/features/moderation/send';
 import { INSERT_EVENT } from '../src/features/composer/insert-event';
 import type { Feature, FeatureContext, MessageInfo } from '../src/features/types';
 import { DEFAULT_ORDER } from '../src/providers';
@@ -67,13 +68,71 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('drafts when Kick changes channel', () => {
+  const store = () => {
+    const map = new Map<string, string>();
+    return { map, getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), removeItem: (k: string) => void map.delete(k) } as unknown as Storage & { map: Map<string, string> };
+  };
+  const BOX = '<div data-testid="chat-input" contenteditable="true"></div>';
+  const write = (text: string) => {
+    input().textContent = text;
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  it('keeps each channel’s text to itself while the channel lookup is still on its way', () => {
+    vi.useFakeTimers();
+    const navigation = new EventTarget();
+    vi.stubGlobal('navigation', navigation);
+    const go = (path: string) => {
+      history.replaceState(null, '', path);
+      navigation.dispatchEvent(new Event('currententrychange'));
+    };
+    const pass = (ms: number) => {
+      for (let i = 0; i < ms; i += 100) {
+        clock += 100;
+        vi.advanceTimersByTime(100);
+      }
+    };
+    history.replaceState(null, '', '/chan-a');
+    page('', `<div id="slot">${BOX}</div>`);
+    const s = store();
+    // The lookup never answers with the new channel.
+    start(chatBox({ storage: s }), { ...context(), channel: () => ({ platform: 'kick', id: '1', login: 'chan-a' }) });
+    pass(1000);
+    const old = input();
+    write('for a');
+    go('/chan-b');
+    pass(300);
+    expect(old.textContent).toBe('for a');
+    // Kick draws the new channel's box.
+    q('#slot').innerHTML = BOX;
+    pass(1200);
+    expect(input().textContent).toBe('');
+    write('for b');
+    pass(2000);
+    expect(input().textContent).toBe('for b');
+    expect([s.map.get('cyextv-draft:chan-a'), s.map.get('cyextv-draft:chan-b')]).toEqual(['for a', 'for b']);
+    // Back again, in a new box: its own draft.
+    go('/chan-a');
+    q('#slot').innerHTML = BOX;
+    pass(1200);
+    expect(input().textContent).toBe('for a');
+    history.replaceState(null, '', '/');
+  });
+
+  it('reads Kick’s own emotes in the box as their names', () => {
+    document.body.innerHTML = '<div id="b"><span>hi </span><div><img data-emote-id="1" data-emote-name="KEKW"></div><span>  there</span></div>';
+    expect(boxText(document.getElementById('b')!)).toBe('hi KEKW there');
+  });
+});
+
 describe('the card of Kick’s own emotes', () => {
   const site: Site = { ...kick, nativeEmote };
   const click = () => q('#chatroom-messages img').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   const card = () => document.querySelector<HTMLElement>('.cyextv-emote-card');
   const button = (label: string) => [...card()!.querySelectorAll('button')].find((b) => b.textContent === label)!;
 
-  it('shows name, picture, source and set, and keeps Kick’s tooltip away while open', () => {
+  it('shows name, picture and source, and keeps Kick’s tooltip away while open', () => {
     page(message(0, 'viewer1'));
     visibleSets.set(document, [{ owner: null, title: 'Some Channel subscribers', emotes: [{ id: '5747996', name: 'goldKEKW' }] }]);
     start(emoteClick(), context(site));
@@ -84,8 +143,8 @@ describe('the card of Kick’s own emotes', () => {
     expect(card()!.querySelector('.cyextv-tip-name')!.textContent).toBe('goldKEKW');
     expect(card()!.querySelector('.cyextv-tip-by')!.textContent).toBe('Kick');
     expect(card()!.querySelector('img')!.src).toBe(KEKW);
-    expect(card()!.querySelector('dl')!.textContent).toBe('SetSome Channel subscribers');
-    expect(card()!.textContent).toContain('Copy name');
+    expect(card()!.querySelector('dl')).toBeNull();
+    expect(card()!.querySelector('[aria-label="Copy name"]')).not.toBeNull();
     expect(card()!.textContent).not.toContain('Hide');
     expect(onRow).not.toHaveBeenCalled();
     expect('cyextvEmoteCard' in document.documentElement.dataset).toBe(true);
@@ -211,10 +270,10 @@ describe('the card of Kick’s own emotes', () => {
   it('keeps Twitch’s look, takes Kick’s colours on Kick, and keeps sharp corners there', () => {
     start(emoteClick(), context(site));
     const css = q('#cyextv-emoteClick').textContent!;
-    expect(css).toContain('--cx-card:#2b2b2d');
-    expect(css).toContain('[data-site="kick"]{--cx-card:rgb(24,27,31)');
-    expect(css).toContain('background:var(--cx-card)');
-    expect(css).toContain('html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card[data-site="kick"]{border-radius:3px}');
+    // Both sites' colours and corners come from the shared properties (tests/site-look.test.ts).
+    expect(css).toContain('background: var(--cx-surface)');
+    expect(css).toContain('border-radius: var(--cx-r-s)');
+    expect(css).not.toContain('[data-site="kick"]{--cx-');
     expect(css).toContain('[data-radix-popper-content-wrapper]:has([role="tooltip"]){display:none!important}');
   });
 });
@@ -286,6 +345,15 @@ describe('inline reply on Kick', () => {
     f.stop!();
     running.pop();
     expect(ours()).toBeNull();
+  });
+
+  it('sits in the middle of a one-line message and a fixed step from the bottom of a longer one', () => {
+    page('');
+    start(inlineReply());
+    const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
+    expect(css).toContain('bottom:min(calc(50% - 10px),7px);width:20px;height:20px');
+    // The larger one on touch screens as well.
+    expect(css).toContain('bottom:min(calc(50% - 12px),5px);width:24px;height:24px');
   });
 
   it('uses Kick’s own reply button, never ours with the same label', () => {
@@ -364,7 +432,7 @@ describe('slow mode and timeouts on Kick', () => {
     expect(chip()).toBeNull();
     list().insertAdjacentHTML('beforeend', notice('You are timed out for 2 minutes.'));
     await Promise.resolve();
-    expect(chip()).toBe('Timed out: 120s');
+    expect(chip()).toBe('Timed out: 2m');
   });
 
   it('reads a notice whose words Kick draws after its row', async () => {
@@ -374,7 +442,7 @@ describe('slow mode and timeouts on Kick', () => {
     await Promise.resolve();
     list().lastElementChild!.querySelector('span')!.insertAdjacentHTML('beforeend', '<span>You are timed out for 1 minute.</span>');
     await Promise.resolve();
-    expect(chip()).toBe('Timed out: 60s');
+    expect(chip()).toBe('Timed out: 1m');
   });
 
   it('ignores an old notice Kick draws again when you scroll back up', async () => {
@@ -385,7 +453,7 @@ describe('slow mode and timeouts on Kick', () => {
     expect(chip()).toBeNull();
     list().insertAdjacentHTML('beforeend', notice('You are timed out for 2 minutes.', 42));
     await Promise.resolve();
-    expect(chip()).toBe('Timed out: 120s');
+    expect(chip()).toBe('Timed out: 2m');
   });
 
   it('still reads new notices once Kick’s list is full and every new row takes the last index', async () => {
@@ -394,7 +462,105 @@ describe('slow mode and timeouts on Kick', () => {
     for (const r of list().querySelectorAll('[data-index]')) r.setAttribute('data-index', String(Number(r.getAttribute('data-index')) - 1));
     list().insertAdjacentHTML('beforeend', notice('You are timed out for 1 minute.', 299));
     await Promise.resolve();
-    expect(chip()).toBe('Timed out: 60s');
+    expect(chip()).toBe('Timed out: 1m');
+  });
+
+  it('does not count again from a notice whose row Kick makes anew, but does from the next one', async () => {
+    page(message(7, 'viewer1') + message(8, 'viewer2'));
+    start(chatBox({ storage: null }));
+    const words = 'You are timed out for 2 minutes.';
+    list().insertAdjacentHTML('beforeend', notice(words, 9));
+    await Promise.resolve();
+    expect(chip()).toBe('Timed out: 2m');
+    // Scrolled up a little, it stays the last row drawn while messages come in below.
+    const parent = list().querySelector('[data-index]')!.parentElement!;
+    const anew = (...more: string[]) => {
+      clock += 60_000;
+      const rows = [...parent.children].map((r) => r.outerHTML);
+      parent.innerHTML = [...rows, ...more].join('');
+      return Promise.resolve();
+    };
+    // The chip is only drawn again on a tick or a notice; one that says nothing new leaves it.
+    await anew();
+    expect(chip()).toBe('Timed out: 2m');
+    list().insertAdjacentHTML('beforeend', notice('Please wait 8 seconds before sending another message.', 10));
+    await Promise.resolve();
+    expect(chip()).toBe('Timed out: 1m');
+    // The same words again, under the one made anew, are a new notice.
+    list().lastElementChild!.remove();
+    await anew(notice(words, 10));
+    expect(chip()).toBe('Timed out: 2m');
+  });
+
+  describe('after a jump up the list', () => {
+    /** A row as the page script tags it: its message's time and ID. */
+    const tagged = (index: number, sent: number, name = 'viewer1') => message(index, name).replace('data-index', `data-cyextv-sent="${1_790_000_000_000 + sent * 1000} m${index}" data-index`);
+    const jump = async (...rows: string[]) => {
+      // Two steps, as the rows before are out of the page by then.
+      list().innerHTML = '';
+      await Promise.resolve();
+      list().innerHTML = rows.join('');
+      await Promise.resolve();
+    };
+    const WORDS = 'You are timed out for 2 minutes.';
+    const info = (sent: number, login = 'viewer1'): MessageInfo => ({ sender: null, login, text: 'hi', at: clock, sent: 1_790_000_000_000 + sent * 1000 });
+
+    it('does not read an old notice as the last row drawn', async () => {
+      page(tagged(200, 900));
+      const f = start(chatBox({ storage: null }));
+      f.message!(list().lastElementChild!, info(900));
+      await jump(tagged(11, 100), notice(WORDS, 12));
+      expect(chip()).toBeNull();
+      // Newer ones Kick doesn't draw count too.
+      await jump(tagged(200, 900), notice(WORDS, 201));
+      expect(chip()).toBe('Timed out: 2m');
+    });
+
+    it('reads a timeout in a quiet channel opened after a busy one', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+        history.replaceState(null, '', '/');
+      });
+      history.replaceState(null, '', '/busy');
+      page(tagged(200, 900));
+      const f = start(chatBox({ storage: null }));
+      f.message!(list().lastElementChild!, info(900));
+      history.replaceState(null, '', '/quiet');
+      vi.advanceTimersByTime(1000);
+      await jump(tagged(8, 100));
+      list().insertAdjacentHTML('beforeend', notice(WORDS, 9));
+      await Promise.resolve();
+      expect(chip()).toBe('Timed out: 2m');
+    });
+
+    it('does not read a notice twice when nothing was said since', async () => {
+      page(tagged(8, 100));
+      start(chatBox({ storage: null }));
+      list().insertAdjacentHTML('beforeend', notice(WORDS, 9));
+      await Promise.resolve();
+      clock += 60_000;
+      await jump(tagged(1, 50));
+      await jump(tagged(8, 100), notice(WORDS, 9));
+      // One with nothing new to say draws the time left.
+      list().insertAdjacentHTML('beforeend', notice('Please wait 8 seconds before sending another message.', 10));
+      await Promise.resolve();
+      expect(chip()).toBe('Timed out: 1m');
+      // The same words on a row below are a new one.
+      list().insertAdjacentHTML('beforeend', notice(WORDS, 11));
+      await Promise.resolve();
+      expect(chip()).toBe('Timed out: 2m');
+    });
+
+    it('reads a timeout although it took your own last messages away', async () => {
+      page(tagged(8, 100));
+      const f = start(chatBox({ storage: null }), context({ ...kick, self: () => 'viewer2' }));
+      f.heard!({ ...info(100), id: 'm8', badges: [], replyTo: null, name: 'viewer1', color: '', sent: 1_790_000_100_000 });
+      f.heard!({ ...info(160, 'viewer2'), id: 'm9', badges: [], replyTo: null, name: 'viewer2', color: '', sent: 1_790_000_160_000 });
+      list().insertAdjacentHTML('beforeend', notice(WORDS, 9));
+      await Promise.resolve();
+      expect(chip()).toBe('Timed out: 2m');
+    });
   });
 
   it('follows a chat list that mounts after it started', async () => {

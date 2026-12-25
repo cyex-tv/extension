@@ -34,11 +34,12 @@ export function liveCardLogin(card: Element): string | null {
 export const PREVIEW_ID = 'cyextv-side-preview';
 const PREVIEW_CSS = `
 :host { position: fixed; z-index: 2147483000; pointer-events: none; }
-.card { width: ${PREVIEW_W + 2}px; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; overflow: hidden;
-  box-shadow: 0 8px 24px rgba(0,0,0,.35); font: 12px/1.4 var(--font); color: var(--text); animation: in .12s ease; }
+.card { width: ${PREVIEW_W + 2}px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--cx-r-s); overflow: hidden;
+  box-shadow: var(--cx-lift); font: 12px/1.4 var(--font); color: var(--text); animation: in .12s ease; }
 @keyframes in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
 img { display: block; width: ${PREVIEW_W}px; height: ${PREVIEW_H}px; object-fit: cover; background: var(--elevated); }
+.none { display: grid; place-items: center; height: ${PREVIEW_H}px; background: var(--elevated); color: var(--dim); }
 .name { display: flex; align-items: center; gap: 6px; padding: 5px 8px; font-weight: 600; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--live); flex: none; }
 `;
@@ -79,7 +80,8 @@ export function sidePreview(): Feature {
     img.decoding = 'async';
     img.referrerPolicy = 'no-referrer';
     img.src = src;
-    img.addEventListener('error', () => img.remove());
+    // No picture: its place stays, so the note doesn't shrink away from the card it belongs to.
+    img.addEventListener('error', () => img.replaceWith(el(c.doc, 'div', 'none', 'No preview')));
     const name = el(c.doc, 'div', 'name');
     name.append(el(c.doc, 'span', 'dot'), el(c.doc, 'span', '', `${login}, live`));
     box.append(img, name);

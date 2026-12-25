@@ -3,14 +3,27 @@
 // tags each message with its sender and <html> with the channel ID. Twitch selectors the
 // extension uses live in this adapter and its related appearance and notice helpers.
 import type { HideSelectors, TwitchHide } from '../hide';
+import { clipLines, isClipLine } from './clip-lines';
 import { noticeFromMarkup, TWITCH_NOTICE as NOTICE } from './twitch-notices';
-import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type PagePart, type Site, scrollerOf, taggedBadges, taggedFlags, taggedNotice } from './index';
+import { TWITCH_OFFLINE_PICTURE } from './twitch-offline';
+import { allOf, barSlot, childOf, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type PagePart, type Site, scrollerOf, shownOf, taggedBadges, taggedFlags, taggedNotice } from './index';
 
 // What "Hide on Twitch" hides. Several selectors per part, most stable first (data attributes,
 // then aria labels, then class names; `[class*=]` for Twitch's hashed CSS-module names). Hiding is
 // CSS only, so a selector that stops matching just stops hiding; it can't break the page. Each
 // needs a check on the live site now and then (docs/test-checklist.md).
 const SIDE = ':is(#side-nav, [data-a-target="side-nav-bar"], [data-a-target="side-nav-bar-collapsed"])';
+/**
+ * Every channel picture in the side bar. Only a plain card names its picture: with guests, a co-stream, a Hype
+ * Train or a promotion Twitch wraps it in nameless boxes, so those go by where they sit, the part of the card
+ * with a picture and no text (which takes its gap along); the last one catches a picture nested deeper.
+ */
+const SIDE_AVATARS = [
+  `${SIDE} .side-nav-card__avatar`,
+  `${SIDE} [class*="side-nav-card__avatar"]`,
+  `${SIDE} :is(.side-nav-card__link, .side-nav-card__collapsed, a.side-nav-card) > div:has(.tw-avatar):not(:has(p))`,
+  `${SIDE} :is(.side-nav-card__link, .side-nav-card__collapsed, .side-nav-card) .tw-avatar`,
+];
 export const TWITCH_HIDE_SELECTORS: Record<TwitchHide, HideSelectors> = {
   sidebar: ['#side-nav', '[data-a-target="side-nav-bar"]', '[data-a-target="side-nav-bar-collapsed"]', '.side-nav'],
   sidebarFollowed: ['.side-nav-section[aria-label*="followed" i]', `${SIDE} [aria-label="Followed Channels"]`, '.side-nav-section:has([data-test-selector="followed-channel"]):not(:has([data-test-selector="recommended-channel"]))', '.side-nav-card:has([data-test-selector="followed-channel"])'],
@@ -65,7 +78,7 @@ export const TWITCH_HIDE_SELECTORS: Record<TwitchHide, HideSelectors> = {
   clipButton: ['[data-a-target="player-clip-button"]', '.player-controls button[aria-label^="Clip" i]'],
   // Page features (phase 5b). Twitch gives few of these a stable target, so most need a live check.
   sidebarViewers: [`${SIDE} [data-a-target="side-nav-live-status"]`, `${SIDE} .side-nav-card__live-status`],
-  sidebarAvatars: [`${SIDE} .side-nav-card__avatar`, `${SIDE} [class*="side-nav-card__avatar"]`],
+  sidebarAvatars: SIDE_AVATARS,
   subDiscount: ['[data-test-selector*="sub-discount" i]', '[data-test-selector*="gift-discount" i]', '[class*="subDiscount"]', '[class*="sub-discount"]'],
   campaigns: [
     '[data-test-selector*="community-challenge" i]',
@@ -110,8 +123,9 @@ export const TWITCH_PAGE: Record<PagePart, readonly string[]> = {
     '.community-highlight-stack__card:has([data-test-selector*="drop" i]) button[data-a-target*="claim" i]',
   ],
   whispers: [...(TWITCH_HIDE_SELECTORS.whispers ?? []), '[data-a-target="whisper-box-button"]', '[data-a-target="top-nav__whisper-button"]'],
-  avatars: [`${SIDE} .side-nav-card__avatar`, '.viewer-card-header__avatar', '[data-a-target="viewer-card"] .tw-image-avatar'],
+  avatars: [...SIDE_AVATARS, '.viewer-card-header__avatar', '[data-a-target="viewer-card"] .tw-image-avatar'],
   replayList: ['.video-chat__message-list-wrapper', '[data-test-selector="video-chat-message-list-wrapper"]'],
+  offlinePicture: TWITCH_OFFLINE_PICTURE,
 };
 
 // Chat replay of a past broadcast or a clip ("VOD chat"): its own line markup. The author sits in
@@ -120,12 +134,14 @@ export const TWITCH_PAGE: Record<PagePart, readonly string[]> = {
 const REPLAY = '.vod-message';
 const REPLAY_BODY = ['.video-chat__message .message', '[data-test-selector="comment-message-selector"]', '.video-chat__message > span:last-child'];
 const REPLAY_NAME = '.video-chat__message-author .chat-author__display-name, .video-chat__message-author [data-a-target="chat-message-username"], .chat-author__display-name';
-const isReplay = (message: Element) => message.matches(REPLAY);
+const isReplay = (message: Element) => message.matches(REPLAY) || isClipLine(message);
+/** A past broadcast (`/videos/id`) or a clip (`/name/clip/slug`). */
+const REPLAY_PAGE = /^\/(?:(?:videos|clip)|[^/]+\/clip)\/[^/]/;
 const LOGIN = /^[a-z0-9_]{2,25}$/;
 
 const MESSAGE = '[data-a-target="chat-line-message"]';
 const CHAT_LIST = '[data-test-selector="chat-scrollable-area__message-container"], .chat-scrollable-area__message-container[role="log"]';
-const SCROLLER = '[data-a-target="chat-scroller"] .simplebar-scroll-content, .simplebar-scroll-content, [data-a-target="chat-scroller"]';
+const SCROLLER = '[data-a-target="chat-scroller"] .simplebar-scroll-content, .simplebar-scroll-content, [data-a-target="chat-scroller"], .chat-scroller';
 
 // Site notice rows (subs, gifts, raids, announcements, watch streaks). Twitch draws them outside
 // the message markup; the page script names the kind from their props where it can, and the
@@ -146,6 +162,10 @@ const TOP_RIGHT = [
   '[data-a-target="signup-button"]',
 ];
 
+/** When each message box was first seen without buttons in it, and how long they are waited for. */
+const boxSeen = new WeakMap<Element, number>();
+const BOX_BUTTONS_MS = 6000;
+
 export const twitch: Site = {
   platform: 'twitch',
   messageSelector: MESSAGE,
@@ -157,9 +177,11 @@ export const twitch: Site = {
   messages(root) {
     const both = `${MESSAGE}, ${REPLAY}`;
     const out = root instanceof Element && root.matches(both) ? [root] : [];
-    return out.concat([...root.querySelectorAll(both)]);
+    out.push(...root.querySelectorAll(both));
+    return out.length ? out : clipLines(root);
   },
   body(message) {
+    if (isClipLine(message)) return message.firstElementChild!.lastElementChild;
     if (isReplay(message)) {
       const body = firstOf(message, REPLAY_BODY);
       return body ?? message.querySelector('.text-fragment, [data-a-target="chat-message-text"]')?.parentElement ?? null;
@@ -167,6 +189,9 @@ export const twitch: Site = {
     return message.querySelector('[data-a-target="chat-line-message-body"]');
   },
   replay: isReplay,
+  replayPage(doc) {
+    return REPLAY_PAGE.test(doc.location?.pathname ?? '');
+  },
   page: TWITCH_PAGE,
   sender(message) {
     // The page can write this attribute: only a numeric platform ID counts.
@@ -214,7 +239,20 @@ export const twitch: Site = {
     return doc.querySelector<HTMLElement>('[data-a-target="chat-input"]');
   },
   inputButtonSlot(doc) {
-    return doc.querySelector('[data-a-target="emote-picker-button"]')?.closest('div') ?? null;
+    const picker = doc.querySelector('[data-a-target="emote-picker-button"]');
+    if (picker) return picker.closest('div');
+    // Some chats have no emote button of Twitch's own (seen signed out, followers only): beside the Cheer button then.
+    const cheer = doc.querySelector('.chat-input__textarea [data-a-target="bits-button"]')?.closest('div')?.parentElement;
+    if (cheer) return cheer;
+    // No Cheer either (a channel without bits): below the box, before our settings button and Twitch's gear.
+    // Twitch draws the buttons in the box about two seconds after the box: only once they clearly aren't coming.
+    const box = doc.querySelector('.chat-input__textarea');
+    if (!box) return null;
+    const now = performance.now();
+    if (!boxSeen.has(box)) boxSeen.set(box, now);
+    if (now - boxSeen.get(box)! < BOX_BUTTONS_MS) return null;
+    const gear = this.chatMenuSlot(doc)?.before as Element | null | undefined;
+    return gear?.previousElementSibling?.id === 'cyextv-menu-button' ? gear.previousElementSibling : (gear ?? null);
   },
   deletedNotice(message) {
     return message.querySelector('[data-a-target="chat-deleted-message-placeholder"], .chat-line__message--deleted-notice');
@@ -341,6 +379,14 @@ export const twitch: Site = {
   lineButton(message, action) {
     const list = action === 'reply' ? REPLY_BUTTONS : PIN_BUTTONS;
     return list.flatMap((s) => [...message.querySelectorAll<HTMLElement>(s)]).find((b) => !b.closest('[data-cyextv]')) ?? null;
+  },
+  chatMenuSlot(doc) {
+    const gear = shownOf(doc, ['[data-a-target="chat-settings"]']);
+    const row = gear?.closest('[data-test-selector="chat-input-buttons-container"], .chat-input__buttons-container');
+    return gear && row ? { parent: row, before: childOf(row, gear) } : null;
+  },
+  barCovered(doc) {
+    return !!doc.querySelector('.right-column--theatre, .persistent-player--theatre');
   },
   menuSlot(doc) {
     const bar = firstOf(doc, TOP_BAR);

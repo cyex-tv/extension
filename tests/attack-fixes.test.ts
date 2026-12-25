@@ -13,6 +13,7 @@ import { DEFAULTS, MAX_CHANNELS, STORAGE_KEY, SYNC_QUOTA_BYTES, compact, fits, m
 import type { FeatureContext } from '../src/features/types';
 import { KICK_HIDE_SELECTORS } from '../src/sites/kick';
 import { twitch } from '../src/sites/twitch';
+import { KICK_HEADER, KICK_LEADERBOARD, KICK_SIDEBAR } from './site-fixtures';
 
 // --- 1. Storage quota ------------------------------------------------------------------------
 
@@ -33,7 +34,7 @@ describe('synced storage quota', () => {
     expect(syncBytes(big(n))).toBeLessThanOrEqual(SYNC_QUOTA_BYTES);
     const over = fits(big(n + 1));
     expect(over.ok).toBe(false);
-    expect(!over.ok && over.message).toMatch(/^Too big to sync: \d+(\.\d)? KB of 8 KB\. Remove some rules or names\.$/);
+    expect(!over.ok && over.message).toMatch(/^Too big to sync: \d+(,\d)? KB of 8 KB\. Remove some rules or names\.$/);
   });
 
   it('trySave writes nothing when too big, and never throws when the browser refuses', async () => {
@@ -74,7 +75,7 @@ describe('the page and the quota', () => {
     set: set ?? (async (items) => void Object.assign(d, items)),
   });
   const flush = async () => {
-    for (let i = 0; i < 12; i++) await Promise.resolve();
+    for (let i = 0; i < 40; i++) await Promise.resolve();
   };
 
   async function open(hash: string, stored?: Record<string, unknown>) {
@@ -107,7 +108,7 @@ describe('the page and the quota', () => {
     expect(document.querySelectorAll('#page .rule:not(.new)').length).toBe(n);
     const before = JSON.stringify(data.sync[STORAGE_KEY]);
     await addRule('y'.repeat(200));
-    expect(document.querySelector('#toast')!.textContent).toMatch(/^Too big to sync: \d+(\.\d)? KB of 8 KB\. Remove some rules or names\.$/);
+    expect(document.querySelector('#toast')!.textContent).toMatch(/^Too big to sync: \d+(,\d)? KB of 8 KB\. Remove some rules or names\.$/);
     expect(JSON.stringify(data.sync[STORAGE_KEY])).toBe(before);
     expect(syncSet).not.toHaveBeenCalled();
     expect(document.querySelectorAll('#page .rule:not(.new)').length).toBe(n);
@@ -159,7 +160,7 @@ describe('the page and the quota', () => {
     picker.dispatchEvent(new Event('change'));
     await flush();
     const importButton = [...document.querySelectorAll<HTMLButtonElement>('#page button')].find((b) => /Click again to replace/.test(b.textContent!))!;
-    expect(document.querySelector('#toast')!.textContent).toMatch(/replaces your settings, nicknames, notes and hidden emotes/);
+    expect(document.querySelector('#toast')!.textContent).toMatch(/replaces your settings, nicknames, notes, hidden emotes, quick replies, custom commands and names for emotes/);
     // Nothing is written until the second click.
     expect(data.sync[STORAGE_KEY]).toBeUndefined();
     expect(data.local[NOTES_KEY]).toBeUndefined();
@@ -171,7 +172,7 @@ describe('the page and the quota', () => {
     expect(regexNotice(2)).toBe('2 regex rules were imported switched off. Switch them on under Highlights or Filters once you’ve checked them.');
     expect(Object.keys(data.local[NOTES_KEY] as object)).toEqual(['twitch:lumen_fox']);
     expect(data.local.hiddenEmotes).toHaveLength(1);
-    expect(document.querySelector('#page')!.textContent).toContain('Replaces your settings, nicknames, notes and hidden emotes');
+    expect(document.querySelector('#page')!.textContent).toContain('Replaces your settings, nicknames, notes, hidden emotes, quick replies');
   });
 
   it('import: when the settings do not save, notes and hidden emotes stay as they were (no half import)', async () => {
@@ -203,7 +204,7 @@ describe('the page and the quota', () => {
     const menu = document.querySelector<HTMLElement>('.menu')!;
     const collapse = document.querySelector<HTMLButtonElement>('.rail .collapse')!;
     expect(menu.hasAttribute('data-collapsed')).toBe(false);
-    expect(collapse.getAttribute('aria-label')).toBe('Collapse sidebar');
+    expect(collapse.getAttribute('aria-label')).toBe('Collapse side bar');
     collapse.click();
     expect(menu.hasAttribute('data-collapsed')).toBe(true);
     expect(collapse.getAttribute('aria-expanded')).toBe('false');
@@ -312,6 +313,12 @@ describe('selectors from the live check', () => {
     expect(matches(KICK_HIDE_SELECTORS.leaderboard!, chat).map((e) => e.id).sort()).toEqual(['bt', 'lb']);
     const other = '<div id="chatroom-top"><div id="lb2" data-testid="leaderboard-card"></div></div>';
     expect(matches(KICK_HIDE_SELECTORS.leaderboard!, other).map((e) => e.id)).toEqual(['lb2']);
+  });
+
+  it('Kick’s side bar, header and leaderboard as they are now: the heading and the box go, the header’s Following link stays', () => {
+    expect(matches(KICK_HIDE_SELECTORS.sidebarRecommended!, KICK_SIDEBAR).map((e) => e.id)).toContain('rec');
+    expect(matches(KICK_HIDE_SELECTORS.leaderboard!, KICK_LEADERBOARD).map((e) => e.id)).toContain('lb');
+    expect(matches(KICK_HIDE_SELECTORS.sidebarFollowing!, KICK_HEADER)).toEqual([]);
   });
 
   it('keeps no #chatroom-top fallbacks', () => {
@@ -454,7 +461,7 @@ describe('the welcome page', () => {
     await flush();
     press('Finish');
     await flush();
-    expect(document.querySelector('h1')!.textContent).toBe('Check what changes');
+    expect(document.querySelector('h1')!.textContent).toBe('What will change');
     expect(document.querySelector('#toast')!.textContent).toMatch(/^Your choices weren’t saved\./);
     expect(local.onboarding).toBeUndefined();
   });

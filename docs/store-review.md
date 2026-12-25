@@ -8,11 +8,15 @@ The isolated appearance script matches HTTPS pages and frames under twitch.tv, i
 
 ## Usercards
 
-On Twitch, the picture switch uses the existing cyex.tv avatar lookup by Twitch ID and the 7TV cosmetics bridge by login. Only the matching Twitch account's artwork is used. The native Twitch image remains in place when custom pictures fail. Users can disable profile pictures, badges, paints and the 7TV profile link in Users → Usercard. Cross-channel roles and account details still require their optional permissions.
+On user cards, the picture switch uses the cyex.tv avatar lookup by user ID and 7TV's public cosmetics by user ID, on Twitch also through 7TV's bridge by login. Only the matching account's artwork is used. The site's own picture remains in place when custom pictures fail. Users can disable profile pictures, badges, paints and the 7TV profile link in Users → Usercard. Cross-channel roles and account details still require their optional permissions.
 
 ## Additional providers
 
-The Satorino switch requests access to satorino.satos.cc for its public badge feed. The optional 7TV image mirror serves artwork from cdn.lilb.dev. Presence is off by default. Enabling it resolves the signed-in Twitch ID through 7tv.io, sends the corresponding 7TV account ID and channel ID, and scopes private presence to the EventAPI session. After a local chat message, public presence can show the viewer’s cosmetics to other people in chat. No message text is sent by this feature.
+The Satorino switch requests access to satorino.satos.cc for its public badge feed. The optional 7TV image mirror serves artwork from cdn.lilb.dev. 7TV presence is off by default. Enabling it resolves the signed-in viewer's Twitch or Kick ID through 7tv.io, sends the corresponding 7TV account ID and the channel ID, and scopes private presence to the EventAPI session. After a chat message of your own, public presence can show your cosmetics to other people in chat. No message text is sent. On Firefox the switch also asks for the optional `websiteContent` data consent, and the post is not sent without it.
+
+## Dashboard on cyex.tv
+
+`dashboard.js` answers only the channel dashboard page (`https://cyex.tv/me/settings/dashboard`): it lets the page read, start, pause or clear the emote totals this browser keeps for your channel. No message text or viewer names are stored.
 
 ## Rebuild
 
@@ -30,6 +34,8 @@ npm run build
 - `dist/firefox`: the Firefox package (its files are the contents of the uploaded zip)
 - `dist/chrome`: the Chrome package
 
+`npm run package` does the same from clean and writes the upload zips and the source zip to `dist/`. `THIRD_PARTY_LICENCES.txt` in each package is generated from the bundled dependencies.
+
 The build is deterministic: building the same commit twice gives byte-identical files. To compare with the upload:
 
 ```sh
@@ -41,7 +47,11 @@ Entry points (all in `src/`):
 | File in the package | Source |
 |---|---|
 | `content.js` | `src/content/index.ts` (draws emotes and badges in Twitch and Kick chat) |
-| `main.js` | `src/main/` (runs in the page's own world; reads sender and channel IDs that the sites keep only in their page data, and sends nothing anywhere) |
+| `main.js` | `src/main/` (runs in the page's own world; reads sender, channel and signed-in viewer IDs that the sites keep only in their page data. On Twitch it asks Twitch, through the page's own GraphQL client, for user card facts, a moderator's message history and the emote sets you can use; on Kick it asks kick.com for your signed-in name. It reads and sends no tokens, and sends nothing to anyone but the site itself) |
+| `appearance.js` | `src/content/appearance.ts` (corner and accent style on other twitch.tv pages and frames) |
+| `dashboard.js` | `src/content/dashboard.ts` (cyex.tv channel dashboard) |
+| `permission.js` | `src/menu/permission.ts` (the "Allow access" button in a small extension frame) |
+| `theme.js` | `src/theme/index.ts` (sets the theme before an extension page paints) |
 | `background.js` | `src/background/` (fetches emote and badge lists from the providers) |
 | `menu.js`, `options.js`, `popup.js`, `onboarding.js` | `src/menu`, `src/options`, `src/popup`, `src/onboarding` |
 | `manifest.json` | `scripts/manifest.mjs` |
@@ -57,7 +67,7 @@ Always, to show emotes and badges:
 - api.frankerfacez.com
 - api.cyex.app/badges/v1
 
-These requests carry the open channel's ID and the IDs of people chatting, so the right emotes and badges load. This is why the Firefox manifest declares `browsingActivity` as required. No cookies or sign-in. “Help count channel emotes” is off by default. It checks in with the platform and channel ID. One selected device reports cyexTV emote IDs and aggregate counts to api.cyex.tv/v1/usage/report without chat text or viewer names. Firefox also requests websiteContent for this option.
+These requests carry the open channel's ID and, for cyex.tv, 7TV and card lookups, user IDs or logins; cyex deck, BTTV and FFZ badge lists are downloaded whole. This is why the Firefox manifest declares `browsingActivity` as required. No cookies or sign-in. Live updates use wss://api.cyex.tv/v1/events and wss://events.7tv.io/v3. Pictures load from cdn.cyex.tv, cdn.7tv.app (or cdn.lilb.dev), cdn.betterttv.net, cdn.frankerfacez.com, static-cdn.jtvnw.net and files.kick.com. Optional badge sets load their pictures from the addresses in their lists. On an offline Twitch channel, one more request to api.cyex.tv asks for that channel’s offline screen (Offline screens, on by default), and its picture or video loads from media.cyex.tv as an ordinary image or video element, which needs no host permission. “Help count channel emotes” is off by default. It checks in with the platform and channel ID. One selected device reports cyexTV emote IDs and aggregate counts to api.cyex.tv/v1/usage/report without chat text or viewer names. Firefox also requests websiteContent for this option.
 
 Optional: each host below is asked for only when the user switches its feature on in the settings, and given back when they switch it off.
 
@@ -71,7 +81,7 @@ Optional: each host below is asked for only when the user switches its feature o
 | Extra badge sets | api.ffzap.com, raw.githubusercontent.com, flxrs.com, chatterinohomies.com, itzalex.github.io | nothing; public lists are downloaded |
 | Desktop notifications | (the `notifications` permission) | nothing |
 
-Link previews, Translate and the user card lookups send what's on the page to another service. On Firefox, switching one of them on also asks for the optional `websiteContent` data consent, from the same click (`src/permissions.ts`). It's given back when the last of them is switched off.
+Link previews, Translate, the user card lookups, the emote counts and 7TV presence send something from the page to another service. On Firefox, switching one of them on also asks for the optional `websiteContent` data consent, from the same click (`src/permissions.ts`). It's given back when the last of them is switched off.
 
 ## Trying it
 

@@ -23,6 +23,8 @@ export type Handlers = {
 const OPEN = 1;
 export const MIN_DELAY = 1000;
 export const MAX_DELAY = 60_000;
+/** Back online: the next try comes within this, spread out, unless one was made this recently. */
+export const ONLINE_MS = 5000;
 
 export class LiveSocket {
   private ws: SocketLike | null = null;
@@ -31,6 +33,10 @@ export class LiveSocket {
   private watchdog: ReturnType<typeof setTimeout> | null = null;
   private silence = 90_000;
   private stopped = false;
+  /** When the next try is due, when the last one was made, and whether the server chose the wait. */
+  private due = 0;
+  private tried = -Infinity;
+  private told = false;
 
   constructor(
     private url: string,
@@ -42,6 +48,7 @@ export class LiveSocket {
   start() {
     if (this.ws || this.retry) return;
     this.stopped = false;
+    globalThis.addEventListener?.('online', this.online);
     this.connect();
   }
 
@@ -64,6 +71,7 @@ export class LiveSocket {
 
   private connect() {
     if (this.stopped) return;
+    this.tried = Date.now();
     let ws: SocketLike;
     try {
       ws = this.factory(this.url);
@@ -112,11 +120,25 @@ export class LiveSocket {
   private schedule(retryAfter = 0) {
     if (this.stopped || this.retry) return;
     const wait = Math.max(retryAfter, LiveSocket.delay(this.attempt++, this.random));
+    this.told = retryAfter > 0;
+    this.wait(wait);
+  }
+
+  private wait(ms: number) {
+    if (this.retry) clearTimeout(this.retry);
+    this.due = Date.now() + ms;
     this.retry = setTimeout(() => {
       this.retry = null;
       this.connect();
-    }, wait);
+    }, ms);
   }
+
+  /** The network is back: no need to sit out a long wait. The growing delay itself stays as it is. */
+  private online = () => {
+    if (!this.retry || this.told || Date.now() - this.tried < ONLINE_MS) return;
+    const soon = Math.round(500 + this.random() * (ONLINE_MS - 500));
+    if (Date.now() + soon < this.due) this.wait(soon);
+  };
 
   /** Asks the server to start over now (it said so). */
   reconnect() {
@@ -125,6 +147,7 @@ export class LiveSocket {
 
   stop() {
     this.stopped = true;
+    globalThis.removeEventListener?.('online', this.online);
     if (this.retry) clearTimeout(this.retry);
     if (this.watchdog) clearTimeout(this.watchdog);
     this.retry = null;

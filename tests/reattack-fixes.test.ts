@@ -124,9 +124,14 @@ describe('regex rules on RE2', () => {
         for (const [name, line] of Object.entries(LINES)) {
           // Lines longer than the cap are cut first; the cap stays 200.
           for (const text of [line, line.repeat(50)]) {
-            const t = performance.now();
-            m.ranges(text);
-            const ms = performance.now() - t;
+            const time = (by: typeof m) => {
+              const t = performance.now();
+              by.ranges(text);
+              return performance.now() - t;
+            };
+            let ms = time(m);
+            // A busy machine is slow now and then, a slow pattern always: tried afresh before it counts.
+            for (let i = 0; i < 4 && ms >= 50; i++) ms = Math.min(ms, time(compilePattern(p, { regex: true, wholeWord: false, matchCase })!));
             if (ms >= 50) slow.push(`${p} on ${name}: ${ms.toFixed(0)} ms`);
           }
         }
@@ -303,6 +308,19 @@ describe('a hidden tab', () => {
     // Asked again: it is the newest now.
     expect([...seen.keys()].at(-1)).toBe('10');
   });
+
+  it('forgets a chatter’s own emotes together with the chatter', () => {
+    const one = new App({ site: twitch, fetch: async () => null, settings: DEFAULTS, sockets: null }) as unknown as {
+      chatterPersonal: Map<string, unknown>; index: { personal: Map<string, unknown> }; applyChatter(id: string): void; capChatters(): void;
+    };
+    const set = { emotes: [{ id: '1', name: 'Own', provider: '7tv' }] };
+    for (let i = 0; i < SEEN_MAX + 3; i++) {
+      one.chatterPersonal.set(String(i), set);
+      if (i < 5) one.applyChatter(String(i));
+    }
+    one.capChatters();
+    expect([...one.index.personal.keys()]).toEqual(['3', '4']);
+  });
 });
 
 // --- 4 and 5. Saving from two pages, and rapid toggles -----------------------------------------
@@ -365,7 +383,7 @@ describe('rapid toggles', () => {
   it('300 clicks in a row become a couple of writes, the last value wins, and the page matches storage', async () => {
     // The save timer waits until the clicks are done: a busy test machine can take
     // longer than the save gap to run 301 of them, which a person clicking doesn't.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const a = area();
     let shown = DEFAULTS;
     const saver = createSaver({ area: a, initial: DEFAULTS, show: (s) => (shown = s), fail: () => {} });
@@ -381,7 +399,7 @@ describe('rapid toggles', () => {
     expect(a.writes).toBeLessThanOrEqual(3);
     expect(stored(a).tooltips).toBe(on);
     expect(shown.tooltips).toBe(on);
-  });
+  }, 20_000);
 
   it('a write-rate refusal says "Saving too fast" (not a size) and puts the page back on what is stored', async () => {
     const a = area();

@@ -79,9 +79,10 @@ export function timestamps(): Feature {
       if (!slot) return;
       // 0: a line from before we started. On Kick its time is the one Kick printed on it, redrawn
       // in our format so old and new lines read alike. (Twitch prints "9:05" with no am or pm.)
-      const printed = info.at === 0 && ctx.site.platform === 'kick' ? readSiteTime(ctx.site.siteTime?.(message)?.textContent ?? '', new Date(ctx.now())) : null;
-      if (info.at === 0 && !printed) return;
-      const at = printed?.at ?? new Date(info.at);
+      const printed = info.at === 0 && !info.sent && ctx.site.platform === 'kick' ? readSiteTime(ctx.site.siteTime?.(message)?.textContent ?? '', new Date(ctx.now())) : null;
+      if (info.at === 0 && !printed && !info.sent) return;
+      // When it was sent, where the site says so: a line can be drawn long after.
+      const at = printed?.at ?? new Date(info.sent ?? info.at);
       const span = ctx.doc.createElement('span');
       span.className = 'cyextv-time';
       span.textContent = formatTime(at, ctx.settings.chat.clock, ctx.settings.chat.seconds && (printed?.seconds ?? true));

@@ -3,16 +3,17 @@
 // Enter replies (the site's own reply), M mentions them in the message box, C copies the line,
 // P pins it (mods: the site's own Pin, needs a live check), Esc lets go. Only an attribute and an
 // outline on the site's line; nothing of it is replaced.
+import { idOf } from '../by-id';
 import { insertAtCaret } from '../composer/editor';
 import { lineText } from '../lines/messages';
 import { pageRole } from '../moderation/roles';
 import { isTyping } from '../people/shortcuts';
 import type { Feature, FeatureContext } from '../types';
-import { holdChat } from './pause';
+import { chatMoved, holdChat } from './pause';
 
 const ATTR = 'data-cyextv-selected';
 const STYLE_ID = 'cyextv-line-select';
-const CSS = `[${ATTR}]{outline:2px solid currentColor;outline-offset:-2px;border-radius:3px}`;
+const CSS = `[${ATTR}]{background:color-mix(in srgb,currentColor 16%,transparent)!important;border-radius:var(--cx-r-c)}@media(forced-colors:active){[${ATTR}],[${ATTR}] *{forced-color-adjust:none;background:Highlight!important;color:HighlightText!important}}`;
 /** The site's "more options" button on a line and its menu's Pin entry (Twitch; live check). */
 const MORE = ['button[data-test-selector*="more-options" i]', 'button[data-a-target*="more-options" i]', 'button[aria-label*="more options" i]', 'button[aria-label*="more actions" i]'];
 const MENU_ITEMS = '[role="menu"] [role="menuitem"], [role="menu"] button, [role="dialog"] button, .tw-balloon button';
@@ -22,6 +23,8 @@ export const MENU_WAIT_MS = 150;
 export function lineSelect(): Feature {
   let ctx: FeatureContext | null = null;
   let picked: Element | null = null;
+  /** The picked message, for a row the site makes anew (Kick). */
+  let pickedId: string | null = null;
   let style: HTMLStyleElement | null = null;
   /** The message box had focus when the first line was picked: it gets it back on Esc. */
   let fromInput = false;
@@ -36,11 +39,14 @@ export function lineSelect(): Feature {
   const pick = (m: Element | null) => {
     picked?.removeAttribute(ATTR);
     picked = m;
+    pickedId = m && ctx ? idOf(ctx.site, m) : null;
     if (m) {
       m.setAttribute(ATTR, '');
       (m as HTMLElement).scrollIntoView?.({ block: 'nearest' });
     }
     holdChat('select', !!m);
+    // The line may have been out of view: chat is held where it shows.
+    if (m) chatMoved();
   };
 
   const move = (dir: -1 | 1) => {
@@ -159,6 +165,12 @@ export function lineSelect(): Feature {
       (c.doc.head ?? c.doc.documentElement).append(style);
       c.doc.addEventListener('keydown', onKey, true);
       c.doc.addEventListener('pointerdown', onDown, true);
+    },
+    message(message) {
+      if (!ctx || !pickedId || message === picked || idOf(ctx.site, message) !== pickedId) return;
+      picked?.removeAttribute(ATTR);
+      picked = message;
+      message.setAttribute(ATTR, '');
     },
     stop() {
       pick(null);

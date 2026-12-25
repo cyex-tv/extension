@@ -8,6 +8,7 @@ import { fiberOf } from './react';
 
 type Point = { path: number[]; offset: number };
 type SlateLike = {
+  children: unknown[];
   selection: { anchor: Point; focus: Point } | null;
   insertText(text: string): void;
   select(target: unknown): void;
@@ -34,6 +35,21 @@ export function editorOf(box: Element): SlateLike | null {
 }
 
 /**
+ * Selects the `replace` characters before the caret when they start with one of Twitch's own emotes
+ * (the editor makes one of a word that names it, and it counts as its name); false when they don't.
+ */
+function selectEmoteBack(editor: SlateLike, at: Point, replace: number): boolean {
+  const [line, i] = at.path;
+  if (at.path.length !== 2 || line === undefined || i === undefined || i < 2) return false;
+  const nodes = (editor.children[line] as { children?: { type?: unknown; emoteName?: unknown; text?: unknown }[] } | undefined)?.children;
+  const emote = nodes?.[i - 1];
+  const before = nodes?.[i - 2]?.text;
+  if (emote?.type !== 'emote' || typeof emote.emoteName !== 'string' || emote.emoteName.length !== replace - at.offset || typeof before !== 'string') return false;
+  editor.select({ anchor: { path: [line, i - 2], offset: before.length }, focus: at });
+  return true;
+}
+
+/**
  * Inserts at the editor's caret (its end when it has none), with a space first when `spaced` and
  * the character before isn't one. `replace` first removes that many characters before the caret,
  * or everything in the box.
@@ -46,7 +62,9 @@ export function insert(editor: SlateLike, text: string, spaced: boolean, replace
       if (!text) return true;
     }
     if (!editor.selection) editor.select(editor.end([]));
-    if (typeof replace === 'number' && replace > 0) editor.delete({ distance: replace, reverse: true, unit: 'character' });
+    const caret = editor.selection?.focus;
+    if (typeof replace === 'number' && caret && replace > caret.offset && selectEmoteBack(editor, caret, replace)) editor.deleteFragment();
+    else if (typeof replace === 'number' && replace > 0) editor.delete({ distance: replace, reverse: true, unit: 'character' });
     const at = editor.selection?.focus;
     if (!at) return false;
     const prev = spaced ? editor.string({ anchor: editor.start([]), focus: at }).slice(-1) : '';
@@ -57,12 +75,15 @@ export function insert(editor: SlateLike, text: string, spaced: boolean, replace
   }
 }
 
+/** The box the content script asks about. */
+const boxFor = (e: Event, d: Document, selector: string): Element | null => (e.target instanceof Element ? e.target.closest(selector) : d.querySelector(selector));
+
 /** Listens for the content script's inserts (Twitch pages only); returns the way to stop. */
 export function listenInsert(d: Document): () => void {
   const on = (e: Event) => {
     const req = readInsert((e as CustomEvent<unknown>).detail);
     if (req?.emote) return;
-    const box = d.querySelector('[data-a-target="chat-input"][data-slate-editor]');
+    const box = boxFor(e, d, '[data-a-target="chat-input"][data-slate-editor]');
     const editor = req && box ? editorOf(box) : null;
     if (req && editor && insert(editor, req.text, req.spaced, req.replace)) e.preventDefault();
   };
@@ -70,10 +91,11 @@ export function listenInsert(d: Document): () => void {
   return () => d.removeEventListener(INSERT_EVENT, on);
 }
 
-// --- Kick: one of its own emotes into its editor (Lexical), as the emote its own picker puts in.
+// --- Kick: text into its editor (Lexical), and its own emotes as the emote its own picker puts in.
 
-type LexicalNode = { clear?(): void; select?(): void; selectEnd?(): void; remove?(): void; getChildren?(): LexicalNode[] };
-type LexicalSelection = { insertNodes(nodes: unknown[]): void; insertText(text: string): void };
+type LexicalNode = { clear?(): void; select?(): void; selectEnd?(): void; remove?(): void; getChildren?(): LexicalNode[]; getTextContent?(): string; getPreviousSibling?(): LexicalNode | null; exportJSON?(): { emoteName?: unknown } };
+type LexicalPoint = { key: string; offset: number; type: 'text' | 'element'; set?(key: string, offset: number, type: 'text' | 'element'): void };
+type LexicalSelection = { insertNodes(nodes: unknown[]): void; insertText(text: string): void; anchor?: LexicalPoint; focus?: LexicalPoint };
 type LexicalLike = {
   update(fn: () => void, options?: { discrete?: boolean }): void;
   _nodes: Map<string, { klass: { importJSON(json: unknown): unknown } }>;
@@ -83,8 +105,27 @@ type LexicalLike = {
 const isLexical = (v: unknown): v is LexicalLike =>
   typeof v === 'object' && v !== null && typeof (v as LexicalLike).update === 'function' && (v as LexicalLike)._nodes instanceof Map;
 
-/** Inserts the emote at the editor's caret (its end when it has none), then a space. */
-export function insertKickEmote(editor: LexicalLike, emote: { id: string; name: string }): boolean {
+/**
+ * Selects the `replace` characters before the caret (one of Kick's emotes counts as its name);
+ * false, with nothing changed, when they aren't there.
+ */
+function selectBack(state: NonNullable<LexicalLike['_pendingEditorState']>, sel: LexicalSelection, replace: number): boolean {
+  const from = sel.anchor;
+  const at = sel.focus;
+  if (!from?.set || !at || at.type !== 'text' || from.key !== at.key || from.offset !== at.offset) return false;
+  const more = replace - at.offset;
+  if (more > 0) {
+    const emote = state._nodeMap.get(at.key)?.getPreviousSibling?.();
+    const name = emote?.exportJSON?.().emoteName;
+    if (typeof name !== 'string' || name.length !== more) return false;
+    emote?.remove?.();
+  }
+  from.set(at.key, Math.max(0, -more), 'text');
+  return true;
+}
+
+/** Inserts the emote at the editor's caret (its end when it has none) in place of `replace` characters before it, then a space. */
+export function insertKickEmote(editor: LexicalLike, emote: { id: string; name: string }, replace = 0): boolean {
   const klass = editor._nodes.get('custom-emote')?.klass;
   if (typeof klass?.importJSON !== 'function') return false;
   let done = false;
@@ -94,11 +135,43 @@ export function insertKickEmote(editor: LexicalLike, emote: { id: string; name: 
       if (!state) return;
       if (!state._selection) state._nodeMap.get('root')?.selectEnd?.();
       const sel = state._selection;
-      if (!sel || typeof sel.insertNodes !== 'function') return;
+      if (!sel || typeof sel.insertNodes !== 'function' || (replace && !selectBack(state, sel, replace))) return;
       sel.insertNodes([klass.importJSON({ emoteId: emote.id, emoteName: emote.name, type: 'custom-emote', version: 1 })]);
       state._selection?.insertText(' ');
       done = true;
-    });
+    }, { discrete: replace > 0 });
+  } catch {
+    return false;
+  }
+  return done;
+}
+
+/**
+ * Puts text in at the editor's caret (its end when it has none), with a space first when `spaced` and
+ * the character before isn't one. `replace` characters before the caret go first (one of Kick's
+ * emotes counts as its name); when they aren't there, nothing is changed. The caret ends right after
+ * the text, on the page too, before this returns.
+ */
+export function insertKickText(editor: LexicalLike, text: string, spaced: boolean, replace: number): boolean {
+  let done = false;
+  try {
+    editor.update(() => {
+      const state = editor._pendingEditorState;
+      if (!state) return;
+      if (!state._selection) state._nodeMap.get('root')?.selectEnd?.();
+      const sel = state._selection;
+      if (!sel || typeof sel.insertText !== 'function') return;
+      const at = sel.focus;
+      const node = at && state._nodeMap.get(at.key);
+      if (replace && !selectBack(state, sel, replace)) return;
+      let prev = '';
+      if (spaced && at && node) {
+        const text = (n?: LexicalNode | null) => n?.getTextContent?.() ?? '';
+        prev = at.type === 'element' ? text(node.getChildren?.()[at.offset - 1]) : text(node).slice(0, at.offset) || text(node.getPreviousSibling?.());
+      }
+      sel.insertText(prev && !/[\s\u00a0\u200b\ufeff]$/.test(prev) ? ` ${text}` : text);
+      done = true;
+    }, { discrete: true });
   } catch {
     return false;
   }
@@ -133,10 +206,10 @@ export function setKickText(editor: LexicalLike, text: string): boolean {
 export function listenKickInsert(d: Document): () => void {
   const on = (e: Event) => {
     const req = readInsert((e as CustomEvent<unknown>).detail);
-    const box = d.querySelector('[data-testid="chat-input"][data-lexical-editor], #message-input[data-lexical-editor]');
+    const box = boxFor(e, d, '[data-testid="chat-input"][data-lexical-editor], #message-input[data-lexical-editor]');
     const editor = box ? (box as unknown as { __lexicalEditor?: unknown }).__lexicalEditor : null;
     if (!req || !isLexical(editor)) return;
-    if (req.emote ? insertKickEmote(editor, req.emote) : req.replace === 'all' && setKickText(editor, req.text)) e.preventDefault();
+    if (req.emote ? insertKickEmote(editor, req.emote, req.replace === 'all' ? 0 : req.replace) : req.replace === 'all' ? setKickText(editor, req.text) : insertKickText(editor, req.text, req.spaced, req.replace)) e.preventDefault();
   };
   d.addEventListener(INSERT_EVENT, on);
   return () => d.removeEventListener(INSERT_EVENT, on);

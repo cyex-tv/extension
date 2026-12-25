@@ -19,6 +19,7 @@ import { cdnUrl, sevenImage } from './cdn';
 
 export const API = 'https://7tv.io/v3';
 const ZERO_WIDTH = 1;
+const USER_ID = /^[0-9A-Za-z]{20,30}$/;
 
 function images(host: Record<string, unknown>, still: boolean): EmoteImage[] {
   const base = str(host.url);
@@ -66,13 +67,34 @@ export function active(raw: unknown): Emote | null {
   const added = num(raw.timestamp);
   if (added && added > 1e12 && added < 1e13) emote.addedAt = added;
   const actor = isObject(raw.actor) ? str(raw.actor.display_name) : undefined;
+  const adder = str(raw.actor_id);
   if (actor) emote.addedBy = actor;
+  else if (adder && USER_ID.test(adder) && !/^0+$/.test(adder)) emote.adder = adder;
+  const original = str(raw.data.name);
+  if (original && original !== name) emote.original = original;
   return emote;
 }
 
 export function set(raw: unknown, scope: EmoteSet['scope']): EmoteSet {
   if (!isObject(raw)) throw new ShapeError('7tv', 'emote set');
   return { provider: '7tv', scope, emotes: arr(raw.emotes).flatMap((e) => active(e) ?? []) };
+}
+
+const adders = new Map<string, Promise<string | null>>();
+/** The name of who added an emote (`Emote.adder`), asked once per page; null when 7TV doesn't say. */
+export function adderName(fetch: FetchJson, id: string): Promise<string | null> {
+  let name = adders.get(id);
+  if (!name) {
+    name = fetch(`${API}/users/${id}`).then(
+      (u) => (isObject(u) && (str(u.display_name) || str(u.username))) || null,
+      () => {
+        adders.delete(id);
+        return null;
+      },
+    );
+    adders.set(id, name);
+  }
+  return name;
 }
 
 export const seventv: EmoteProvider = {

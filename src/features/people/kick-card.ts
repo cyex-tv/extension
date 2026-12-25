@@ -7,11 +7,12 @@ import type { CardShape } from './card-header';
 import type { CardBadge, Facts, FactsHooks } from './card-facts';
 import type { CardSettings } from '../tools-settings';
 import { type KickUser, ago, count } from './card-data';
-import { day } from './card-logs';
+import { day, hm } from './card-logs';
 
-export const KICK_CARD = '#user-identity';
 const MARK = 'data-cyextv-kc';
 const AGE = 'data-cyextv-age';
+/** Kick's card on a phone-width page: a sheet that Kick sizes, scrolls and drags itself. */
+const SHEET = '[data-vaul-drawer]';
 
 export type KickParts = {
   card: HTMLElement;
@@ -117,7 +118,7 @@ export function kickShape(card: HTMLElement, parts: KickParts): CardShape {
   return {
     platform: 'kick',
     banner,
-    layer: card,
+    layer: card.matches(SHEET) ? null : card,
     card: () => card,
     avatar: () => (parts.avatar?.isConnected ? parts.avatar : (parts.avatar = kickParts(card).avatar)),
     name,
@@ -164,14 +165,6 @@ export function markKick(parts: KickParts, f: Facts, now: number): void {
   };
   mark(parts.card, 'card');
   if (parts.panel !== parts.card) mark(parts.panel, 'panel');
-  // The card scrolls inside the room below its top, so its end is never past the window's. The
-  // card, not the panel in it: Kick's header (the skin's frame) reaches past the panel's edges.
-  // (Dragging keeps the whole card inside the window, so a later move never needs more.)
-  const win = parts.card.ownerDocument.defaultView;
-  if (win) {
-    const room = `${Math.max(200, Math.floor(win.innerHeight - parts.card.getBoundingClientRect().top - 8))}px`;
-    if (parts.card.style.getPropertyValue('--cx-room') !== room) parts.card.style.setProperty('--cx-room', room);
-  }
   mark(parts.banner, 'banner');
   mark(parts.avatar, 'avatar');
   mark(parts.badges, 'badges');
@@ -184,10 +177,15 @@ export function markKick(parts: KickParts, f: Facts, now: number): void {
     if (!value) return;
     // Kick's own date ("Apr 18, 2023") when its answer isn't here.
     const when = at ?? Date.parse(value.textContent?.trim() ?? '');
-    if (!Number.isFinite(when) || when > now + 86_400_000) return;
+    if (!Number.isFinite(when) || when > now + 86_400_000) {
+      // The card may have shown someone else before.
+      if (value.hasAttribute(AGE)) value.removeAttribute('title');
+      value.removeAttribute(AGE);
+      return;
+    }
     const text = ago(when, now);
     if (value.getAttribute(AGE) !== text) value.setAttribute(AGE, text);
-    const title = `${new Date(when).toLocaleString()} · ${text} ago`;
+    const title = `${day(when)} ${hm(when)} · ${text} ago`;
     if (value.title !== title) value.title = title;
   };
   age(cellFor(cells, JOINED), user?.createdAt ?? null);
@@ -196,10 +194,7 @@ export function markKick(parts: KickParts, f: Facts, now: number): void {
 
 /** Takes our marks and ages off Kick's card. */
 export function unmarkKick(doc: Document): void {
-  for (const el of doc.querySelectorAll<HTMLElement>(`[${MARK}]`)) {
-    el.removeAttribute(MARK);
-    el.style.removeProperty('--cx-room');
-  }
+  for (const el of doc.querySelectorAll(`[${MARK}]`)) el.removeAttribute(MARK);
   for (const el of doc.querySelectorAll<HTMLElement>(`[${AGE}]`)) {
     el.removeAttribute(AGE);
     el.removeAttribute('title');
@@ -257,7 +252,7 @@ const months = (n: number) => `${n} month${n === 1 ? '' : 's'}`;
 
 /**
  * (Re)draws our facts on Kick's card: what Kick's own grid doesn't show (their id with copy,
- * chat colour, sub months, and account or follow age when Kick has no cell for them), our
+ * chat color, sub months, and account or follow age when Kick has no cell for them), our
  * providers' badges and the user's own buttons. Roles go to the header.
  */
 export function fillKickFacts(root: HTMLElement, f: Facts, c: CardSettings, hooks: FactsHooks, nativeBadges: string[]): void {
@@ -305,10 +300,10 @@ export function fillKickFacts(root: HTMLElement, f: Facts, c: CardSettings, hook
   if (s.chatColor && f.color) {
     const sw = el(doc, 'span', 'cyextv-cf-swatch');
     sw.style.background = f.color;
-    fact('Chat colour', sw, f.color, copy('chat colour', f.color));
+    fact('Chat color', sw, f.color, copy('chat color', f.color));
   }
   if (user) {
-    const when = (ms: number) => `${new Date(ms).toLocaleString()} · ${ago(ms, hooks.now)} ago`;
+    const when = (ms: number) => `${day(ms)} ${hm(ms)} · ${ago(ms, hooks.now)} ago`;
     if (s.created && user.createdAt !== null && !has(JOINED)) fact('Created', `${day(user.createdAt)} (${ago(user.createdAt, hooks.now)})`).title = when(user.createdAt);
     if (!f.self) {
       if (s.sub && !has(SUBBED)) fact('Sub', user.subMonths ? months(user.subMonths) : 'Not subscribed');
@@ -364,16 +359,15 @@ const SURFACE = 'rgb(24 27 31)';
 const RAISED = 'rgb(35 39 43)';
 const SUBTLE = 'rgb(169 173 181)';
 const LINE = 'rgb(255 255 255 / .08)';
-const ROUND = `html:not([data-cyextv-corners="sharp"])`;
 const SHARP = `html[data-cyextv-corners="sharp"]`;
 const K = `[${MARK}="card"]`;
 
 /** Our layer on Kick's card, in Kick's dark surfaces; rounded by default, sharp on request. */
 export const KICK_CSS = `
-${K}{max-height:min(82dvh,760px,var(--cx-room,82dvh));overflow-y:auto;overscroll-behavior:contain}${slimScroll(K)}
+${K}:not(${SHEET}){max-height:min(82dvh,760px);overflow-y:auto;overscroll-behavior:contain}${slimScroll(K)}
 ${K} [${MARK}="banner"]:not(.absolute,.fixed){position:relative}
-${K} [${MARK}="banner"]{cursor:grab;touch-action:none}
-${K} [${MARK}="banner"]:active{cursor:grabbing}
+${K}:not(${SHEET}) [${MARK}="banner"]{cursor:grab;touch-action:none}
+${K}:not(${SHEET}) [${MARK}="banner"]:active{cursor:grabbing}
 ${K} [${MARK}="banner"] > .cyextv-tools{top:8px;bottom:auto;right:8px;gap:2px;padding:2px;background:rgb(9 11 15 / .72);backdrop-filter:blur(6px);box-shadow:0 0 0 1px ${LINE}}
 /* Kick's Close sits at the card's top right, in the banner or above it: the tools keep clear of it. */
 ${K}:has(button[aria-label="Close" i]:not(.cyextv-tools *)) [${MARK}="banner"] > .cyextv-tools{right:48px}
@@ -391,7 +385,7 @@ ${K} [${MARK}="nameline"] > a{min-width:0;overflow:hidden;text-overflow:ellipsis
 ${K} [${MARK}="namestack"]{flex-flow:row wrap;justify-content:center}
 ${K} [${MARK}="namestack"] > :not(a,.cyextv-name-copy){flex-basis:100%}
 ${K} [${MARK}="namestack"] > a{max-width:min(280px,calc(100% - 26px))}
-${K} .cyextv-name-copy{flex:none;width:22px;height:22px;color:${SUBTLE}}
+${K} .cyextv-name-copy{flex:none;width:24px;height:24px;margin-block:-2px;color:${SUBTLE}}
 ${K} .cyextv-name-copy:hover{color:#fff;background:rgb(255 255 255 / .1)}
 ${K} a.cyextv-card-painted,${K}.cyextv-log-paint .cyextv-uc-name{background-image:var(--cx-art);background-size:var(--cx-size,cover);background-repeat:var(--cx-repeat,no-repeat);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:var(--cx-ink);filter:var(--cx-shadow)}
 ${K} .cyextv-identity{flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;margin:0 auto;max-width:100%}
@@ -411,12 +405,12 @@ ${K} [data-cyextv-cardfacts] .cyextv-cf-note{color:${SUBTLE};opacity:1}
 ${K} :is([data-cyextv-cardfacts],[data-cyextv-usercard],[data-cyextv-usercard-notes]) .cyextv-cf-btn,${K} .cyextv-uc-btn{border-color:${LINE};background:rgb(255 255 255 / .04)}
 ${K} :is(.cyextv-cf-btn,.cyextv-uc-btn):hover{background:rgb(255 255 255 / .1)}
 ${K} [data-cyextv-usercard]{border-top:1px solid ${LINE};padding:8px 4px;color:#fff}
+${K} [data-cyextv-usercard-notes]{border-color:${LINE};padding-inline:4px;color:#fff}
+/* Kick's phone sheet ends its buttons with a line of its own: not a second one from us. */
+${K} .h-px + [data-cyextv-usercard-notes]{border-top:0}
+${K} .cyextv-uc-btn:disabled{background:transparent}
 ${K} [data-cyextv-usercard] .cyextv-uc-time{color:${SUBTLE};opacity:1}
-/* Kick's own radii: 8px on groups, 4px on the controls in them. */
-${ROUND} ${K} .cyextv-tools{border-radius:8px}
-${ROUND} ${K} :is(.cyextv-tools :is(button,a),.cyextv-name-copy,.cyextv-cf-btn,.cyextv-uc-btn,.cyextv-uc-count,[data-cyextv-usercard-notes] :is(input,textarea,.cyextv-nc-clear)){border-radius:4px}
-${ROUND} ${K} :is(.cyextv-cf-chip,.cyextv-paint-hint){border-radius:9999px}
-${SHARP} ${K} :is(.cyextv-tools,.cyextv-tools :is(button,a),.cyextv-name-copy,.cyextv-cf-btn,.cyextv-uc-btn,.cyextv-uc-count,.cyextv-cf-chip,.cyextv-paint-hint){border-radius:3px}
-${SHARP} ${K} [${MARK}="avatar"] .cyextv-pic-switch{border-radius:3px}
+${K} .cyextv-tools{border-radius:var(--cx-r-s)}
+${SHARP} ${K} [${MARK}="avatar"] .cyextv-pic-switch{border-radius:var(--cx-r-c)}
 @media (prefers-reduced-motion:no-preference){${K} :is(.cyextv-tools :is(button,a),.cyextv-name-copy,.cyextv-cf-btn,.cyextv-uc-btn){transition:background-color .12s ease,color .12s ease}}
 `;

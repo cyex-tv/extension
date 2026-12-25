@@ -2,6 +2,7 @@
 // Page features (phase 5b): player tweaks, side bar previews, chat replay, whispers, drops,
 // streamer mode and the compatibility check, against markup shaped like twitch.tv's.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { STYLES } from '../src/chat/render';
 import { App } from '../src/content/app';
 import { FEATURES } from '../src/features/index';
 import { shouldNotifyMention } from '../src/features/notify/rules';
@@ -13,6 +14,7 @@ import { isShortcut, liveOnOwnChannel, streamerClass, streamerCss, streamerMode 
 import { streamer, streamerNote } from '../src/features/streamer/state';
 import type { Feature, FeatureContext } from '../src/features/types';
 import { checkHooks } from '../src/health/check';
+import { contrast, parseColor, readableColors } from '../src/features/looks/readable';
 import { statsText, twitchPlayerStats, twitchReplayChannel, twitchReplaySender } from '../src/main/react';
 import { LEFT_TO, compatSummary, leftTo, parseOthers } from '../src/menu/compat';
 import { BUTTON_LABEL, buttonOf, menuButton } from '../src/menu/button';
@@ -21,7 +23,7 @@ import { DEFAULTS, type Settings, merge } from '../src/settings';
 import { PAGE_PARTS } from '../src/sites/index';
 import { kick } from '../src/sites/kick';
 import { TWITCH_PAGE, twitch } from '../src/sites/twitch';
-import { TWITCH_PAGE_FIXTURE, TWITCH_REPLAY, TWITCH_REPLAY_LIVE, twitchReplayProps } from './site-fixtures';
+import { TWITCH_CHAT, TWITCH_CLIP_CHAT, TWITCH_PAGE_FIXTURE, TWITCH_REPLAY, TWITCH_REPLAY_LIVE, twitchReplayProps } from './site-fixtures';
 
 const withPage = (page: Partial<Settings['page']>, more: Partial<Settings> = {}): Settings => ({ ...DEFAULTS, ...more, page: { ...DEFAULTS.page, ...page } });
 const ctx = (settings: Settings, site = twitch): FeatureContext => ({ doc: document, site, settings, index: null as never, now: Date.now, channel: () => null, others: () => [], local: null });
@@ -39,7 +41,7 @@ afterEach(() => {
 
 describe('settings', () => {
   it('start off, except chat replay, and streamer mode automatic', () => {
-    expect(DEFAULTS.page).toEqual({ skipMature: false, stats: false, videoClick: 'none', sidePreview: false, sideExpand: false, replay: true, whispers: 'never', claimDrops: false });
+    expect(DEFAULTS.page).toEqual({ skipMature: false, stats: false, videoClick: 'none', sidePreview: false, sideExpand: false, replay: true, whispers: 'never', claimDrops: false, offlineScreens: 'animated' });
     expect(DEFAULTS.streamer.when).toBe('auto');
   });
 
@@ -116,8 +118,8 @@ describe('stats overlay', () => {
     const rows = statRows({ source: 'video', buffer: 2.5, width: 1280, height: 720, fps: 30, dropped: 2 });
     expect(rows.map((r) => r[0])).toEqual(['Buffer (latency at least)', 'Resolution', 'Frames', 'Dropped']);
     expect(statRows({ source: 'player', latency: 1.234, bitrate: 6_000_000 })).toEqual([
-      ['Latency', '1.23 s'],
-      ['Bitrate', '6,000 kbps'],
+      ['Latency', '1,23 s'],
+      ['Bitrate', '6.000 kbps'],
     ]);
   });
 
@@ -141,7 +143,7 @@ describe('stats overlay', () => {
     const host = document.getElementById(STATS_ID)!;
     expect(host.parentElement?.classList.contains('video-player')).toBe(true);
     const text = host.shadowRoot!.textContent!;
-    expect(text).toContain('1.50 s');
+    expect(text).toContain('1,50 s');
     expect(text).toContain('From Twitch’s player');
     f.stop!();
     expect(document.getElementById(STATS_ID)).toBeNull();
@@ -222,6 +224,9 @@ describe('side bar', () => {
     const host = document.getElementById(PREVIEW_ID)!;
     expect(host.shadowRoot!.querySelector('img')!.getAttribute('src')).toContain('live_user_nora-320x180.jpg');
     expect(host.shadowRoot!.querySelector('[role="tooltip"]')).not.toBeNull();
+    // No picture: its place stays, so the note doesn't shrink.
+    host.shadowRoot!.querySelector('img')!.dispatchEvent(new Event('error'));
+    expect(host.shadowRoot!.querySelector('.none')!.textContent).toBe('No preview');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(document.getElementById(PREVIEW_ID)).toBeNull();
     off!.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
@@ -339,7 +344,7 @@ describe('streamer mode', () => {
     expect(e.defaultPrevented).toBe(true);
     expect(root.classList.contains(streamerClass('modNotes'))).toBe(true);
     expect(root.classList.contains('cyextv-streamer-avatars')).toBe(true);
-    expect(document.getElementById('cyextv-notice')?.shadowRoot?.textContent).toContain('Streamer mode on');
+    expect(document.getElementById('cyextv-notice')?.textContent).toContain('Streamer mode on');
     f.stop!();
     expect(root.classList.contains(streamerClass('modNotes'))).toBe(false);
     expect(streamerMode().enabled({ ...DEFAULTS, streamer: { ...DEFAULTS.streamer, when: 'never', shortcut: false } })).toBe(false);
@@ -351,6 +356,16 @@ describe('streamer mode', () => {
     expect(css).toContain('html.cyextv-streamer-mod-notes .cyextv-mod-note');
     expect(css).toContain('html.cyextv-streamer-whispers .whispers-open-threads');
     expect(css).toContain('html.cyextv-streamer-avatars');
+  });
+
+  it('hides pictures of people on Kick: the side bar and the user card, not chat or banners', () => {
+    const face = 'src="https://files.kick.com/images/user/1/profile_image/a.webp"';
+    document.body.innerHTML = `<div id="sidebar-wrapper"><a><img data-want ${face}></a><span data-want data-slot="avatar"></span></div>
+      <div id="user-identity"><img src="https://files.kick.com/images/user/1/banner.webp"><div data-want data-cyextv-kc="avatar"><img data-want ${face}></div></div>
+      <div id="chatroom-messages"><div data-index="0"><img src="https://files.kick.com/emotes/1/fullsize"></div></div>`;
+    const start = `html.${streamerClass('avatars')} `;
+    const list = streamerCss({ site: kick }).split('\n').filter((l) => l.startsWith(start)).map((l) => l.slice(start.length, l.indexOf(' {')));
+    expect([...document.querySelectorAll(list.join(', '))]).toEqual([...document.querySelectorAll('[data-want]')]);
   });
 
   it('keeps mention notifications quiet', () => {
@@ -407,6 +422,19 @@ describe('chat replay', () => {
     on.stop();
   });
 
+  it('makes a dark name readable in the replay as in live chat, and gives its own colour back on stop', () => {
+    document.body.innerHTML = TWITCH_REPLAY;
+    const line = twitch.messages(document)[0]!;
+    const name = twitch.nameElement(line)!;
+    name.style.color = 'rgb(0, 0, 255)';
+    const on = new App({ site: twitch, fetch: async () => null, settings: DEFAULTS, sockets: null, features: [readableColors()] });
+    (on as unknown as { startFeatures(): void }).startFeatures();
+    on.process(line);
+    expect(contrast(parseColor(name.style.color)!, [24, 24, 27])).toBeGreaterThanOrEqual(4.5);
+    on.stop();
+    expect(name.style.color).toBe('rgb(0, 0, 255)');
+  });
+
   it('the page script reads the author and the video’s owner from Twitch’s props', () => {
     const line = document.createElement('div');
     (line as unknown as Record<string, unknown>)['__reactFiber$t'] = { memoizedProps: {}, return: { memoizedProps: { comment: { commenter: { id: '77', login: 'nora' } } } } };
@@ -453,6 +481,52 @@ describe('chat replay', () => {
     expect(line!.querySelector(twitch.hide.replayTimes![0]!)?.textContent).toBe('59:51');
   });
 
+  it('finds the lines, name, badge slot and words of the chat over a clip', () => {
+    document.body.innerHTML = TWITCH_CLIP_CHAT;
+    const list = document.querySelector('[aria-hidden]')!;
+    const lines = twitch.messages(document);
+    expect(lines).toEqual([...list.children]);
+    // As they come in, one by one or with their list.
+    expect(twitch.messages(lines[1]!)).toEqual([lines[1]]);
+    expect(twitch.messages(list)).toEqual(lines);
+    const line = lines[0]!;
+    expect(twitch.replay!(line)).toBe(true);
+    expect(twitch.body(line)?.textContent).toBe('hello KEKW ');
+    expect(twitch.login(line)).toBe('nora_9');
+    expect(twitch.nameElement(line)?.textContent).toBe('Nora_9');
+    expect(twitch.badgeSlot(line)).toBe(twitch.nameElement(line));
+    expect(twitch.timeSlot(line)).toBeNull();
+    document.body.innerHTML = `<div aria-hidden="true">${TWITCH_CHAT}</div>`;
+    expect(twitch.messages(document).map((m) => twitch.replay!(m))).toEqual([false, false]);
+  });
+
+  it('gives an emote over a clip its full height: Twitch cuts the words off at the lines’ edge there', () => {
+    document.head.innerHTML = `<style>${STYLES}</style>`;
+    document.body.innerHTML = TWITCH_CLIP_CHAT + TWITCH_CHAT;
+    const margin = (line: Element) => {
+      const emote = document.createElement('span');
+      emote.className = 'cyextv-emote';
+      twitch.body(line)!.append(emote);
+      return getComputedStyle(emote).marginTop;
+    };
+    expect(margin(document.querySelector('[aria-hidden] > div')!)).toBe('0px');
+    expect(margin(document.querySelector('.chat-line__message')!)).toBe('-0.3em');
+  });
+
+  it('knows a clip’s page, where nothing is live', () => {
+    const at = (path: string) => twitch.replayPage!({ location: { pathname: path } } as unknown as Document);
+    expect(['/videos/123', '/nora/clip/Abc-1', '/clip/Abc'].map(at)).toEqual([true, true, true]);
+    expect(['/nora', '/nora/clips', '/videos', '/clip', '/popout/nora/chat'].map(at)).toEqual([false, false, false, false, false]);
+  });
+
+  it('the page script reads a clip line’s author, and the clip’s channel from the line', () => {
+    const line = document.createElement('div');
+    const props = [{ message: { id: 'x', comment: { channelId: '42', commenter: '77' }, author: { id: '77', name: 'nora_9' } } }, {}, { clip: { video: { id: '5' }, broadcaster: { id: '42', login: 'olga' } } }];
+    (line as unknown as Record<string, unknown>)['__reactFiber$t'] = props.reduceRight<unknown>((up, memoizedProps) => ({ memoizedProps, return: up }), null);
+    expect(twitchReplaySender(line)).toBe('77');
+    expect(twitchReplayChannel(line)).toEqual({ id: '42', login: 'olga' });
+  });
+
   it('the page script reads the player’s numbers through its getters, and nothing else', () => {
     const video = document.createElement('video');
     const player = { getLiveLatency: () => 1.234, getBufferDuration: () => 2, getQuality: () => ({ width: 1920, height: 1080, framerate: 60, bitrate: 6e6 }), getDroppedFrames: () => { throw new Error('x'); } };
@@ -474,7 +548,7 @@ describe('compatibility', () => {
     expect(leftTo('7tv', DEFAULTS)).toEqual(expect.arrayContaining(['7TV emotes', '7TV badges and paints', 'Emote menu', 'Video stats']));
     expect(leftTo('ffz', DEFAULTS)).not.toContain('Video stats');
     expect(leftTo('7tv', { ...DEFAULTS, overrideOthers: true })).toEqual([]);
-    expect(compatSummary(null, DEFAULTS)).toContain('Twitch or Kick page');
+    expect(compatSummary(null, DEFAULTS)).toContain('Open this on Twitch or Kick');
     expect(compatSummary([], DEFAULTS)).toContain('No other');
     expect(compatSummary(['bttv'], DEFAULTS)).toContain('BetterTTV found');
   });

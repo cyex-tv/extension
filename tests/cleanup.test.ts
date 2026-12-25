@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMOTE_CLASS, emoteElement } from '../src/chat/render';
 import { COOLDOWN_MS, POLL_MS, autoClaim, clickable } from '../src/features/cleanup/auto-claim';
-import { partsOf, place, richTooltips } from '../src/features/cleanup/rich-tooltips';
+import { beside, partsOf, place, richTooltips } from '../src/features/cleanup/rich-tooltips';
 import { shouldRun, type FeatureContext } from '../src/features/types';
 import { FEATURES } from '../src/features/index';
 import type { Emote } from '../src/providers/types';
@@ -129,6 +129,23 @@ describe('emote data for tooltips', () => {
   });
 });
 
+it('opens the card right beside its emote: right, else left, else above or below, never over it', () => {
+  document.body.innerHTML = '<span id="emote"></span><div id="card"></div>';
+  const [emote, card] = [document.getElementById('emote')!, document.getElementById('card')!];
+  card.getBoundingClientRect = () => new DOMRect(0, 0, 200, 100);
+  const at = (x: number, y: number) => {
+    emote.getBoundingClientRect = () => new DOMRect(x, y, 28, 28);
+    beside(card, emote);
+    return [parseFloat(card.style.left), parseFloat(card.style.top)];
+  };
+  expect(at(300, 306)).toEqual([336, 270]);
+  expect(at(innerWidth - 60, 306)).toEqual([innerWidth - 60 - 208, 270]);
+  expect(at(300, innerHeight - 30)[1]).toBe(innerHeight - 104);
+  card.getBoundingClientRect = () => new DOMRect(0, 0, innerWidth - 20, 100);
+  expect(at(300, 306)[1]).toBe(198);
+  expect(at(300, 20)[1]).toBe(56);
+});
+
 describe('richTooltips', () => {
   const make = (overlay = true) => {
     const el = emoteElement(
@@ -167,7 +184,7 @@ describe('richTooltips', () => {
     f.stop!();
   });
 
-  it('hides on scroll, ignores other elements, and replaces the card on the next emote', () => {
+  it('hides once its emote scrolled away, ignores other elements, and replaces the card on the next emote', () => {
     const f = richTooltips();
     f.start!(ctx(twitch, DEFAULTS));
     const a = make(false);
@@ -178,6 +195,10 @@ describe('richTooltips', () => {
     fire(a, 'mouseover');
     fire(b, 'mouseover');
     expect(document.querySelectorAll('.cyextv-tip')).toHaveLength(1);
+    // A new line scrolled chat but the emote is where it was: the card stays.
+    document.dispatchEvent(new Event('scroll'));
+    expect(document.querySelectorAll('.cyextv-tip')).toHaveLength(1);
+    b.getBoundingClientRect = () => new DOMRect(0, -40, 28, 28);
     document.dispatchEvent(new Event('scroll'));
     expect(document.querySelector('.cyextv-tip')).toBeNull();
     f.stop!();
@@ -206,27 +227,23 @@ describe('richTooltips', () => {
     f.stop!();
   });
 
-  it('keeps a growing preview outside the whole row and flips in a narrow window', () => {
+  it('keeps a growing preview right above its emote, below it when there is no room', () => {
     const f = richTooltips();
     f.start!(ctx(twitch, DEFAULTS));
-    const row = document.createElement('div');
-    row.setAttribute('data-a-target', 'chat-line-message');
     const el = document.createElement('span');
     el.className = 'cyextv-emote';
     Object.assign(el.dataset, {name:'cat', big:'https://cdn.7tv.app/emote/cat/4x.webp'});
-    row.append(el);
-    document.body.append(row);
-    row.getBoundingClientRect = () => new DOMRect(innerWidth - 320, 100, 320, 58);
-    el.getBoundingClientRect = () => new DOMRect(innerWidth - 110, 120, 28, 28);
+    document.body.append(el);
+    el.getBoundingClientRect = () => new DOMRect(400, 320, 28, 28);
     fire(el, 'mouseover');
     const tip = document.querySelector<HTMLElement>('.cyextv-tip')!;
     tip.getBoundingClientRect = () => new DOMRect(0,0,160,180);
     const img = tip.querySelector('img')!;
     img.dispatchEvent(new Event('load'));
-    expect(parseFloat(tip.style.left) + 160).toBeLessThan(innerWidth - 320);
-    row.getBoundingClientRect = () => new DOMRect(0,100,innerWidth,58);
+    expect([tip.style.left, tip.style.top]).toEqual(['334px', '132px']);
+    el.getBoundingClientRect = () => new DOMRect(400, 100, 28, 28);
     img.dispatchEvent(new Event('load'));
-    expect(parseFloat(tip.style.top)).toBeGreaterThan(158);
+    expect(tip.style.top).toBe('136px');
     f.stop!();
   });
 

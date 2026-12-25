@@ -7,6 +7,7 @@ import { hideClutter } from './cleanup/hide-clutter';
 import { hideEmotes } from './cleanup/hide-emote';
 import { richTooltips } from './cleanup/rich-tooltips';
 import { emoteMenu, tabComplete } from './composer';
+import { badgeCard } from './composer/badge-card';
 import { emoteClick } from './composer/emote-click';
 import { highlights, ignores } from './highlights';
 import { cleanMessages } from './looks/clean';
@@ -23,6 +24,7 @@ import { translate } from './translate/index';
 import { usercardMessages } from './people/usercard';
 // Page features (player, side bar, whispers, drops) and streamer mode.
 import { claimDrops, whispersHide } from './page/misc';
+import { offlineScreens } from './page/offline';
 import { playerStats, skipMature, videoClick } from './page/player';
 import { sideExpand, sidePreview } from './page/sidebar';
 import { streamerMode } from './streamer/index';
@@ -48,6 +50,7 @@ import { emoteSuggest } from './composer/suggest';
 import { emoteAliases } from './emotes/aliases';
 import { emoteLooks } from './emotes/looks';
 // Deck tools (user card facts, message box helpers, the notification bell).
+import { hoverNames } from './cleanup/hover-names';
 import { cardFacts } from './people/card-facts';
 import { chatBox } from './composer/box';
 import { bellAlerts } from './notify/bell';
@@ -71,6 +74,7 @@ export const FEATURES: FeatureFactory[] = [
   emoteAliases,
   autoClaim,
   richTooltips,
+  hoverNames,
   nicknames,
   usercardNotes,
   usercardMessages,
@@ -90,6 +94,7 @@ export const FEATURES: FeatureFactory[] = [
   tabComplete,
   emoteMenu,
   emoteClick,
+  badgeCard,
   () => emoteSuggest(),
   // Deck tools: before the send handler, so a big cheer is asked about first.
   () => chatBox(),
@@ -106,6 +111,7 @@ export const FEATURES: FeatureFactory[] = [
   skipMature,
   playerStats,
   videoClick,
+  offlineScreens,
   sidePreview,
   sideExpand,
   whispersHide,

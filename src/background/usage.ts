@@ -2,6 +2,14 @@ import { ext } from '../ext';
 import { storeKey, today, updateBook, type RecordBook, type Hit } from '../usage';
 
 type Request = { channel: string; action: string; hits?: Hit[]; since?: number };
+/** The stored book; days that aren't days are left out, so a damaged one goes on counting. */
+function readBook(v: unknown): RecordBook | undefined {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined;
+  const book = v as RecordBook;
+  const days: unknown[] = Array.isArray(book.days) ? book.days : [];
+  return { ...book, days: days.filter((d): d is RecordBook['days'][number] => typeof d === 'object' && d !== null && typeof (d as { day?: unknown }).day === 'number' && Array.isArray((d as { hits?: unknown }).hits)) };
+}
+
 let queue = Promise.resolve();
 export function usageRequest(m: Request, sender: ExtMessageSender, reply: (result: unknown) => void) {
   queue = queue.then(async () => {
@@ -12,7 +20,7 @@ export function usageRequest(m: Request, sender: ExtMessageSender, reply: (resul
     const key = storeKey(m.channel);
     const storage = ext().storage.local;
     const now = Date.now();
-    let book = (await storage.get(key))[key] as RecordBook | undefined;
+    let book = readBook((await storage.get(key))[key]);
     if (m.action === 'record') {
       if (url.origin !== origin || sender.tab?.id == null || !book || m.since !== book.since ||
           !Array.isArray(m.hits) || !updateBook(book, m.hits, sender.tab.id, now)) return reply(false);

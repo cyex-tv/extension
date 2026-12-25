@@ -46,8 +46,6 @@ export const CARD_ITEMS = [
   'followAge',
 ] as const;
 export type CardItem = (typeof CARD_ITEMS)[number];
-/** The items only api.ivr.fi knows (shown once "Look people up on api.ivr.fi" is on). */
-export const IVR_ITEMS: readonly CardItem[] = ['chips', 'verifiedBot', 'created', 'followers', 'lastLive', 'sub', 'gifter', 'followAge'];
 
 /** A button of your own on the card: a label and the command it sends ({user}, {channel}). */
 export type CardButton = { label: string; command: string };

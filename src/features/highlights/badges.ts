@@ -5,12 +5,10 @@
 // Also here: how every highlight looks (a tint, a light tint, or nothing) and how
 // strong the tint is.
 import type { BadgeRule, HighlightSettings } from '../chat-settings';
-import type { Feature, FeatureContext } from '../types';
-import { CHIME_WARMUP_MS, Chime } from './chime';
+import type { Feature, FeatureContext, MessageInfo } from '../types';
+import { Alerts } from './alerts';
 import { ownNames } from './match';
-import { Inbox } from './inbox';
-import { MentionNotifier } from '../notify/mentions';
-import { type WhenEnv, WhenSense, holds, isSilent } from './when';
+import { type WhenEnv, WhenSense, holds } from './when';
 
 export const BADGE_COLOR = '#d9822b';
 const STYLE_ID = 'cyextv-badge-hl';
@@ -44,47 +42,49 @@ export function highlightLookCss(h: Pick<HighlightSettings, 'style' | 'opacity'>
 export function badgeHighlights(): Feature {
   let ctx: FeatureContext | null = null;
   let style: HTMLStyleElement | null = null;
-  let chime: Chime | null = null;
+  let alerts: Alerts | null = null;
   let mine = new Set<string>();
   let never = new Set<string>();
-  let startedAt = 0;
   let sense: WhenSense | null = null;
-  let inbox: Inbox | null = null;
-  let notifier: MentionNotifier | null = null;
+
+  const ruleFor = (login: string | null, badges: readonly string[], first: boolean): BadgeRule | null => {
+    if (!ctx || (login && (never.has(login) || mine.has(login)))) return null;
+    return badgeMatch(ctx.settings.highlight.badges, badges, sense?.env(ctx.channel()?.login ?? null, first));
+  };
+  const alert = (rule: BadgeRule, info: MessageInfo, key: Element | string) =>
+    alerts?.raise(rule, info, key, (n, channel) => {
+      if (rule.notify) n.notify('highlight', channel, info, false);
+    });
 
   return {
     id: 'badgeHighlights',
     enabled: (s) => s.highlight.badges.length > 0,
     start(c) {
       ctx = c;
-      startedAt = c.now();
       mine = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
       never = new Set(c.settings.chat.neverHighlight);
       sense = new WhenSense(c.doc, c.site, c.now);
-      inbox = c.settings.chat.mentionsInbox && c.local && c.settings.highlight.badges.some((r) => r.show) ? new Inbox(c.local) : null;
-      notifier = c.settings.notify.mentions && c.send && c.settings.highlight.badges.some((r) => r.notify) ? new MentionNotifier(c.doc, c.settings.notify, c.send, c.now) : null;
+      alerts = new Alerts(c, c.settings.highlight.badges);
       style = c.doc.createElement('style');
       style.id = STYLE_ID;
       style.textContent = LINE_CSS;
       (c.doc.head ?? c.doc.documentElement).append(style);
-      if (c.settings.highlight.badges.some((r) => r.sound)) chime = new Chime(c.doc, c.now, c.settings.chat.sound, c.settings.chat.volume);
     },
     message(message, info) {
       if (!ctx || message.hasAttribute('data-cyextv-hl')) return;
-      const login = info.login?.toLowerCase() ?? null;
-      if (login && (never.has(login) || mine.has(login))) return;
-      const channel = ctx.channel();
-      const env = sense?.env(channel?.login ?? null, ctx.site.isFirst(message));
-      const rule = badgeMatch(ctx.settings.highlight.badges, ctx.site.badges(message), env);
+      const rule = ruleFor(info.login?.toLowerCase() ?? null, ctx.site.badges(message), ctx.site.isFirst(message));
       if (!rule) return;
-      const silent = isSilent(ctx.settings.highlight.muted, channel?.login ?? null);
       const el = message as HTMLElement;
       el.dataset.cyextvHl = 'badge';
       el.dataset.cyextvLine = '';
       el.style.setProperty('--cyextv-hl', rule.color || BADGE_COLOR);
-      if (rule.sound && !silent && info.at > 0 && ctx.now() - startedAt >= CHIME_WARMUP_MS) chime?.play();
-      if (rule.show && inbox && info.at > 0 && login && channel) inbox.add({ platform: channel.platform, channel: channel.login, login, text: info.text, at: info.at });
-      if (rule.notify && !silent && notifier && login && channel) notifier.highlight(channel, info, false);
+      if (info.told) return;
+      alert(rule, info, message);
+    },
+    heard(info) {
+      const rule = info.taken ? null : ruleFor(info.login, info.badges, false);
+      if (!rule) return;
+      alert(rule, info, info.id);
     },
     stop() {
       ctx?.doc.querySelectorAll<HTMLElement>('[data-cyextv-hl="badge"]').forEach((m) => {
@@ -94,11 +94,8 @@ export function badgeHighlights(): Feature {
       });
       style?.remove();
       style = null;
-      chime?.close();
-      chime = null;
-      inbox?.close();
-      inbox = null;
-      notifier = null;
+      alerts?.close();
+      alerts = null;
       sense = null;
       ctx = null;
     },

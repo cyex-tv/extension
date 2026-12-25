@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
 import { allowed, createFetcher, optionalOrigin } from '../src/background/fetcher';
 import { createNotifier } from '../src/background/notify';
-import { badgeTooltip } from '../src/cosmetics/badges';
 import { profile as twitchProfile } from '../src/main/card-profile';
 import { badgeInfo, publicCard } from '../src/main/react';
 import { cyexPicture, sevenCard, equipped } from '../src/features/people/card-header';
@@ -19,6 +18,7 @@ import { command, supports } from '../src/features/moderation/commands';
 import { moderation } from '../src/features/moderation/index';
 import { pinFromMenu } from '../src/features/moderation/pin';
 import { nameClicks } from '../src/features/names/clicks';
+import { commandInBox, freeBox } from '../src/features/moderation/send';
 import { bellAlerts, bellRise } from '../src/features/notify/bell';
 import { liveAlerts } from '../src/features/notify/live';
 import { readNotifyRequest } from '../src/features/notify/rules';
@@ -52,6 +52,7 @@ function ctx(settings: Settings, extra: Partial<FeatureContext> = {}, site: Site
 
 let running: Feature | null = null;
 beforeEach(() => {
+  freeBox(document);
   document.head.innerHTML = '';
   document.body.innerHTML = '';
   delete document.documentElement.dataset.cyextvRole;
@@ -286,6 +287,8 @@ describe('the user card', () => {
     badgeInfo(badge);
     badge.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
     expect(document.querySelector('.cyextv-badge-tip')?.textContent).toContain('Earned in June');
+    // Twitch's own tooltip is hidden meanwhile: one at a time.
+    expect(document.documentElement.hasAttribute('data-cyextv-badge-tip')).toBe(true);
     expect(document.querySelector('.cyextv-badge-tip img')).toBeNull();
     const clicked = vi.fn();
     badge.parentElement!.addEventListener('click',clicked);
@@ -293,6 +296,7 @@ describe('the user card', () => {
     expect(clicked).not.toHaveBeenCalled();
     badge.dispatchEvent(new MouseEvent('mouseout',{bubbles:true}));
     expect(document.querySelector('.cyextv-badge-tip')).toBeNull();
+    expect(document.documentElement.hasAttribute('data-cyextv-badge-tip')).toBe(false);
     card.insertAdjacentHTML('beforeend','<div class="viewer-card-drag-cancel"><img src="/badges/v1/a/4"><button>Back</button><p>Earned</p><a>Learn More</a></div>');
     await tick(2);
     expect(card.querySelector('.cyextv-badge-more')?.textContent).toBe('Learn More');
@@ -342,6 +346,36 @@ describe('the user card', () => {
     } finally { create.mockRestore(); }
   });
 
+  it('keeps a place for every detail on its way, and offers the lookup only once one is known to be missing', async () => {
+    running = cardFacts({ lists: lists() });
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1)) + `<div class="viewer-card"><div class="viewer-card-header__banner">
+      <div class="viewer-card-header__display-name"><h4><a href="/nora">Nora</a></h4></div></div></div>`;
+    const link = document.querySelector('.viewer-card-header__display-name a')!;
+    const answer = (more: object) => link.dispatchEvent(new CustomEvent('cyextv-profile-answer', { detail: JSON.stringify({ login: 'nora', id: '701', roles: {}, ...more }) }));
+    const open = vi.fn();
+    running.start!(ctx(with_({}), { openUsercardSettings: open }));
+    await tick(2);
+    const root = document.querySelector('[data-cyextv-cardfacts]')!;
+    const keys = () => [...root.querySelectorAll('.cyextv-cf-key')].map((k) => k.textContent);
+    const all = ['User ID', 'Chat color', 'Created', 'Followers', 'Last live'];
+    expect(keys()).toEqual(all);
+    expect(root.textContent).toContain('Created…Followers…Last live…');
+    expect(root.textContent).not.toContain('Enable account details');
+    const parts = root.childElementCount;
+    answer({ createdAt: '2020-04-02T12:00:00Z' });
+    await tick(2);
+    expect(keys()).toEqual(all);
+    expect(root.childElementCount).toBe(parts);
+    expect(root.textContent).toContain('Created2020/04/02');
+    expect(root.textContent).toContain('Last liveNo recent stream found');
+    // Followers is the one missing: the offer stands in its place.
+    const offers = [...root.querySelectorAll('button')].filter((b) => b.textContent === 'Enable account details');
+    expect(offers).toHaveLength(1);
+    expect(offers[0]!.parentElement!.previousElementSibling!.textContent).toBe('Followers');
+    offers[0]!.click();
+    expect(open).toHaveBeenCalledWith('card.ivr');
+  });
+
   it('shows what the page knows without asking anyone, when lookups are off', async () => {
     const fetch = fetchFor();
     running = cardFacts({ lists: lists() });
@@ -368,7 +402,7 @@ describe('the user card', () => {
     const root = document.querySelector('[data-cyextv-cardfacts]')!;
     const text = root.textContent!;
     expect(text).toContain('Partner');
-    expect(text).toContain('Followers12,345');
+    expect(text).toContain('Followers12.345');
     expect(text).toContain('Created2019/05/01');
     expect(text).toContain('Last live');
     expect(root.querySelector('[title*="cozy"]')?.getAttribute('title')).toContain('2 days ago');
@@ -417,8 +451,9 @@ describe('the user card', () => {
   it('runs on Kick and draws nothing without a card (Kick cards: tests/kick-card.test.ts)', () => {
     running = cardFacts();
     running.start!(ctx(DEFAULTS, {}, kick));
-    expect(document.getElementById('cyextv-cardfacts')).not.toBeNull();
     expect(document.querySelector('[data-cyextv-cardfacts]')).toBeNull();
+    // Its styles cost every new chat line, so they come and go with a card.
+    expect(document.getElementById('cyextv-cardfacts')).toBeNull();
   });
 });
 
@@ -431,7 +466,6 @@ describe('extra badge sets', () => {
     expect(m.get('4867723')![0]!.color).toBeUndefined();
     expect(m.get('47965880')![0]).toMatchObject({ title: 'FFZ:AP Supporter', color: '#ff0000' });
     expect(m.size).toBe(2);
-    expect(badgeTooltip(m.get('47965880')![0]!)).toBe('FFZ:AP Supporter\nFFZ:AP');
   });
 
   it('Chatsen: the most important badge a person wears', () => {
@@ -595,6 +629,20 @@ describe('more mod tools', () => {
     [...document.querySelectorAll<HTMLButtonElement>('.cyextv-ban-ask button')].find((b) => b.textContent === 'Ban')!.click();
     expect(document.querySelector('[data-a-target="chat-input"]')!.textContent).toBe('/ban nora');
   });
+
+  it('bans nobody when you are in another channel by the time you confirm', () => {
+    history.replaceState(null, '', '/chan');
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    running = nameClicks();
+    running.start!(ctx(merge({ names: { click: { plain: 'ban' } } })));
+    document.querySelector<HTMLElement>('.chat-author__display-name')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    history.replaceState(null, '', '/other');
+    [...document.querySelectorAll<HTMLButtonElement>('.cyextv-ban-ask button')].find((b) => b.textContent === 'Ban')!.click();
+    expect(document.querySelector('.cyextv-ban-ask')).toBeNull();
+    expect(document.querySelector('[data-a-target="chat-input"]')!.textContent).toBe('');
+    history.replaceState(null, '', '/');
+  });
 });
 
 // --- Message box ---------------------------------------------------------------------------------------
@@ -630,7 +678,7 @@ describe('message box helpers', () => {
     box.textContent = 'gg Cheer500 Cheer500';
     const e = enter(box);
     expect(e.defaultPrevented).toBe(true);
-    expect(document.querySelector('.cyextv-cheer-ask')!.textContent).toContain('This cheers 1,000 Bits.');
+    expect(document.querySelector('.cyextv-cheer-ask')!.textContent).toContain('This cheers 1.000 Bits.');
     const clicked = vi.fn();
     document.querySelector('[data-a-target="chat-send-button"]')!.addEventListener('click', clicked);
     [...document.querySelectorAll<HTMLButtonElement>('.cyextv-cheer-ask button')].find((b) => b.textContent === 'Send')!.click();
@@ -725,6 +773,17 @@ describe('message box helpers', () => {
     box.textContent = 'hi';
     enter(box);
     expect(document.querySelector('.cyextv-boxinfo')!.textContent).toBe('Slow mode: 30s');
+    // Enter again while it runs: Twitch turns that message down, so the wait doesn't start over.
+    const at = now;
+    try {
+      now += 20_000;
+      box.textContent = 'hi again';
+      enter(box);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(document.querySelector('.cyextv-boxinfo')!.textContent).toBe('Slow mode: 10s');
+    } finally {
+      now = at;
+    }
   });
 });
 
@@ -795,6 +854,30 @@ describe('live alerts and the bell', () => {
   });
 });
 
+it('keeps the sent messages over a settings change, each once', () => {
+  document.body.innerHTML = '<textarea data-a-target="chat-input"></textarea>';
+  const box = document.querySelector('textarea')!;
+  let time = 100;
+  const c = { ...ctx(DEFAULTS, {}, { ...twitch, self: () => 'nora' }), now: () => time };
+  const say = (text: string, at: number) => running!.message!(document.createElement('div'), { login: 'nora', sender: '1', text, at });
+  running = chatBox({ storage: null });
+  running.start!(c);
+  say('one', 12);
+  say('two', 13);
+  time = 200;
+  running.stop!();
+  running = chatBox({ storage: null });
+  running.start!(c);
+  // The new start goes over the line still on screen; 'one' has scrolled away.
+  say('two', 13);
+  say('three', 210);
+  const up = () => {
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+    return box.value;
+  };
+  expect([up(), up(), up()]).toEqual(['three', 'two', 'one']);
+});
+
 it('cycles through confirmed own messages and restores a draft without sending', () => {
   document.body.innerHTML = '<textarea data-a-target="chat-input">draft</textarea>';
   const box = document.querySelector('textarea')!;
@@ -809,4 +892,56 @@ it('cycles through confirmed own messages and restores a draft without sending',
   expect(step('ArrowUp')).toBe('one');
   expect(step('ArrowDown')).toBe('two');
   expect(step('ArrowDown')).toBe('draft');
+});
+
+describe('a command that never went out says so', () => {
+  const box = () => document.querySelector<HTMLElement>('[data-a-target="chat-input"]')!;
+  const note = () => document.querySelector('#cyextv-not-sent')?.textContent ?? '';
+  const click = (el: Element) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+  const LINE = '<div class="chat-line__message" data-a-target="chat-line-message" data-a-user="nora"><span class="chat-line__username-container"><span class="chat-line__username"><span class="chat-author__display-name" data-a-user="nora">nora</span></span></span><span data-a-target="chat-line-message-body">hi</span></div>';
+  const openNames = (action: string) => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(LINE);
+    running = nameClicks();
+    running.start!(ctx(merge({ names: { click: { plain: action } } } as never)));
+    click(document.querySelector('.chat-author__display-name')!);
+  };
+  const ban = () => click([...document.querySelectorAll('.cyextv-ban-ask button')].find((b) => b.textContent === 'Ban')!);
+
+  it('from a click on a name', async () => {
+    openNames('timeout');
+    expect(note()).toBe('');
+    box().textContent += ' and more';
+    await tick(2);
+    expect(note()).toMatch(/^Not sent: Time out .+: nora$/);
+  });
+  it('from a ban asked in another channel, or without a message box', () => {
+    openNames('ban');
+    history.replaceState(null, '', '/other');
+    ban();
+    history.replaceState(null, '', '/');
+    expect(note()).toBe('Not sent: Ban: nora');
+    openNames('ban');
+    box().remove();
+    ban();
+    expect(note()).toBe('Not sent: Ban: nora');
+  });
+  it('from a button on the user card, and says nothing when it went', async () => {
+    document.body.innerHTML = PAGE('');
+    running = cardFacts();
+    running.start!(ctx(with_({ card: { buttons: [{ label: 'Hi', command: 'hello {user}' }] } })));
+    document.body.insertAdjacentHTML('beforeend', CARD('nora'));
+    await tick(3);
+    const hi = [...document.querySelectorAll('[data-cyextv-cardfacts] button')].find((b) => b.textContent === 'Hi')!;
+    click(hi);
+    await tick(3);
+    expect(note()).toBe('');
+    box().textContent = '';
+    // The first one is done with the box by then.
+    await vi.waitFor(() => expect(commandInBox(document)).toBe(false));
+    click(hi);
+    box().textContent += '!';
+    await tick(2);
+    expect(note()).toBe('Not sent: Hi');
+  });
 });

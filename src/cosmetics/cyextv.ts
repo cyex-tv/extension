@@ -3,6 +3,7 @@
 // chatter shows. Everything from the API is untrusted text: colours must match a strict pattern,
 // pictures must be https files on cyex.tv's own hosts, and counts are capped before any of it
 // reaches CSS or an element.
+import { trimChatters } from './trim';
 import { type FetchJson, arr, isObject, isPlatformId, num, str } from '../providers/types';
 import type { Platform } from '../providers/types';
 import type { Badge } from './badges';
@@ -251,6 +252,9 @@ export async function lookupUsers(fetch: FetchJson, platform: Platform, userIds:
   return out;
 }
 
+/** Chatters whose look is remembered, at most (those on screen aside). */
+export const SHOWN_MAX = 5000;
+
 /** The cyex.tv cosmetics known for one platform: the catalog and what each chatter shows. */
 export class CyexCosmetics {
   private badges = new Map<string, Badge>();
@@ -273,10 +277,16 @@ export class CyexCosmetics {
       const next = found.get(id);
       const prev = this.shown.get(id);
       if (prev?.badgeId !== next?.badgeId || prev?.paintId !== next?.paintId) changed.push(id);
+      // The one asked about last goes last (see `trim`).
+      this.shown.delete(id);
       if (next) this.shown.set(id, next);
-      else this.shown.delete(id);
     }
     return changed;
+  }
+
+  /** Forgets the chatters asked about longest ago past SHOWN_MAX, never those in `keep`; returns who. */
+  trim(keep: () => ReadonlySet<string>): string[] {
+    return trimChatters([this.shown], SHOWN_MAX, keep);
   }
 
   /**

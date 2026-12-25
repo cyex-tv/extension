@@ -6,32 +6,54 @@
 import { EmoteIndex } from '../chat/index';
 import { ChannelLive } from '../live/sources';
 import type { SocketFactory } from '../live/socket';
-import { type BadgeMap, type BadgeProvider, badgeTooltip, bttvBadges, cyexDeck, ffzBadges } from '../cosmetics/badges';
+import { type BadgeMap, type BadgeProvider, bttvBadges, cyexDeck, ffzBadges } from '../cosmetics/badges';
 import { SevenPresence } from '../live/presence';
 import { SeventvCosmetics } from '../cosmetics/seventv';
+import { ffzRoomBadges, roomBadgeCss } from '../cosmetics/ffz-room';
 import { satorinoBadges, chatsenBadges, dankchatBadges, ffzapBadges, homiesBadges } from '../cosmetics/extra-badges';
 import { printedEarlier } from '../features/looks/timestamps';
 import { BADGE_SETS } from '../features/tools-settings';
 import { CyexCosmetics, type PaintCss, USERS_MAX, loadCatalog, lookupUsers, paintCss } from '../cosmetics/cyextv';
 import { CosmeticsLive } from '../live/cosmetics';
 import { isActive, placeMotion, setPaused } from '../chat/motion';
-import type { ModifierMode } from '../chat/modifiers';
+import { type ModifierMode, newBudget } from '../chat/modifiers';
+import { tokenize } from '../chat/tokenize';
+import { type Heard, type HeardLog, heardInfo, heardOn, listenHeard } from './heard';
 import { UsageCounter } from './usage';
-import { EMOTE_CLASS, STYLES, type RenderOptions, renderEmotes } from '../chat/render';
+import { EMOTE_CLASS, STYLES, type RenderOptions, renderEmotes, textOf } from '../chat/render';
+import { dropParts, followNode, isSiteText, restoreWords, siteWrote, unswap } from '../chat/text';
+import { changedWords } from '../features/looks/clean';
 import { PROVIDERS } from '../providers';
 import { EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, cyexChannel, chatterSets, eventSetsById } from '../providers/cyextv';
 import type { EmoteSet, FetchJson, ProviderId } from '../providers/types';
 import { FEATURES } from '../features/index';
 import { EMOTE_CHANGES_EVENT, emoteChange } from '../features/emotes/changes';
-import { type Feature, type FeatureContext, type Other, shouldRun } from '../features/types';
+import { cameSince, type Feature, type FeatureContext, type MessageInfo, type Other, shouldRun } from '../features/types';
 import type { Settings } from '../settings';
 import { twitchChatCss, twitchLayoutCss } from '../sites/twitch-appearance';
 import { kickCss } from '../sites/kick-appearance';
-import type { Channel, Site } from '../sites/index';
+import { siteLook } from '../ui/site-tokens';
+import { type Channel, type Site, loginFromPath } from '../sites/index';
 
-const PERSONAL_BATCH_MS = 400;
+/** The waits before asking a provider that didn't answer again; the last one repeats. */
+const RETRY_MS = [5_000, 15_000, 60_000, 300_000];
+/** Chatters are looked up in batches: soon after the first new one, then on a slower beat so a busy chat fills each request. */
+const FIRST_BATCH_MS = 250;
+const NEXT_BATCH_MS = 1500;
 /** Messages waiting for the next flush, at most (a hidden tab can go long without one). */
 export const PENDING_MAX = 500;
+/** A message that waited longer than this for the features (its channel was unknown) is no news any more. */
+const HEARD_LATE_MS = 60_000;
+/** Lines drawn before the browser gets its turn, on a page that keeps every line in it (Twitch). */
+const SLICE = 16;
+const SLICE_MS = 5;
+/**
+ * Kick draws only the rows near the view (about 36), and all of them anew for each message once its
+ * list is full: they are done together, or the words of emotes would show until their turn came.
+ */
+const SLICE_REDRAWN = 100;
+/** Messages heard of that a new App goes through again, for the features' logs. */
+const HEARD_AGAIN = 500;
 /** Chatters remembered as recently asked about (personal emotes, cyex.tv looks), at most; the oldest go. */
 export const SEEN_MAX = 5000;
 /** cyex deck's badge spec asks for every 30 minutes; BTTV's and FFZ's lists change as rarely. */
@@ -64,8 +86,7 @@ const PERSONAL_TTL_MS = 10 * 60_000;
 const EVENT_CACHE_MAX = 200;
 /** Edits to several event sets in a row are fetched once, after this quiet time. */
 const EVENT_REFRESH_MS = 500;
-/** cyex.tv cosmetics: chatters are asked about in one batch after this quiet time, and an answer stands this long. */
-const LOOKS_BATCH_MS = 250;
+/** cyex.tv cosmetics: an answer stands this long. */
 const LOOKS_TTL_MS = 10 * 60_000;
 /** The catalog is revalidated (ETag) this often as well as on events. */
 export const CATALOG_REFRESH_MS = 30 * 60_000;
@@ -82,7 +103,39 @@ const PAINT_PROPS = ['background-image', 'background-clip', '-webkit-background-
 /** When each message first reached us (0: it was already on the page at load); shared across Apps so a restart keeps the times. */
 const arrived = new WeakMap<Element, number>();
 
+/** The settings that decide how emotes and badges are drawn: unchanged, the drawn ones can stay. */
+const drawnBy = (s: Settings) =>
+  JSON.stringify([s.animations, s.animateOnlyFocused, s.tooltips, s.emoteFx, s.order, s.emotes, s.overrideOthers, s.cosmetics, s.badgeSets, s.page?.replay, s.disabledChannels]);
+
+/** What an App knows of the page it runs on. After a settings change the next one takes it over, so chat never goes back to plain text. */
+export type Known = {
+  channel: Channel;
+  globals: Map<ProviderId, EmoteSet>;
+  channelSets: Map<ProviderId, EmoteSet>;
+  allowPersonal: boolean;
+  modifierMode: ModifierMode;
+  /** Of the chatters on screen; the others are looked up again when they write. */
+  personal: Map<string, EmoteSet>;
+  events: Map<string, string[]>;
+  eventSets: Map<string, EventSet>;
+  badges: Map<BadgeProvider, BadgeMap>;
+  cyexLooks: CyexCosmetics | null;
+  seventvLooks: SeventvCosmetics | null;
+  /** Whether the emotes and badges drawn stay as they are under the next settings. */
+  keepDrawn: boolean;
+};
+
+/** Whether a set that was loaded again is the one we have (nothing to draw again then). */
+export function sameSet(a: EmoteSet | undefined, b: EmoteSet): boolean {
+  return !!a && a.setId === b.setId && a.emotes.length === b.emotes.length && JSON.stringify(a.emotes) === JSON.stringify(b.emotes);
+}
+
+/** What each badge row shows, so one that stays the same isn't drawn again (its pictures would blink). */
+const drawnBadges = new WeakMap<Element, string>();
+
 export type AppDeps = {
+  /** What the App before this one knew (see `App.known`). */
+  known?: Known | null;
   site: Site;
   fetch: FetchJson;
   settings: Settings;
@@ -115,6 +168,9 @@ export class App {
   private personalSeen = new Map<string, number>();
   private personalQueue = new Set<string>();
   private personalTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When each kind of chatter lookup last went out. */
+  private personalAt = -Infinity;
+  private looksAt = -Infinity;
   /** What each chatter's emotes are made of: their personal set and the IDs of their event sets (newest first). */
   private chatterPersonal = new Map<string, EmoteSet>();
   private chatterEvents = new Map<string, string[]>();
@@ -145,6 +201,8 @@ export class App {
   private doc: Document;
   /** Set by stop(): queued work (frames, timers, awaits) checks it and quits. */
   private stopped = false;
+  /** Lines from before this were counted for emote use by the App that saw them come. */
+  private startedAt = 0;
   /** Messages the features have already seen (per App: a new App runs them again). */
   private seen = new WeakSet<Element>();
   private now: () => number;
@@ -156,6 +214,45 @@ export class App {
     this.index = new EmoteIndex(deps.settings.order);
     this.live = deps.sockets === null ? null : new ChannelLive(deps.sockets);
     this.allFeatures = deps.features ?? FEATURES.map((f) => f());
+  }
+
+  /** What the next App, under the settings `next`, can start with; null when it had better start from nothing. */
+  known(next: Settings): Known | null {
+    // The mirror is part of every 7TV picture's address.
+    if (this.stopped || !this.observer || !this.channel || next.sevenMirror !== this.settings.sevenMirror) return null;
+    const here = new Set(this.onScreen().map((m) => m.dataset.cyextvUid!));
+    const ofThose = <T>(all: Map<string, T>) => new Map([...all].filter(([id]) => here.has(id)));
+    return {
+      channel: this.channel,
+      globals: new Map(this.globals),
+      channelSets: new Map(this.channelSets),
+      allowPersonal: this.allowPersonal,
+      modifierMode: this.modifierMode,
+      personal: ofThose(this.chatterPersonal),
+      events: ofThose(this.chatterEvents),
+      eventSets: new Map(this.eventSets),
+      badges: new Map(this.badges),
+      cyexLooks: this.cyexLooks,
+      seventvLooks: this.seventvLooks,
+      keepDrawn: drawnBy(next) === drawnBy(this.settings),
+    };
+  }
+
+  /** Starts with what the App before this one knew. */
+  private takeOver(k: Known) {
+    this.channel = k.channel;
+    this.globals = k.globals;
+    this.channelSets = k.channelSets;
+    this.allowPersonal = k.allowPersonal;
+    this.modifierMode = k.modifierMode;
+    this.chatterPersonal = k.personal;
+    this.chatterEvents = k.events;
+    this.eventSets = k.eventSets;
+    this.badges = k.badges;
+    if (this.settings.cosmetics.cyextv) this.cyexLooks = k.cyexLooks;
+    if (this.seventvCosmeticsOn()) this.seventvLooks = k.seventvLooks;
+    this.rebuild();
+    for (const id of new Set([...k.personal.keys(), ...k.events.keys()])) this.applyChatter(id);
   }
 
   private allFeatures: Feature[];
@@ -210,6 +307,8 @@ export class App {
     if (this.settings.animations !== 'on' || !this.settings.animateOnlyFocused) return;
     const view = this.doc.defaultView;
     this.active = isActive(this.doc);
+    // Pictures kept from the run before a settings change were released when it stopped.
+    if (!this.active) setPaused(this.doc, true);
     const change = () => {
       const now = isActive(this.doc);
       if (this.stopped || now === this.active) return;
@@ -247,6 +346,8 @@ export class App {
         console.warn('[cyex.tv]', f.id, e);
       }
     }
+    // Changed words are put back line by line, as each is judged again (see `process`).
+    changedWords.take();
   }
 
   /** IDs of the features running now. */
@@ -322,16 +423,77 @@ export class App {
   }
 
   /** Global sets, each provider on its own: chat runs meanwhile and is redrawn as each one arrives. */
-  async loadGlobals() {
+  async loadGlobals(ids = this.enabled()) {
     await Promise.allSettled(
-      this.enabled().map(async (id) => {
-        const set = await PROVIDERS[id].global(this.deps.fetch);
-        if (this.stopped) return;
+      ids.map(async (id) => {
+        const set = await this.orRetry(`global:${id}`, () => PROVIDERS[id].global(this.deps.fetch));
+        if (this.stopped || sameSet(this.globals.get(id), set)) return;
         this.globals.set(id, set);
         this.setsArrived();
       }),
     );
   }
+
+  /**
+   * Loads that failed, tried again until they answer: `global:<provider>`, `channel:<provider>`,
+   * `catalog` (badges and paints) and `switched` (the global set after a switch).
+   */
+  private failed = new Set<string>();
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retries = 0;
+  private retriedAt = -Infinity;
+
+  /** Runs a load and notes whether it failed, for the next try. */
+  private async orRetry<T>(key: string, load: () => Promise<T>, current = () => !this.stopped): Promise<T> {
+    try {
+      const got = await load();
+      if (current()) this.failed.delete(key);
+      return got;
+    } catch (e) {
+      if (current()) {
+        this.failed.add(key);
+        this.retrySoon();
+      }
+      throw e;
+    }
+  }
+
+  private retrySoon() {
+    if (this.retryTimer || this.stopped) return;
+    const wait = RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)]!;
+    // Spread out, so a provider that comes back isn't met by everyone at once.
+    this.retryTimer = setTimeout(() => void this.retry(), wait * (0.8 + Math.random() * 0.4));
+  }
+
+  /** Asks again only for what failed. */
+  private async retry() {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    if (this.stopped || !this.failed.size) return;
+    this.retriedAt = this.now();
+    const on = this.enabled();
+    const of = (kind: string) => on.filter((id) => this.failed.has(`${kind}:${id}`));
+    const [globals, channels, ch] = [of('global'), of('channel'), this.channel];
+    const [catalog, switched] = [this.failed.has('catalog'), this.failed.has('switched')];
+    this.failed.clear();
+    const othersDone = Promise.all([this.loadGlobals(globals), catalog && this.loadCatalog(true), switched && this.reloadCyexGlobal()]);
+    const sets = () => `${this.channelSets.get('7tv')?.setId} ${this.channelSets.get('cyextv')?.setId}`;
+    const before = sets();
+    if (ch && channels.length && (await this.loadChannel(ch, false, channels)) && sets() !== before) this.watchLive(ch);
+    await othersDone;
+    if (!this.failed.size) this.retries = 0;
+  }
+
+  /** Back online, or the tab is looked at again: no need to sit out the wait. */
+  private retryNow = () => {
+    if (!this.failed.size || this.doc.hidden) return;
+    if (this.now() - this.retriedAt > RETRY_MS[0]!) return void this.retry();
+    // Asked a moment ago: not again at once, but soon.
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.retries = 0;
+    this.retrySoon();
+  };
 
   /** The channel's sets being loaded (see `syncChannel`); tests await it. */
   channelLoad: Promise<void> = Promise.resolve();
@@ -347,14 +509,15 @@ export class App {
     if (this.stopped || request !== this.channelRequest) return false;
     if (!ch || (this.channel && ch.id === this.channel.id && ch.platform === this.channel.platform)) return false;
     this.channel = ch;
+    for (const key of this.failed) if (key.startsWith('channel:')) this.failed.delete(key);
+    this.retries = 0;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    if (this.failed.size) this.retrySoon();
     // Standalone channel sync can precede the chat observer and the first draw.
     if (!this.observer) for (const line of this.doc.querySelectorAll('[data-cyextv-uid]')) {
       this.indexLine(line, this.deps.site.sender(line) ?? undefined);
     }
-    if (this.deps.local) this.usage?.watch(ch, this.deps.local,
-      this.settings.shareEmoteCounts ? () => this.channel === ch && !this.stopped &&
-        !!this.channelSets.get('cyextv')?.emotes.length && !!this.deps.site.chatRoots?.(this.doc).length &&
-        !/^\/(videos|clip)\//.test(this.doc.location?.pathname ?? '') : undefined);
     this.styleAppearance();
     this.presence?.stop();
     this.presence = null;
@@ -366,8 +529,24 @@ export class App {
     this.modifierMode = 'all';
     this.clearPersonal();
     this.rebuild();
-    this.channelLoad = this.afterChannel(ch);
+    this.enterChannel(ch);
+    // What came while the channel was still the last one, and for the logs what was heard here before.
+    if (this.heard) this.hear(this.heard.of(ch.login), 'old');
     return true;
+  }
+
+  private enterChannel(ch: Channel) {
+    void this.loadRoomBadges(ch);
+    if (this.deps.local) this.usage?.watch(ch, this.deps.local,
+      this.settings.shareEmoteCounts ? () => this.channel === ch && !this.stopped &&
+        !!this.channelSets.get('cyextv')?.emotes.length && !!this.deps.site.chatRoots?.(this.doc).length &&
+        !this.replayPage() : undefined);
+    this.channelLoad = this.afterChannel(ch);
+  }
+
+  /** A past broadcast or a clip: nothing there is live. */
+  private replayPage(): boolean {
+    return this.deps.site.replayPage?.(this.doc) ?? /^\/(videos|clip)\//.test(this.doc.location?.pathname ?? '');
   }
 
   private clearPersonal() {
@@ -388,20 +567,21 @@ export class App {
   }
 
   /** (Re)loads the current channel's sets, each provider as it answers; false when the channel changed meanwhile. */
-  private async loadChannel(ch: Channel, fresh: boolean): Promise<boolean> {
-    const request = ++this.setRequest;
+  private async loadChannel(ch: Channel, fresh: boolean, only?: ProviderId[]): Promise<boolean> {
+    // Asking a few again leaves the others' answers under way alone.
+    const request = only ? this.setRequest : ++this.setRequest;
     const current = () => request === this.setRequest && this.channel === ch && !this.stopped;
     await Promise.allSettled(
-      this.enabled().map(async (id) => {
-        const set = id === 'cyextv'
-          ? await cyexChannel(this.deps.fetch, ch.platform, ch.id, fresh, (allow, mode) => {
+      (only ?? this.enabled()).map(async (id) => {
+        const set = await this.orRetry(`channel:${id}`, () => id === 'cyextv'
+          ? cyexChannel(this.deps.fetch, ch.platform, ch.id, fresh, (allow, mode) => {
               if (!current() || (allow === this.allowPersonal && mode === this.modifierMode)) return;
               if (!allow) this.clearPersonal();
               this.allowPersonal = allow;
               this.modifierMode = mode;
               if (fresh) this.setsArrived();
             })
-          : await PROVIDERS[id].channel(this.deps.fetch, ch.platform, ch.id, fresh);
+          : PROVIDERS[id].channel(this.deps.fetch, ch.platform, ch.id, fresh), current);
         if (!current()) return;
         // A live reload: tell chat what changed (the emote changes feature draws a line).
         const before = this.channelSets.get(id);
@@ -409,6 +589,7 @@ export class App {
           const change = emoteChange(before, set);
           if (change) this.doc.dispatchEvent(new CustomEvent(EMOTE_CHANGES_EVENT, { detail: change }));
         }
+        if (sameSet(before, set)) return;
         this.channelSets.set(id, set);
         this.setsArrived();
       }),
@@ -425,7 +606,7 @@ export class App {
     const cyex = setOf('cyextv');
     if (!this.presence && (ch.platform === 'twitch' || ch.platform === 'kick') && this.settings.sevenPresence && this.seventvLooks &&
         !this.disabledHere() && !this.doc.documentElement.dataset.cyextvOthers?.split(',').includes('7tv') &&
-        !/^\/(videos|clip)\//.test(this.doc.location?.pathname ?? '')) {
+        !this.replayPage()) {
       this.presence = new SevenPresence(this.doc, ch.id, this.deps.fetch, () => this.deps.site.self(this.doc), this.now, ch.platform);
     }
     const seven = setOf('7tv');
@@ -439,7 +620,10 @@ export class App {
         seventv: on.includes('7tv'),
         session: id => { if (ch === this.channel) this.presence?.hello(id); },
         seventvCosmetics: this.seventvLooks ?? undefined,
-        looks: (ids) => this.relook(ids),
+        looks: (ids) => {
+          this.relook(ids);
+          this.capLooks();
+        },
       },
       () => {
         if (this.channel !== ch || this.stopped) return;
@@ -497,6 +681,24 @@ export class App {
     return scopes.flatMap((r) => [...r.querySelectorAll<HTMLElement>('[data-cyextv-uid]')]);
   }
 
+  /** The channel's own FFZ mod and VIP badges, over Twitch's. FFZ's own extension draws them itself. */
+  private async loadRoomBadges(ch = this.channel) {
+    const id = 'cyextv-ffz-room';
+    if (this.roomBadgesOf !== ch) this.doc.getElementById(id)?.remove();
+    this.roomBadgesOf = ch;
+    if (!ch || ch.platform !== 'twitch' || !this.settings.cosmetics.ffz || this.disabledHere() || this.others().includes('ffz')) return;
+    const badges = await ffzRoomBadges(this.deps.fetch, ch.id).catch(() => null);
+    // One that fails keeps what it had, until the next round.
+    if (!badges || this.stopped || this.channel !== ch) return;
+    const css = roomBadgeCss(badges, `${this.deps.site.messageSelector}, .viewer-card, .cyextv-uc-row`);
+    const style = this.doc.getElementById(id) ?? this.doc.createElement('style');
+    style.id = id;
+    if (style.textContent !== css) style.textContent = css;
+    if (!css) style.remove();
+    else if (!style.isConnected) this.doc.head.append(style);
+  }
+  private roomBadgesOf: Channel | null = null;
+
   /** The badges a chatter shows, provider by provider. */
   badgesOf(userId: string) {
     return this.badgeProviders().flatMap((p) => {
@@ -527,15 +729,17 @@ export class App {
     };
   }
 
+  /** The colour a painted name had before, to give back. */
+  private readonly ownColor = new WeakMap<HTMLElement, { shown: string; readable?: string }>();
+
   private clearPaint(name: HTMLElement) {
+    if (name.dataset.cyextvPaint === undefined) return;
     for (const p of PAINT_PROPS) name.style.removeProperty(p);
+    const own = this.ownColor.get(name);
+    name.style.color = own?.shown ?? '';
+    if (own?.readable !== undefined) name.dataset.cyextvReadable = own.readable;
     delete name.dataset.cyextvPaint;
     delete name.dataset.cyextvPaintName;
-    // The tooltip we gave the name, and only ours.
-    if (name.hasAttribute('data-cyextv-paint-title')) {
-      name.removeAttribute('data-cyextv-paint-title');
-      name.removeAttribute('title');
-    }
   }
 
   /** A paint (cyex.tv's or 7TV's) on the chatter's name, or none (taking back one that was there). */
@@ -546,10 +750,11 @@ export class App {
     if ((name.dataset.cyextvPaint ?? '') === (paint?.id ?? '')) return;
     this.clearPaint(name);
     if (!paint) return;
+    this.ownColor.set(name, { shown: name.style.color, readable: name.dataset.cyextvReadable });
     // The paint owns the colour now; the readable-colours feature must not put an old one back.
     delete name.dataset.cyextvReadable;
     name.dataset.cyextvPaint = paint.id;
-    // The paint's name, for the user card (deck tools).
+    // The paint's name, for the user card (deck tools) and the hover label.
     name.dataset.cyextvPaintName = `${paint.name.slice(0, 60)} (${paint.source})`;
     const css = paint.css;
     if (css.backgroundImage) {
@@ -558,8 +763,8 @@ export class App {
       if (css.backgroundRepeat) name.style.setProperty('background-repeat', css.backgroundRepeat);
       name.style.setProperty('-webkit-background-clip', 'text');
       name.style.setProperty('background-clip', 'text');
-      if (css.backgroundImage.startsWith('url(')) {
-        // A picture paint keeps its colour and hides the text with text-fill-color instead: its flat
+      if (css.backgroundImage.endsWith('linear-gradient(currentColor, currentColor)')) {
+        // Such a paint keeps its colour and hides the text with text-fill-color instead: its flat
         // under-layer is drawn in currentColor (the paint's colour, else the chatter's own), so a
         // picture that fails or has see-through parts leaves the name readable.
         name.style.setProperty('-webkit-text-fill-color', 'transparent');
@@ -567,13 +772,10 @@ export class App {
       } else name.style.color = 'transparent';
     } else if (css.color) name.style.color = css.color;
     if (css.filter) name.style.filter = css.filter;
-    // A name that has a title of its own keeps it: Kick's is the login, which the adapter reads.
-    if (this.settings.tooltips && !name.hasAttribute('title')) {
-      name.title = `${paint.name}\n${paint.source} paint`;
-      name.setAttribute('data-cyextv-paint-title', '');
-    }
   }
 
+  /** Lines whose words the site changed after they were first drawn. */
+  private readonly rewritten = new WeakSet<Element>();
   // A cold page can deliver hundreds of lines and several catalogs together.
   // Merge work for the same node and yield to Twitch between short slices.
   private readonly drawing = new Map<Element, 'full' | 'looks'>();
@@ -598,6 +800,7 @@ export class App {
 
   private drain = () => {
     this.drawingFrame = true;
+    const whole = !!this.deps.site.redrawn;
     const start = performance.now();
     let count = 0;
     try {
@@ -607,7 +810,7 @@ export class App {
         if (!line.isConnected) continue;
         if (mode === 'full') this.process(line);
         else this.refreshLook(line);
-        if (++count >= 16 || performance.now() - start >= 5) break;
+        if (whole ? ++count >= SLICE_REDRAWN : ++count >= SLICE || performance.now() - start >= SLICE_MS) break;
       }
     } finally {
       this.drawingFrame = !this.stopped && this.drawing.size > 0;
@@ -671,12 +874,19 @@ export class App {
     const id = m.getAttribute('data-cyextv-uid');
     if (!id) return;
     if (this.settings.page?.replay === false && this.deps.site.replay?.(m)) return;
-    m.querySelector('.cyextv-badges')?.remove();
-    this.placeBadges(m, id);
+    const drawn = m.querySelector('.cyextv-badges');
+    if (!drawn || drawnBadges.get(drawn) !== this.badgeKey(id)) {
+      drawn?.remove();
+      this.placeBadges(m, id);
+    }
     // A cyex.tv paint can change under the same ID, so it is drawn again from scratch.
     const name = this.deps.site.nameElement(m);
     if (name?.dataset.cyextvPaint?.startsWith('cyextv:')) this.clearPaint(name);
     this.applyPaint(m, id);
+  }
+
+  private badgeKey(sender: string): string {
+    return JSON.stringify([this.moving(), this.badgesOf(sender).map((b) => [b.urls, b.title, b.color])]);
   }
 
   private placeBadges(message: Element, sender: string) {
@@ -688,6 +898,7 @@ export class App {
     if (!slot) return;
     const wrap = this.doc.createElement('span');
     wrap.className = 'cyextv-badges';
+    drawnBadges.set(wrap, this.badgeKey(sender));
     for (const b of list) {
       const img = this.doc.createElement('img');
       const set = (u: readonly [string, string, string]) => `${u[0]} 1x, ${u[1]} 2x, ${u[2]} 4x`;
@@ -698,9 +909,9 @@ export class App {
         placeMotion(img, { moving: { src: b.urls[0], set: set(b.urls) }, still: { src: b.stills[0], set: set(b.stills) } }, !this.moving());
       }
       img.alt = b.title;
+      img.dataset.provider = b.provider;
       img.height = 18;
       img.decoding = 'async';
-      if (this.settings.tooltips) img.title = badgeTooltip(b);
       if (b.color) img.style.backgroundColor = b.color;
       wrap.append(img);
     }
@@ -710,15 +921,89 @@ export class App {
   }
 
   /** A line Kick loaded with the chat: it was sent before we saw it (see BACKLOG_MS). */
-  private fromBacklog(message: Element): boolean {
+  private fromBacklog(message: Element, sent?: number): boolean {
     const now = this.now();
     if (this.deps.site.platform !== 'kick' || now - this.listSince > BACKLOG_MS) return false;
+    // Kick's times are whole seconds.
+    if (sent) return sent + 1000 <= this.listSince;
     return printedEarlier(this.deps.site.siteTime?.(message)?.textContent ?? '', new Date(now));
+  }
+
+  /** The messages of this page known without their lines (Kick), or null. */
+  private heard: HeardLog | null = null;
+  private unhear: (() => void) | null = null;
+
+  /** Not of the chat we just left. */
+  private ofThisChat(m: Heard): boolean {
+    return m.channel === (this.channel?.login ?? loginFromPath(this.doc.location?.pathname ?? ''));
+  }
+
+  /**
+   * Each message once through the features that want them all; a hidden one stops there, as its line
+   * does. `again`: what they had before goes through too, with its own time, or as `old`.
+   */
+  private hear(messages: Iterable<Heard>, again?: 'same' | 'old') {
+    // A past broadcast or a clip: nothing there is live, whatever its list looks like.
+    if (this.stopped || this.replayPage()) return;
+    const off = this.disabledHere();
+    const wants = this.running.filter((f) => f.heard || f.words);
+    const counting = !!this.usage?.enabled;
+    const now = this.now();
+    for (const m of messages) {
+      if (!this.ofThisChat(m) || (m.passed && !again)) continue;
+      const first = !m.passed;
+      // Also when nobody wants it now: it isn't news to a feature switched on later.
+      m.passed = true;
+      if (off || (!wants.length && !counting)) continue;
+      const info = heardInfo(m);
+      // News counts from the moment the features get it: they may have started since it came.
+      if (first) info.at = m.at && now - m.at <= HEARD_LATE_MS ? now : 0;
+      else if (again === 'old') info.at = 0;
+      let hidden = false;
+      for (const f of wants) {
+        if (f.heard && guard(f, () => f.heard!(info)) === false) {
+          hidden = true;
+          break;
+        }
+        if (!f.words) continue;
+        const said = (text: string) => guard(f, () => f.words!(text, info)) ?? text;
+        const text = said(info.text);
+        if (text === info.text) continue;
+        info.text = text;
+        info.parts = info.parts?.map((p) => (p.emote ? p : { ...p, text: said(p.text) }));
+      }
+      if (first && !hidden && info.at && counting) this.usage!.count(this.emotesIn(info), this.channelSets.get('cyextv'));
+    }
+  }
+
+  /** The cyex.tv emotes a message's words would be drawn as. */
+  private emotesIn(info: MessageInfo) {
+    const { effects, modifiers } = this.renderOptions();
+    const on = modifiers && modifiers !== 'off' ? { modifiers: { mode: modifiers, budget: newBudget() } } : {};
+    return (info.parts ?? [])
+      .flatMap((p) => (p.emote ? [] : tokenize(p.text, (w) => this.index.find(w, info.sender ?? undefined), { effects, ...on })))
+      .flatMap((t) => (t.kind === 'text' ? [] : t.kind === 'emote' ? [t.emote, ...t.overlays] : t.overlays))
+      .filter((e) => e.provider === 'cyextv');
+  }
+
+  /** The features started over: their logs are filled again. What was news then is not news now (`at`). */
+  private hearAgain() {
+    if (this.heard) this.hear(this.heard.latest(HEARD_AGAIN), 'same');
+  }
+
+  /** The words a deleted line had, as `prepare` would have left them. */
+  private wordsOf(m: Heard | undefined, info: MessageInfo) {
+    const said = (text: string) => this.running.reduce((t, f) => (f.words ? (guard(f, () => f.words!(t, info)) ?? t) : t), text);
+    info.parts = m?.parts.map((p) => (p.emote ? p : { ...p, text: said(p.text) })) ?? [];
+    info.text = m ? heardInfo(m).text : '';
   }
 
   /** Rewrites one message's emotes and adds its sender's badges; queues the sender for a personal-set lookup. */
   process(message: Element) {
     if (this.stopped || this.disabledHere()) return;
+    // Handled before the page script got to it (a list that just appeared): without its ID it would
+    // alert and count by itself, and again when its message is heard.
+    if (this.deps.site.sent && !this.seen.has(message) && !this.deps.site.sent(message)) this.deps.site.tagNow?.(message);
     // Chat replay (past broadcasts, clips): our emotes, badges and paints only, and only when
     // switched on. Chat features (highlights, sounds, notifications, mod tools) are for live chat.
     const replay = this.deps.site.replay?.(message) ?? false;
@@ -729,16 +1014,32 @@ export class App {
     // Features see each message once (a message is processed again when its sender's personal
     // emotes or looks arrive).
     const fresh = !this.seen.has(message);
+    /** New words from the site in an old line. */
+    const again = !fresh && this.rewritten.delete(message) && !replay;
+    // Judged by the site's own words, not by what a rule made of them before.
+    if ((fresh || again) && !replay) restoreWords(message);
     // Earlier lines we drew from the chat history count like the backlog at load: never news; so
     // do old lines the site draws again (Kick, scrolling back up).
-    if (!arrived.has(message)) arrived.set(message, message.hasAttribute('data-cyextv-history') || this.deps.site.redrawn?.(message) || this.fromBacklog(message) ? 0 : this.now());
-    const info = { sender: sender ?? null, login: fresh || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? featureText(body) : '', at: arrived.get(message)! };
+    const tag = this.deps.site.sent?.(message) ?? null;
+    const heard = tag ? this.heard?.get(tag.id) : undefined;
+    if (!arrived.has(message)) {
+      const old = message.hasAttribute('data-cyextv-history') || this.deps.site.redrawn?.(message);
+      arrived.set(message, old ? 0 : (heard?.at ?? (this.fromBacklog(message, tag?.at) ? 0 : this.now())));
+    }
+    const info: MessageInfo = { sender: sender ?? null, login: fresh || again || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? featureText(body) : '', at: arrived.get(message)! };
+    if (tag) Object.assign(info, { id: heard?.id ?? tag.id, sent: tag.at });
+    if (heard ? this.ofThisChat(heard) : !tag && this.heard?.covers(this.channel?.login)) info.told = true;
+    else if (tag && fresh && !replay) this.heard?.sawLine(tag.id);
+    // Kick's note in place of a deleted message isn't what they wrote.
+    const removed = !!tag && (fresh || again) && !replay && !!this.deps.site.deletedNotice(message);
+    if (removed) info.deleted = true;
     // The page bridge can attach the sender ID a frame after the text.
     // Presence consumes a pending local send only once, even on redraw.
     if (sender && !replay) this.presence?.message(info.login, sender, info.at);
     if (fresh && replay) this.seen.add(message);
     else if (fresh) {
       this.seen.add(message);
+      if (removed) this.wordsOf(heard, info);
       let changed = false;
       for (const f of this.running) {
         if (!f.prepare) continue;
@@ -747,15 +1048,21 @@ export class App {
         if (r === true) changed = true;
       }
       // A feature rewrote the words: later features should judge what is shown.
-      if (changed && body) info.text = featureText(body);
+      if (changed && body && !removed) info.text = featureText(body);
+    } else if (again) {
+      // Ignored and cleaned like the first ones, but no second alert.
+      if (removed) this.wordsOf(heard, info);
+      else info.text = body ? featureText(body) : '';
+      for (const f of this.running) if (f.prepare && guard(f, () => f.prepare!(message, info)) === false) return;
     }
     if (sender) {
       this.placeBadges(message, sender);
       this.applyPaint(message, sender);
     }
     if (body) renderEmotes(body, (w) => this.index.find(w, sender), this.deps.site.skip, this.renderOptions());
-    if (fresh && !replay && !this.rejudged.has(message) && info.at && body && this.usage?.enabled) this.usage.observe(body, this.channelSets.get('cyextv'), this.deps.site.messageId(message));
-    if (fresh && !replay) for (const f of this.running) if (f.message) guard(f, () => f.message!(message, info));
+    if (fresh && !replay && !info.told && !this.rejudged.has(message) && cameSince(info, this.startedAt) && body && this.usage?.enabled) this.usage.observe(body, this.channelSets.get('cyextv'), this.deps.site.messageId(message));
+    if (fresh) for (const f of this.running) if (replay ? f.replay : f.message) guard(f, () => (replay ? f.replay!(message) : f.message!(message, info)));
+    if (again) for (const f of this.running) if (f.rewritten) guard(f, () => f.rewritten!(message, info));
     if (sender && this.allowPersonal) this.wantPersonal(sender);
     if (sender && this.cyexLooks) this.wantLooks(sender);
   }
@@ -765,7 +1072,7 @@ export class App {
     if (seen !== undefined && this.now() - seen < PERSONAL_TTL_MS) return;
     remember(this.personalSeen, userId, this.now());
     this.personalQueue.add(userId);
-    this.personalTimer ??= setTimeout(() => void this.flushPersonal(), PERSONAL_BATCH_MS);
+    this.personalTimer ??= setTimeout(() => void this.flushPersonal(), this.batchWait(this.personalAt));
   }
 
   /** Queues a chatter for cyex.tv's badge and paint lookup, unless asked about recently. */
@@ -775,12 +1082,17 @@ export class App {
     if (seen !== undefined && this.now() - seen < LOOKS_TTL_MS) return;
     remember(this.looksSeen, userId, this.now());
     this.looksQueue.add(userId);
-    this.looksTimer ??= setTimeout(() => void this.flushLooks(), LOOKS_BATCH_MS);
+    this.looksTimer ??= setTimeout(() => void this.flushLooks(), this.batchWait(this.looksAt));
+  }
+
+  private batchWait(last: number): number {
+    return this.now() - last < NEXT_BATCH_MS ? NEXT_BATCH_MS : FIRST_BATCH_MS;
   }
 
   /** Looks up the queued chatters, 100 at a time, and redraws the ones whose look arrived. */
   async flushLooks() {
     this.looksTimer = null;
+    this.looksAt = this.now();
     const looks = this.cyexLooks;
     if (this.stopped || !looks) return;
     const ids = [...this.looksQueue];
@@ -797,6 +1109,7 @@ export class App {
         const changed = looks.setUsers(batch, found);
         this.cyexLive?.watchUsers(batch);
         this.relook(changed);
+        this.capLooks();
       } catch {
         // Try these chatters again on their next message.
         if (generation !== this.looksGeneration || this.stopped) return;
@@ -810,20 +1123,20 @@ export class App {
     const looks = this.cyexLooks;
     if (!looks) return;
     try {
-      const catalog = await loadCatalog(this.deps.fetch, fresh);
+      const catalog = await this.orRetry('catalog', () => loadCatalog(this.deps.fetch, fresh), () => !this.stopped && this.cyexLooks === looks);
       if (!catalog || this.stopped || this.cyexLooks !== looks) return;
       const known = looks.setCatalog(catalog);
       // Chatters on screen before the catalog arrived show nothing yet; draw them now.
       const onScreen = [...this.doc.querySelectorAll<HTMLElement>('[data-cyextv-uid]')].map((m) => m.dataset.cyextvUid ?? '');
       this.relook([...new Set([...known, ...onScreen])]);
     } catch {
-      // The next refresh or event tries again.
+      // Tried again soon (`orRetry`).
     }
   }
 
   /** Starts cyex.tv's live socket: cosmetics (the catalog too), earned event sets, and the global set. */
   private startCyexLooks() {
-    const looks = this.settings.cosmetics.cyextv ? new CyexCosmetics(this.deps.site.platform) : null;
+    const looks = this.settings.cosmetics.cyextv ? (this.cyexLooks ?? new CyexCosmetics(this.deps.site.platform)) : null;
     this.cyexLooks = looks;
     if (looks) {
       void this.loadCatalog();
@@ -869,6 +1182,7 @@ export class App {
       this.holderChanged(data);
     } else if (this.cyexLooks) {
       this.relook(this.cyexLooks.handle(type, data));
+      this.capLooks();
     }
   }
 
@@ -876,12 +1190,12 @@ export class App {
   private async reloadCyexGlobal() {
     if (!this.enabled().includes('cyextv')) return;
     try {
-      const set = await PROVIDERS.cyextv.global(this.deps.fetch, true);
+      const set = await this.orRetry('switched', () => PROVIDERS.cyextv.global(this.deps.fetch, true));
       if (this.stopped) return;
       this.globals.set('cyextv', set);
       this.setsArrived();
     } catch {
-      // The next switch, resync or reload tries again.
+      // Tried again soon (`orRetry`).
     }
   }
 
@@ -987,6 +1301,7 @@ export class App {
 
   async flushPersonal() {
     this.personalTimer = null;
+    this.personalAt = this.now();
     if (this.stopped || !this.allowPersonal) return;
     const generation = this.personalGeneration;
     const ch = this.channel;
@@ -1025,19 +1340,48 @@ export class App {
     }
   }
 
+  /** What chatters show stays bounded too; nobody on screen loses theirs, and the rest are asked about again. */
+  private capLooks() {
+    const visible = () => new Set(this.onScreen().map((m) => m.dataset.cyextvUid ?? ''));
+    for (const id of this.cyexLooks?.trim(visible) ?? []) this.looksSeen.delete(id);
+    this.seventvLooks?.trim(visible);
+  }
+
   /** The maps of what chatters hold stay within SEEN_MAX (the oldest go, as in `remember`). */
   private capChatters() {
     for (const m of [this.chatterPersonal, this.chatterEvents] as Map<string, unknown>[]) {
-      while (m.size > SEEN_MAX) m.delete(m.keys().next().value as string);
+      while (m.size > SEEN_MAX) {
+        const id = m.keys().next().value as string;
+        m.delete(id);
+        this.applyChatter(id);
+      }
     }
   }
 
   /** Starts watching chat: existing messages now, new ones as they arrive. */
   start() {
+    this.doc.defaultView?.addEventListener('online', this.retryNow);
+    this.doc.addEventListener('visibilitychange', this.retryNow);
     this.stopped = false;
+    this.startedAt = this.now();
+    const known = this.deps.known;
+    if (known) this.takeOver(known);
+    siteLook(this.doc, this.settings.theme, this.deps.site.platform);
     this.doc.documentElement.dataset.cyextvCorners = this.settings.corners;
     this.styleAppearance();
     this.startFeatures();
+    if (this.deps.site.sent) {
+      this.heard = heardOn(this.doc).log;
+      this.hearAgain();
+      this.unhear = listenHeard(this.doc, this.now, ({ heard, deleted }) => {
+        // As for the lines: the channel first.
+        void this.syncChannel().then(() => {
+          this.hear(heard);
+          if (this.stopped || this.disabledHere() || this.replayPage()) return;
+          for (const m of deleted) for (const f of this.running) if (f.unsaid) guard(f, () => f.unsaid!(heardInfo(m)));
+        });
+      });
+    }
     const style = this.doc.createElement('style');
     style.id = 'cyextv-styles';
     style.textContent = this.deps.site.platform === 'kick' ? STYLES + KICK_BADGE_CSS : STYLES;
@@ -1048,7 +1392,10 @@ export class App {
     this.doc.addEventListener('mouseover', this.hover, { passive: true });
     this.doc.addEventListener('mouseout', this.hover, { passive: true });
     this.doc.addEventListener('copy', this.copy);
-    if (this.badgeProviders().length) this.badgeTimer = setInterval(() => void this.loadBadges(), BADGE_REFRESH_MS);
+    if (this.badgeProviders().length) this.badgeTimer = setInterval(() => {
+      void this.loadBadges();
+      void this.loadRoomBadges();
+    }, BADGE_REFRESH_MS);
 
     let pending = new Set<Element>();
     let scheduled = false;
@@ -1089,8 +1436,24 @@ export class App {
     this.pendingSize = () => pending.size;
     this.unwatchVisibility = () => this.doc.removeEventListener('visibilitychange', visibility);
     const lineSelector = this.deps.site.messageSelector;
+    const rewritten = (line: Element) => {
+      // Not drawn yet: its first draw reads the new words.
+      if (!this.seen.has(line)) return;
+      this.rewritten.add(line);
+      redraw(line);
+    };
+    const redraw = (line: Element) => later(this.doc, () => line.isConnected && !this.stopped && this.draw([line]));
     const handle = (records: MutationRecord[]) => {
       for (const r of records) {
+        if (r.type === 'characterData') {
+          // Words from the site itself: ours for the old ones go, and the new ones are drawn.
+          const node = r.target as Text;
+          if (!siteWrote(node, r.oldValue)) continue;
+          dropParts(node);
+          const line = node.data && node.parentElement?.closest(lineSelector);
+          if (line && this.deps.site.body(line)?.contains(node)) rewritten(line);
+          continue;
+        }
         if (r.type === 'attributes') {
           // The page script tagged a sender, or the channel changed.
           if (r.target instanceof Element && r.attributeName === 'data-cyextv-uid') add(r.target);
@@ -1100,8 +1463,19 @@ export class App {
         }
         // Only new rows count: a node added inside a row already seen (Kick re-rendering a tooltip,
         // our own badges and emotes) is skipped before the site adapter queries anything.
-        const inLine = r.target instanceof Element && !!r.target.closest(lineSelector);
-        if (inLine) continue;
+        const line = r.target instanceof Element && r.target.closest(lineSelector);
+        if (line) {
+          let moved = false;
+          let replaced = false;
+          for (const n of r.removedNodes) {
+            // Moved rather than taken out: ours go along.
+            if (n.isConnected) moved = followNode(n) || moved;
+            else if (isSiteText(n)) replaced = dropParts(n) || !!this.deps.site.body(line)?.contains(r.target) || replaced;
+          }
+          if (replaced) rewritten(line);
+          else if (moved) redraw(line);
+          continue;
+        }
         r.addedNodes.forEach((n) => {
           if (n instanceof Element && !n.hasAttribute('data-cyextv') && !n.classList.contains(EMOTE_CLASS) && !n.classList.contains('cyextv-badges')) this.deps.site.messages(n).forEach(add);
         });
@@ -1134,8 +1508,11 @@ export class App {
         this.deps.site.redrawn?.(m);
         arrived.set(m, 0);
       }
-      add(m);
+      // At once, in order, before the browser paints: nobody sees the lines without their emotes.
+      if (known) this.process(m);
+      else add(m);
     });
+    if (known) this.enterChannel(known.channel);
     scheduled = true;
     later(this.doc, flush);
   }
@@ -1170,12 +1547,12 @@ export class App {
     this.broad = roots.length === 0;
     const meta = ['data-cyextv-channel', 'data-cyextv-others', 'data-cyextv-self'];
     if (this.broad) {
-      obs.observe(this.doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-cyextv-uid', ...meta] });
+      obs.observe(this.doc.documentElement, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeFilter: ['data-cyextv-uid', ...meta] });
       return true;
     }
     obs.observe(this.doc.documentElement, { attributes: true, attributeFilter: meta });
     for (const r of roots) {
-      obs.observe(r, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-cyextv-uid'] });
+      obs.observe(r, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeFilter: ['data-cyextv-uid'] });
       // Lines the new list already has (it was drawn before we looked).
       for (const m of this.deps.site.messages(r)) if (!this.seen.has(m)) add(m);
     }
@@ -1207,24 +1584,38 @@ export class App {
         return;
       }
       this.startFeatures();
-      const lines = this.deps.site.messages(this.doc);
-      for (const m of lines) this.seen.delete(m);
-      // These lines were counted for emote use when they came; judging them again isn't a new use.
-      for (const m of lines) this.rejudged.add(m);
-      this.draw(lines);
+      this.hearAgain();
+      this.judgeAgain();
     });
   }
+  /** The lines on the page go through the features anew: their marks went when the features stopped. */
+  private judgeAgain() {
+    const lines = this.deps.site.messages(this.doc);
+    for (const m of lines) {
+      this.seen.delete(m);
+      // They were counted for emote use when they came; judging them again isn't a new use.
+      this.rejudged.add(m);
+    }
+    this.draw(lines);
+  }
   private selfAfterRestart = false;
-  /** Lines judged again after the signed-in name came: not counted for emote use a second time. */
+  /** Lines judged again: not counted for emote use a second time. */
   private rejudged = new WeakSet<Element>();
 
   private restarting = false;
+  /** It changed again while restarting: once more after that. */
+  private restartAgain = false;
   /** The channel or the other extensions changed: reload what depends on them. */
   private restart() {
-    if (this.restarting || this.stopped) return;
+    if (this.stopped) return;
+    if (this.restarting) {
+      this.restartAgain = true;
+      return;
+    }
     this.restarting = true;
     queueMicrotask(async () => {
       if (this.stopped) return;
+      this.restartAgain = false;
       this.usage?.stop();
       this.channel = null;
       this.channelRequest++;
@@ -1239,14 +1630,16 @@ export class App {
       this.presence = null;
       this.live?.stop();
       this.startFeatures();
+      this.hearAgain();
       // Providers load on their own; the channel (and so chat) doesn't wait for them.
       void this.loadGlobals();
-      if (!this.stopped) await this.syncChannel();
+      if (!this.stopped) await this.syncChannel().catch((e) => console.warn('[cyex.tv]', e));
       this.restarting = false;
+      if (this.restartAgain) return this.restart();
       if (this.selfAfterRestart) {
         this.selfAfterRestart = false;
         this.selfChanged();
-      }
+      } else if (!this.stopped) this.judgeAgain();
     });
   }
 
@@ -1284,10 +1677,13 @@ export class App {
     e.preventDefault();
   };
 
-  stop({ restoreText = false } = {}) {
+  /** `restoreText`: emotes become words again. `keepDrawn`: they and the badges stay, for the App that starts right after. */
+  stop({ restoreText = false, keepDrawn = false } = {}) {
     this.usage?.stop();
     this.stopped = true;
     this.bySender.clear();
+    this.unhear?.();
+    this.unhear = null;
     this.drawTicket++;
     this.drawing.clear();
     delete this.doc.documentElement.dataset.cyextvCorners;
@@ -1310,20 +1706,24 @@ export class App {
     this.cyexLive?.stop();
     this.cyexLive = null;
     this.cyexLooks = null;
+    // Paints first: what a feature did to a name's colour is under them.
+    this.doc.querySelectorAll<HTMLElement>('[data-cyextv-paint]').forEach((n) => this.clearPaint(n));
     for (const f of this.running) f.stop?.();
     this.running = [];
     // Restore the exact token, including overlay names and modifiers. A new
     // app may have a different provider order, or the channel may now be off.
-    if (restoreText) {
+    if (restoreText && !keepDrawn) {
       this.doc.querySelectorAll<HTMLElement>(`.${EMOTE_CLASS}[data-provider][data-text], .cyextv-zw[data-text]`).forEach((el) => {
-        el.replaceWith(this.doc.createTextNode(el.dataset.text!));
+        unswap(el, el.dataset.text!);
       });
     }
-    // Our badges and paints go too, so a new App places them again under its settings.
-    this.doc.querySelectorAll('.cyextv-badges').forEach((n) => n.remove());
-    // The badge rows Kick's adapter made for lines without Kick badges.
-    this.doc.querySelectorAll('[data-cyextv="badge-slot"]').forEach((n) => n.remove());
-    this.doc.querySelectorAll<HTMLElement>('[data-cyextv-paint]').forEach((n) => this.clearPaint(n));
+    // Our badges go too, so a new App places them again under its settings.
+    if (!keepDrawn) {
+      this.doc.getElementById('cyextv-ffz-room')?.remove();
+      this.doc.querySelectorAll('.cyextv-badges').forEach((n) => n.remove());
+      // The badge rows Kick's adapter made for lines without Kick badges.
+      this.doc.querySelectorAll('[data-cyextv="badge-slot"]').forEach((n) => n.remove());
+    }
     this.presence?.stop();
     this.presence = null;
     this.live?.stop();
@@ -1331,6 +1731,11 @@ export class App {
     this.observer = null;
     if (this.rootTimer) clearInterval(this.rootTimer);
     this.rootTimer = null;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.failed.clear();
+    this.doc.defaultView?.removeEventListener('online', this.retryNow);
+    this.doc.removeEventListener('visibilitychange', this.retryNow);
     this.roots = [];
     this.broad = false;
     this.unwatchVisibility?.();
@@ -1351,18 +1756,6 @@ export class App {
 /** A message body's text as typed: drawn emotes count as their names. */
 function featureText(body: Element): string {
   return textOf(body).replace(/\s+/g, ' ').trim();
-}
-
-export function textOf(body: Element): string {
-  let out = '';
-  const walk = (n: Node) => {
-    if (n instanceof Element && (n.classList.contains(EMOTE_CLASS) || n.classList.contains('cyextv-zw'))) out += (n as HTMLElement).dataset.text ?? '';
-    else if (n instanceof HTMLImageElement) out += n.alt;
-    else if (n.nodeType === 3) out += n.nodeValue ?? '';
-    else n.childNodes.forEach(walk);
-  };
-  walk(body);
-  return out;
 }
 
 /** Notes when `id` was asked about, keeping at most SEEN_MAX entries (the oldest go first). */

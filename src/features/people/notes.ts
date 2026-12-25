@@ -2,7 +2,10 @@
 // (storage.local; the sites never see them). The nickname shows instead of their display name in
 // chat (their real name stays in the tooltip, with the note); both are edited on the site's user
 // card or on the settings page.
+import { paintRoom } from '../names/display';
 import { BIDI_CONTROLS } from '../looks/clean';
+import { Stored } from '../stored';
+import { streamer } from '../streamer/state';
 import type { Feature, FeatureContext } from '../types';
 
 export const NOTES_KEY = 'userNotes';
@@ -92,76 +95,50 @@ function clean(n: UserNote): UserNote | null {
 
 /** The notes for this content script or page: loaded once, saved on change, listeners told. */
 export class NotesStore {
-  private notes: Notes = blank();
-  private listeners = new Set<() => void>();
-  private local: ExtStorageArea | null = null;
-  /** Changes are written one after the other, each onto what storage holds when its turn comes. */
-  private queue: Promise<void> = Promise.resolve();
+  private stored = new Stored<Notes>(NOTES_KEY, readNotes, { [NOTES_VERSION_KEY]: NOTES_VERSION });
 
-  async load(local: ExtStorageArea | null): Promise<void> {
-    this.local = local;
-    if (!local) return;
-    try {
-      await migrateNotes(local);
-      this.replace((await local.get(NOTES_KEY))[NOTES_KEY]);
-    } catch {
-      /* no storage: no notes */
-    }
+  load(local: ExtStorageArea | null): Promise<void> {
+    return this.stored.load(local, migrateNotes);
   }
 
   /** Takes a new stored value (another tab or the settings page changed it). */
   replace(stored: unknown): void {
-    this.notes = readNotes(stored);
-    for (const l of this.listeners) l();
+    this.stored.replace(stored);
   }
 
   get(platform: NotePlatform, login: string): UserNote | null {
     const key = noteKey(platform, login);
-    return key && Object.hasOwn(this.notes, key) ? this.notes[key]! : null;
+    const all = this.stored.value;
+    return key && Object.hasOwn(all, key) ? all[key]! : null;
   }
 
   all(): Notes {
-    return Object.assign(blank(), this.notes);
+    return Object.assign(blank(), this.stored.value);
   }
 
-  /** Sets or (with both empty) removes a chatter's entry, and saves. */
-  set(platform: NotePlatform, login: string, note: UserNote): Promise<void> {
+  /** Sets or (with both empty) removes a chatter's entry; false when it couldn't be saved (or the list is full). */
+  async set(platform: NotePlatform, login: string, note: UserNote): Promise<boolean> {
     const key = noteKey(platform, login);
-    if (!key) return Promise.resolve();
+    if (!key) return false;
     const entry = clean(note);
-    const run = async () => {
-      // Onto what is stored now: notes added in chat (or the settings page) since this copy was
-      // loaded stay, whichever page saves.
-      let base = this.notes;
-      if (this.local) {
-        try {
-          base = readNotes((await this.local.get(NOTES_KEY))[NOTES_KEY]);
-        } catch {
-          /* keep the loaded copy */
-        }
-      }
-      const next = Object.assign(blank(), base);
+    let full = false;
+    const saved = await this.stored.update((all) => {
+      const next = Object.assign(blank(), all);
       if (entry) next[key] = entry;
       else delete next[key];
-      if (entry && Object.keys(next).length > NOTES_MAX) return;
-      this.notes = next;
-      for (const l of this.listeners) l();
-      await this.local?.set({ [NOTES_KEY]: next, [NOTES_VERSION_KEY]: NOTES_VERSION }).catch(() => {});
-    };
-    this.queue = this.queue.then(run, run);
-    return this.queue;
+      full = !!entry && Object.keys(next).length > NOTES_MAX;
+      return full ? all : next;
+    });
+    return saved && !full;
   }
 
   /** Replaces every entry (an imported backup), and saves. */
-  async setAll(all: Notes): Promise<void> {
-    this.notes = readNotes(all);
-    for (const l of this.listeners) l();
-    await this.local?.set({ [NOTES_KEY]: this.notes, [NOTES_VERSION_KEY]: NOTES_VERSION }).catch(() => {});
+  setAll(all: Notes): Promise<boolean> {
+    return this.stored.update(() => all);
   }
 
   subscribe(fn: () => void): () => void {
-    this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
+    return this.stored.subscribe(fn);
   }
 }
 
@@ -171,7 +148,7 @@ export const notes = new NotesStore();
 const NICK_ATTR = 'data-cyextv-nick';
 // The name's own text is shrunk to nothing and the nickname drawn after it, so the site's text
 // node (which React owns) is never touched. Paints still apply: the pseudo-element is the name's.
-const CSS = `[${NICK_ATTR}]{font-size:0!important;unicode-bidi:isolate}[${NICK_ATTR}]::after{content:attr(${NICK_ATTR});font-size:var(--cyextv-nick-size,13px)}`;
+const CSS = `[${NICK_ATTR}]{font-size:0!important;unicode-bidi:isolate}[${NICK_ATTR}]::after{content:attr(${NICK_ATTR});font-size:var(--cyextv-nick-size,13px)}${paintRoom(`[${NICK_ATTR}]`, '--cyextv-nick-size')}`;
 
 const TITLED = 'data-cyextv-titled';
 
@@ -216,7 +193,9 @@ export function nicknames(store: NotesStore = notes): Feature {
   };
   const apply = (message: Element, login: string) => {
     const name = ctx?.site.nameElement(message);
-    const entry = ctx ? store.get(ctx.site.platform, login) : null;
+    const saved = ctx ? store.get(ctx.site.platform, login) : null;
+    // Private notes stay off stream; the nickname is what you chose to show.
+    const entry = saved && streamer.hides('modNotes') ? { ...saved, note: '' } : saved;
     if (name && (entry || name.hasAttribute(NICK_ATTR) || name.hasAttribute(TITLED))) applyNick(name, entry);
   };
 
@@ -230,7 +209,8 @@ export function nicknames(store: NotesStore = notes): Feature {
       style.textContent = CSS;
       c.doc.head.append(style);
       // Notes load after the first messages are drawn, and change from the user card.
-      off = store.subscribe(() => each(apply));
+      const offs = [store.subscribe(() => each(apply)), streamer.onChange(() => each(apply))];
+      off = () => offs.forEach((fn) => fn());
       each(apply);
     },
     message(message, info) {

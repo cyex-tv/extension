@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 // Highlights and ignores: the matching alone, then the DOM effect on Twitch- and Kick-shaped markup.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Matcher } from 're2js';
 import { App } from '../src/content/app';
 import { highlights } from '../src/features/highlights/highlights';
 import { ignores } from '../src/features/highlights/ignores';
 import { compileIgnores, compilePattern, compileRules, ranges } from '../src/features/highlights/match';
 import type { Feature, FeatureContext } from '../src/features/types';
-import { CHAT_DEFAULTS, DEFAULTS, type ChatSettings, type HighlightRule, type IgnoreRule, type Settings } from '../src/settings';
+import { CHAT_DEFAULTS, DEFAULTS, type ChatSettings, type HighlightRule, type IgnoreRule, type Settings, merge } from '../src/settings';
 import { kick } from '../src/sites/kick';
 import { twitch } from '../src/sites/twitch';
 
@@ -133,8 +134,8 @@ describe('classify', () => {
   });
   it('regex rules match as written; wholeWord=false matches inside words', () => {
     const r = compileRules(chat({ highlights: [word('^!\\w+', { regex: true }), word('ell', { wholeWord: false })] }), null);
-    expect(r.classify(who('a', '!cmd now'), false)?.ranges).toEqual([[0, 4]]);
-    expect(r.classify(who('a', 'hello'), false)?.ranges).toEqual([[1, 4]]);
+    expect(r.classify(who('a', '!cmd now'), false)?.matcher?.ranges('!cmd now')).toEqual([[0, 4]]);
+    expect(r.classify(who('a', 'hello'), false)?.matcher?.ranges('hello')).toEqual([[1, 4]]);
   });
   it('match case is honoured', () => {
     const r = compileRules(chat({ highlights: [word('GG', { matchCase: true })] }), null);
@@ -213,7 +214,7 @@ function run(feature: Feature, ctx: FeatureContext, html: string, selector = '[d
   document.body.innerHTML = html;
   const m = document.querySelector(selector)!;
   const body = ctx.site.body(m);
-  const info = { sender: null, login: ctx.site.login(m), text: body?.textContent?.replace(/\s+/g, ' ').trim() ?? '', at: 1 };
+  const info = { sender: null, login: ctx.site.login(m), text: body?.textContent?.replace(/\s+/g, ' ').trim() ?? '', at: ctx.now() };
   const hidden = feature.prepare?.(m, info) === false;
   if (!hidden) feature.message?.(m, info);
   return { m, hidden, body };
@@ -589,4 +590,22 @@ describe('both features inside the app', () => {
     expect(document.getElementById('cyextv-highlights')).toBeNull();
     expect(amy!.hasAttribute('data-cyextv-hl')).toBe(false);
   });
+});
+
+it('says whether there is a match without looking for all, like the ranges do', () => {
+  const texts = ['', 'aaa', 'xyz', 'say Cat cat', 'раураl cat', `${'b'.repeat(300)}cat`];
+  for (const pattern of ['cat', 'a*', 'b?', 'paypal', '^say', '(?:a.*z)|a', '$'])
+    for (const regex of [true, false])
+      for (const lookalikes of [true, false]) {
+        const m = compilePattern(pattern, { regex, wholeWord: true, matchCase: false, lookalikes })!;
+        for (const t of [...texts, ...texts]) expect(m.has(t), `${pattern} in ${t}`).toBe(m.ranges(t).length > 0);
+      }
+});
+
+it('looks for one match only in a line full of them', () => {
+  const find = vi.spyOn(Matcher.prototype, 'find');
+  const rules = compileRules(merge({ chat: { highlights: [{ pattern: 'a', regex: true }] } } as never).chat, null);
+  expect(rules.classify({ login: 'nora', text: 'a'.repeat(200) }, false)?.kind).toBe('word');
+  expect(find).toHaveBeenCalledTimes(1);
+  find.mockRestore();
 });

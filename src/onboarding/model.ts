@@ -3,7 +3,7 @@
 // preset, a short step per pick lets you change the few switches that matter most for it, and a
 // review lists what will change. Nothing touches the settings until Finish on the review.
 import type { TwitchHide } from '../hide';
-import { type DeletedStyle, MOD_DEFAULTS, MOD_FLAGS, type Repeats, type Settings, merge } from '../settings';
+import { type DeletedStyle, MOD_DEFAULTS, MOD_FLAGS, type Repeats, type Settings, compact, merge } from '../settings';
 
 export const ONBOARDING_KEY = 'onboarding';
 /**
@@ -19,9 +19,9 @@ export const ROLES: Role[] = ['viewer', 'streamer', 'mod'];
 export const CHOICE_ORDER: Role[] = ['mod', 'streamer', 'viewer'];
 
 export const ROLE_INFO: Record<Role, { label: string; hint: string }> = {
-  viewer: { label: 'Viewer and chatter', hint: 'Mentions, Tab completion, the emote menu and a cleaner Twitch page.' },
-  streamer: { label: 'Streamer', hint: 'A calmer chat to read while live, with less on the page to distract you.' },
-  mod: { label: 'Moderator', hint: 'Mod buttons and slider, timeouts and the lines only mods are told about.' },
+  viewer: { label: 'Viewer and chatter', hint: 'Mentions, emotes and a tidier Twitch.' },
+  streamer: { label: 'Streamer', hint: 'A calmer chat and page while you’re live.' },
+  mod: { label: 'Moderator', hint: 'Quick mod actions, and the lines only mods see.' },
 };
 
 /** What "Clean Twitch" hides: upsells, suggestions and the busiest cards, nothing you'd miss. */
@@ -55,19 +55,22 @@ export type Knob = {
   options?: [string, string][];
   /** A warning under the control, shown in the warning colour. */
   warn?: string;
+  /** Where `s` has this control now. */
+  read(s: Settings): Value;
   /** The settings with this control at `v` (only its own keys change). */
   write(s: Settings, v: Value): Settings;
 };
 
 const withChat = (s: Settings, chat: Partial<Settings['chat']>): Settings => ({ ...s, chat: { ...s.chat, ...chat } });
 const withMod = (s: Settings, mod: Partial<Settings['mod']>): Settings => ({ ...s, mod: { ...s.mod, ...mod } });
-const chatSwitch = (id: keyof Settings['chat'], label: string, hint: string): Knob => ({ id, label, hint, write: (s, v) => withChat(s, { [id]: v === true }) });
-const modSwitch = (id: keyof Settings['mod'], label: string, hint: string, warn?: string): Knob => ({ id: `mod.${id}`, label, hint, warn, write: (s, v) => withMod(s, { [id]: v === true }) });
+const chatSwitch = (id: keyof Settings['chat'], label: string, hint: string): Knob => ({ id, label, hint, read: (s) => s.chat[id] === true, write: (s, v) => withChat(s, { [id]: v === true }) });
+const modSwitch = (id: keyof Settings['mod'], label: string, hint: string, warn?: string): Knob => ({ id: `mod.${id}`, label, hint, warn, read: (s) => s.mod[id] === true, write: (s, v) => withMod(s, { [id]: v === true }) });
 /** A switch over a set of hide keys: on hides them all, off shows them all. */
 const hideSet = (id: string, label: string, hint: string, keys: TwitchHide[]): Knob => ({
   id,
   label,
   hint,
+  read: (s) => keys.every((k) => s.chat.hide[k]),
   write: (s, v) => withChat(s, { hide: { ...s.chat.hide, ...Object.fromEntries(keys.map((k) => [k, v === true])) } }),
 });
 
@@ -78,73 +81,80 @@ export const KNOBS: Record<string, Knob> = Object.fromEntries(
       {
         id: 'mentions',
         label: 'Your name',
-        hint: 'Messages that mention you light up, with a short chime if you like.',
+        hint: 'What happens when someone mentions you.',
         options: [
           ['off', 'Off'],
           ['on', 'Highlight'],
           ['sound', 'Highlight and sound'],
         ],
+        read: (s) => (!s.chat.mentions ? 'off' : s.chat.mentionSound ? 'sound' : 'on'),
         write: (s, v) => withChat(s, { mentions: v !== 'off', mentionSound: v === 'sound' }),
       },
       {
         id: 'tabComplete',
         label: 'Tab completion',
-        hint: 'Tab finishes emote and chatter names. With a comma, Tab at the start writes “@name, ”.',
+        hint: 'Finishes emotes and names. With a comma, you get “@name, ”.',
         options: [
           ['off', 'Off'],
           ['on', 'On'],
           ['comma', 'On, with a comma'],
         ],
+        read: (s) => (!s.chat.tabComplete ? 'off' : s.chat.mentionComma ? 'comma' : 'on'),
         write: (s, v) => withChat(s, { tabComplete: v !== 'off', mentionComma: v === 'comma' }),
       },
-      chatSwitch('emoteMenu', 'Emote menu', 'A button by the message box with every emote, favorites and the ones you use most.'),
-      chatSwitch('readableColors', 'Readable name colors', 'Dark names are lightened (light names darkened) until they read well.'),
-      chatSwitch('timestamps', 'Show timestamps', 'A time like 14:03 before each message.'),
+      chatSwitch('emoteMenu', 'Emote menu', 'All your emotes and favorites, next to the message box.'),
+      chatSwitch('readableColors', 'Readable name colors', 'Adjusts names that are too dark or too light to read.'),
+      chatSwitch('timestamps', 'Show timestamps', 'Like 14:03, before each message.'),
       {
         id: 'repeats',
         label: 'Repeated messages',
-        hint: 'One message from several chatters within 20 seconds. Count folds them into the first with a “×3”.',
+        hint: 'When several people send the same thing within 20s. Count shows it once with “×3”.',
         options: [
           ['off', 'Off'],
           ['count', 'Count'],
           ['dim', 'Count and dim'],
         ],
+        read: (s) => s.chat.repeats,
         write: (s, v) => withChat(s, { repeats: v as Repeats }),
       },
-      hideSet('cleanTwitch', 'Clean Twitch', 'Hides the Prime, Bits and Ad-Free buttons, Stories, Viewers also watch, pinned Hype Chats, the leaderboard, gift banners, celebrations and the first-time chatter prompt.', CLEAN_TWITCH),
-      chatSwitch('autoClaim', 'Claim bonus points', 'Clicks the bonus chest when it shows.'),
-      hideSet('liveClutter', 'Hide what distracts while live', 'The Prime, Bits and Ad-Free buttons, Stories, suggested channels, the leaderboard, gift banners and celebrations. Polls and predictions stay.', STREAMER_HIDE),
+      hideSet('cleanTwitch', 'Clean Twitch', 'Hides Prime, Bits and Ad-Free buttons, Stories, Viewers also watch, pinned Hype Chats, the leaderboard, gift banners, celebrations and the first-time chatter prompt.', CLEAN_TWITCH),
+      chatSwitch('autoClaim', 'Claim bonus points', 'Clicks the bonus chest for you.'),
+      hideSet('liveClutter', 'Hide what distracts while live', 'Prime, Bits and Ad-Free buttons, Stories, suggested channels, the leaderboard, gift banners and celebrations. Polls and predictions stay.', STREAMER_HIDE),
       {
         id: 'deleted',
         label: 'Deleted messages',
-        hint: 'Removed by a mod, or from someone timed out or banned.',
+        hint: 'Messages a mod removed, and those of people timed out or banned.',
         options: [
           ['strike', 'Strike'],
           ['faded', 'Faded'],
           ['hidden', 'Hidden'],
           ['site', 'Like the site'],
         ],
+        read: (s) => s.chat.deleted,
         write: (s, v) => withChat(s, { deleted: v as DeletedStyle }),
       },
-      { id: 'animateOnlyFocused', label: 'Animate only when focused', hint: 'Emotes, badges and paints hold still while this window is in the background.', write: (s, v) => ({ ...s, animateOnlyFocused: v === true }) },
-      chatSwitch('firstMessages', 'First messages', 'Someone’s first message in the channel stands out.'),
-      modSwitch('enabled', 'Mod tools', 'Only in channels where you are a mod, lead mod or the broadcaster.'),
-      modSwitch('slider', 'Mod slider', 'Drag a line’s handle right: further is a longer timeout, all the way bans.'),
+      { id: 'animateOnlyFocused', label: 'Animate only when focused', hint: 'Emotes, badges and paints pause while the window is in the background.', read: (s) => s.animateOnlyFocused, write: (s, v) => ({ ...s, animateOnlyFocused: v === true }) },
+      chatSwitch('firstMessages', 'First messages', 'Highlights someone’s first message in the channel.'),
+      modSwitch('enabled', 'Mod tools', 'Only in channels you moderate or own.'),
+      modSwitch('slider', 'Mod slider', 'Drag a message to the right to time out. Further is longer, all the way is a ban.'),
       {
         id: 'mod.buttons',
         label: 'Line buttons',
-        hint: 'Delete, timeout and ban at the start of each line. The timeout button uses the first length.',
+        hint: 'Delete, timeout and ban next to each message.',
+        read: (s) => s.mod.buttons.length > 0,
         // On keeps buttons you already arranged; it only fills them in when there are none.
         write: (s, v) => withMod(s, { buttons: v === true ? (s.mod.buttons.length ? s.mod.buttons : [...MOD_DEFAULTS.buttons]) : [] }),
       },
-      modSwitch('keepOnClear', 'Keep messages on clear chat', 'A faded copy of what was on screen stays above the cleared chat.'),
+      modSwitch('keepOnClear', 'Keep messages on clear chat', 'What was on screen stays, faded, when chat is cleared.'),
       {
         id: 'mod.flags',
         label: 'Mod-only highlights',
-        hint: 'Lines from suspicious users, raiders and returning chatters, where Twitch marks them.',
+        hint: 'Marks suspicious users, raiders and returning chatters (Twitch).',
+        // Some on counts as on: they each have a switch of their own in the menu.
+        read: (s) => MOD_FLAGS.some((k) => s.mod.flags[k]),
         write: (s, v) => withMod(s, { flags: Object.fromEntries(MOD_FLAGS.map((k) => [k, v === true])) as Settings['mod']['flags'] }),
       },
-      modSwitch('nuke', '/nuke command', 'Acts on everyone who said the words you give it. Asks first; /nuke undo takes it back.', 'Powerful: one command can time out or ban a whole chat.'),
+      modSwitch('nuke', '/nuke command', 'Acts on everyone who said certain words. Asks first, and /nuke undo reverses it.', 'Careful: one command can time out or ban a whole chat.'),
     ] satisfies Knob[]
   ).map((k) => [k.id, k]),
 );
@@ -215,10 +225,12 @@ export type State = {
   dropped: string[];
   /** Skipped: nothing is saved. */
   skipped: boolean;
+  /** Run again: the settings it opened with. Every control starts there, and only what you change is saved. */
+  saved?: Settings;
 };
 
-export function initial(): State {
-  return { step: 'welcome', roles: [], values: {}, touched: [], dropped: [], skipped: false };
+export function initial(saved?: Settings): State {
+  return { step: 'welcome', roles: [], values: {}, touched: [], dropped: [], skipped: false, ...(saved ? { saved } : {}) };
 }
 
 /** Every step in order, for the picked roles. */
@@ -232,6 +244,7 @@ export const isRole = (s: Step): s is Role => (ROLES as string[]).includes(s);
 export function toggleRole(state: State, role: Role): State {
   const roles = ROLES.filter((r) => (r === role ? !state.roles.includes(r) : state.roles.includes(r)));
   const values = combine(roles);
+  if (state.saved) for (const id of Object.keys(values)) values[id] = KNOBS[id]!.read(state.saved);
   for (const id of state.touched) if (id in values && id in state.values) values[id] = state.values[id]!;
   const live = (id: string) => id in values;
   return { ...state, roles, values, touched: state.touched.filter(live), dropped: state.dropped.filter(live) };
@@ -273,17 +286,13 @@ export function undrop(state: State, id: string): State {
   return { ...state, dropped: state.dropped.filter((d) => d !== id) };
 }
 
-/** "Skip, use defaults", from any step: straight to the end, nothing saved. */
+/** "Skip", from any step: straight to the end, nothing saved. */
 export function skip(state: State): State {
   return { ...state, step: 'done', skipped: true };
 }
 
-/** The progress through the role steps: which one of how many (null off them). */
-export function roleProgress(state: State): { at: number; of: number } | null {
-  if (!isRole(state.step)) return null;
-  const picked = ROLES.filter((r) => state.roles.includes(r));
-  return { at: picked.indexOf(state.step) + 1, of: picked.length };
-}
+/** Whether a control is where it was when setup was opened again: it changes nothing then (part of a set may be on). */
+const asSaved = (state: State, id: string) => !!state.saved && state.values[id] === KNOBS[id]!.read(state.saved);
 
 const same = (a: Settings, b: Settings) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -311,7 +320,7 @@ export function review(current: Settings, state: State): ReviewGroup[] {
     for (const [id] of PRESETS[role]) {
       if (seen.has(id)) continue;
       seen.add(id);
-      if (state.dropped.includes(id) || !(id in state.values)) continue;
+      if (state.dropped.includes(id) || !(id in state.values) || asSaved(state, id)) continue;
       const v = state.values[id]!;
       if (same(merge(KNOBS[id]!.write(current, v)), current)) continue;
       lines.push({ id, label: KNOBS[id]!.label, value: valueText(id, v) });
@@ -328,10 +337,15 @@ export function review(current: Settings, state: State): ReviewGroup[] {
  */
 export function apply(current: Settings, state: State): Settings {
   if (state.skipped) return current;
-  const ids = knobsFor(state.roles).filter((id) => !state.dropped.includes(id) && id in state.values);
+  const ids = knobsFor(state.roles).filter((id) => !state.dropped.includes(id) && id in state.values && !asSaved(state, id));
   const ordered = [...ids.filter((id) => state.values[id] === false), ...ids.filter((id) => state.values[id] !== false)];
   let s = current;
   for (const id of ordered) s = KNOBS[id]!.write(s, state.values[id]!);
+  // A control left alone that was on, and lost a key it shares with one switched off, stays on.
+  for (const id of knobsFor(state.roles).filter((i) => !ids.includes(i))) {
+    const knob = KNOBS[id]!;
+    if (knob.read(current) === true && knob.read(s) === false) s = knob.write(s, true);
+  }
   return same(s, current) ? current : merge(s);
 }
 
@@ -342,6 +356,9 @@ export function readProgress(stored: unknown): Progress | null {
   const o = stored as Record<string, unknown>;
   return o.done === true && typeof o.version === 'number' ? { done: true, version: o.version, at: typeof o.at === 'number' ? o.at : 0 } : null;
 }
+
+/** Whether setup is run again: it was finished before, or something is already set your way. */
+export const isRerun = (stored: unknown, settings: Settings): boolean => readProgress(stored) !== null || Object.keys(compact(settings)).length > 0;
 
 /** Whether a fresh install should open the welcome page (never an update or a browser restart). */
 export function shouldShow(reason: string, stored: unknown): boolean {

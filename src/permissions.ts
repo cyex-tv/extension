@@ -10,6 +10,8 @@ import { BADGE_SETS, type BadgeSet } from './features/tools-settings';
 export const HISTORY_ORIGIN = 'https://recent-messages.zneix.eu/*';
 export const LOGS_GRANTED = 'cyextv:logs-granted';
 export const LOGS_ORIGIN = 'https://logs.cyex.app/*';
+/** Stamped in this device's storage to tell open tabs that access was granted. */
+export const ACCESS_GRANTED_KEY = 'accessGranted';
 export const CYEX_RESOLVER_ORIGIN = 'https://embed.cyex.app/*';
 export const CHATTERINO_RESOLVER_ORIGIN = 'https://braize.pajlada.com/*';
 export const TRANSLATE_ORIGIN = 'https://translate.googleapis.com/*';
@@ -53,6 +55,7 @@ export const OPTIONAL_PERMISSIONS = ['notifications'] as const;
 /** The settings whose change can need a permission (the settings UI calls `requestFor` on these). */
 export const PERMISSION_KEYS = [
   'shareEmoteCounts',
+  'sevenPresence',
   'history.enabled',
   'history.fromLogs',
   'links.enabled',
@@ -79,10 +82,11 @@ export const needsPermission = (key: string): key is PermissionKey => (PERMISSIO
 /** The menu over a site asks the background (content scripts have no permissions API). */
 export const HAS_PERMISSION_MESSAGE = 'has-permission';
 export const INLINE_PERMISSION_MESSAGE = 'inline-permission';
-export type PermissionAnswer = boolean | { token: string };
+/** `token`: a button of ours in the page may ask (Chrome). `page`: only the settings page can (Firefox). */
+export type PermissionAnswer = boolean | { token: string } | 'page';
 export const RELEASE_UNUSED_MESSAGE = 'release-unused';
 
-export type Group = 'shareEmoteCounts' | 'history' | 'links' | 'notify' | 'translate' | 'usercard' | 'card' | 'badgeSets';
+export type Group = 'shareEmoteCounts' | 'sevenPresence' | 'history' | 'links' | 'notify' | 'translate' | 'usercard' | 'card' | 'badgeSets';
 const groupOf = (key: PermissionKey): Group => {
   if (key.startsWith('chat.usercard')) return 'usercard';
   // The bell's pop-ups are desktop notifications like the others.
@@ -97,7 +101,9 @@ type Needs = { permissions: string[]; origins: string[] };
 export function groupNeeds(group: Group, s: Settings): Needs {
   const none = { permissions: [], origins: [] };
   switch (group) {
-    case 'shareEmoteCounts': return none;
+    case 'shareEmoteCounts':
+    case 'sevenPresence':
+      return none;
     case 'history':
       return s.history.enabled ? { permissions: [], origins: s.history.fromLogs ? [HISTORY_ORIGIN, LOGS_ORIGIN] : [HISTORY_ORIGIN] } : none;
     case 'links':
@@ -121,14 +127,15 @@ export function groupNeeds(group: Group, s: Settings): Needs {
   }
 }
 
-/** The features that send what's on the page (a link, a message, a name) to another service. */
-const CONTENT_GROUPS: readonly Group[] = ['shareEmoteCounts', 'links', 'translate', 'usercard', 'card'];
+/** The features that send what's on the page (a link, a message, a name, who you are) to another service. */
+const CONTENT_GROUPS: readonly Group[] = ['shareEmoteCounts', 'sevenPresence', 'links', 'translate', 'usercard', 'card'];
 /** Firefox's optional data category for that (scripts/manifest.mjs declares it). */
 export const CONTENT_DATA = 'websiteContent';
 
 /** Firefox's data consent a feature needs under `s`: website content while a content feature is on. */
 export function dataNeeds(group: Group, s: Settings): string[] {
-  if (group === 'shareEmoteCounts') return s.shareEmoteCounts ? [CONTENT_DATA] : [];
+  // These two need no host of their own.
+  if (group === 'shareEmoteCounts' || group === 'sevenPresence') return s[group] ? [CONTENT_DATA] : [];
   return CONTENT_GROUPS.includes(group) && groupNeeds(group, s).origins.length ? [CONTENT_DATA] : [];
 }
 
@@ -156,6 +163,30 @@ export function allNeeds(s: Settings): Needs {
 
 /** What the change of `key` to the settings `next` needs (that feature's whole set). */
 export const needsFor = (key: PermissionKey, next: Settings) => groupNeeds(groupOf(key), next);
+
+/**
+ * `s` with only `key` left on among the switches that share its feature but not its hosts (the
+ * badge sets, the card's lookups), so asking or checking for one never brings in another.
+ */
+export function only(key: PermissionKey, s: Settings): Settings {
+  const [group, name] = key.split('.');
+  if (group === 'badgeSets') return { ...s, badgeSets: Object.fromEntries(BADGE_SETS.map((b) => [b, b === name && s.badgeSets[b]])) as Settings['badgeSets'] };
+  if (group === 'card') return { ...s, card: { ...s.card, ivr: key === 'card.ivr' && s.card.ivr, roles: key === 'card.roles' && s.card.roles } };
+  return s;
+}
+
+/**
+ * Whether `key` is on under `s` and needs access of its own. What only refines another switch
+ * (a source, the gap filling) counts with the switch it belongs to.
+ */
+export function wantsAccess(key: PermissionKey, s: Settings): boolean {
+  if (key === 'history.fromLogs' || key === 'links.resolver' || key === 'chat.usercardMessages') return false;
+  if (key === 'chat.usercardLogs') return s.chat.usercardMessages && (s.chat.usercardLogs === 'recent' || s.chat.usercardLogs === 'twitch-logs');
+  if (key === 'chat.usercardNames') return s.chat.usercardMessages && s.chat.usercardNames && !wantsAccess('chat.usercardLogs', s);
+  const [group, name] = key.split('.') as [keyof Settings, string | undefined];
+  const value: unknown = s[group];
+  return (name ? (value as Record<string, unknown>)[name] : value) === true;
+}
 
 /** What `next` needs for `key`'s feature that `before` didn't: nothing when a change only takes away. */
 export function addedFor(key: PermissionKey, before: Settings, next: Settings): Needs {
@@ -189,6 +220,11 @@ export async function hasFor(key: PermissionKey, s: Settings): Promise<boolean> 
   const api = ext().permissions;
   if (!api) return false;
   return api.contains(want).catch(() => false);
+}
+
+/** Access for something already on changes no setting, so open tabs are told this way. */
+export function announceAccess(): void {
+  void ext().storage.local.set({ [ACCESS_GRANTED_KEY]: Date.now() }).catch(() => {});
 }
 
 /** The optional permissions `s` doesn't need. */

@@ -439,6 +439,41 @@ describe('the feature on Twitch', () => {
     } finally { f.stop?.(); }
   });
 
+  it('gives the list its full height while lines are on their way, but not again after a missing permission', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const fetch = vi.fn(() => new Promise((ok, no) => { answer = (v) => (v instanceof Error ? no(v) : ok(v)); }));
+    const f = usercardMessages();
+    const list = () => document.querySelector('.cyextv-uc-list');
+    // Each time someone else: a person is looked up once.
+    const open = async (who: string) => {
+      document.querySelector('.viewer-card, [data-a-target="viewer-card"]')?.remove();
+      await new Promise((r) => setTimeout(r, 40));
+      const asked = fetch.mock.calls.length;
+      document.body.insertAdjacentHTML('beforeend', card.replaceAll('vay', who).replaceAll('Vay', who));
+      await vi.waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(asked));
+      await vi.waitFor(() => expect(list()).not.toBeNull());
+    };
+    try {
+      f.start?.(ctx(merge({chat:{usercardLogs:'twitch-logs'}}), fetch as never));
+      await open('ada');
+      expect(list()!.hasAttribute('data-room')).toBe(true);
+      answer({ messages: [] });
+      await vi.waitFor(() => expect(document.querySelector('.cyextv-uc-from')?.textContent).not.toContain('Looking'));
+      expect(list()!.hasAttribute('data-room')).toBe(true);
+      await open('bea');
+      answer(new Error('no_permission'));
+      await vi.waitFor(() => expect(list()!.hasAttribute('data-room')).toBe(false));
+      // The next card says so from the start: "Looking…" would grow into that note a moment later.
+      const note = document.querySelector('.cyextv-uc-foot')!.textContent;
+      await open('cleo');
+      expect(list()!.hasAttribute('data-room')).toBe(false);
+      expect(document.querySelector('.cyextv-uc-foot')!.textContent).toBe(note);
+      // Asked again all the same.
+      answer({ messages: [] });
+      await vi.waitFor(() => expect(document.querySelector('.cyextv-uc-foot')?.textContent).not.toBe(note));
+    } finally { f.stop?.(); }
+  });
+
   it('loads the next archive page on scroll and preserves position', async () => {
     const fetch = vi.fn(async (url: string) => {
       const offset = Number(new URL(url).searchParams.get('offset'));
@@ -695,4 +730,14 @@ it('caps counters and marks only full pages with more history', async () => {
   expect([99,100,200,300,1000].map(n => messageCount(n,true))).toEqual(['99','100+','200+','300+','999+']);
   expect(messageCount(100,false)).toBe('100');
   expect(messageCount(1000,false)).toBe('999+');
+});
+
+it('a dark name on the card is lightened like in chat, while that setting is on', () => {
+  const line = { id: 'a', at: 1, parts: [{ text: 'hi' }], deleted: false, name: 'nora', color: '#0000ff' };
+  const color = (readable: boolean) => lineRow(document, line, () => undefined, { animations: 'on', tooltips: true, readable }, 2).querySelector<HTMLElement>('.cyextv-uc-name')!.style.color;
+  expect(color(false)).toBe('rgb(0, 0, 255)');
+  expect(color(true)).not.toBe('rgb(0, 0, 255)');
+  document.documentElement.classList.add('tw-root--theme-light');
+  expect(color(true)).toBe('rgb(0, 0, 255)');
+  document.documentElement.classList.remove('tw-root--theme-light');
 });

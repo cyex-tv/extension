@@ -15,7 +15,7 @@ import { ONBOARDING_KEY, shouldShow } from '../onboarding/model';
 import { CHATTERINO_RESOLVER_ORIGIN, CYEX_RESOLVER_ORIGIN, HAS_PERMISSION_MESSAGE, RELEASE_UNUSED_MESSAGE } from '../permissions';
 import { type Request, createFetcher } from './fetcher';
 import { createNotifier } from './notify';
-import { answerHasPermission, menuPermissions, releaseSaved } from './pages';
+import { answerHasPermission, menuPermissions, presenceRefused, releaseSaved } from './pages';
 import { INLINE_PERMISSION_MESSAGE } from '../permissions';
 import { createPreviewer } from './preview';
 
@@ -69,13 +69,17 @@ ext().runtime.onMessage.addListener((message, sender, reply) => {
   }
   // The menu on Twitch or Kick opens the extension's pages through here (a site's page can't).
   if (sender.id === ext().runtime.id && m?.type === OPEN_PAGE_MESSAGE) {
-    if (m.page === 'onboarding.html') void ext().tabs.create({ url: ext().runtime.getURL('onboarding.html') }).catch(() => {});
+    // The setup page, or the settings page at one of its own views.
+    if (typeof m.page === 'string' && /^(?:onboarding\.html|options\.html#[a-z-]{1,30}\/[a-z-]{1,30})$/.test(m.page)) void ext().tabs.create({ url: ext().runtime.getURL(m.page) }).catch(() => {});
     return false;
   }
   // Only this extension's own pages and content scripts.
   if (sender.id !== ext().runtime.id) return false;
   if (m?.type === 'fetch' && m.request) {
-    handle(m.request).then(reply, () => reply({ ok: false, status: 0, error: 'failed' }));
+    const request = m.request;
+    presenceRefused(request, ext().storage.sync)
+      .then((refused) => (refused ? { ok: false as const, status: 0, error: 'no_permission' } : handle(request)))
+      .then(reply, () => reply({ ok: false, status: 0, error: 'failed' }));
     return true;
   }
   if (m?.type === 'preview') {

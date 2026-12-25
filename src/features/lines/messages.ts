@@ -5,8 +5,10 @@
 // - hide shared chat: Twitch lines from the other channels of a shared chat session.
 // Only our own nodes, attributes, inline custom properties and CSS: the site's text is untouched.
 import { EMOTE_CLASS } from '../../chat/render';
+import { swap, unswap } from '../../chat/text';
+import { ById } from '../by-id';
 import type { MeStyle } from '../chat-settings';
-import type { Feature, FeatureContext } from '../types';
+import type { Feature, FeatureContext, MessageInfo } from '../types';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** The cyex date format: 2026/11/30. */
@@ -18,6 +20,9 @@ const dayOf = (ms: number) => {
 
 const DAY_CLASS = 'cyextv-day';
 const DAY_CSS = `.${DAY_CLASS}{display:flex;align-items:center;gap:8px;margin:6px 0 4px;color:color-mix(in srgb,currentColor 60%,transparent);font-size:.75em;font-weight:600;font-variant-numeric:tabular-nums}.${DAY_CLASS}::before,.${DAY_CLASS}::after{content:"";flex:1;border-top:1px solid color-mix(in srgb,currentColor 20%,transparent)}`;
+
+/** The separators given, for rows the site makes anew (Kick). */
+const days = new ById<string>(50);
 
 /** A separator goes on a live line whose day isn't the last live line's. */
 export function daySeparators(): Feature {
@@ -36,17 +41,21 @@ export function daySeparators(): Feature {
       (c.doc.head ?? c.doc.documentElement).append(style);
     },
     message(message, info) {
-      if (!ctx || info.at === 0) return;
-      const day = dayOf(info.at);
-      const before = lastDay;
-      lastDay = day;
-      // The first live line only sets the day: the lines above it are from today too.
-      if (!before || before === day || message.querySelector(`:scope > .${DAY_CLASS}`)) return;
+      if (!ctx) return;
+      let label = days.get(info.id);
+      if (info.at) {
+        const day = dayOf(info.at);
+        // The first live line only sets the day: the lines above it are from today too.
+        if (lastDay && lastDay !== day) label ??= dayLabel(new Date(info.at));
+        lastDay = day;
+      }
+      if (!label || message.querySelector(`:scope > .${DAY_CLASS}`)) return;
+      days.set(info.id, label);
       const row = ctx.doc.createElement('div');
       row.className = DAY_CLASS;
       row.setAttribute('data-cyextv', '');
       row.setAttribute('role', 'separator');
-      row.textContent = dayLabel(new Date(info.at));
+      row.textContent = label;
       message.prepend(row);
     },
     stop() {
@@ -115,7 +124,7 @@ export function linkMentions(body: Element) {
     if (node.nodeValue?.includes('@') && !node.parentElement?.closest('a,button,[role="button"],[data-cyextv],code,.cyextv-zw')) nodes.push(node as Text);
   }
   for (const node of nodes) {
-    const fragment = doc.createDocumentFragment();
+    const parts: (ChildNode | string)[] = [];
     let offset = 0;
     for (const match of node.data.matchAll(/(?:^|[\s([,>])@([a-z0-9_]{1,25})(?![\p{L}\p{N}_])/giu)) {
       const login = match[1]!;
@@ -124,13 +133,10 @@ export function linkMentions(body: Element) {
       button.type = 'button';
       button.dataset.cyextvAt = login.toLowerCase();
       button.textContent = '@' + login;
-      fragment.append(node.data.slice(offset, end - login.length - 1), button);
+      parts.push(node.data.slice(offset, end - login.length - 1), button);
       offset = end;
     }
-    if (offset) {
-      fragment.append(node.data.slice(offset));
-      node.replaceWith(fragment);
-    }
+    if (offset) swap(node, ...parts, node.data.slice(offset));
   }
 }
 
@@ -162,7 +168,7 @@ export function wrapMentions(body: Element, skip: string) {
     if (node.nodeValue?.includes('@') && !parent?.closest(`${skip},[data-cyextv],[${AT}],code,.cyextv-zw`)) nodes.push(node as Text);
   }
   for (const node of nodes) {
-    const fragment = doc.createDocumentFragment();
+    const parts: (ChildNode | string)[] = [];
     let offset = 0;
     for (const match of node.data.matchAll(/(?:^|[\s([,>])(@[a-z0-9_]{1,25})(?![\p{L}\p{N}_])/giu)) {
       const word = match[1]!;
@@ -170,13 +176,10 @@ export function wrapMentions(body: Element, skip: string) {
       const span = doc.createElement('span');
       span.setAttribute(AT, word.slice(1).toLowerCase());
       span.textContent = word;
-      fragment.append(node.data.slice(offset, start), span);
+      parts.push(node.data.slice(offset, start), span);
       offset = start + word.length;
     }
-    if (offset) {
-      fragment.append(node.data.slice(offset));
-      node.replaceWith(fragment);
-    }
+    if (offset) swap(node, ...parts, node.data.slice(offset));
   }
 }
 
@@ -184,6 +187,36 @@ export function mentionStyle(): Feature {
   let ctx: FeatureContext | null = null;
   let style: HTMLStyleElement | null = null;
   const seen = new Map<string, Look>();
+  // After the paints and readable colours: the name element carries its final look.
+  const draw = (message: Element, info: MessageInfo) => {
+    if (!ctx) return;
+    if (!ctx.site.mentions && ctx.site.platform !== 'kick') return;
+    if (ctx.site.platform === 'twitch' && info.text.includes('@')) {
+      const body = ctx.site.body(message);
+      if (body) linkMentions(body);
+    }
+    if (ctx.settings.lines.mentionStyle === 'default') return;
+    const name = ctx.site.nameElement(message);
+    const look = name ? lookOf(name) : null;
+    if (look && info.login) {
+      seen.delete(info.login);
+      seen.set(info.login, look);
+      if (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value as string);
+    }
+    const painted = ctx.settings.lines.mentionStyle === 'painted';
+    for (const m of mentionsIn(ctx, message, info.text)) {
+      const who = (m.textContent ?? '').trim().replace(/^@/, '').replace(/[^a-z0-9_]+$/i, '').toLowerCase();
+      const l = seen.get(who);
+      if (!l) continue;
+      const el = m as HTMLElement;
+      if (l.color) el.style.setProperty('--cyextv-mc', l.color);
+      if (painted && l.paint) {
+        el.style.setProperty('--cyextv-mp', l.paint);
+        if (l.filter) el.style.setProperty('--cyextv-mf', l.filter);
+        el.setAttribute(MENTION, 'paint');
+      } else if (l.color) el.setAttribute(MENTION, 'color');
+    }
+  };
   return {
     id: 'mentionStyle',
     enabled: () => true,
@@ -198,39 +231,11 @@ export function mentionStyle(): Feature {
       `;
       (c.doc.head ?? c.doc.documentElement).append(style);
     },
-    // After the paints and readable colours: the name element carries its final look.
-    message(message, info) {
-      if (!ctx) return;
-      if (!ctx.site.mentions && ctx.site.platform !== 'kick') return;
-      if (ctx.site.platform === 'twitch' && info.text.includes('@')) {
-        const body = ctx.site.body(message);
-        if (body) linkMentions(body);
-      }
-      if (ctx.settings.lines.mentionStyle === 'default') return;
-      const name = ctx.site.nameElement(message);
-      const look = name ? lookOf(name) : null;
-      if (look && info.login) {
-        seen.delete(info.login);
-        seen.set(info.login, look);
-        if (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value as string);
-      }
-      const painted = ctx.settings.lines.mentionStyle === 'painted';
-      for (const m of mentionsIn(ctx, message, info.text)) {
-        const who = (m.textContent ?? '').trim().replace(/^@/, '').replace(/[^a-z0-9_]+$/i, '').toLowerCase();
-        const l = seen.get(who);
-        if (!l) continue;
-        const el = m as HTMLElement;
-        if (l.color) el.style.setProperty('--cyextv-mc', l.color);
-        if (painted && l.paint) {
-          el.style.setProperty('--cyextv-mp', l.paint);
-          if (l.filter) el.style.setProperty('--cyextv-mf', l.filter);
-          el.setAttribute(MENTION, 'paint');
-        } else if (l.color) el.setAttribute(MENTION, 'color');
-      }
-    },
+    message: draw,
+    rewritten: draw,
     stop() {
-      ctx?.doc.querySelectorAll('button[data-cyextv-at]').forEach(n => n.replaceWith(n.textContent ?? ''));
-      ctx?.doc.querySelectorAll(`span[${AT}]`).forEach((n) => n.replaceWith(n.textContent ?? ''));
+      ctx?.doc.querySelectorAll('button[data-cyextv-at]').forEach(n => unswap(n, n.textContent ?? ''));
+      ctx?.doc.querySelectorAll(`span[${AT}]`).forEach((n) => unswap(n, n.textContent ?? ''));
       ctx?.doc.querySelectorAll<HTMLElement>(`[${MENTION}]`).forEach((n) => {
         n.removeAttribute(MENTION);
         for (const p of ['--cyextv-mc', '--cyextv-mp', '--cyextv-mf']) n.style.removeProperty(p);

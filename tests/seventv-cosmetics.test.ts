@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../src/content/app';
-import { SeventvCosmetics, paint, rgba } from '../src/cosmetics/seventv';
+import { SeventvCosmetics, WEARERS_MAX, paint, rgba } from '../src/cosmetics/seventv';
 import { SEVENTV_EVENTS } from '../src/live/sources';
 import type { SocketLike } from '../src/live/socket';
 import { DEFAULTS } from '../src/settings';
@@ -74,12 +74,12 @@ describe('7TV paints', () => {
 
   it('turns gradients, pictures and shadows into CSS', () => {
     const p = paint('P1', PAINT.body.object.data)!;
-    expect(p.backgroundImage).toBe('linear-gradient(90deg, rgba(67, 127, 249, 1) 0%, rgba(109, 206, 252, 1) 100%)');
+    expect(p.backgroundImage).toBe('linear-gradient(90deg, rgba(67, 127, 249, 1) 0%, rgba(109, 206, 252, 1) 100%), linear-gradient(currentColor, currentColor)');
     expect(p.filter).toBe('drop-shadow(0px 0px 4px rgba(67, 127, 249, 1))');
     expect(paint('R', { function: 'RADIAL_GRADIENT', repeat: true, shape: 'ellipse', stops: [{ at: 0.5, color: -1 }] })!.backgroundImage).toBe(
-      'repeating-radial-gradient(ellipse, rgba(255, 255, 255, 1) 50%)',
+      'repeating-radial-gradient(ellipse, rgba(255, 255, 255, 1) 50%), linear-gradient(currentColor, currentColor)',
     );
-    expect(paint('U', { function: 'URL', image_url: '//cdn.7tv.app/paint/U/1x.webp', stops: [] })!.backgroundImage).toBe('url("https://cdn.7tv.app/paint/U/1x.webp")');
+    expect(paint('U', { function: 'URL', image_url: '//cdn.7tv.app/paint/U/1x.webp', stops: [] })!.backgroundImage).toBe('url("https://cdn.7tv.app/paint/U/1x.webp"), linear-gradient(currentColor, currentColor)');
     // Pictures from anywhere else aren't loaded.
     expect(paint('X', { function: 'URL', image_url: 'https://evil.example/x.png', stops: [] })).toBeNull();
     expect(paint('C', { color: -16776961, stops: [] })).toMatchObject({ backgroundImage: '', color: 'rgba(255, 0, 0, 1)' });
@@ -101,6 +101,22 @@ describe('7TV cosmetics in a channel', () => {
     expect(looks.paintOf('100816422')).toBeUndefined();
     expect(new SeventvCosmetics('kick').handle(entitlement('PAINT', 'P1'))).toEqual(['8547806']);
     expect(looks.handle({ type: 'user.update', body: {} })).toEqual([]);
+  });
+
+  it('forgets the wearers told of longest ago past the cap, and nobody on screen', () => {
+    const looks = new SeventvCosmetics('twitch');
+    const wears = (id: number) => looks.handle({ type: 'entitlement.create', body: { object: { kind: 'PAINT', ref_id: 'P1', user: { connections: [{ platform: 'TWITCH', id: String(id) }] } } } });
+    looks.handle(PAINT);
+    for (let i = 1; i <= WEARERS_MAX; i++) wears(i);
+    const keep = vi.fn(() => new Set(['1']));
+    expect(looks.trim(keep)).toEqual([]);
+    expect(keep).not.toHaveBeenCalled();
+    // Told again: no longer among the oldest.
+    wears(2);
+    wears(WEARERS_MAX + 1);
+    const gone = looks.trim(keep);
+    expect(gone).toHaveLength(WEARERS_MAX * 0.1 + 1);
+    expect([1, 2, 3, WEARERS_MAX + 1].map((i) => !!looks.paintOf(String(i)))).toEqual([true, true, false, true]);
   });
 
   it('subscribes for the channel and paints a chatter’s name when their look arrives', async () => {
@@ -148,7 +164,7 @@ describe('7TV cosmetics in a channel', () => {
     const name = document.querySelector<HTMLElement>('.chat-author__display-name')!;
     expect(name.dataset.cyextvPaint).toBe('P1');
     expect(name.style.backgroundImage).toContain('linear-gradient');
-    expect(name.style.color).toBe('transparent');
+    expect(name.style.getPropertyValue('-webkit-text-fill-color')).toBe('transparent');
     expect([...document.querySelectorAll('.cyextv-badges img')].map((i) => (i as HTMLImageElement).alt)).toEqual(['7TV Subscriber (3 Years)']);
     // Taken back: the name is plain again.
     ws.receive({ op: 0, d: entitlement('PAINT', 'P1', 'entitlement.delete') });

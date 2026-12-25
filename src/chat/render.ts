@@ -6,10 +6,25 @@ import type { Emote, EmoteImage } from '../providers/types';
 import { cdnUrl } from '../providers/cdn';
 import { newBudget, namesOf, type ModifierMode } from './modifiers';
 import { placeMotion } from './motion';
+import { swap, unswap } from './text';
 import { type Find, type Token, tokenize } from './tokenize';
 
 export const EMOTE_CLASS = 'cyextv-emote';
-const PROVIDER_NAME: Record<Emote['provider'], string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
+
+/** An element's text as typed: drawn emotes count as their names. */
+export function textOf(body: Node): string {
+  let out = '';
+  const walk = (n: Node) => {
+    if (n instanceof Element && (n.classList.contains(EMOTE_CLASS) || n.classList.contains('cyextv-zw'))) out += (n as HTMLElement).dataset.text ?? '';
+    else if (n instanceof HTMLImageElement) out += n.alt;
+    else if (n.nodeType === 3) out += n.nodeValue ?? '';
+    else n.childNodes.forEach(walk);
+  };
+  walk(body);
+  return out;
+}
+/** The providers in short, as cards and tooltips name them. */
+export const PROVIDER_NAME: Record<Emote['provider'], string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 
 export type RenderOptions = {
   animations: Animations;
@@ -218,15 +233,17 @@ export function emoteElement(doc: Document, token: Stack, opts: RenderOptions): 
 /** Text nodes under `root` that may be rewritten. */
 export function textNodes(root: Element, skip: string): Text[] {
   const out: Text[] = [];
-  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      const parent = node.parentElement;
-      if (!parent || !node.nodeValue?.trim()) return NodeFilter.FILTER_REJECT;
-      if (parent.closest(`.${EMOTE_CLASS}, .cyextv-zw`) || (skip && parent.closest(skip) && root.contains(parent.closest(skip)))) return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_ACCEPT;
-    },
-  });
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n as Text);
+  const never = `.${EMOTE_CLASS}, .cyextv-zw${skip ? `, ${skip}` : ''}`;
+  // Only from the body down: nothing above it says anything about its words.
+  const walk = (el: Element) => {
+    if (el.matches(never)) return;
+    for (let n = el.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3) {
+        if (n.nodeValue?.trim()) out.push(n as Text);
+      } else if (n.nodeType === 1) walk(n as Element);
+    }
+  };
+  walk(root);
   return out;
 }
 
@@ -244,7 +261,7 @@ export function renderEmotes(body: Element, find: Find, skip: string, opts: Rend
         alignOverlay(next, wrap);
       } else {
         anchors.delete(wrap);
-        wrap.replaceWith(body.ownerDocument.createTextNode(wrap.dataset.text ?? ''));
+        unswap(wrap, wrap.dataset.text ?? '');
       }
     }
   }
@@ -256,26 +273,26 @@ export function renderEmotes(body: Element, find: Find, skip: string, opts: Rend
   for (const node of textNodes(body, skip)) {
     const tokens = tokenize(node.nodeValue ?? '', find, { effects: opts.effects, ...(mode !== 'off' ? { modifiers: { mode, budget } } : {}) });
     if (!tokens.some((t) => t.kind !== 'text')) continue;
-    const frag = doc.createDocumentFragment();
+    const parts: (ChildNode | string)[] = [];
     const spaces = tokens[0]?.kind === 'text' && /^\s+$/.test(tokens[0].text) ? tokens[0].text : '';
     const first = tokens[spaces ? 1 : 0];
     if (first?.kind === 'emote' && first.emote.zeroWidth) {
       const base = previousBase(node, body);
       if (base) {
         const stack = stackOn(body, base, first, spaces, opts);
-        if (stack) frag.append(stack);
+        if (stack) parts.push(stack);
         tokens.splice(0, spaces ? 2 : 1);
         placed++;
       }
     }
     for (const t of tokens) {
-      if (t.kind === 'text') frag.append(doc.createTextNode(t.text));
+      if (t.kind === 'text') parts.push(t.text);
       else {
-        frag.append(emoteElement(doc, t, opts));
+        parts.push(emoteElement(doc, t, opts));
         placed++;
       }
     }
-    node.replaceWith(frag);
+    swap(node, ...parts);
   }
   return placed;
 }
@@ -311,6 +328,7 @@ export const STYLES = `
 .cyextv-zw.cyextv-external { display:inline-block; width:0; height:0; pointer-events:none; }
 .cyextv-external > img { position:absolute; left:var(--zw-x,-14px); top:var(--zw-y,0); translate:-50% -50%; max-width:none; }
 .${EMOTE_CLASS} { display: inline-grid; vertical-align: middle; margin: -0.3em 0.1em; line-height: 0; }
+[aria-hidden="true"] > div > span > span .${EMOTE_CLASS} { margin-top: 0; margin-bottom: 0; }
 .${EMOTE_CLASS} > img { grid-area: 1 / 1; max-height: 28px; width: auto; height: auto; place-self: center; }
 .${EMOTE_CLASS} > img.cyextv-over { pointer-events: none; }
 .cyextv-badges { display: inline; }

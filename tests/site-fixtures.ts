@@ -58,7 +58,7 @@ export const TWITCH_PAGE_FIXTURE =
   '<a class="side-nav-card__link" href="/nora"><div class="side-nav-card__avatar"></div><div data-a-target="side-nav-live-status">1.2K</div></a>' +
   '<a class="side-nav-card__link" href="/olga"><div class="side-nav-card__avatar side-nav-card__avatar--offline"></div><div data-a-target="side-nav-live-status">Offline</div></a></div>' +
   '<nav><button data-a-target="whisper-box-button" aria-label="Whispers"></button></nav><div class="whispers-open-threads"></div>' +
-  '<div class="video-player"><video></video><div data-a-target="player-overlay-click-handler"></div>' +
+  '<div class="video-player"><video></video><div class="video-player__overlay"><div style="background-image: url(https://static-cdn.jtvnw.net/jtv_user_pictures/x-channel_offline_image-1920x1080.png)"></div></div><div data-a-target="player-overlay-click-handler"></div>' +
   '<div class="player-controls"><button data-a-target="player-play-pause-button"></button><button data-a-target="player-mute-unmute-button"></button></div>' +
   '<button data-a-target="content-classification-gate-overlay-start-watching-button">Start watching</button></div>' +
   '<div class="channel-info-content"><span class="live-time">1:02:03</span></div>' +
@@ -82,6 +82,14 @@ export const TWITCH_REPLAY_LIVE =
   '<a class="tw-link video-chat__message-author" href="/nora_9"><span><span class="chat-author__display-name" data-a-target="chat-message-username" data-a-user="nora_9" data-test-selector="message-username">Nora_9</span></span></a>' +
   '<div class="video-chat__message"><span>:</span><span><span class="text-fragment" data-a-target="chat-message-text">hello KEKW</span><div><div><div tabindex="0"><img alt="Kappa" class="chat-line__message--emote"></div></div></div></span></div>' +
   '</div><div class="video-chat__message-menu"><div></div></div></div></div></div></li></ul></div></div>';
+
+/** Chat over a clip as twitch.tv drew it in December 2026 (class names that say nothing left out): no hooks but the name's. */
+export const TWITCH_CLIP_CHAT =
+  '<main><div class="chatColumn--cFFEc"><div aria-hidden="true" class="Layout-sc-1xcs6mc-0">' +
+  '<div class="Layout-sc-1xcs6mc-0"><span class="CoreText-sc-1txzju1-0"><span><div><img alt="Turbo badge" class="chat-badge"></div></span><span><span class="chat-author__display-name" data-a-target="chat-message-username" data-a-user="nora_9" data-test-selector="message-username" style="color: rgb(0, 206, 255);">Nora_9</span></span><span>:</span>' +
+  '<span><span class="text-fragment" data-a-target="chat-message-text">hello KEKW </span><div><div><div tabindex="0"><img alt="Kappa" class="chat-line__message--emote"></div></div></div></span></span></div>' +
+  '<div class="Layout-sc-1xcs6mc-0"><span class="CoreText-sc-1txzju1-0"><span></span><span><span class="chat-author__display-name" data-a-target="chat-message-username" data-a-user="olga" data-test-selector="message-username">olga</span></span><span>:</span><span><span class="text-fragment" data-a-target="chat-message-text">not really</span></span></span></div>' +
+  '</div></div></main>';
 
 type FakeFiber = { memoizedProps: Record<string, unknown>; return: FakeFiber | null };
 
@@ -199,6 +207,24 @@ export const KICK_TOP_BAR_SIGNED_OUT =
 /** The top bars on kick.com, signed in: notifications and the user menu on the right. Signed-in hooks need a live check. */
 export const KICK_TOP_BAR =
   KICK_PHONE_BAR + kickDesktopBar('<button data-testid="notifications-button" aria-label="Notifications"></button><button data-testid="user-menu" aria-label="User menu"></button>');
+
+const kickHeaderBar = (right: string) =>
+  '<header class="fixed inset-x-0 top-0 z-[402] grid"><div class="relative flex"><div class="group/logo"><a title="Home" href="/"></a><div><button data-testid="sidebar-collapse" aria-label="Collapse sidebar"></button></div></div></div>' +
+  '<nav aria-label="Home" class="group/header-nav"><a data-testid="sidebar-home" aria-label="Home" href="/"></a><a data-testid="sidebar-following" aria-label="Following" href="/following"></a><a data-testid="sidebar-browse" aria-label="Browse" href="/browse"></a>' +
+  '<div class="ms-0 flex"><div data-search-control="true"><button aria-label="Search"></button></div></div></nav>' +
+  `<div class="justify-end">${right}</div></header>`;
+/** The top bar on kick.com since December 2026, signed out (captured 2026/12/23): a `header` of three groups. */
+export const KICK_HEADER = kickHeaderBar('<button data-testid="navbar-display-language" aria-label="Display language"></button><button data-testid="login">Log in</button><button data-testid="sign-up">Sign up</button>');
+/** The same bar signed in. Its right group couldn't be captured: the KICKs button has no hook on purpose. */
+export const KICK_HEADER_SIGNED_IN = kickHeaderBar('<button id="kicks">KICKs</button><div><button data-testid="notifications-button"></button></div><button data-testid="user-menu"></button>');
+
+/** Kick's side bar and the leaderboard over its chat (2026/12/23). */
+export const KICK_SIDEBAR =
+  '<div id="sidebar-wrapper"><section id="rec"><div data-sidebar-header="true"><span>You might also like</span></div><div class="contents"><a data-testid="sidebar-recommended-channel-1" href="/one"></a><a data-testid="sidebar-recommended-channel-2" href="/two"></a></div></section></div>';
+export const KICK_LEADERBOARD =
+  '<div id="channel-chatroom"><div data-display="grid" data-island-part=""><div id="lb" data-leaderboard="true"><button data-toggle="true" aria-label="Expand leaderboard"></button><div></div></div></div></div>';
+/** Kick's own button while its chat is held, in the block of the entries (2026/12/23). */
+export const KICK_PAUSED = '<div class="pointer-events-none grid"><div class="col-start-1"><button data-scope="button" data-part="root"><span data-part="label">Chat paused for scrolling</span></button></div></div>';
 
 // Kick's chat and usercard as captured on kick.com (2026/12/22, signed out), names anonymised and
 // the longer class lists trimmed.

@@ -9,12 +9,22 @@ export const USAGE_CAP = 500;
 
 export const emoteKey = (e: Pick<Emote, 'provider' | 'id'>) => `${e.provider}:${e.id}`;
 
+const strings = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((k): k is string => typeof k === 'string'))] : []);
+const numbers = (v: unknown): Record<string, number> =>
+  v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter((e): e is [string, number] => typeof e[1] === 'number')) : {};
+
 export class Store {
   favorites: string[] = [];
   usage: Record<string, number> = {};
   tab: string | null = null;
   /** Resolves once what was saved is read. */
   ready: Promise<void>;
+  /** What changed here and isn't written yet: favourites on or off, and uses to add. */
+  private marks = new Map<string, boolean>();
+  private uses = new Map<string, number>();
+  private writing = false;
+  /** The write under way. */
+  private busy: Promise<void> = Promise.resolve();
 
   constructor(private local: ExtStorageArea | null) {
     this.ready = local
@@ -38,8 +48,9 @@ export class Store {
   }
 
   toggleFavorite(key: string) {
-    this.favorites = this.isFavorite(key) ? this.favorites.filter((k) => k !== key) : [...this.favorites, key];
-    this.save();
+    this.mark(key, !this.isFavorite(key));
+    this.marks.set(key, this.isFavorite(key));
+    void this.save();
   }
 
   count(key: string): number {
@@ -47,14 +58,30 @@ export class Store {
   }
 
   bump(key: string) {
-    this.usage[key] = this.count(key) + 1;
+    this.use(key, 1);
+    this.uses.set(key, (this.uses.get(key) ?? 0) + 1);
+    void this.save();
+  }
+
+  /** Another tab or page saved these: take them over, with what isn't written here yet on top. */
+  changed(changes: Record<string, { newValue?: unknown }>) {
+    if (FAVORITES_KEY in changes) this.favorites = strings(changes[FAVORITES_KEY]!.newValue);
+    if (USAGE_KEY in changes) this.usage = numbers(changes[USAGE_KEY]!.newValue);
+    for (const [key, on] of this.marks) this.mark(key, on);
+    if (USAGE_KEY in changes) for (const [key, n] of this.uses) this.use(key, n);
+  }
+
+  private mark(key: string, on: boolean) {
+    if (on !== this.isFavorite(key)) this.favorites = on ? [...this.favorites, key] : this.favorites.filter((k) => k !== key);
+  }
+
+  private use(key: string, n: number) {
+    this.usage[key] = this.count(key) + n;
     const keys = Object.keys(this.usage);
-    if (keys.length > USAGE_CAP) {
-      // Forget the least used first, never the one just counted.
-      const drop = keys.filter((k) => k !== key).sort((a, b) => this.usage[a]! - this.usage[b]!);
-      for (const k of drop.slice(0, keys.length - USAGE_CAP)) delete this.usage[k];
-    }
-    this.save();
+    if (keys.length <= USAGE_CAP) return;
+    // Forget the least used first, never the one just counted.
+    const drop = keys.filter((k) => k !== key).sort((a, b) => this.usage[a]! - this.usage[b]!);
+    for (const k of drop.slice(0, keys.length - USAGE_CAP)) delete this.usage[k];
   }
 
   /**
@@ -64,6 +91,17 @@ export class Store {
    */
   async remapIds(map: ReadonlyMap<string, string>): Promise<void> {
     if (map.size === 0) return;
+    // Not across a save under way, and a save asked for meanwhile comes after.
+    while (this.writing) await this.busy;
+    this.writing = true;
+    this.busy = this.remap(map).finally(() => {
+      this.writing = false;
+    });
+    await this.busy;
+    void this.save();
+  }
+
+  private async remap(map: ReadonlyMap<string, string>): Promise<void> {
     if (this.local) {
       try {
         const v = await this.local.get([FAVORITES_KEY, USAGE_KEY]);
@@ -84,7 +122,17 @@ export class Store {
     const usage: Record<string, number> = {};
     for (const [k, n] of Object.entries(this.usage)) usage[to(k)] = (usage[to(k)] ?? 0) + n;
     this.usage = usage;
-    if (this.local) await this.local.set({ [FAVORITES_KEY]: this.favorites, [USAGE_KEY]: this.usage });
+    // What waits to be written is in there already.
+    const waiting = { marks: [...this.marks], uses: [...this.uses] };
+    this.marks.clear();
+    this.uses.clear();
+    try {
+      if (this.local) await this.local.set({ [FAVORITES_KEY]: this.favorites, [USAGE_KEY]: this.usage });
+    } catch (e) {
+      for (const [k, on] of waiting.marks) if (!this.marks.has(to(k))) this.marks.set(to(k), on);
+      for (const [k, n] of waiting.uses) this.uses.set(to(k), (this.uses.get(to(k)) ?? 0) + n);
+      throw e;
+    }
   }
 
   setTab(tab: string) {
@@ -92,8 +140,38 @@ export class Store {
     void this.local?.set({ [TAB_KEY]: tab }).catch(() => undefined);
   }
 
-  private save() {
-    void this.local?.set({ [FAVORITES_KEY]: this.favorites, [USAGE_KEY]: this.usage }).catch(() => undefined);
+  /** Writes this tab's changes onto what is stored now, so two open tabs keep each other's. */
+  private save(): void {
+    if (!this.local || this.writing) return;
+    this.writing = true;
+    this.busy = this.write(this.local);
+  }
+
+  private async write(local: ExtStorageArea): Promise<void> {
+    try {
+      while (this.marks.size || this.uses.size) {
+        const stored = await local.get([FAVORITES_KEY, USAGE_KEY]);
+        this.changed({ [FAVORITES_KEY]: { newValue: stored[FAVORITES_KEY] }, [USAGE_KEY]: { newValue: stored[USAGE_KEY] } });
+        const [marks, uses] = [new Map(this.marks), new Map(this.uses)];
+        this.marks.clear();
+        this.uses.clear();
+        try {
+          // Only what changed: another tab may be writing the other one this very moment.
+          await local.set({ ...(marks.size ? { [FAVORITES_KEY]: this.favorites } : {}), ...(uses.size ? { [USAGE_KEY]: this.usage } : {}) });
+        } catch (e) {
+          // Still to be written, under what changed meanwhile.
+          for (const [key, on] of this.marks) marks.set(key, on);
+          for (const [key, n] of this.uses) uses.set(key, (uses.get(key) ?? 0) + n);
+          for (const [key, on] of marks) this.marks.set(key, on);
+          for (const [key, n] of uses) this.uses.set(key, n);
+          throw e;
+        }
+      }
+    } catch {
+      /* Kept in memory; the next change tries again. */
+    } finally {
+      this.writing = false;
+    }
   }
 }
 

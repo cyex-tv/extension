@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // The chat-feature groundwork: the chat settings, the settings page's schema, and how the app
 // runs features (switched on, left to other extensions, once per message, never breaking chat).
-import { beforeEach, describe, expect, it } from 'vitest';
-import { App, textOf } from '../src/content/app';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { textOf } from '../src/chat/render';
+import { App } from '../src/content/app';
 import { type Feature, shouldRun } from '../src/features/types';
 import { CATEGORIES, getPath, sectionsOf, setPath } from '../src/options/schema';
 import { CHAT_DEFAULTS, DEFAULTS, MAX_RULES, merge, mergeChat, syncBytes } from '../src/settings';
@@ -109,6 +110,22 @@ describe('features', () => {
     expect(after.seen).toEqual([]);
     expect(document.querySelector('[data-a-target="chat-line-message"]')).toBeNull();
     app.stop();
+  });
+
+  it('start again for a change that came while they were restarting', async () => {
+    let starts = 0;
+    const root = document.documentElement;
+    const app = new App({ site: twitch, fetch: async () => ({}), settings: DEFAULTS, sockets: null, features: [feature({ start: () => void starts++ })] });
+    app.start();
+    const again = app as unknown as { restart(): void };
+    const before = starts;
+    again.restart();
+    await Promise.resolve();
+    root.dataset.cyextvOthers = 'ffz';
+    again.restart();
+    await vi.waitFor(() => expect(starts).toBeGreaterThanOrEqual(before + 2));
+    app.stop();
+    delete root.dataset.cyextvOthers;
   });
 
   it('read text with drawn emotes as their names', () => {

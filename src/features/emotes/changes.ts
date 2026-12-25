@@ -3,6 +3,7 @@
 // app compares each provider's set before and after and sends what changed here. BTTV and FFZ
 // have no socket of ours, so their changes show when such a reload happens. The line is our own
 // node after the site's last line; the site never draws or trims it, so the oldest few go.
+import { PROVIDER_NAME } from '../../chat/render';
 import type { EmoteSet, ProviderId } from '../../providers/types';
 import type { Feature, FeatureContext } from '../types';
 
@@ -14,7 +15,6 @@ export const NAMES_SHOWN = 8;
 /** Our lines kept in chat at most; older ones go. */
 export const LINES_KEPT = 20;
 
-const LABEL: Record<ProviderId, string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 
 export type EmoteChange = { provider: ProviderId; added: string[]; removed: string[]; renamed: [string, string][] };
 
@@ -54,7 +54,7 @@ export function changeText(c: EmoteChange): string {
   if (c.added.length) parts.push(`added ${list(c.added)}`);
   if (c.removed.length) parts.push(`removed ${list(c.removed)}`);
   if (c.renamed.length) parts.push(`renamed ${list(c.renamed.map(([a, b]) => `${a} to ${b}`))}`);
-  return `${LABEL[c.provider] ?? c.provider} emotes: ${parts.join('; ')}.`;
+  return `${PROVIDER_NAME[c.provider] ?? c.provider} emotes: ${parts.join('; ')}.`;
 }
 
 const CSS = `.${LINE}{padding:4px 20px;font-size:12px;line-height:1.5;color:color-mix(in srgb,currentColor 65%,transparent);overflow-wrap:anywhere}`;

@@ -18,6 +18,7 @@ import { ALERT_FIELDS, BUILTIN_SECTION, HIDDEN_IN_SECTION, LOOKALIKE_SECTION, SI
 // Deck tools (user card, extra badge sets, message box helpers).
 import { BADGE_SETS_SECTION, BOX_SECTION, USERCARD_SECTIONS } from '../features/tools-schema';
 import type { CardButton } from '../features/tools-settings';
+import { RUN_ALONGSIDE, RUN_ALONGSIDE_HINT } from '../popup/model';
 
 export type RuleField = {
   /** The field in the rule; dotted for nested ones (`when.channels`). */
@@ -28,16 +29,21 @@ export type RuleField = {
   hint?: string;
   placeholder?: string;
   options?: [string, string][];
+  /** The color an unset `color` field stands for. */
+  fallback?: string;
   /** Fields with the same group fold into one "details" under the row (rule conditions). */
   group?: string;
 };
 
+/** What must hold for an item to do anything: a switch that is on, or a choice that isn't `not`. */
+export type Needs = { key: string; not?: string; is?: string };
+
 export type Item =
   | { kind: 'color'; key: string; label: string; hint?: string }
-  | { kind: 'toggle'; key: string; label: string; hint?: string }
-  | { kind: 'choice'; key: string; label: string; hint?: string; options: [string, string][] }
-  | { kind: 'number'; key: string; label: string; hint?: string; min: number; max: number; unit: string; zero?: string }
-  | { kind: 'names'; key: string; label: string; hint?: string; placeholder: string; raw?: boolean }
+  | { kind: 'toggle'; key: string; label: string; hint?: string; needs?: Needs }
+  | { kind: 'choice'; key: string; label: string; hint?: string; options: [string, string][]; needs?: Needs }
+  | { kind: 'number'; key: string; label: string; hint?: string; needs?: Needs; min: number; max: number; unit: string; zero?: string }
+  | { kind: 'names'; key: string; label: string; hint?: string; placeholder: string; raw?: boolean; /** Entries are channels, stored as `platform:name`. */ channels?: boolean; /** Entries are lengths, stored in seconds or minutes. */ durations?: 's' | 'min' }
   | { kind: 'rules'; key: string; label: string; hint?: string; fields: RuleField[]; blank: HighlightRule | PersonRule | IgnoreRule | BadgeRule | HiddenIn | CardButton }
   /** One fixed object's fields in a row (a built-in highlight: on, colour, sound, list, notify). */
   | { kind: 'flags'; key: string; label: string; hint?: string; fields: RuleField[] }
@@ -46,7 +52,7 @@ export type Item =
   | { kind: 'cosmetics' }
   /** Drawn by the menu: nicknames and notes, from the device's storage. */
   | { kind: 'notes' }
-  /** Drawn by the menu: the emotes hidden with a right-click, with Unhide. */
+  /** Drawn by the menu: the emotes hidden with a right-click, with Show. */
   | { kind: 'hiddenEmotes' }
   /** A link to another extension page, as a row with a button. */
   | { kind: 'link'; label: string; hint?: string; href: string; text: string }
@@ -56,7 +62,7 @@ export type Item =
   | { kind: 'shortcuts'; keys: [string, string][] }
   /** Drawn by the menu: export, import and reset everything. */
   | { kind: 'backup' }
-  /** Drawn by the menu: other emote extensions on the page, what is left to them, and Draw anyway. */
+  /** Drawn by the menu: other emote extensions on the page, what is left to them, and Run alongside. */
   | { kind: 'compat' };
 
 export type Section = { title: string; hint?: string; items: Item[] };
@@ -90,18 +96,20 @@ const ICON = {
   streamer: 'M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
 };
 
+const LEFT_TO_7TV = `Left to 7TV when it’s installed, unless “${RUN_ALONGSIDE}” is on.`;
+
 // Page features (Twitch): the player, the side bar, chat replay, whispers and drops.
 const PLAYER_TWEAKS: Section = {
   title: 'Player tweaks',
-  hint: 'Left to 7TV when it is installed, unless Draw anyway is on.',
+  hint: LEFT_TO_7TV,
   items: [
-    { kind: 'toggle', key: 'page.skipMature', label: 'Skip the mature-content warning', hint: 'Clicks Twitch’s own “Start watching” for you. Nothing else changes.' },
-    { kind: 'toggle', key: 'page.stats', label: 'Video stats', hint: 'Latency, buffer, resolution and frames in the player’s corner.' },
+    { kind: 'toggle', key: 'page.skipMature', label: 'Skip the mature-content warning', hint: 'Clicks “Start watching” for you.' },
+    { kind: 'toggle', key: 'page.stats', label: 'Video stats', hint: 'Latency, buffer, resolution and frames, in the player’s corner.' },
     {
       kind: 'choice',
       key: 'page.videoClick',
       label: 'Clicking the video',
-      hint: 'A double click still goes full screen.',
+      hint: 'Double-click still opens full screen.',
       options: [
         ['none', 'Like Twitch'],
         ['pause', 'Pauses'],
@@ -110,11 +118,28 @@ const PLAYER_TWEAKS: Section = {
     },
   ],
 };
+const OFFLINE_CHANNELS: Section = {
+  title: 'Offline channels',
+  items: [
+    {
+      kind: 'choice',
+      key: 'page.offlineScreens',
+      label: 'Offline screens',
+      hint: 'A cyex.tv subscriber’s own screen in place of their offline picture, always without sound.',
+      options: [
+        ['animated', 'Animated'],
+        ['still', 'Still'],
+        ['off', 'Off'],
+      ],
+    },
+  ],
+};
 const SIDEBAR_TWEAKS: Section = {
   title: 'Previews',
+  hint: LEFT_TO_7TV,
   items: [
-    { kind: 'toggle', key: 'page.sidePreview', label: 'Stream preview on hover', hint: 'Twitch’s thumbnail of a live channel when you rest on it.' },
-    { kind: 'toggle', key: 'page.sideExpand', label: 'Open on hover when collapsed', hint: 'The collapsed side bar opens while the pointer is on it.' },
+    { kind: 'toggle', key: 'page.sidePreview', label: 'Stream preview on hover', hint: 'Point at a live channel to see its thumbnail.' },
+    { kind: 'toggle', key: 'page.sideExpand', label: 'Open on hover when collapsed', hint: 'A collapsed side bar opens while you point at it.' },
   ],
 };
 const WHISPERS: Section = {
@@ -124,7 +149,7 @@ const WHISPERS: Section = {
       kind: 'choice',
       key: 'page.whispers',
       label: 'Hide whispers',
-      hint: 'The whisper button and windows. Whispers still arrive.',
+      hint: 'Hides the button and windows. You still receive whispers.',
       options: [
         ['never', 'Never'],
         ['fullscreen', 'In full screen'],
@@ -135,58 +160,65 @@ const WHISPERS: Section = {
 };
 const REPLAY: Section = {
   title: 'Chat replay',
-  hint: 'The chat beside a past broadcast or a clip.',
+  hint: 'Chat next to past broadcasts and clips.',
   items: [
-    { kind: 'toggle', key: 'page.replay', label: 'Emotes, badges and paints', hint: 'cyex.tv, 7TV, BTTV and FFZ in the replay, as in live chat.' },
+    { kind: 'toggle', key: 'page.replay', label: 'Emotes, badges and paints', hint: 'Shown in the replay as in live chat.' },
     ...hideSections(TWITCH_HIDE, 'chat.hide', ['Chat replay']).flatMap((x) => x.items),
   ],
 };
 const DROPS: Section = {
   title: 'Drops',
-  items: [{ kind: 'toggle', key: 'page.claimDrops', label: 'Claim finished drops', hint: 'Clicks Twitch’s own Claim button when it shows on the page you’re on.' }],
+  items: [{ kind: 'toggle', key: 'page.claimDrops', label: 'Claim finished drops', hint: 'Clicks Claim for you when a drop is ready on the page you’re on.' }],
 };
 const STREAMER_SECTIONS: Section[] = [
   {
     title: 'When',
-    hint: 'Alt+Shift+S switches it on or off in this tab. The cyex.tv button’s tooltip says when it is on.',
+    hint: 'The cyex.tv button’s tooltip shows when it’s on.',
     items: [
       {
         kind: 'choice',
         key: 'streamer.when',
         label: 'Streamer mode',
-        hint: 'Automatic: while you’re live on your own channel page (Twitch).',
+        hint: 'Automatic turns it on while you’re live, on your own Twitch channel page.',
         options: [
           ['auto', 'Automatic'],
           ['always', 'Always'],
           ['never', 'Never'],
         ],
       },
-      { kind: 'toggle', key: 'streamer.shortcut', label: 'Keyboard shortcut', hint: 'Alt+Shift+S, until the page reloads.' },
+      { kind: 'toggle', key: 'streamer.shortcut', label: 'Keyboard shortcut', hint: 'Alt+Shift+S turns it on or off in this tab until you reload.' },
     ],
   },
   {
     title: 'While on',
     items: [
-      { kind: 'toggle', key: 'streamer.links', label: 'Hide link previews', hint: 'Ours and the site’s cards under links.' },
-      { kind: 'toggle', key: 'streamer.avatars', label: 'Hide avatars', hint: 'In the side bar and on user cards.' },
-      { kind: 'toggle', key: 'streamer.modNotes', label: 'Hide mod notes', hint: 'The “(timed out 10m)” notes after you act.' },
-      { kind: 'toggle', key: 'streamer.whispers', label: 'Hide whispers', hint: 'The whisper button and windows.' },
+      { kind: 'toggle', key: 'streamer.links', label: 'Hide link previews', hint: 'Ours and Twitch’s.' },
+      { kind: 'toggle', key: 'streamer.avatars', label: 'Hide avatars', hint: 'In the side bar and on usercards.' },
+      { kind: 'toggle', key: 'streamer.modNotes', label: 'Hide notes', hint: 'Your private notes about people, and notes like “(timed out 10m)”.' },
+      { kind: 'toggle', key: 'streamer.whispers', label: 'Hide whispers', hint: 'The button and windows on Twitch.' },
       { kind: 'toggle', key: 'streamer.sounds', label: 'Mute our sounds', hint: 'Mention and highlight sounds.' },
       { kind: 'toggle', key: 'streamer.notifications', label: 'No desktop notifications', hint: 'Mentions and channels going live.' },
     ],
   },
 ];
 
+/** A part's name as its switch says it: "Hide …", keeping the capital of a name. */
+function hideLabel(label: string): string {
+  return `Hide ${/^(Prime|Get|Kicks?|Hype|Bits)\b/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)}`;
+}
+
 /** One section per hide group, in the catalog's order: only the groups named. */
 function hideSections(options: readonly HideOption[], prefix: string, groups: string[]): Section[] {
   return groups.map((g) => ({
     title: g,
-    items: options.filter((o) => o.group === g).map((o) => ({ kind: 'toggle' as const, key: `${prefix}.${o.key}`, label: o.label, hint: o.hint })),
+    items: options.filter((o) => o.group === g).map((o) => ({ kind: 'toggle' as const, key: `${prefix}.${o.key}`, label: hideLabel(o.label), hint: o.hint })),
   }));
 }
 
-const COLOR_HINT = 'Tints the message. Empty goes back to the default.';
-const HIDE_HINT = 'Nothing is removed: switch a part back on and it returns at once.';
+const TIMES = { key: 'chat.timestamps' };
+const TIMES_HINT = 'Needs Show timestamps.';
+const COLOR_HINT = 'Clear it for the default.';
+const HIDE_HINT = 'You can bring them back any time.';
 
 export const CATEGORIES: Category[] = [
   {
@@ -207,7 +239,7 @@ export const CATEGORIES: Category[] = [
                 kind: 'choice',
                 key: 'chat.deleted',
                 label: 'Deleted messages',
-                hint: 'Removed by a mod, or from someone timed out or banned.',
+                hint: 'Messages a mod removed, and those of people timed out or banned. Left to 7TV, BetterTTV or FrankerFaceZ when installed.',
                 options: [
                   ['strike', 'Strike'],
                   ['faded', 'Faded'],
@@ -215,11 +247,11 @@ export const CATEGORIES: Category[] = [
                   ['site', 'Like the site'],
                 ],
               },
-              { kind: 'toggle', key: 'chat.readableColors', label: 'Readable name colors', hint: 'Dark names are lightened (light names darkened) until they read well.' },
+              { kind: 'toggle', key: 'chat.readableColors', label: 'Readable name colors', hint: 'Adjusts names that are too dark or too light to read. Left to BetterTTV or FrankerFaceZ when installed.' },
               { kind: 'toggle', key: 'chat.alternate', label: 'Alternate line backgrounds' },
               { kind: 'toggle', key: 'chat.separators', label: 'Lines between messages' },
-              { kind: 'toggle', key: 'chat.compact', label: 'Compact lines', hint: 'Less space above and below each message.' },
-              { kind: 'toggle', key: 'chat.lastRead', label: 'Last-read line', hint: 'Tints the last message you saw before you switched away.' },
+              { kind: 'toggle', key: 'chat.compact', label: 'Compact lines', hint: 'Less space between messages.' },
+              { kind: 'toggle', key: 'chat.lastRead', label: 'Last-read line', hint: 'Marks where you stopped reading when you switched away.' },
             ],
           },
           PARITY.lines,
@@ -227,14 +259,16 @@ export const CATEGORIES: Category[] = [
           SCROLL_SECTION,
           {
             title: 'Timestamps',
-            hint: 'Where ours show, the site’s own time is hidden, so a line never has two.',
+            hint: 'These replace the site’s own times.',
             items: [
-              { kind: 'toggle', key: 'chat.timestamps', label: 'Show timestamps', hint: 'Looks like 14:03.' },
-              { kind: 'toggle', key: 'chat.seconds', label: 'Seconds' },
+              { kind: 'toggle', key: 'chat.timestamps', label: 'Show timestamps', hint: 'Like 14:03, before each message.' },
+              { kind: 'toggle', key: 'chat.seconds', label: 'Seconds', hint: TIMES_HINT, needs: TIMES },
               {
                 kind: 'choice',
                 key: 'chat.clock',
                 label: 'Time format',
+                hint: TIMES_HINT,
+                needs: TIMES,
                 options: [
                   ['24h', '24h'],
                   ['12h', '12h'],
@@ -264,14 +298,19 @@ export const CATEGORIES: Category[] = [
                   ['mono', 'Mono'],
                 ],
               },
-              { kind: 'number', key: 'chat.lineHeight', label: 'Line height', hint: 'Space between lines of a message.', min: 100, max: 200, unit: '%', zero: 'Like the site' },
+              { kind: 'number', key: 'chat.lineHeight', label: 'Line height', hint: 'Space between the lines of one message.', min: 100, max: 200, unit: '%', zero: 'Like the site' },
             ],
+          },
+          {
+            title: 'Chat width',
+            hint: 'Twitch only. Kick has its own handle.',
+            items: [{ kind: 'shortcuts', keys: [['Drag', 'The left edge of chat, to make it wider or narrower'], ['Double-click', 'The same edge, for Twitch’s own width']] }],
           },
           {
             title: 'Clean text',
             items: [
-              { kind: 'toggle', key: 'chat.cleanInvisible', label: 'Remove invisible characters', hint: 'Zero-width spaces and the like, so emotes at the end of a message still show.' },
-              { kind: 'toggle', key: 'chat.cleanZalgo', label: 'Tame stacked accents', hint: 'Cuts “zalgo” text that spills over other lines down to three marks per letter.' },
+              { kind: 'toggle', key: 'chat.cleanInvisible', label: 'Remove invisible characters', hint: 'Hidden characters can stop an emote from showing.' },
+              { kind: 'toggle', key: 'chat.cleanZalgo', label: 'Tame stacked accents', hint: 'Stops “zalgo” text from spilling over other messages.' },
             ],
           },
         ],
@@ -287,7 +326,7 @@ export const CATEGORIES: Category[] = [
                 kind: 'choice',
                 key: 'chat.repeats',
                 label: 'Repeated messages',
-                hint: 'One message from several chatters within 20 seconds. Count folds them into the first with a “×3”; Count and dim keeps them, faded.',
+                hint: 'When several people send the same thing within 20s. Count shows it once with “×3”. Count and dim keeps them all, faded.',
                 options: [
                   ['off', 'Off'],
                   ['count', 'Count'],
@@ -310,7 +349,7 @@ export const CATEGORIES: Category[] = [
     group: 'Chat',
     icon: ICON.emotes,
     title: 'Emotes and badges',
-    hint: 'Which emotes and badges show, and from where.',
+    hint: 'What shows in chat, and from which provider.',
     pages: [
       {
         id: 'emotes',
@@ -329,16 +368,16 @@ export const CATEGORIES: Category[] = [
                   ['off', 'Off'],
                 ],
               },
-              { kind: 'toggle', key: 'animateOnlyFocused', label: 'Animate only when focused', hint: 'With Animations on: emotes, badges and cyex.tv paints hold still while this window is in the background.' },
-              { kind: 'toggle', key: 'shareEmoteCounts', label: 'Help count channel emotes', hint: 'Send the platform and channel ID to cyex.tv. If selected, share cyexTV emote IDs and counts from live chat. No message text or viewer names.' },
-              { kind: 'toggle', key: 'tooltips', label: 'Tooltips', hint: 'Name, provider and author on hover.' },
-              { kind: 'toggle', key: 'chat.richTooltips', label: 'Large previews', hint: 'The tooltip shows the emote big, with its name and provider.' },
-              { kind: 'number', key: 'chat.emoteScale', label: 'Emote size', hint: 'cyex.tv, 7TV, BTTV and FFZ emotes in chat.', min: 50, max: 300, unit: '%', zero: 'Like the site' },
+              { kind: 'toggle', key: 'animateOnlyFocused', label: 'Animate only when focused', hint: 'Everything pauses while the window is in the background. Needs Animations on.', needs: { key: 'animations', is: 'on' } },
+              { kind: 'toggle', key: 'shareEmoteCounts', label: 'Help count channel emotes', hint: 'Sends cyex.tv the platform and channel ID and, if your browser is picked, which cyex.tv emotes chat uses and how often. Never messages or names.' },
+              { kind: 'toggle', key: 'tooltips', label: 'Tooltips', hint: 'The names of emotes, badges and paints when you point at them.' },
+              { kind: 'toggle', key: 'chat.richTooltips', label: 'Large previews', hint: 'Shows the emote large. Needs Tooltips.', needs: { key: 'tooltips' } },
+              { kind: 'number', key: 'chat.emoteScale', label: 'Emote size', hint: 'Not for Twitch’s and Kick’s own emotes.', min: 50, max: 300, unit: '%', zero: 'Like the site' },
               {
                 kind: 'choice',
                 key: 'chat.emoteClick',
                 label: 'Clicking an emote',
-                hint: 'Cards also open on Twitch emotes. Insert and copy apply to cyex.tv, 7TV, BTTV and FFZ.',
+                hint: 'Twitch’s own emotes only open their card.',
                 options: [
                   ['card', 'Opens its card'],
                   ['insert', 'Adds it to your message'],
@@ -346,6 +385,7 @@ export const CATEGORIES: Category[] = [
                   ['off', 'Nothing'],
                 ],
               },
+              { kind: 'toggle', key: 'chat.badgeCards', label: 'Badge cards', hint: 'Click a badge to see it large, with the others that person wears.' },
             ],
           },
         ],
@@ -358,9 +398,9 @@ export const CATEGORIES: Category[] = [
         sections: [
           {
             title: 'Hidden emotes',
-            hint: 'Right-click an emote in chat and pick Hide this emote. The list stays on this device.',
+            hint: 'Right-click an emote in chat to hide it. The list stays on this device.',
             items: [
-              { kind: 'toggle', key: 'chat.emoteHide', label: 'Hide emotes with a right-click', hint: 'Shift or Ctrl with the right button keeps the browser’s menu. Off shows every emote again; the list is kept.' },
+              { kind: 'toggle', key: 'chat.emoteHide', label: 'Hide emotes with a right-click', hint: 'Hold Shift or Ctrl for the browser’s own menu. Turning this off shows all emotes again but keeps your list.' },
               {
                 kind: 'choice',
                 key: 'chat.hiddenEmoteStyle',
@@ -379,12 +419,12 @@ export const CATEGORIES: Category[] = [
         id: 'providers',
         title: 'Providers',
         sections: [
-          { title: 'Which wins', hint: 'First wins when two have an emote with the same name.', items: [{ kind: 'providers' }] },
-          { title: 'Badges and paints', hint: 'Shown with chatters’ names. The tooltip names the provider.', items: [{ kind: 'cosmetics' }] },
+          { title: 'Which wins', hint: 'When two providers use the same name, the higher one wins.', items: [{ kind: 'providers' }] },
+          { title: 'Badges and paints', hint: 'Pick whose badges and paints you see.', items: [{ kind: 'cosmetics' }] },
           BADGE_SETS_SECTION,
           { title: '7TV', items: [
-            { kind: 'toggle', key: 'sevenMirror', label: 'Use cdn.lilb.dev', hint: 'Load 7TV images from this third-party mirror. Leave off to use cdn.7tv.app.' },
-            { kind: 'toggle', key: 'sevenPresence', label: 'Share 7TV presence', hint: 'On Twitch, send your account and channel IDs to 7TV to load your cosmetics privately when joining and show them to others when you chat.' },
+            { kind: 'toggle', key: 'sevenMirror', label: 'Load 7TV images from a mirror', hint: 'Uses cdn.lilb.dev, run by a third party, instead of 7TV’s cdn.7tv.app.' },
+            { kind: 'toggle', key: 'sevenPresence', label: 'Share 7TV presence', hint: 'Sends your account and channel IDs to 7TV, so your cosmetics load when you join and others see them when you write.' },
           ] },
           {
             title: 'Other extensions',
@@ -392,8 +432,8 @@ export const CATEGORIES: Category[] = [
               {
                 kind: 'toggle',
                 key: 'overrideOthers',
-                label: 'Draw anyway',
-                hint: 'Also show a provider’s emotes, and run the features it has, when its own extension (7TV, BTTV, FFZ) is installed.',
+                label: RUN_ALONGSIDE,
+                hint: RUN_ALONGSIDE_HINT,
               },
             ],
           },
@@ -406,7 +446,7 @@ export const CATEGORIES: Category[] = [
     group: 'Chat',
     icon: ICON.highlights,
     title: 'Highlights',
-    hint: 'Make messages stand out or ping you. Sounds start off.',
+    hint: 'Make messages stand out or play a sound.',
     pages: [
       {
         id: 'builtin',
@@ -415,17 +455,17 @@ export const CATEGORIES: Category[] = [
           {
             title: 'Built in',
             items: [
-              { kind: 'toggle', key: 'chat.mentions', label: 'Your name', hint: 'Messages that mention you.' },
-              { kind: 'toggle', key: 'chat.mentionSound', label: 'Sound for your name', hint: 'Plays a short chime.' },
-              { kind: 'toggle', key: 'chat.mentionsInbox', label: 'Keep a list of mentions', hint: 'The latest 50 show in the toolbar popup. Kept on this device only.' },
-              { kind: 'toggle', key: 'chat.firstMessages', label: 'First messages', hint: 'Someone’s first message in the channel.' },
+              { kind: 'toggle', key: 'chat.mentions', label: 'Your name', hint: 'Highlights messages that mention you.' },
+              { kind: 'toggle', key: 'chat.mentionSound', label: 'Sound for your name', hint: 'Plays your alert sound.' },
+              { kind: 'toggle', key: 'chat.mentionsInbox', label: 'Keep a list of mentions', hint: 'The latest 50, in the toolbar popup. They stay on this device.' },
+              { kind: 'toggle', key: 'chat.firstMessages', label: 'First messages', hint: 'Highlights someone’s first message in the channel.' },
               { kind: 'toggle', key: 'chat.ownMessages', label: 'Your own messages' },
-              { kind: 'names', key: 'chat.myNames', label: 'Your other names', hint: 'Also count as you: a nickname, a second account. On Kick, add your name here.', placeholder: 'Name' },
+              { kind: 'names', key: 'chat.myNames', label: 'Your other names', hint: 'Nicknames or other accounts that should count as you.', placeholder: 'Name' },
             ],
           },
           {
             title: 'Sound',
-            hint: 'For your name and for rules with Sound on.',
+            hint: 'Used for your name and for rules with Sound on.',
             items: [
               {
                 kind: 'choice',
@@ -457,12 +497,12 @@ export const CATEGORIES: Category[] = [
                 label: 'Words',
                 fields: [
                   { key: 'pattern', label: 'Words or a regex', kind: 'text', placeholder: 'Words' },
-                  { key: 'wholeWord', label: 'Whole word', kind: 'bool', hint: 'Only matches it on its own, not inside a longer word.' },
-                  { key: 'matchCase', label: 'Match case', kind: 'bool', hint: 'Only matches the same capital and small letters.' },
+                  { key: 'wholeWord', label: 'Whole word', kind: 'bool', hint: 'Not inside longer words.' },
+                  { key: 'matchCase', label: 'Match case', kind: 'bool', hint: 'Capitals have to match too.' },
                   { key: 'regex', label: 'Regex', kind: 'bool', hint: 'The pattern is a regular expression.' },
-                  { key: 'wordsOnly', label: 'Color only the matched words', kind: 'bool', hint: 'The line stays plain; just the matching words get the color.' },
-                  { key: 'lookalikes', label: 'Look-alike letters', kind: 'bool', hint: 'Also matches Cyrillic а for a, fullwidth and fancy letters, and accents.' },
-                  { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays the chime.' },
+                  { key: 'wordsOnly', label: 'Color only the matched words', kind: 'bool', hint: 'Colors the words, not the whole message.' },
+                  { key: 'lookalikes', label: 'Match look-alike letters', kind: 'bool', hint: 'Also finds fancy letters, accents and Cyrillic а for a.' },
+                  { key: 'sound', label: 'Sound', kind: 'bool', hint: 'Plays your alert sound.' },
                   ...ALERT_FIELDS,
                   { key: 'color', label: 'Color', kind: 'color', hint: COLOR_HINT },
                   ...WHEN_FIELDS,
@@ -486,10 +526,10 @@ export const CATEGORIES: Category[] = [
                 label: 'People',
                 fields: [
                   { key: 'name', label: 'Name', kind: 'text', placeholder: 'Username, or a regex' },
-                  { key: 'regex', label: 'Regex', kind: 'bool', hint: 'The name is a regular expression over logins, like ^bot_ (any case).' },
+                  { key: 'regex', label: 'Regex', kind: 'bool', hint: 'Matches usernames, like ^bot_ (any case).' },
                   { key: 'sound', label: 'Sound', kind: 'bool' },
                   ...ALERT_FIELDS,
-                  { key: 'color', label: 'Color', kind: 'color', hint: COLOR_HINT },
+                  { key: 'color', label: 'Color', kind: 'color', hint: COLOR_HINT, fallback: '#a970ff' },
                   ...WHEN_FIELDS,
                 ],
                 blank: { name: '', color: '', sound: false },
@@ -498,7 +538,7 @@ export const CATEGORIES: Category[] = [
           },
           {
             title: 'Never highlight',
-            items: [{ kind: 'names', key: 'chat.neverHighlight', label: 'Never highlight', hint: 'These names never light up or play sounds, e.g. bots.', placeholder: 'Username, like nightbot' }],
+            items: [{ kind: 'names', key: 'chat.neverHighlight', label: 'Never highlight', hint: 'Never highlighted, never a sound. Good for bots.', placeholder: 'Username, like nightbot' }],
           },
         ],
       },
@@ -511,7 +551,7 @@ export const CATEGORIES: Category[] = [
     group: 'Chat',
     icon: ICON.filters,
     title: 'Filters',
-    hint: 'Hide messages and people you don’t want to see. Only here, not on Twitch or Kick.',
+    hint: 'Hide words and people. Only you see the difference.',
     pages: [
       {
         id: 'ignores',
@@ -528,8 +568,8 @@ export const CATEGORIES: Category[] = [
                   { key: 'pattern', label: 'Words or a regex', kind: 'text', placeholder: 'Words' },
                   { key: 'matchCase', label: 'Match case', kind: 'bool' },
                   { key: 'regex', label: 'Regex', kind: 'bool' },
-                  { key: 'hide', label: 'Hide message', kind: 'bool', hint: 'Hides the whole message. Off: only the matching words are swapped.' },
-                  { key: 'swap', label: 'Swap for', kind: 'text', placeholder: '***', hint: 'What the matching words turn into.' },
+                  { key: 'hide', label: 'Hide message', kind: 'bool', hint: 'Hides the whole message instead of swapping the words.' },
+                  { key: 'swap', label: 'Swap for', kind: 'text', placeholder: '***', hint: 'Replaces the words.' },
                   ...WHEN_FIELDS,
                 ],
                 blank: { pattern: '', regex: false, matchCase: false, hide: false, swap: '***' },
@@ -545,7 +585,7 @@ export const CATEGORIES: Category[] = [
         sections: [
           {
             title: 'Hidden for you',
-            items: [{ kind: 'names', key: 'chat.hiddenPeople', label: 'People', hint: 'Their messages don’t show, in every chat.', placeholder: 'Username' }],
+            items: [{ kind: 'names', key: 'chat.hiddenPeople', label: 'People', hint: 'Hidden in every chat.', placeholder: 'Username' }],
           },
           HIDDEN_IN_SECTION,
         ],
@@ -557,7 +597,7 @@ export const CATEGORIES: Category[] = [
     group: 'Chat',
     icon: ICON.users,
     title: 'Users',
-    hint: 'What the site’s user card shows besides its own, and your names for people.',
+    hint: 'What usercards show, and your names for people.',
     pages: [
       {
         id: 'usercard',
@@ -566,12 +606,12 @@ export const CATEGORIES: Category[] = [
           {
             title: 'Usercard',
             items: [
-              { kind: 'toggle', key: 'chat.usercardMessages', label: 'Messages', hint: 'Their latest messages in this chat since you opened it.' },
+              { kind: 'toggle', key: 'chat.usercardMessages', label: 'Messages', hint: 'What they wrote in this chat since you opened it.' },
               {
                 kind: 'choice',
                 key: 'chat.usercardLogs',
                 label: 'Earlier messages',
-                hint: 'Recent uses Twitch history when available to you, then checks recent-messages.zneix.eu. You can allow cyex logs for older messages.',
+                hint: 'Recent uses Twitch’s history if you can see it, then recent-messages.zneix.eu. cyex logs goes further back, from logs.cyex.app.',
                 options: [
                   ['recent', 'Recent'],
                   ['twitch-logs', 'cyex logs'],
@@ -579,9 +619,9 @@ export const CATEGORIES: Category[] = [
                   ['off', 'Off'],
                 ],
               },
-              { kind: 'toggle', key: 'chat.usercardNames', label: 'Earlier names', hint: 'Uses the same browser access to logs.cyex.app.' },
-              { kind: 'toggle', key: 'chat.usercardNotes', label: 'Nickname and note', hint: 'Fields on the card to name someone your way and keep a note.' },
-              { kind: 'toggle', key: 'chat.nicknames', label: 'Show nicknames in chat', hint: 'Instead of their display name. Hover the name for the real one and your note.' },
+              { kind: 'toggle', key: 'chat.usercardNames', label: 'Earlier names', hint: 'Names they used before, from logs.cyex.app. Asks for access once. Needs Messages.', needs: { key: 'chat.usercardMessages' } },
+              { kind: 'toggle', key: 'chat.usercardNotes', label: 'Nickname and notes', hint: 'Give someone a nickname or keep a note about them.' },
+              { kind: 'toggle', key: 'chat.nicknames', label: 'Show nicknames in chat', hint: 'Point at the nickname to see the real name and your note.' },
             ],
           },
           ...USERCARD_SECTIONS,
@@ -591,7 +631,7 @@ export const CATEGORIES: Category[] = [
       {
         id: 'notes',
         title: 'Nicknames and notes',
-        sections: [{ title: 'Nicknames and notes', hint: 'Nicknames, notes and your colour for their name. On this device only; Twitch and Kick never see them.', items: [{ kind: 'notes' }] }],
+        sections: [{ title: 'Nicknames and notes', hint: 'Your nicknames, notes and name colors. Only on this device.', items: [{ kind: 'notes' }] }],
       },
     ],
   },
@@ -600,7 +640,7 @@ export const CATEGORIES: Category[] = [
     group: 'Chat',
     icon: ICON.moderation,
     title: 'Moderation',
-    hint: 'Tools for channels you moderate. Every action is sent as a chat command from your own message box.',
+    hint: 'For channels you moderate.',
     pages: MODERATION_SECTIONS.map((section) => ({ id: section.title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), title: section.title, sections: [section] })),
   },
   {
@@ -608,7 +648,7 @@ export const CATEGORIES: Category[] = [
     group: 'Chat',
     icon: ICON.notifications,
     title: 'Notifications',
-    hint: 'Desktop notifications for mentions and channels going live.',
+    hint: 'For mentions and channels going live.',
     pages: [{ id: 'desktop', title: 'Desktop', sections: NOTIFY_SECTIONS }],
   },
   {
@@ -616,7 +656,7 @@ export const CATEGORIES: Category[] = [
     group: 'Chat',
     icon: ICON.writing,
     title: 'Writing',
-    hint: 'The message box: completion, the emote menu and keys.',
+    hint: 'Completion, the emote menu and shortcuts.',
     pages: [
       {
         id: 'composer',
@@ -625,8 +665,9 @@ export const CATEGORIES: Category[] = [
           {
             title: 'Completion',
             items: [
-              { kind: 'toggle', key: 'chat.tabComplete', label: 'Tab completion', hint: 'Tab finishes emote and chatter names. After @ only chatters.' },
-              { kind: 'toggle', key: 'chat.mentionComma', label: 'Mention users with a comma', hint: 'Tab at the start of a message adds a comma: “@name, ”.' },
+              { kind: 'toggle', key: 'chat.tabComplete', label: 'Tab completion', hint: 'Press Tab to finish an emote or name. After @ it only finds people.' },
+              { kind: 'toggle', key: 'chat.tabPreview', label: 'Preview emotes on Tab', hint: 'Shows the emote you picked and the ones the next Tab brings.' },
+              { kind: 'toggle', key: 'chat.mentionComma', label: 'Mention users with a comma', hint: 'At the start of a message, Tab writes “@name, ”.' },
             ],
           },
           ...PARITY.composer,
@@ -642,8 +683,8 @@ export const CATEGORIES: Category[] = [
           {
             title: 'Emote menu',
             items: [
-              { kind: 'toggle', key: 'chat.emoteMenu', label: 'Emote menu', hint: "A button by the message box with every emote, Twitch's and Kick's own included, favorites and the ones you use most." },
-              { kind: 'toggle', key: 'chat.emoteMenuOnly', label: "Hide the site's own emote button", hint: "One emote button instead of two. Twitch's or Kick's button stays until its emotes are in ours." },
+              { kind: 'toggle', key: 'chat.emoteMenu', label: 'Emote menu', hint: 'All emotes, Twitch’s and Kick’s included, with your favorites and most used.' },
+              { kind: 'toggle', key: 'chat.emoteMenuOnly', label: 'Hide the site’s own emote button', hint: 'So there’s only one. It comes back if the site’s emotes can’t be loaded.' },
             ],
           },
         ],
@@ -655,7 +696,7 @@ export const CATEGORIES: Category[] = [
           {
             title: 'Keyboard',
             items: [
-              { kind: 'toggle', key: 'chat.shortcuts', label: 'Shortcuts', hint: 'The keys below. Tab completion has its own switch under Message box.' },
+              { kind: 'toggle', key: 'chat.shortcuts', label: 'Shortcuts', hint: 'Covers Alt+E, /, Ctrl+H and picking a message. The others always work.' },
               {
                 kind: 'shortcuts',
                 keys: [
@@ -666,13 +707,18 @@ export const CATEGORIES: Category[] = [
                   ['Esc', 'Close the emote menu'],
                   ['Arrows, Enter', 'Move in the emote menu and add the emote'],
                   ['Right-click', 'Favorite an emote in the menu'],
-                  ['Ctrl+H', 'Hide or show near-duplicates in this tab'],
+                  ['Ctrl+H', 'Hide or show similar messages in this tab'],
                   ['Alt+Up, Alt+Down', 'Pick a chat line (chat holds still)'],
                   ['R or Enter', 'Reply to the picked line'],
                   ['M', 'Mention its sender in the message box'],
                   ['C', 'Copy the picked line'],
-                  ['P', 'Pin the picked line (mods, Twitch)'],
+                  ['P', 'Pin the picked line (mods)'],
                   ['Esc', 'Let go of the picked line'],
+                  ['Hold Alt', 'Pause chat (pick another key under Chat → Messages)'],
+                  ['Left, Right', 'Go from one emote to the next in a chat line, once one has focus'],
+                  ['Up, Down', 'Bring back messages you sent, from the message box'],
+                  ['Ctrl+Enter', 'Send and keep the text (switch it on under Message box)'],
+                  ['Alt+Shift+S', 'Streamer mode on or off in this tab'],
                 ],
               },
             ],
@@ -689,18 +735,18 @@ export const CATEGORIES: Category[] = [
     hint: `Hide parts of Twitch you don’t use. ${HIDE_HINT}`,
     pages: [
       { id: 'navigation', title: 'Navigation', sections: [...hideSections(TWITCH_HIDE, 'chat.hide', ['Top bar']), WHISPERS] },
-      { id: 'sidebar', title: 'Sidebar', sections: [...hideSections(TWITCH_HIDE, 'chat.hide', ['Side bar']), SIDEBAR_TWEAKS] },
+      { id: 'sidebar', title: 'Side bar', sections: [...hideSections(TWITCH_HIDE, 'chat.hide', ['Side bar']), SIDEBAR_TWEAKS] },
       {
         id: 'channel',
         title: 'Channel and chat',
         sections: [
           ...hideSections(TWITCH_HIDE, 'chat.hide', ['Under the stream', 'Over chat', 'In chat', 'By the message box']),
-          { title: 'Channel points', items: [{ kind: 'toggle', key: 'chat.autoClaim', label: 'Claim bonus points', hint: 'Clicks the bonus chest when it shows, also while the points are hidden.' }] },
+          { title: 'Channel points', items: [{ kind: 'toggle', key: 'chat.autoClaim', label: 'Claim bonus points', hint: 'Clicks the bonus chest for you, even while points are hidden.' }] },
           DROPS,
           REPLAY,
         ],
       },
-      { id: 'player', title: 'Player', sections: [PLAYER_TWEAKS, ...hideSections(TWITCH_HIDE, 'chat.hide', ['Player'])] },
+      { id: 'player', title: 'Player', sections: [PLAYER_TWEAKS, OFFLINE_CHANNELS, ...hideSections(TWITCH_HIDE, 'chat.hide', ['Player'])] },
     ],
   },
   {
@@ -710,7 +756,7 @@ export const CATEGORIES: Category[] = [
     title: 'Kick',
     hint: `Hide parts of Kick you don’t use. ${HIDE_HINT}`,
     pages: [
-      { id: 'sidebar', title: 'Sidebar', sections: hideSections(KICK_HIDE, 'chat.hideKick', ['Side bar']) },
+      { id: 'sidebar', title: 'Side bar', sections: hideSections(KICK_HIDE, 'chat.hideKick', ['Side bar']) },
       { id: 'chat', title: 'Chat', sections: hideSections(KICK_HIDE, 'chat.hideKick', ['Over chat', 'By the message box']) },
     ],
   },
@@ -719,15 +765,15 @@ export const CATEGORIES: Category[] = [
     group: 'Extension',
     icon: ICON.streamer,
     title: 'Streamer mode',
-    hint: 'Keeps private things off your stream: link previews, avatars, whispers, sounds and notifications.',
-    pages: [{ id: 'mode', title: 'Streamer mode', sections: STREAMER_SECTIONS }],
+    hint: 'Keeps private things off your stream.',
+    pages: [{ id: 'mode', title: 'When it is on and what it hides', sections: STREAMER_SECTIONS }],
   },
   {
     id: 'channels',
     group: 'Extension',
     icon: ICON.channels,
     title: 'Channels',
-    hint: 'Channels where the extension stays out.',
+    hint: 'Channels where cyex.tv stays off.',
     pages: [
       {
         id: 'off',
@@ -735,7 +781,7 @@ export const CATEGORIES: Category[] = [
         sections: [
           {
             title: 'Switched off',
-            items: [{ kind: 'names', key: 'disabledChannels', label: 'Channels', placeholder: 'twitch:name or kick:name', raw: true, hint: 'The popup and Home switch the open channel on or off.' }],
+            items: [{ kind: 'names', key: 'disabledChannels', label: 'Channels', placeholder: 'name, twitch:name, kick:name or address', raw: true, channels: true, hint: 'A plain name means Twitch. You can also switch the open channel in the popup or on Home.' }],
           },
         ],
       },
@@ -746,7 +792,7 @@ export const CATEGORIES: Category[] = [
     group: 'Extension',
     icon: ICON.extension,
     title: 'Extension',
-    hint: 'Appearance, backups and the welcome page.',
+    hint: 'Look, backup and setup.',
     pages: [
       {
         id: 'look',
@@ -759,7 +805,7 @@ export const CATEGORIES: Category[] = [
                 kind: 'choice',
                 key: 'theme',
                 label: 'Theme',
-                hint: 'Applies to this menu, the popup and the welcome page.',
+                hint: 'System follows Twitch or Kick there, and your device elsewhere.',
                 options: [
                   ['dark', 'Dark'],
                   ['light', 'Light'],
@@ -768,18 +814,18 @@ export const CATEGORIES: Category[] = [
               },
               {
                 kind: 'choice', key: 'corners', label: 'Corner style',
-                hint: 'Sharp gives the extension, Twitch and Kick smaller corners: chat, cards, avatars and Twitch’s Creator Dashboard. Rounded keeps each site’s own.',
+                hint: 'Sharp squares off cyex.tv, Twitch and Kick. Rounded leaves the sites as they are.',
                 options: [['rounded', 'Rounded'], ['sharp', 'Sharp']],
               },
             ],
           },
           {
             title: 'Twitch and Kick appearance',
-            hint: 'Optional changes to Twitch’s and Kick’s own controls. Turn them off to restore the original appearance.',
+            hint: 'Restyles the sites’ own controls.',
             items: [
-              { kind: 'toggle', key: 'twitchCorners', label: 'Round chat buttons', hint: 'Give the chat’s send, settings and emote buttons pill shapes in Rounded mode. Sharp keeps them square.' },
-              { kind: 'toggle', key: 'twitchAccent', label: 'Custom accent', hint: 'Use your own color for buttons, links and tabs all over Twitch and Kick.' },
-              { kind: 'color', key: 'twitchColor', label: 'Accent color', hint: 'Choose a color, then enable the custom accent to use it.' },
+              { kind: 'toggle', key: 'twitchCorners', label: 'Round chat buttons', hint: 'Rounds the send, settings and emote buttons. Only with Rounded corners.' },
+              { kind: 'toggle', key: 'twitchAccent', label: 'Custom accent', hint: 'Your own color for buttons, links and tabs.' },
+              { kind: 'color', key: 'twitchColor', label: 'Accent color', hint: 'Needs Custom accent.' },
             ],
           },
         ],
@@ -787,7 +833,7 @@ export const CATEGORIES: Category[] = [
       {
         id: 'compat',
         title: 'Compatibility',
-        sections: [{ title: 'Other extensions', hint: '7TV, BetterTTV and FrankerFaceZ, found on the page you’re on.', items: [{ kind: 'compat' }] }],
+        sections: [{ title: 'Other extensions', hint: 'Checked on the Twitch or Kick page you have open.', items: [{ kind: 'compat' }] }],
       },
       {
         id: 'backup',
@@ -795,18 +841,18 @@ export const CATEGORIES: Category[] = [
         sections: [
           {
             title: 'Backup',
-            hint: 'Back up your settings, nicknames, notes and hidden emotes. Keep the file private if it contains personal notes.',
+            hint: 'Includes settings, nicknames, notes and your other lists. The file can hold private notes, so keep it to yourself.',
             items: [{ kind: 'backup' }],
           },
         ],
       },
       {
         id: 'welcome',
-        title: 'Welcome',
+        title: 'Setup',
         sections: [
           {
-            title: 'Welcome',
-            items: [{ kind: 'link', label: 'Welcome page', hint: 'Review your roles and choose which chat tools to use.', href: 'onboarding.html', text: 'Open setup' }],
+            title: 'Setup',
+            items: [{ kind: 'link', label: 'Setup', hint: 'Go through the first steps again.', href: 'onboarding.html', text: 'Run setup again' }],
           },
         ],
       },
@@ -837,6 +883,15 @@ export function findSection(category: string, title: string): Section | undefine
 /** Reads a dotted key from an object. */
 export function getPath(obj: unknown, key: string): unknown {
   return key.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), obj);
+}
+
+/** Whether the setting an item depends on is off, so the item does nothing for now. */
+export function unmet(settings: unknown, item: Item): boolean {
+  if (!('needs' in item) || !item.needs) return false;
+  const value = getPath(settings, item.needs.key);
+  const { is, not } = item.needs;
+  if (is !== undefined) return value !== is;
+  return not === undefined ? value !== true : value === not;
 }
 
 /** A copy of `obj` with the dotted key set; the original is untouched. */

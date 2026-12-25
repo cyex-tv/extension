@@ -2,55 +2,58 @@
 // site's styles can't reach it and it adds nothing to the site's own UI. It lists every hook and
 // every "Hide on ..." part with found / not found and a count, and copies a JSON report.
 import type { Theme } from '../settings';
-import { resolveTheme } from '../ui/theme';
+import { slimScroll } from '../ui/scrollbar';
+import { siteLook } from '../ui/site-tokens';
 import { type HealthReport, type HideResult, type HookResult, reportJson } from './check';
 
 export const PANEL_ID = 'cyextv-health';
 
 const CSS = `
 :host { all: initial; position: fixed; top: 12px; right: 12px; z-index: 2147483000; }
-:host { --bg:#1e1f23; --surface:#26272c; --hover:#2d2e34; --border:#34353c; --strong:#43454d; --text:#e8e8ea; --muted:#b4b5bb; --dim:#9fa1a9; --accent:#145aff; --accent-text:#e8e8ea; --accent-ink:#fff;
-  --font: 'IBM Plex Sans','Segoe UI Variable Text','Segoe UI',system-ui,sans-serif; --mono: 'IBM Plex Mono',ui-monospace,Consolas,monospace; }
-:host([data-theme='light']) { --bg:#f3f3f4; --surface:#fff; --hover:#f6f6f7; --border:#dcdde1; --strong:#c4c6cc; --text:#1b1c20; --muted:#4f515a; --dim:#6b6d76; --accent:#145aff; --accent-text:#1b1c20; --accent-ink:#00232b; }
+:host { --bg:var(--cx-surface); --surface:var(--cx-raised); --hover:var(--cx-over); --border:var(--cx-border); --strong:var(--cx-border); --text:var(--cx-text); --muted:var(--cx-muted); --dim:var(--cx-dim); --accent:var(--cx-accent);
+  --font: Inter,system-ui,sans-serif; --mono: 'IBM Plex Mono',ui-monospace,Consolas,monospace; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .panel { display: flex; flex-direction: column; width: min(380px, calc(100vw - 24px)); max-height: min(640px, calc(100vh - 24px)); background: var(--bg); color: var(--text);
-  border: 1px solid var(--strong); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.35); font: 13px/1.45 var(--font); }
+  border: 1px solid var(--strong); border-radius: var(--cx-r-s); box-shadow: var(--cx-lift); font: 13px/1.45 var(--font); }
 .panel:focus { outline: none; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 button { font: inherit; color: inherit; }
 header { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border); flex: none; }
-header .mark .b { fill: var(--text); } header .mark .l { fill: var(--accent); }
-h2 { margin: 0; flex: 1; font-size: .95rem; font-weight: 700; }
-.x { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 3px; background: none; color: var(--muted); cursor: pointer; }
-.x:hover { background: var(--border); color: var(--text); }
+header .mark rect { fill: none; stroke-width: 2; } header .mark .b { stroke: var(--text); } header .mark .l { stroke: var(--accent); }
+h2 { margin: 0; flex: 1; font-size: 15px; font-weight: 700; }
+.x { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--muted); cursor: pointer; }
+.x:hover { background: var(--hover); color: var(--text); }
 .x svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .top { display: grid; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); flex: none; }
-.sum { margin: 0; color: var(--muted); font-size: .8rem; }
+.sum { margin: 0; color: var(--muted); font-size: 13px; }
 .sum b { color: var(--text); font-weight: 700; }
-.seg { display: flex; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--strong); border-radius: 3px; }
-.seg button { flex: 1; height: 26px; border: 0; border-radius: 2px; background: none; color: var(--muted); font-size: .8rem; font-weight: 600; cursor: pointer; }
+.seg { display: flex; gap: 2px; padding: 2px; background: var(--surface); border: 1px solid var(--strong); border-radius: var(--cx-r-c); }
+.seg button { flex: 1; height: 26px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
 .seg button:hover { background: var(--hover); color: var(--text); }
-.seg button[aria-pressed='true'] { background: var(--hover); color: var(--text); }
+.seg button[aria-pressed='true'] { background: var(--cx-pick); color: var(--text); }
+@media (forced-colors: active) { .seg button[aria-pressed='true'] { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
+.x:active, .seg button:active, .btn:active { opacity: .6; }
 .list { overflow: auto; overscroll-behavior: contain; flex: 1; min-height: 0; }
-.group { margin: 0; padding: 10px 14px 4px; font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); position: sticky; top: 0; background: var(--bg); }
+${slimScroll('.list')}
+.group { margin: 0; padding: 10px 14px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); position: sticky; top: 0; background: var(--bg); }
 ul { margin: 0; padding: 0; list-style: none; background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 li { display: flex; align-items: flex-start; gap: 10px; padding: 7px 14px; border-bottom: 1px solid var(--border); }
 li:last-child { border-bottom: 0; }
 li:hover { background: var(--hover); }
 .t { display: grid; flex: 1; min-width: 0; }
 .n { font-weight: 600; }
-.s { color: var(--dim); font-size: .75rem; overflow-wrap: anywhere; }
-.s code { font-family: var(--mono); font-size: .72rem; }
-.st { flex: none; text-align: right; font-size: .8rem; color: var(--dim); white-space: nowrap; }
-.st.ok { color: var(--accent-text); font-weight: 700; }
+.s { color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
+.s code { font-family: var(--mono); font-size: 11px; }
+.st { flex: none; text-align: right; font-size: 13px; color: var(--dim); white-space: nowrap; }
+.st.ok { color: var(--text); font-weight: 700; }
 .empty { margin: 0; padding: 18px 14px; color: var(--dim); text-align: center; }
 footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); flex: none; }
-.btn { height: 30px; padding: 0 12px; white-space: nowrap; border: 1px solid var(--strong); border-radius: 3px; background: var(--surface); font-weight: 600; font-size: .8rem; cursor: pointer; }
+.btn { height: 28px; padding: 0 10px; white-space: nowrap; border: 1px solid var(--strong); border-radius: var(--cx-r-c); background: var(--surface); font-weight: 600; font-size: 13px; cursor: pointer; }
 .btn:hover { background: var(--hover); }
-.btn.go { color: var(--accent-text); }
+.btn.go { color: var(--text); }
 /* One line of its own when the buttons leave no room (a narrow panel): never three. */
-.fine { flex: 1 0 auto; text-align: right; white-space: nowrap; color: var(--dim); font-size: .72rem; }
+.fine { flex: 1 0 auto; text-align: right; white-space: nowrap; color: var(--dim); font-size: 11px; }
 @media (prefers-reduced-motion: no-preference) { .btn, .x, .seg button { transition: background-color .12s, color .12s; } }
 `;
 
@@ -81,7 +84,7 @@ function statusText(r: { found: boolean; count: number; of?: number; unused?: bo
 
 function viaText(r: HideResult): string {
   const i = r.selectors.findIndex((s) => s.matches > 0);
-  return `via selector ${i + 1} of ${r.selectors.length}`;
+  return `match ${i + 1} of ${r.selectors.length}`;
 }
 
 export class HealthPanel {
@@ -114,7 +117,7 @@ export class HealthPanel {
     this.opener = doc.activeElement;
     this.host = h(doc, 'div', { id: PANEL_ID });
     this.host.setAttribute('data-cyextv', '');
-    this.host.dataset.theme = resolveTheme(this.deps.theme, doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)').matches ?? false);
+    siteLook(doc, this.deps.theme);
     this.root = this.host.attachShadow({ mode: 'open' });
     (doc.body ?? doc.documentElement).append(this.host);
     this.refresh();
@@ -153,13 +156,13 @@ export class HealthPanel {
     mark.setAttribute('width', '20');
     mark.setAttribute('height', '18');
     mark.setAttribute('aria-hidden', 'true');
-    for (const [cls, x, y, w] of [['b', 3, 5, 15], ['l', 10, 13, 18], ['b', 3, 21, 15]] as const) {
+    for (const [cls, x, y, w] of [['b', 4, 6, 13], ['l', 11, 14, 16], ['b', 4, 22, 13]] as const) {
       const rect = doc.createElementNS(SVG, 'rect');
       rect.setAttribute('class', cls);
       rect.setAttribute('x', String(x));
       rect.setAttribute('y', String(y));
       rect.setAttribute('width', String(w));
-      rect.setAttribute('height', '6');
+      rect.setAttribute('height', '4');
       mark.append(rect);
     }
     const xs = doc.createElementNS(SVG, 'svg');
@@ -171,15 +174,15 @@ export class HealthPanel {
     xp.setAttribute('d', 'M18 6 6 18M6 6l12 12');
     xs.append(xp);
     const close = h(doc, 'button', { type: 'button', className: 'x', title: 'Close' }, xs);
-    close.setAttribute('aria-label', 'Close selector check');
+    close.setAttribute('aria-label', 'Close page check');
     close.addEventListener('click', () => this.close());
 
     const sum = h(doc, 'p', { className: 'sum' });
     sum.append(
       h(doc, 'b', {}, `${r.summary.hideFound} of ${r.summary.hideTotal}`),
-      ' hide parts found, ',
+      ' parts to hide found, ',
       h(doc, 'b', {}, `${r.summary.hooksFound} of ${r.summary.hooksTotal}`),
-      ' chat hooks found. Some parts only exist at times, like a hype train.',
+      ' chat parts found. Some parts only exist at times, like a hype train.',
     );
 
     const seg = h(doc, 'div', { className: 'seg' });
@@ -205,7 +208,7 @@ export class HealthPanel {
       const status = h(doc, 'span', { className: `st${x.found ? ' ok' : ''}` }, statusText(x));
       return h(doc, 'li', {}, h(doc, 'span', { className: 't' }, h(doc, 'span', { className: 'n' }, name), h(doc, 'span', { className: 's' }, sub)), status);
     };
-    section('Chat hooks', r.hooks.filter(keep).map((x: HookResult) => row(x.label, x.hint, x)));
+    section('Chat parts', r.hooks.filter(keep).map((x: HookResult) => row(x.label, x.hint, x)));
     const groups = new Map<string, HideResult[]>();
     for (const x of r.hide.filter(keep)) groups.set(x.group, [...(groups.get(x.group) ?? []), x]);
     for (const [group, items] of groups) {
@@ -214,7 +217,7 @@ export class HealthPanel {
         items.map((x) => {
           const sub = h(doc, 'span', {}, h(doc, 'code', {}, x.key), x.found ? ` · ${viaText(x)}` : '');
           const bad = x.selectors.filter((s) => s.invalid).length;
-          if (bad) sub.append(` · ${bad} selector${bad === 1 ? '' : 's'} the browser can’t parse`);
+          if (bad) sub.append(` · ${bad} ${bad === 1 ? 'rule' : 'rules'} the browser can’t read`);
           return row(x.label, sub, x);
         }),
       );
@@ -228,12 +231,12 @@ export class HealthPanel {
     const copy = h(doc, 'button', { type: 'button', className: 'btn go' }, 'Copy report');
     copy.addEventListener('click', () => void this.copyReport());
 
-    const head = h(doc, 'header', {}, mark, h(doc, 'h2', {}, `Selector check · ${site}`), close);
+    const head = h(doc, 'header', {}, mark, h(doc, 'h2', {}, `Page check · ${site}`), close);
     const top = h(doc, 'div', { className: 'top' }, sum, seg);
     const foot = h(doc, 'footer', {}, copy, refresh, this.note);
     const panel = h(doc, 'div', { className: 'panel', tabIndex: -1 }, head, top, list, foot);
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Selector check');
+    panel.setAttribute('aria-label', 'Page check');
     panel.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -261,7 +264,7 @@ export class HealthPanel {
     } catch {
       ok = false;
     }
-    if (this.note) this.note.textContent = ok ? 'Report copied' : 'Couldn’t copy; allow clipboard access';
+    if (this.note) this.note.textContent = ok ? 'Report copied' : 'Couldn’t copy. Allow clipboard access';
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = null;

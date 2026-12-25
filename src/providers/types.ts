@@ -24,6 +24,10 @@ export type Emote = {
   owner?: string;
   addedAt?: number;
   addedBy?: string;
+  /** 7TV gives only the ID of who added it; the name is looked up when the card asks (`adderName`). */
+  adder?: string;
+  /** The emote's own name, when the channel gave it another one. */
+  original?: string;
   /** FFZ modifiers (flip, grow, hidden...), as FFZ's bit flags. */
   modifierFlags?: number;
   /** 7TV: the emote isn't listed (not reviewed for 7TV's public catalogue). */

@@ -10,7 +10,6 @@
 // The ticks are one Tab stop (the last focused, else the newest); the arrows walk them.
 // Off on Kick for now: its list is virtualised (rows out of view are unmounted), so only lines near
 // the view could ever have a tick, which is no use on a scrollbar.
-import { resolveTheme } from '../../ui/theme';
 import type { Feature, FeatureContext } from '../types';
 
 export const MARKS_MAX = 60;
@@ -25,11 +24,11 @@ const LABEL: Record<string, string> = {
 // z-index 2: above the list's rows, below the pause pill (3) and anything the site lays over chat.
 const CSS = `
 :host{all:initial;position:absolute;z-index:2;pointer-events:none;width:${WIDTH}px}
-:host{--accent:#145aff}
+:host{--accent:var(--cx-accent)}
 .tick{position:absolute;right:0;width:${WIDTH}px;height:12px;margin-top:-6px;padding:0;border:0;background:none;pointer-events:auto;cursor:pointer}
 .tick::after{content:'';position:absolute;right:0;top:4px;width:3px;height:4px;border-radius:1px;background:var(--c,var(--accent));opacity:.9}
 .tick:hover::after{width:6px;opacity:1}
-.tick:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.tick:focus-visible{outline:2px solid var(--cx-text);outline-offset:-2px}
 .tick:focus-visible::after{width:6px;opacity:1}
 @media (prefers-reduced-motion:no-preference){.tick::after{transition:width .12s ease}}
 `;
@@ -139,7 +138,6 @@ export function scrollMarks(): Feature {
       root.addEventListener('keydown', walk as EventListener);
       root.addEventListener('focusin', focused);
     }
-    host.dataset.theme = resolveTheme(ctx.settings.theme, ctx.doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)').matches ?? false);
     frame = parent;
     box.after(host);
     const view = ctx.doc.defaultView;

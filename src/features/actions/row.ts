@@ -10,16 +10,17 @@ export function actionsCss(messageSelector: string): string {
    lines keep their height; hidden until the line is hovered or a button in it has focus. A line the
    site doesn't position itself is marked by addAction and made the row's anchor here; one the site
    positions (Kick's list places every line with position: absolute) is left exactly as it is. */
-/* A low priority fallback leaves the site's own relative/absolute layout intact.
+/* A low priority fallback: Twitch's own styles are in no layer, so they win.
    Never force style recalculation between two consecutive chat writes. */
 @layer cyextv-anchor { :where([data-cyextv-anchor]) { position: relative; } }
 .${ROW_CLASS} { position: absolute; top: 2px; right: 44px; z-index: 2; display: inline-flex; gap: 2px; padding: 1px;
-  border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 4px;
-  background: var(--color-background-base, var(--color-background-body, #18181b)); opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: var(--cx-r-s);
+  background: var(--color-background-base, var(--color-background-body, var(--cx-surface))); opacity: 0; pointer-events: none; transition: opacity .12s ease; }
 :is(${messageSelector}, [data-cyextv-history]):hover .${ROW_CLASS}, .${ROW_CLASS}:focus-within { opacity: 1; pointer-events: auto; }
-.${ROW_CLASS} button { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid transparent; border-radius: 3px; background: none; color: inherit; cursor: pointer; opacity: .75; }
+.${ROW_CLASS} button { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: var(--cx-r-c); background: none; color: inherit; cursor: pointer; opacity: .75; }
 .${ROW_CLASS} button:hover { opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent); }
-.${ROW_CLASS} button:focus-visible { opacity: 1; outline: 2px solid color-mix(in srgb, currentColor 70%, transparent); outline-offset: 1px; }
+.${ROW_CLASS} button:focus-visible { opacity: 1; outline: 2px solid currentColor; outline-offset: 1px; }
+.${ROW_CLASS} button:active { opacity: .5; }
 .${ROW_CLASS} button[aria-busy='true'] { opacity: .45; cursor: progress; }
 .${ROW_CLASS} svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (prefers-reduced-motion: reduce) { .${ROW_CLASS} { transition: none; } }
@@ -57,7 +58,9 @@ export function addAction(message: Element, action: Action): HTMLButtonElement {
     row.className = ROW_CLASS;
     row.setAttribute('data-cyextv', '');
     const position = (message as HTMLElement).style?.position ?? '';
-    if (position === '' || position === 'static') message.setAttribute('data-cyextv-anchor', '');
+    // Kick places its rows with a class in a cascade layer, which ours, coming later, would beat:
+    // each row would keep its place in the flow and be moved down by its offset as well.
+    if (!message.hasAttribute('data-index') && (position === '' || position === 'static')) message.setAttribute('data-cyextv-anchor', '');
     message.append(row);
   }
   const old = row.querySelector<HTMLButtonElement>(`[data-action="${action.id}"]`);

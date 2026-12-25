@@ -59,7 +59,7 @@ describe('the welcome page patches', () => {
       press('Continue');
       await flush();
     }
-    expect(document.querySelector('h1')!.textContent).toBe('Check what changes');
+    expect(document.querySelector('h1')!.textContent).toBe('What will change');
   }
 
   it('keeps a setting that was synced or changed after the page opened', async () => {
@@ -205,12 +205,13 @@ describe('repeat folding', () => {
     const b = add(list, f, 'gg', 'b');
     expect(b.getAttribute('data-cyextv-repeat')).toBe('hidden');
     f.stop!();
-    // Same lines, a new run (a setting changed): they were judged once, so they aren't counted again.
+    // Same lines, a new run (a setting changed): they stay folded, and aren't counted again.
     const g = repeats();
     g.start!(ctx());
     g.message!(a, info('gg', 'a'));
     g.message!(b, info('gg', 'b'));
-    expect(b.hasAttribute('data-cyextv-repeat')).toBe(false);
+    expect(b.getAttribute('data-cyextv-repeat')).toBe('hidden');
+    expect(a.querySelector('.cyextv-repeat-count')!.textContent).toBe('×2');
     g.stop!();
   });
 
@@ -284,13 +285,13 @@ describe('notes', () => {
     expect(readNotes({ lumen_fox: { nick: 'old', note: '' }, 'twitch:lumen_fox': { nick: 'new', note: '' } })['twitch:lumen_fox']!.nick).toBe('new');
   });
 
-  it('backups write platform keys (version 2) and read version 1 files as Twitch', () => {
+  it('backups write platform keys (version 3) and read version 1 files as Twitch', () => {
     const out = JSON.parse(backupFile(DEFAULTS, readNotes({ 'kick:a': { nick: 'A', note: '' } }), new Date()).text);
-    expect(out.version).toBe(2);
+    expect(out.version).toBe(3);
     expect(Object.keys(out.userNotes)).toEqual(['kick:a']);
     const old = readBackup(JSON.stringify({ app: BACKUP_APP, version: 1, settings: {}, userNotes: { lumen_fox: { nick: 'Fox', note: '' } } }));
     expect(old.ok && Object.keys(old.notes!)).toEqual(['twitch:lumen_fox']);
-    expect(readBackup(JSON.stringify({ app: BACKUP_APP, version: 3, settings: {} })).ok).toBe(false);
+    expect(readBackup(JSON.stringify({ app: BACKUP_APP, version: 4, settings: {} })).ok).toBe(false);
   });
 });
 

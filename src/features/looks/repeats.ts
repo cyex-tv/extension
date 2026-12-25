@@ -4,11 +4,19 @@
 // nodes are never removed. Left alone: your own messages, anything highlighted (mentions, people,
 // words, first messages), deleted messages, the backlog at load, and a chatter repeating
 // themselves (that is not a crowd).
+import { ById } from '../by-id';
+import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
 import { ownNames } from '../highlights/match';
 
 /** A group lives this long after its last repeat. */
 export const REPEAT_WINDOW_MS = 20_000;
+/** How long after its first message left the page a group is looked at: the site may only have made the row anew. */
+export const AWAY_MS = 1000;
+/** Messages whose place in a group is remembered by ID. */
+const BY_ID_MAX = 2000;
+/** With many groups open, all of them are looked through this often at most. */
+const PRUNE_MS = 1000;
 const ATTR = 'data-cyextv-repeat';
 const STYLE_ID = 'cyextv-repeats';
 const COUNTER = 'cyextv-repeat-count';
@@ -54,7 +62,21 @@ export function compareText(text: string): string {
  */
 const judged = new WeakSet<Element>();
 
-type Group = { key: string; anchor: Element; count: number; last: number; chatters: Set<string>; members: Element[]; counter: HTMLElement | null };
+/** `id` and `sent`: the first message's, where the site has them (Kick, which makes its rows anew). `members`: the repeats, by ID or else by their line. Lines are held weakly: the groups of many messages are remembered, not the rows they had. */
+type Group = { key: string; id?: string; sent?: number; anchor: WeakRef<Element>; count: number; last: number; chatters: Set<string>; members: Map<string | Element, WeakRef<Element>> };
+
+/** When the oldest and the newest line on the page were sent. */
+type Drawn = { first: number; last: number };
+
+/** The groups on screen, and the names that were yours when they formed. */
+const handover = new Handover<{ groups: Map<string, Group>; byAnchor: WeakMap<Element, Group>; byId: ById<Group>; mine: Set<string> }>();
+
+const counterOf = (line: Element) => line.querySelector<HTMLElement>(`.${COUNTER}`);
+
+const unfold = (doc: Document) => {
+  doc.querySelectorAll(`[${ATTR}]`).forEach((e) => e.removeAttribute(ATTR));
+  doc.querySelectorAll(`.${COUNTER}`).forEach((e) => e.remove());
+};
 
 export function repeats(): Feature {
   let ctx: FeatureContext | null = null;
@@ -62,8 +84,15 @@ export function repeats(): Feature {
   let mine = new Set<string>();
   let groups = new Map<string, Group>();
   let byAnchor = new WeakMap<Element, Group>();
+  /** The group of a message, as its first or as a repeat. */
+  let byId = new ById<Group>(BY_ID_MAX);
+  /** Groups whose first message left the page, looked at a moment later. */
+  const away = new Set<Group>();
+  let awayTimer: ReturnType<typeof setTimeout> | null = null;
   let observer: MutationObserver | null = null;
   let watched: Element | null = null;
+
+  const look = (c: FeatureContext) => (c.settings.chat.repeats === 'dim' ? 'dim' : 'hidden');
 
   /**
    * The group stops growing (its time is up); its repeats stay folded and its counter stays. The
@@ -76,18 +105,22 @@ export function repeats(): Feature {
 
   /** The group is undone: its repeats show again and the counter goes. */
   const release = (g: Group) => {
-    for (const m of g.members) m.removeAttribute(ATTR);
-    g.counter?.remove();
-    g.counter = null;
-    g.members = [];
+    const anchor = g.anchor.deref();
+    for (const [key, m] of g.members) {
+      m.deref()?.removeAttribute(ATTR);
+      if (typeof key === 'string') byId.delete(key);
+    }
+    if (anchor) counterOf(anchor)?.remove();
+    g.members.clear();
+    byId.delete(g.id);
     forget(g);
-    byAnchor.delete(g.anchor);
+    if (anchor) byAnchor.delete(anchor);
   };
 
-  // The first message of a group was deleted: its repeats show again, nobody is left behind a hidden line.
-  const deletedAnchor = (message: Element) => {
+  // The first message of a group was deleted, or is ignored now: its repeats show again, nobody is left behind a hidden line.
+  const lostAnchor = (message: Element) => {
     const g = byAnchor.get(message);
-    if (g && ctx?.site.deletedNotice(message)) release(g);
+    if (g && (message.hasAttribute('data-cyextv-hidden') || ctx?.site.deletedNotice(message))) release(g);
   };
 
   const watch = () => {
@@ -96,27 +129,87 @@ export function repeats(): Feature {
     if (list === watched) return;
     observer?.disconnect();
     watched = list;
-    if (list) observer?.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    if (list) observer?.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-cyextv-hidden'] });
   };
 
+  /** When the oldest and the newest line drawn were sent, or null. */
+  const drawn = (): Drawn | null => {
+    if (!ctx?.site.sent) return null;
+    const rows = [...(watched?.querySelectorAll(ctx.site.messageSelector) ?? [])];
+    let first: number | undefined;
+    for (let i = 0; first === undefined && i < rows.length; i++) first = ctx.site.sent(rows[i]!)?.at;
+    if (first === undefined) return null;
+    let last: number | undefined;
+    for (let i = rows.length - 1; last === undefined; i--) last = ctx.site.sent(rows[i]!)?.at;
+    return { first, last };
+  };
+
+  /**
+   * Whether the group's first message is no longer in chat. Out of the page isn't enough where the
+   * site only draws the rows near the view: there an older and a newer one (or one of its repeats)
+   * have to be drawn without it. Only older ones: you scrolled up, and it is further down.
+   */
+  const gone = (g: Group, now?: Drawn | null): boolean => {
+    if (g.anchor.deref()?.isConnected) return false;
+    if (g.sent === undefined) return true;
+    if (now === undefined) now = drawn();
+    return now !== null && now.first < g.sent && (now.last > g.sent || [...g.members.values()].some((m) => m.deref()?.isConnected));
+  };
+
+  const checkSoon = (g: Group) => {
+    away.add(g);
+    awayTimer ??= setTimeout(() => {
+      awayTimer = null;
+      const now = drawn();
+      for (const a of away) if (gone(a, now)) release(a);
+      away.clear();
+    }, AWAY_MS);
+  };
+
+  let pruned = 0;
   const prune = (now: number) => {
+    if (now - pruned < PRUNE_MS && now >= pruned) return;
+    pruned = now;
+    const seen = drawn();
     for (const g of [...groups.values()]) {
-      if (!g.anchor.isConnected) release(g);
+      if (gone(g, seen)) release(g);
       else if (now - g.last > REPEAT_WINDOW_MS) forget(g);
     }
   };
 
   const showCount = (g: Group) => {
-    if (!ctx) return;
-    if (!g.counter) {
-      g.counter = ctx.doc.createElement('span');
-      g.counter.className = COUNTER;
-      const body = ctx.site.body(g.anchor);
-      if (body) body.after(g.counter);
-      else g.anchor.append(g.counter);
+    const anchor = g.anchor.deref();
+    if (!ctx || !anchor) return;
+    let counter = counterOf(anchor);
+    if (!counter) {
+      counter = ctx.doc.createElement('span');
+      counter.className = COUNTER;
+      const body = ctx.site.body(anchor);
+      if (body) body.after(counter);
+      else anchor.append(counter);
     }
-    g.counter.textContent = `×${g.count}`;
-    g.counter.title = `Sent ${g.count} times by different chatters`;
+    counter.textContent = `×${g.count}`;
+    counter.title = `Sent ${g.count} times by different chatters`;
+  };
+
+  /** A line whose message has its place already: on a row made anew, that place is given back. */
+  const again = (g: Group, message: Element, id: string) => {
+    if (g.id !== id) {
+      g.members.set(id, new WeakRef(message));
+      // A new rule lights this one up: no longer folded away.
+      if (message.hasAttribute('data-cyextv-hl')) message.removeAttribute(ATTR);
+      else if (ctx) message.setAttribute(ATTR, look(ctx));
+      if (!g.anchor.deref()?.isConnected) checkSoon(g);
+      return;
+    }
+    const before = g.anchor.deref();
+    if (before === message) return;
+    if (before) byAnchor.delete(before);
+    g.anchor = new WeakRef(message);
+    byAnchor.set(message, g);
+    if (g.count < 2) return;
+    showCount(g);
+    lostAnchor(message);
   };
 
   return {
@@ -125,8 +218,17 @@ export function repeats(): Feature {
     start(c) {
       ctx = c;
       mine = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
-      groups = new Map();
-      byAnchor = new WeakMap();
+      const left = handover.take();
+      // Folds from before your name was known could hide your own lines: those start over.
+      if (left && left.mine.size === mine.size && [...mine].every((n) => left.mine.has(n))) {
+        ({ groups, byAnchor, byId } = left);
+        c.doc.querySelectorAll(`[${ATTR}]`).forEach((e) => e.setAttribute(ATTR, look(c)));
+      } else {
+        groups = new Map();
+        byAnchor = new WeakMap();
+        byId = new ById(BY_ID_MAX);
+        if (left) unfold(c.doc);
+      }
       style = c.doc.createElement('style');
       style.id = STYLE_ID;
       style.textContent = CSS;
@@ -138,22 +240,32 @@ export function repeats(): Feature {
           // A line the site took out of the list: nothing stays hidden behind it.
           r.removedNodes.forEach((n) => {
             if (!(n instanceof Element)) return;
-            for (const m of n.matches(sel) ? [n] : n.querySelectorAll(sel)) {
+            // Itself first: off the page, a selector that names the list (Kick's) no longer finds it.
+            for (const m of byAnchor.has(n) ? [n] : n.querySelectorAll(sel)) {
               const g = byAnchor.get(m);
-              if (g && !m.isConnected) release(g);
+              if (!g || m.isConnected) continue;
+              if (g.sent === undefined) release(g);
+              else if (g.members.size) checkSoon(g);
             }
           });
           const t = r.target instanceof Element ? r.target : r.target.parentElement;
           const m = t?.closest(sel);
-          if (m) deletedAnchor(m);
+          if (m) lostAnchor(m);
         }
       });
       watch();
     },
     // After highlights, so a highlighted message is known; and only live messages (`at` 0 is the backlog).
     message(message, info) {
-      if (!ctx || info.at === 0) return;
-      if (judged.has(message)) return;
+      if (!ctx) return;
+      const placed = byId.get(info.id);
+      if (placed) return again(placed, message, info.id!);
+      if (info.at === 0) return;
+      if (judged.has(message)) {
+        // A new rule lights this one up: no longer folded away.
+        if (message.hasAttribute('data-cyextv-hl')) message.removeAttribute(ATTR);
+        return;
+      }
       judged.add(message);
       const who = info.login ?? info.sender;
       if (!who || (info.login && mine.has(info.login.toLowerCase()))) return;
@@ -165,7 +277,8 @@ export function repeats(): Feature {
       const now = ctx.now();
       if (groups.size > 200) prune(now);
       let g = groups.get(key);
-      if (g && (ctx.site.deletedNotice(g.anchor) || !g.anchor.isConnected)) {
+      const anchor = g?.anchor.deref();
+      if (g && ((anchor && ctx.site.deletedNotice(anchor)) || gone(g))) {
         release(g);
         g = undefined;
       } else if (g && now - g.last > REPEAT_WINDOW_MS) {
@@ -173,9 +286,10 @@ export function repeats(): Feature {
         g = undefined;
       }
       if (!g) {
-        const fresh: Group = { key, anchor: message, count: 1, last: now, chatters: new Set([who]), members: [], counter: null };
+        const fresh: Group = { key, anchor: new WeakRef(message), count: 1, last: now, chatters: new Set([who]), members: new Map(), ...(info.id && info.sent ? { id: info.id, sent: info.sent } : {}) };
         groups.set(key, fresh);
         byAnchor.set(message, fresh);
+        byId.set(fresh.id, fresh);
         return;
       }
       // The same chatter again is not a crowd: shown as it is, and the group isn't extended.
@@ -183,21 +297,26 @@ export function repeats(): Feature {
       g.chatters.add(who);
       g.count++;
       g.last = now;
-      g.members.push(message);
-      message.setAttribute(ATTR, ctx.settings.chat.repeats === 'dim' ? 'dim' : 'hidden');
+      g.members.set(info.id ?? message, new WeakRef(message));
+      byId.set(info.id, g);
+      message.setAttribute(ATTR, look(ctx));
       showCount(g);
     },
     stop() {
+      if (!ctx) return;
+      const { doc } = ctx;
+      handover.leave({ groups, byAnchor, byId, mine }, () => unfold(doc));
       observer?.disconnect();
       observer = null;
       watched = null;
-      const doc = ctx?.doc;
-      doc?.querySelectorAll(`[${ATTR}]`).forEach((e) => e.removeAttribute(ATTR));
-      doc?.querySelectorAll(`.${COUNTER}`).forEach((e) => e.remove());
+      if (awayTimer) clearTimeout(awayTimer);
+      awayTimer = null;
+      away.clear();
       style?.remove();
       style = null;
       groups = new Map();
       byAnchor = new WeakMap();
+      byId = new ById(BY_ID_MAX);
       ctx = null;
     },
   };

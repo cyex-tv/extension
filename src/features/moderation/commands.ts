@@ -49,10 +49,11 @@ const SHORT: [number, string][] = [
   [1, 's'],
 ];
 
-/** 600 → "10m", 5400 → "1h 30m", 45 → "45s": at most two parts. */
+/** 600 → "10m", 5400 → "1h 30m", 45 → "45s": at most two parts. Whole days that aren't whole weeks stay days ("30d"). */
 export function formatDuration(seconds: number): string {
   let left = Math.max(0, Math.round(seconds));
   if (left === 0) return '0s';
+  if (left % 86400 === 0 && left % 604800) return `${left / 86400}d`;
   const parts: string[] = [];
   for (const [size, unit] of SHORT) {
     if (left >= size && parts.length < 2) {
@@ -80,6 +81,9 @@ const withReason = (base: string, reason: string | undefined) => {
 };
 
 const seconds = (n: number) => Math.min(MAX_TIMEOUT, Math.max(1, Math.round(n)));
+
+/** The length a timeout really gets, in seconds: Kick takes whole minutes. */
+export const timeoutLength = (platform: Platform, n: number): number => (platform === 'kick' ? Math.ceil(seconds(n) / 60) * 60 : seconds(n));
 
 function twitch(a: ModAction): string | null {
   switch (a.kind) {
@@ -131,7 +135,7 @@ function twitch(a: ModAction): string | null {
 function kick(a: ModAction): string | null {
   switch (a.kind) {
     case 'timeout':
-      return validLogin('kick', a.login) && Number.isFinite(a.seconds) ? withReason(`/timeout ${a.login} ${Math.max(1, Math.ceil(seconds(a.seconds) / 60))}`, a.reason) : null;
+      return validLogin('kick', a.login) && Number.isFinite(a.seconds) ? withReason(`/timeout ${a.login} ${timeoutLength('kick', a.seconds) / 60}`, a.reason) : null;
     case 'ban':
       return validLogin('kick', a.login) ? withReason(`/ban ${a.login}`, a.reason) : null;
     case 'unban':
@@ -175,11 +179,11 @@ export function supports(platform: Platform, kind: ModAction['kind'] | ChatMode 
   return !['warn', 'delete', 'uniquechat', 'mod', 'unmod', 'vip', 'unvip', 'commercial'].includes(kind);
 }
 
-/** What an action does, in a few words ("Timeout 10m", "Ban"), for tooltips and notes. */
+/** What an action does, in a few words ("Time out 10m", "Ban"), for tooltips and notes. */
 export function describe(a: ModAction): string {
   switch (a.kind) {
     case 'timeout':
-      return `Timeout ${formatDuration(a.seconds)}`;
+      return `Time out ${formatDuration(a.seconds)}`;
     case 'ban':
       return 'Ban';
     case 'unban':
@@ -206,6 +210,9 @@ export function describe(a: ModAction): string {
       return `Ad break ${formatDuration(a.seconds)}`;
   }
 }
+
+/** The same with the person it is done to: "Ban: nora". */
+export const describeWhom = (a: ModAction): string => ('login' in a ? `${describe(a)}: ${a.login}` : describe(a));
 
 export const MODE_LABEL: Record<ChatMode, string> = {
   slow: 'Slow mode',

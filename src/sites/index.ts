@@ -76,6 +76,10 @@ export interface Site {
   sendButton(doc: Document): HTMLElement | null;
   /** Where the cyex.tv menu button goes in the site's top bar: into `parent`, before `before`. */
   menuSlot(doc: Document): Slot | null;
+  /** Where it goes while that bar isn't there (popout, theatre mode, narrow window): in the row under the message box, before the site's own buttons. */
+  chatMenuSlot(doc: Document): Slot | null;
+  /** Whether something lies over the top bar though it is still drawn (Twitch's theatre mode). */
+  barCovered?(doc: Document): boolean;
   // Chat parity (optional: a site without them just doesn't get those looks).
   /** Whether the line is a /me message. */
   isAction?(message: Element): boolean;
@@ -88,8 +92,16 @@ export interface Site {
    * several selectors each, most stable first. Every one is in the selector check. Twitch only.
    */
   page?: Readonly<Record<PagePart, HideSelectors>>;
-  /** Whether a message is a line of a past broadcast's or clip's chat replay (Twitch only). */
+  /** Pictures of people streamer mode hides, on a site without `page`. */
+  avatars?: HideSelectors;
+  /** Whether a message is a line of a past broadcast's or clip's chat replay. */
   replay?(message: Element): boolean;
+  /** Whether the page is a past broadcast's or clip's: no live room to join there. */
+  replayPage?(doc: Document): boolean;
+  /** The message's ID and when it was sent (ms), on a site whose page script also hands over the messages not drawn (Kick). */
+  sent?(message: Element): { id: string; at: number } | null;
+  /** Has the page script tag a line now, if it hasn't yet. */
+  tagNow?(message: Element): void;
   // Lighter chat and deck parity (optional: a site without them falls back or skips the feature).
   /**
    * The parts of the page that hold chat lines (the live list with what sits around it, a replay
@@ -138,6 +150,7 @@ export const PAGE_PARTS = [
   'whispers',
   'avatars',
   'replayList',
+  'offlinePicture',
 ] as const;
 export type PagePart = (typeof PAGE_PARTS)[number];
 
@@ -145,7 +158,7 @@ export type PagePart = (typeof PAGE_PARTS)[number];
 export type Slot = { parent: Element; before: Node | null };
 
 /** The child of `ancestor` that holds `node` (or `node` itself). */
-function childOf(ancestor: Element, node: Element): Element {
+export function childOf(ancestor: Element, node: Element): Element {
   let n = node;
   while (n.parentElement && n.parentElement !== ancestor) n = n.parentElement;
   return n;

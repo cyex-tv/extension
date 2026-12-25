@@ -13,7 +13,11 @@ export const HISTORY_CSS = `
 .${HISTORY_CLASS} { padding: 4px 0 2px; }
 .${HISTORY_CLASS}-head, .${HISTORY_CLASS}-foot { display: flex; align-items: center; gap: 8px; padding: 2px 20px; color: color-mix(in srgb, currentColor 62%, transparent); font-size: 12px; line-height: 18px; }
 .${HISTORY_CLASS}-head{flex-wrap:wrap}
-.${HISTORY_CLASS}-head button{flex-basis:100%;font:600 12px/18px Inter,system-ui,sans-serif;color:inherit;text-decoration:underline;cursor:pointer}
+.${HISTORY_CLASS}-head button{flex-basis:100%;font:600 12px/18px Inter,system-ui,sans-serif;color:inherit;text-decoration:underline;border-radius:var(--cx-r-c);cursor:pointer}
+.${HISTORY_CLASS}-head button:not(:disabled):hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+.${HISTORY_CLASS}-head button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.${HISTORY_CLASS}-head button:active{opacity:.6}
+.${HISTORY_CLASS}[data-needs-history] .${HISTORY_CLASS}-head button{flex-basis:auto}
 .${HISTORY_CLASS}-head button:disabled{text-decoration:none;cursor:default}
 .${HISTORY_CLASS}-foot::before, .${HISTORY_CLASS}-foot::after { content: ''; flex: 1; border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
 .${HISTORY_CLASS} [data-cyextv-history] { opacity: .62; padding: 4px 20px; overflow-wrap: anywhere; }

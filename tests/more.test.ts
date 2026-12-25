@@ -2,6 +2,7 @@
 // The second feature group: clean text, line looks, emote clicks, sounds, the mentions list,
 // nicknames and notes, and their settings.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { streamer } from '../src/features/streamer/state';
 import { EmoteIndex } from '../src/chat/index';
 import { EMOTE_CLASS, renderEmotes } from '../src/chat/render';
 import { chatLayout } from '../src/features/scroll/chat-layout';
@@ -101,6 +102,12 @@ describe('lineCss', () => {
     expect(css).toContain('padding-top:1px');
     expect(css).toContain(`.m .${EMOTE_CLASS}>img{max-height:none;height:calc(var(--cyextv-h,28px)*2);width:auto}`);
     expect(lineCss('.m', { ...base, font: 'site' })).toBe('');
+  });
+
+  it('makes Kick’s lines tighter through its own spacing, never with padding on top of it', () => {
+    const css = lineCss('.m', { ...base, compact: true }, 'kick');
+    expect(css).toBe('.m{--chatroom-message-spacing:1px}');
+    expect(lineCss('.m', { ...base, compact: true }, 'twitch')).toContain('padding-top:1px');
   });
 
   it('grows emotes above 100% with a height (a max-height alone never grows them), and caps at or below 100% as before', () => {
@@ -207,7 +214,7 @@ describe('emote clicks', () => {
     expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(1);
     const css = [...document.querySelectorAll('style')].find(s => s.textContent.includes('cyextv-chat-grip'))!.textContent;
     expect(css).toContain('.cyextv-paused>button');
-    expect(css).toContain('border-radius:3px!important');
+    expect(css).toContain('border-radius:var(--cx-r-c)!important');
     notice.insertAdjacentHTML('afterend','<button>Chat paused due to scroll</button>');
     await Promise.resolve();
     expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(2);
@@ -216,7 +223,9 @@ describe('emote clicks', () => {
     const footer = document.querySelector('[data-a-target="chat-paused-footer"]')!;
     expect(footer.hasAttribute('data-cx-scroll-notice')).toBe(false);
     expect(footer.querySelector('button')?.hasAttribute('data-cx-scroll-notice')).toBe(true);
+    expect(footer.hasAttribute('data-cx-scroll-wrap')).toBe(true);
     f.stop!();
+    expect(document.querySelector('[data-cx-scroll-wrap]')).toBeNull();
     expect(document.querySelectorAll('[data-cx-scroll-notice]')).toHaveLength(0);
   });
 
@@ -235,6 +244,43 @@ describe('emote clicks', () => {
     f.stop!();
     expect(grip.isConnected).toBe(false);
     expect(document.documentElement.hasAttribute('data-cx-width')).toBe(false);
+  });
+
+  it('starts without asking the page for sizes, and keeps the newest line in view when chat gets shorter', () => {
+    let report: () => void = () => {};
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { report = cb; } observe() {} disconnect() {} });
+    document.body.innerHTML = '<div id="live-page-chat"><div class="channel-root__right-column channel-root__right-column--expanded"></div></div><div class="chat-list--default"><div data-a-target="chat-scroller"><div data-test-selector="chat-scrollable-area__message-container"></div></div></div>';
+    const box = document.querySelector('[data-a-target="chat-scroller"]')!;
+    let height = 300, reads = 0;
+    Object.defineProperty(box, 'clientHeight', { get: () => { reads++; return height; } });
+    Object.defineProperty(box, 'scrollHeight', { get: () => 1000 });
+    const inner = vi.spyOn(window, 'innerWidth', 'get').mockImplementation(() => { reads++; return 1600; });
+    const f = chatLayout();
+    f.start!(ctx(DEFAULTS));
+    expect(reads).toBe(0);
+    box.scrollTop = 700;
+    report();
+    height = 260;
+    report();
+    expect(box.scrollTop).toBe(1000);
+    const grip = document.querySelector<HTMLElement>('.cyextv-chat-grip')!;
+    grip.focus();
+    expect(grip.getAttribute('aria-valuemax')).toBe('720');
+    f.stop!();
+    inner.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it('lets the whole width grip take the pointer, and moves Twitch’s arrow with the chat, in theatre mode too', () => {
+    document.body.innerHTML = '<div id="live-page-chat"><div class="channel-root__right-column channel-root__right-column--expanded"></div></div>';
+    const f = chatLayout();
+    f.start!(ctx(DEFAULTS));
+    const css = document.getElementById('cyextv-chat-layout')!.textContent!;
+    // Twitch's chat has z-index 10 beside the grip.
+    expect(Number(/cursor:ew-resize;z-index:(\d+)/.exec(css)![1])).toBeGreaterThan(10);
+    expect(css).toMatch(/\.toggle-visibility__right-column--expanded\{\s*transform:translateX\(calc\(-1 \* var\(--cx-chat\)\)\)/);
+    expect(css).toMatch(/\.persistent-player--theatre\{width:calc\(100% - var\(--cx-chat\)\)/);
+    f.stop!();
   });
 
   it('finds our emote inside a chat message only', () => {
@@ -318,6 +364,8 @@ describe('mentions list', () => {
     expect(mentionTime(new Date(2026, 0, 2).getTime(), now)).toBe('2026/01/02');
     expect(channelUrl('twitch', 'Chan')).toBe('https://www.twitch.tv/chan');
     expect(channelUrl('kick', 'x/../evil')).toBe('https://kick.com/');
+    expect(channelUrl('kick', 'Some-Name')).toBe('https://kick.com/some-name');
+    expect(channelUrl('twitch', 'some-name')).toBe('https://www.twitch.tv/');
   });
 });
 
@@ -358,6 +406,22 @@ describe('nicknames and notes', () => {
     f.stop!();
     expect(name.hasAttribute('data-cyextv-nick')).toBe(false);
     expect(name.hasAttribute('title')).toBe(false);
+  });
+
+  it('keeps the note out of the tooltip in streamer mode', async () => {
+    document.body.innerHTML = twitchLine('lumen_fox', 'hi');
+    const store = new NotesStore();
+    const f = nicknames(store);
+    f.start!(ctx());
+    await store.set('twitch', 'lumen_fox', { nick: 'Fox', note: 'a note' });
+    const name = document.querySelector<HTMLElement>('.chat-author__display-name')!;
+    streamer.toggle();
+    expect(name.title).not.toContain('a note');
+    expect(name.getAttribute('data-cyextv-nick')).toBe('Fox');
+    streamer.toggle();
+    expect(name.title).toContain('a note');
+    f.stop!();
+    streamer.reset();
   });
 
   it('never changes a title the site uses (Kick reads the login from it)', () => {

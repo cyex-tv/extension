@@ -1,27 +1,37 @@
 // Reading Twitch's and Kick's React props. The one place that knows their internals, so a site
 // change is a fix here. Every read is defensive: a shape that doesn't match gives `null`.
 
-type Fiber = { memoizedProps?: unknown; return?: Fiber | null };
+export type Fiber = { memoizedProps?: unknown; return?: Fiber | null; alternate?: Fiber | null };
 
 export function fiberOf(el: Element): Fiber | null {
   const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
   return key ? ((el as unknown as Record<string, Fiber>)[key] ?? null) : null;
 }
 
+/** React's mark on what it has read from the page's HTML but not yet taken over. */
+const HYDRATING = 4096;
+
+/** Whether React has taken over the part of the page `el` is in (see src/sites/hydrated.ts). */
+export function hydrated(el: Element): boolean {
+  const own = fiberOf(el);
+  for (let f = own as (Fiber & { flags?: number }) | null; f; f = f.return ?? null) if ((f.flags ?? 0) & HYDRATING) return false;
+  return !!own;
+}
+
 /** Walks up from `el`'s fiber, at most `depth` steps, returning the first `pick` that isn't null. */
-function climb<T>(el: Element, depth: number, pick: (props: Record<string, unknown>) => T | null): T | null {
+export function climb<T>(el: Element, depth: number, pick: (props: Record<string, unknown>, fiber: Fiber) => T | null): T | null {
   let f = fiberOf(el);
   for (let i = 0; f && i < depth; i++, f = f.return ?? null) {
     const p = f.memoizedProps;
     if (p && typeof p === 'object') {
-      const hit = pick(p as Record<string, unknown>);
+      const hit = pick(p as Record<string, unknown>, f);
       if (hit !== null) return hit;
     }
   }
   return null;
 }
 
-const idText = (v: unknown): string | null => (typeof v === 'string' && /^\d+$/.test(v) ? v : typeof v === 'number' ? String(v) : null);
+export const idText = (v: unknown): string | null => (typeof v === 'string' && /^\d+$/.test(v) ? v : typeof v === 'number' ? String(v) : null);
 
 /** A Twitch chat line's sender: `props.message.user.userID`. */
 export function twitchSender(el: Element): string | null {
@@ -36,37 +46,106 @@ export function twitchChannelId(el: Element): string | null {
   return climb(el, 40, (p) => idText(p.channelID));
 }
 
-/** A Kick chat entry's sender: `props.message.sender.id` (or `props.sender.id`). */
-export function kickSender(el: Element): string | null {
-  const button = el.querySelector('button[title]') ?? el;
-  return climb(button, 12, (p) => {
-    const m = p.message as { sender?: { id?: unknown } } | undefined;
-    const s = (p.sender as { id?: unknown } | undefined) ?? m?.sender;
-    return idText(s?.id);
+type KickNotes = { replay: boolean; deleted: boolean };
+
+/**
+ * The channel an offline picture belongs to, as `login:id`: the player's `props.content` must be a
+ * channel (`live`, not a past video), and the chat beside it must be the same one's, since only
+ * the chat's props hold the ID. While the page moves to another channel the two differ: null.
+ */
+export function twitchOffline(picture: Element, chat: Element): string | null {
+  const player = climb(picture, 80, (p) => {
+    const c = p.content as { $$typeof?: unknown; type?: unknown; channelLogin?: unknown } | undefined;
+    if (!c || typeof c !== 'object' || c.$$typeof || typeof c.type !== 'string') return null;
+    return { login: c.type === 'live' && typeof c.channelLogin === 'string' ? c.channelLogin.toLowerCase() : '' };
   });
+  if (!player?.login) return null;
+  const room = climb(chat, 40, (p) => {
+    const id = idText(p.channelID);
+    return id && typeof p.channelLogin === 'string' ? { id, login: p.channelLogin.toLowerCase() } : null;
+  });
+  return room?.login === player.login ? `${room.login}:${room.id}` : null;
+}
+
+/** A Kick chat entry's sender: `props.message.sender.id` (or `props.sender.id`). */
+function senderIn(p: Props): string | null {
+  const m = p.message as { sender?: { id?: unknown } } | undefined;
+  const s = (p.sender as { id?: unknown } | undefined) ?? m?.sender;
+  return idText(s?.id);
+}
+
+/** When it was sent and its ID, as `<ms> <id>` (`props.message.created_at`, `.id`). */
+function sentIn(p: Props): string | null {
+  const m = p.message as { id?: unknown; created_at?: unknown; sender?: unknown } | undefined;
+  const at = m?.sender && typeof m.created_at === 'string' ? Date.parse(m.created_at) : NaN;
+  return at > 0 && typeof m!.id === 'string' && /^[\w-]{1,64}$/.test(m!.id) ? `${at} ${m!.id}` : null;
+}
+
+/** Its sender's badges: `sender.identity.badges[].type`. */
+function badgesIn(p: Props): string | null {
+  const m = p.message as { sender?: unknown } | undefined;
+  const s = (isProps(p.sender) ? p.sender : null) ?? (isProps(m?.sender) ? m.sender : null);
+  const identity = s && isProps(s.identity) ? s.identity : null;
+  if (!identity || !Array.isArray(identity.badges)) return null;
+  return badgeList(identity.badges.flatMap((b) => (isProps(b) && typeof b.type === 'string' ? [b.type] : [])));
+}
+
+/**
+ * What Kick's own notes on an entry (`props.message.ui_metadata`) say: a line of a past broadcast's
+ * or clip's chat has the video time (`adjusted_timestamp`), a removed one how it went (`deleted`).
+ * React keeps two versions of a component and a removal is never taken back, so either one counts.
+ */
+function notesIn(p: Props, fiber: Fiber): KickNotes | null {
+  const messageOf = (props: unknown): Props | null => (isProps(props) && isProps(props.message) && props.message.sender ? props.message : null);
+  const now = messageOf(p);
+  if (!now) return null;
+  // The other version can still be of the message this row showed before.
+  const other = messageOf(fiber.alternate?.memoizedProps);
+  const notes = (other && other.id === now.id ? [now, other] : [now]).map((m): Props => (isProps(m.ui_metadata) ? m.ui_metadata : {}));
+  return { replay: notes.some((n) => typeof n.adjusted_timestamp === 'number'), deleted: notes.some((n) => !!n.deleted) };
+}
+
+/** All that is read of a Kick chat entry, in one walk up its props: Kick makes every row anew for each message once its list is full. */
+export function kickLine(el: Element, name = el.querySelector('button[title]')): { sender: string | null; sent: string | null; badges: string; notes: KickNotes } {
+  let sender: string | null = null;
+  let sent: string | null = null;
+  let badges: string | null = null;
+  let notes: KickNotes | null = null;
+  climb(name ?? el, 12, (p, fiber) => {
+    sender ??= senderIn(p);
+    sent ??= sentIn(p);
+    badges ??= badgesIn(p);
+    notes ??= notesIn(p, fiber);
+    return sender !== null && sent !== null && badges !== null && notes ? true : null;
+  });
+  return { sender, sent, badges: badges ?? '', notes: notes ?? { replay: false, deleted: false } };
 }
 
 /** The name each tagged Kick row was tagged for. */
 const kickTagged = new WeakMap<Element, string>();
 
 /**
- * Tags a Kick chat row with its sender and badges. A row tagged for another name (reused for
+ * Tags a Kick chat row with its sender and badges, and whether it is a replay's or was deleted. A row tagged for another name (reused for
  * another message) is tagged again. False while React's props don't name the sender yet.
  */
 export function tagKickLine(el: Element): boolean {
-  const name = el.querySelector('button[title]')?.getAttribute('title') ?? '';
+  const button = el.querySelector('button[title]');
+  const name = button?.getAttribute('title') ?? '';
+  const { sender, sent, badges, notes: { replay, deleted } } = kickLine(el, button);
+  if (el.hasAttribute('data-cyextv-replay') !== replay) el.toggleAttribute('data-cyextv-replay', replay);
+  if (el.hasAttribute('data-cyextv-removed') !== deleted) el.toggleAttribute('data-cyextv-removed', deleted);
   if (el.hasAttribute('data-cyextv-uid')) {
     const was = kickTagged.get(el);
     if (was === undefined || was === name) return true;
     el.removeAttribute('data-cyextv-uid');
     el.removeAttribute('data-cyextv-badges');
+    el.removeAttribute('data-cyextv-sent');
   }
-  const badges = kickBadges(el);
   if (badges) el.setAttribute('data-cyextv-badges', badges);
-  const id = kickSender(el);
-  if (!id) return false;
+  if (!sender) return false;
   kickTagged.set(el, name);
-  el.setAttribute('data-cyextv-uid', id);
+  if (sent) el.setAttribute('data-cyextv-sent', sent);
+  el.setAttribute('data-cyextv-uid', sender);
   return true;
 }
 
@@ -85,6 +164,9 @@ export async function kickSelf(html: HTMLElement, get: typeof fetch = fetch): Pr
   }
 }
 
+/** What we add to a line: no reason to read it again. */
+const OURS = ['cyextv-emote', 'cyextv-badges', 'cyextv-time', 'cyextv-word'];
+
 /**
  * Watches Kick's chat lists only, not the whole page. Kick swaps the list when you change channel,
  * so it is looked up by id every `every` ms. `seen` gets what was added, and the row around any
@@ -101,7 +183,7 @@ export function watchKickChat(doc: Document, seen: (nodes: Element[]) => void, e
         continue;
       }
       for (const n of r.addedNodes) {
-        if (!(n instanceof Element) || n.hasAttribute('data-cyextv') || n.classList.contains('cyextv-emote') || n.classList.contains('cyextv-badges')) continue;
+        if (!(n instanceof Element) || n.hasAttribute('data-cyextv') || OURS.some((c) => n.classList.contains(c))) continue;
         nodes.add(n);
         if (row) nodes.add(row);
       }
@@ -136,7 +218,7 @@ export function twitchFirst(el: Element): boolean {
 }
 
 type Props = Record<string, unknown>;
-const isProps = (v: unknown): v is Props => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isProps = (v: unknown): v is Props => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Read only public fields Twitch already supplied to this viewer card. */
 export function publicCard(link: HTMLAnchorElement) {
   const login = link.pathname.split('/')[1]?.toLowerCase();
@@ -184,9 +266,11 @@ export function badgeInfo(img: HTMLImageElement) {
       if (set === 'subscriber' && /^\d{1,4}$/.test(months)) {
         img.dataset.cyextvSubMonths = months;
       }
-      if (typeof v.description !== 'string' || !v.description) continue;
       const name = v.title ?? v.displayName ?? v.name;
-      if (typeof name === 'string') return {name, description:v.description};
+      if (typeof name !== 'string') continue;
+      if (typeof v.description === 'string' && v.description) return {name, description:v.description};
+      // A chat line's badge has a title only.
+      if (v.__typename === 'Badge') return {name, description:''};
     }
     return null;
   });
@@ -204,7 +288,7 @@ export function twitchMessage(el: Element): Props | null {
 }
 
 /** Badge names for the attribute: plain names only, at most 12. */
-function badgeList(names: Iterable<string>): string {
+export function badgeList(names: Iterable<string>): string {
   return [...names].map((n) => n.toLowerCase()).filter((n) => BADGE_NAME.test(n)).slice(0, 12).join(',');
 }
 
@@ -255,20 +339,6 @@ export function twitchViewerId(el: Element): string | null {
   });
 }
 
-/** A Kick chat entry's sender badges: `sender.identity.badges[].type`. */
-export function kickBadges(el: Element): string {
-  const button = el.querySelector('button[title]') ?? el;
-  return (
-    climb(button, 12, (p) => {
-      const m = p.message as { sender?: unknown } | undefined;
-      const s = (isProps(p.sender) ? p.sender : null) ?? (isProps(m?.sender) ? m.sender : null);
-      const identity = s && isProps(s.identity) ? s.identity : null;
-      if (!identity || !Array.isArray(identity.badges)) return null;
-      return badgeList(identity.badges.flatMap((b) => (isProps(b) && typeof b.type === 'string' ? [b.type] : [])));
-    }) ?? ''
-  );
-}
-
 /**
  * Two more things a Twitch line can be, for the chat features: a /me message
  * (`props.message.messageType` 1, Twitch's "action"), and a line from another channel of a shared
@@ -296,7 +366,8 @@ const commenterId = (v: unknown): string | null => replayId(v) ?? (isProps(v) ? 
  */
 export function twitchReplaySender(el: Element): string | null {
   return climb(el, 10, (p) => {
-    const ctx = isProps(p.messageContext) ? p.messageContext : null;
+    // Over a clip the same object is `message`.
+    const ctx = isProps(p.messageContext) ? p.messageContext : isProps(p.message) ? p.message : null;
     if (ctx) {
       const id = (isProps(ctx.author) ? replayId(ctx.author.id) : null) ?? (isProps(ctx.comment) ? commenterId(ctx.comment.commenter) : null);
       if (id) return id;

@@ -129,6 +129,8 @@ export type ChatSettings = {
   /** Emote size in percent of the sites' 28 px; 0 keeps it. */
   emoteScale: number;
   emoteClick: EmoteClick;
+  /** A click on a badge opens a card about it. */
+  badgeCards: boolean;
   /** Right-click an emote to hide it (the list is kept on this device). */
   emoteHide: boolean;
   hiddenEmoteStyle: HiddenEmoteStyle;
@@ -165,6 +167,8 @@ export type ChatSettings = {
   hiddenIn: HiddenIn[];
   // Writing
   tabComplete: boolean;
+  /** Pictures of the matches above the message box while Tab goes through them. */
+  tabPreview: boolean;
   mentionComma: boolean;
   emoteMenu: boolean;
   /** Hide the site's own emote button (Twitch, Kick) once its emotes are in ours. */
@@ -281,6 +285,8 @@ export type ModSettings = {
 export type VideoClick = 'none' | 'pause' | 'mute';
 /** Whisper windows and the whisper button: never hidden, only while something is full screen, or always. */
 export type WhisperHide = 'never' | 'fullscreen' | 'always';
+/** A subscriber's offline screen on an offline channel: moving, its still picture, or not at all. */
+export type OfflineScreens = 'animated' | 'still' | 'off';
 export type PageSettings = {
   /** Click Twitch's own "Start watching" on a mature-content warning. */
   skipMature: boolean;
@@ -297,9 +303,11 @@ export type PageSettings = {
   whispers: WhisperHide;
   /** Click Twitch's own claim button for a finished drop on the page you're on. */
   claimDrops: boolean;
+  offlineScreens: OfflineScreens;
 };
 export const VIDEO_CLICKS: readonly VideoClick[] = ['none', 'pause', 'mute'];
 export const WHISPER_HIDES: readonly WhisperHide[] = ['never', 'fullscreen', 'always'];
+export const OFFLINE_SCREENS: readonly OfflineScreens[] = ['animated', 'still', 'off'];
 
 /** Streamer mode: when it's on, and what it hides or mutes while on. */
 export type StreamerWhen = 'auto' | 'always' | 'never';
@@ -428,6 +436,7 @@ export const CHAT_DEFAULTS: ChatSettings = {
   compact: false,
   emoteScale: 0,
   emoteClick: 'card',
+  badgeCards: true,
   emoteHide: true,
   hiddenEmoteStyle: 'text',
   cleanInvisible: true,
@@ -453,6 +462,7 @@ export const CHAT_DEFAULTS: ChatSettings = {
   hiddenPeople: [],
   hiddenIn: [],
   tabComplete: true,
+  tabPreview: true,
   mentionComma: false,
   emoteMenu: true,
   emoteMenuOnly: true,
@@ -610,7 +620,7 @@ export const DEFAULTS: Settings = {
   composer: COMPOSER_DEFAULTS,
   emoteFx: EMOTE_FX_DEFAULTS,
   // Page features change how Twitch's own page behaves, so they start off; chat replay draws what chat does.
-  page: { skipMature: false, stats: false, videoClick: 'none', sidePreview: false, sideExpand: false, replay: true, whispers: 'never', claimDrops: false },
+  page: { skipMature: false, stats: false, videoClick: 'none', sidePreview: false, sideExpand: false, replay: true, whispers: 'never', claimDrops: false, offlineScreens: 'animated' },
   streamer: { when: 'auto', shortcut: true, links: true, avatars: true, modNotes: true, whispers: true, sounds: true, notifications: true },
   // Deck tools (src/features/tools-settings.ts): lookups and badge lists need a permission, so they start off.
   card: CARD_DEFAULTS,
@@ -632,7 +642,7 @@ const color = (v: unknown): string => (typeof v === 'string' && /^#[0-9a-f]{6}$/
 export function names(v: unknown, max = MAX_NAMES): string[] {
   if (!Array.isArray(v)) return [];
   const out = v.flatMap((n) => {
-    const s = str(n, 60)?.trim().replace(/^@/, '').toLowerCase();
+    const s = str(n, 60)?.trim().replace(/^[@\s]+/, '').toLowerCase();
     return s ? [s] : [];
   });
   return [...new Set(out)].slice(0, max);
@@ -669,9 +679,11 @@ export function highlightRule(o: Obj): HighlightRule | null {
 }
 
 export function personRule(o: Obj): PersonRule | null {
-  // A regex rule keeps its pattern as typed (RE2, any case); a plain one is a login.
+  // A regex rule keeps its pattern as typed (RE2, any case); a plain one is a login. So does a
+  // pattern whose Regex switch is off (an import), to be the same once it's switched on.
   const regex = o.regex === true;
-  const name = regex ? str(o.name)?.trim() : names([o.name])[0];
+  const typed = str(o.name)?.trim();
+  const name = regex || (typed && /[\\^$.*+?()[\]{}|]/.test(typed)) ? typed : names([o.name])[0];
   return name ? { name, color: color(o.color), sound: bool(o.sound, false), ...(regex ? { regex: true } : {}), ...ruleExtras(o) } : null;
 }
 
@@ -690,7 +702,8 @@ export function hiddenInRule(o: Obj): HiddenIn | null {
   if (both) [rawName, rawChannel] = [both[1], both[2]];
   const name = names([rawName])[0];
   const channel = names([typeof rawChannel === 'string' ? rawChannel.trim().replace(/^#/, '') : rawChannel])[0];
-  const login = /^[a-z0-9_]{2,25}$/;
+  // Kick's channel addresses can have hyphens.
+  const login = /^[a-z0-9_-]{2,40}$/;
   return name && channel && login.test(name) && login.test(channel) ? { name, channel } : null;
 }
 
@@ -719,6 +732,7 @@ export function mergeChat(stored: unknown): ChatSettings {
     compact: b('compact'),
     emoteScale: range(c.emoteScale, 50, 300, 0),
     emoteClick: oneOf(c.emoteClick, ['card', 'off', 'insert', 'copy'] as const, d.emoteClick),
+    badgeCards: b('badgeCards'),
     emoteHide: b('emoteHide'),
     hiddenEmoteStyle: oneOf(c.hiddenEmoteStyle, ['text', 'none'] as const, d.hiddenEmoteStyle),
     cleanInvisible: b('cleanInvisible'),
@@ -743,6 +757,7 @@ export function mergeChat(stored: unknown): ChatSettings {
     hiddenPeople: names(c.hiddenPeople),
     hiddenIn: list(c.hiddenIn, hiddenInRule),
     tabComplete: b('tabComplete'),
+    tabPreview: b('tabPreview'),
     mentionComma: b('mentionComma'),
     emoteMenu: b('emoteMenu'),
     emoteMenuOnly: b('emoteMenuOnly'),
@@ -803,6 +818,7 @@ export function mergePage(v: unknown): PageSettings {
     replay: b('replay'),
     whispers: oneOf(o.whispers, WHISPER_HIDES, d.whispers),
     claimDrops: b('claimDrops'),
+    offlineScreens: oneOf(o.offlineScreens, OFFLINE_SCREENS, d.offlineScreens),
   };
 }
 
@@ -903,16 +919,45 @@ function diff(value: unknown, base: unknown): unknown {
   return JSON.stringify(value) === JSON.stringify(base) ? undefined : value;
 }
 
+/** Settings we once had and dropped: not carried along. */
+const RETIRED = new Set(['lines.copyButton']);
+
+/** The parts of what is stored that only a newer version knows (another device, or before a rollback). */
+function unknownIn(stored: unknown, base: unknown, path = ''): Obj {
+  const out: Obj = {};
+  if (!isObj(stored) || !isObj(base)) return out;
+  for (const [k, v] of Object.entries(stored)) {
+    if (k === '__proto__' || RETIRED.has(path + k)) continue;
+    if (!Object.hasOwn(base, k)) out[k] = v;
+    else {
+      const inner = unknownIn(v, base[k], `${path}${k}.`);
+      if (Object.keys(inner).length) out[k] = inner;
+    }
+  }
+  return out;
+}
+
+const joined = (a: Obj, b: Obj): Obj => {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b)) out[k] = isObj(out[k]) && isObj(v) ? joined(out[k], v) : v;
+  return out;
+};
+
+const bytesOf = (stored: Obj) => new TextEncoder().encode(KEY + JSON.stringify(stored)).length;
+
 export async function save(area: ExtStorageArea, settings: Settings): Promise<void> {
-  await area.set({ [KEY]: compact(settings) });
+  const own = compact(settings);
+  const all = joined(own, unknownIn((await area.get(KEY))[KEY], DEFAULTS));
+  // Your own settings come first when both don't fit.
+  await area.set({ [KEY]: bytesOf(all) > SYNC_QUOTA_BYTES ? own : all });
 }
 
 /** What the settings take in synced storage, in bytes (the key plus the JSON of what is stored). */
 export function syncBytes(settings: Settings): number {
-  return new TextEncoder().encode(KEY + JSON.stringify(compact(settings))).length;
+  return bytesOf(compact(settings));
 }
 
-const kb = (bytes: number) => (Math.round(bytes / 102.4) / 10).toFixed(1).replace(/\.0$/, '');
+const kb = (bytes: number) => (Math.round(bytes / 102.4) / 10).toFixed(1).replace(/\.0$/, '').replace('.', ',');
 
 /** The human message for settings that don't fit synced storage. */
 export const tooBigMessage = (bytes: number) => `Too big to sync: ${kb(bytes)} KB of ${SYNC_QUOTA_BYTES / 1024} KB. Remove some rules or names.`;

@@ -4,11 +4,13 @@
 // touches a Twitch or Kick tab, so chat works whether or not it's ever finished.
 import { formatDuration } from '../features/moderation/commands';
 import { ext } from '../ext';
+import { announceAccess, hasFor, requestFor } from '../permissions';
 import { hollowMark } from '../menu/mark';
 import { STORAGE_KEY, type Settings, load } from '../settings';
 import { showMenu } from '../menu/launcher';
+import { PRIVACY } from '../public-links';
 import { type Saver, createSaver, patchFrom } from '../ui/saver';
-import { ICON, el, icon, toggle, trackInputMethod } from '../ui/dom';
+import { ICON, PLATFORM_ICON, el, icon, toggle, trackInputMethod } from '../ui/dom';
 import { useTheme } from '../ui/theme';
 import { toast } from '../ui/toast';
 import {
@@ -26,10 +28,10 @@ import {
   canContinue,
   drop,
   initial,
+  isRerun,
   isRole,
   next,
   review,
-  roleProgress,
   setValue,
   skip,
   steps,
@@ -78,7 +80,7 @@ async function finish(skipped: boolean) {
     state = target;
     const remembered = await markDone();
     render();
-    if (!remembered) toast('Done, but the browser wouldn’t note that this page is finished. It may open again.');
+    if (!remembered) toast('All done, but this page may open again.');
   } finally {
     saving = false;
   }
@@ -103,15 +105,15 @@ function strip(): HTMLElement {
   return nav;
 }
 
-function head(label: string, title: string, lead: string): HTMLElement[] {
-  return [el('p', { className: 'label' }, label), el('h1', { id: 'step-title', tabIndex: -1 }, title), el('p', { className: 'lead' }, lead)];
+function head(title: string, lead: string): HTMLElement[] {
+  return [el('h1', { id: 'step-title', tabIndex: -1 }, title), el('p', { className: 'lead' }, lead)];
 }
 
 /** Back (except on the first step), "Skip, use defaults", then the step's own button. */
 function actions(primary: HTMLButtonElement, extra?: HTMLElement): HTMLElement {
   const bar = el('div', { className: 'actions' });
   if (state.step !== 'welcome') bar.append(button('Back', 'btn quiet', () => go(back(state))));
-  bar.append(button('Skip, use defaults', 'btn quiet', () => void finish(true)), el('span', { className: 'grow' }));
+  bar.append(button(state.saved ? 'Skip' : 'Skip, use defaults', 'btn quiet', () => void finish(true)), el('span', { className: 'grow' }));
   if (extra) bar.append(extra);
   bar.append(primary);
   return bar;
@@ -119,18 +121,20 @@ function actions(primary: HTMLButtonElement, extra?: HTMLElement): HTMLElement {
 
 function welcomeStep(): HTMLElement[] {
   const mark = el('div', { className: 'hero-mark' }, hollowMark(document, 44));
+  const privacy = el('a', { href: PRIVACY, target: '_blank', rel: 'noreferrer' }, 'Privacy policy');
   return [
     mark,
     el('h1', { id: 'step-title', tabIndex: -1 }, 'Welcome to cyex.tv'),
-    el('p', { className: 'lead' }, 'See emotes, badges and name paints from cyex.tv, 7TV, BetterTTV and FrankerFaceZ in Twitch and Kick chat.'),
-    el('p', { className: 'hint' }, 'Choose the tools you use as a viewer, streamer or moderator. You can change them later in Settings.'),
+    el('p', { className: 'lead' }, 'Emotes, badges and name paints from cyex.tv, 7TV, BetterTTV and FrankerFaceZ, right in Twitch and Kick chat.'),
+    el('p', { className: 'hint' }, 'Pick how you use chat and get settings that fit. You can change everything later.'),
+    el('p', { className: 'hint' }, 'To load emotes and badges, all four get the open channel’s ID, and cyex.tv also gets chatters’ IDs. No cookies or chat messages are sent. ', privacy),
     actions(button('Get started', 'btn primary', () => go(next(state)))),
   ];
 }
 
 function rolesStep(): HTMLElement[] {
   const cont = button('Continue', 'btn primary', () => go(next(state)));
-  const note = el('p', { className: 'hint need', id: 'roles-need' }, 'Pick at least one to continue.');
+  const note = el('p', { className: 'hint need', id: 'roles-need' }, 'Pick at least one.');
   const sync = () => {
     cont.disabled = !canContinue(state);
     note.hidden = canContinue(state);
@@ -148,7 +152,7 @@ function rolesStep(): HTMLElement[] {
     set.append(card);
   }
   sync();
-  return [...head('Your roles', 'How do you use chat?', 'Pick any that fit. Each gets a short step with the switches that matter most for it.'), set, note, actions(cont)];
+  return [...head('How do you use chat?', 'Pick all that fit.'), set, note, actions(cont)];
 }
 
 function choice(id: string, value: string): HTMLElement {
@@ -173,12 +177,11 @@ function choice(id: string, value: string): HTMLElement {
 /** The timeout lengths the line button and the slider use, as chips (changed in the menu). */
 function timeouts(): HTMLElement {
   const chips = el('span', { className: 'chips' }, ...settings.mod.timeouts.map((t) => el('span', { className: 'chip' }, formatDuration(t))));
-  const text = el('span', { className: 'text' }, el('span', { className: 'name' }, 'Timeout lengths'), el('span', { className: 'hint' }, 'The first is the line button’s. Change them under Moderation in the menu.'));
+  const text = el('span', { className: 'text' }, el('span', { className: 'name' }, 'Timeout lengths'), el('span', { className: 'hint' }, 'The line button uses the first one. Change them later under Moderation.'));
   return el('div', { className: 'row static pick' }, text, chips);
 }
 
 function roleStep(role: Role): HTMLElement[] {
-  const p = roleProgress(state)!;
   const panel = el('div', { className: 'panel' });
   for (const [id] of PRESETS[role]) {
     const k = KNOBS[id]!;
@@ -191,17 +194,8 @@ function roleStep(role: Role): HTMLElement[] {
     }
     if (id === 'mod.buttons') panel.append(timeouts());
   }
-  const fill = el('span');
-  fill.style.width = `${(p.at / p.of) * 100}%`;
-  const bar = el('div', { className: 'progress' }, fill);
-  bar.setAttribute('role', 'progressbar');
-  bar.setAttribute('aria-label', 'Role steps');
-  bar.setAttribute('aria-valuemin', '0');
-  bar.setAttribute('aria-valuemax', String(p.of));
-  bar.setAttribute('aria-valuenow', String(p.at));
   return [
-    bar,
-    ...head(`${p.at} of ${p.of}`, ROLE_INFO[role].label, `${ROLE_INFO[role].hint} Set to suit you already; change anything here.`),
+    ...head(ROLE_INFO[role].label, state.saved ? 'This is how it’s set now. Change what you like.' : 'These are our suggestions. Change what you like.'),
     panel,
     actions(button('Continue', 'btn primary', () => go(next(state)))),
   ];
@@ -213,7 +207,7 @@ function reviewStep(): HTMLElement[] {
   for (const g of groups) {
     body.push(el('h2', { className: 'label' }, ROLE_INFO[g.role].label));
     const panel = el('div', { className: 'panel' });
-    if (!g.lines.length) panel.append(el('div', { className: 'row static' }, el('span', { className: 'hint' }, 'Nothing to change: it’s set like this already.')));
+    if (!g.lines.length) panel.append(el('div', { className: 'row static' }, el('span', { className: 'hint' }, 'Already set like this.')));
     for (const line of g.lines) {
       const remove = el('button', { type: 'button', className: 'icon', title: 'Leave as it is' }, icon(ICON.x));
       remove.setAttribute('aria-label', `Leave ${line.label} as it is`);
@@ -225,9 +219,8 @@ function reviewStep(): HTMLElement[] {
   }
   const any = groups.some((g) => g.lines.length);
   return [
-    ...head('Review', 'Check what changes', any ? 'Only these change. Remove a line to leave that one as it is.' : 'Nothing changes: the settings already fit what you picked.'),
+    ...head('What will change', any ? 'Remove anything you’d rather keep as it is.' : 'Nothing. Your settings already fit.'),
     ...body,
-    el('p', { className: 'hint later' }, 'Change later in the cyex.tv menu: the button in the top bar.'),
     actions(button('Finish', 'btn primary', () => void finish(false))),
   ];
 }
@@ -258,18 +251,52 @@ async function closeTab() {
   window.close();
 }
 
+/**
+ * Recent history is on by default but needs the browser's permission, which only a click here can
+ * ask for. Leaving it is fine: nothing changes, and chat offers it as before.
+ */
+function historyRow(): HTMLElement[] {
+  const now = state.skipped ? settings : apply(settings, state);
+  if (!now.history.enabled) return [];
+  const allow = button('Allow', 'btn history-allow', () => {
+    // No await before the request: browsers only prompt straight from the click.
+    void requestFor('history.enabled', now).then((ok) => {
+      if (!ok) return toast('Not allowed, so nothing changed.');
+      granted();
+      announceAccess();
+    });
+  });
+  const granted = () => {
+    allow.textContent = 'Allowed';
+    allow.disabled = true;
+  };
+  void hasFor('history.enabled', now).then((ok) => ok && granted());
+  const hint = `Shows earlier messages when you open a Twitch chat. For that, the channel’s name goes to recent-messages.zneix.eu, a third-party service${now.history.fromLogs ? ', and to logs.cyex.app' : ''}.`;
+  const text = el('span', { className: 'text' }, el('span', { className: 'name' }, 'Recent chat history'), el('span', { className: 'hint' }, hint));
+  return [el('div', { className: 'panel' }, el('div', { className: 'row static' }, text, allow))];
+}
+
+/** Twitch's and Kick's own marks, in their colours. */
+function brand(site: keyof typeof PLATFORM_ICON): SVGSVGElement {
+  const svg = icon(PLATFORM_ICON[site]);
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  svg.classList.add('brand', site);
+  return svg;
+}
+
 function doneStep(): HTMLElement[] {
   const menu = button('Open settings', 'btn quiet', () => {
     void showMenu({ opener: menu }).catch(() => toast('Couldn’t open settings. Reload this page and try again.'));
   });
-  const link = (text: string, href: string) => el('a', { className: 'btn quiet', href, target: '_blank', rel: 'noreferrer' }, text);
+  const site = (text: string, href: string, logo: SVGSVGElement) => el('a', { className: 'btn site', href, target: '_blank', rel: 'noreferrer' }, logo, text);
   return [
-    el('p', { className: 'label' }, 'Done'),
     el('h1', { id: 'step-title', tabIndex: -1 }, 'You’re set'),
-    el('p', { className: 'lead' }, state.skipped ? 'The defaults are on. Open a Twitch or Kick chat and the emotes are there.' : 'Saved. Open a Twitch or Kick chat and the emotes are there.'),
-    el('p', { className: 'hint' }, 'Everything else is in the cyex.tv menu: the button in the Twitch or Kick top bar. Run setup again from its Home.'),
-    el('div', { className: 'links' }, link('Open Twitch', 'https://www.twitch.tv'), link('Open cyex.tv', 'https://cyex.tv'), menu),
-    el('div', { className: 'actions' }, el('span', { className: 'grow' }), button('Done', 'btn primary', () => void closeTab())),
+    el('p', { className: 'lead' }, `${!state.skipped ? 'Saved.' : state.saved ? 'Nothing changed.' : 'The defaults are on.'} Reload any Twitch or Kick tabs you have open.`),
+    ...historyRow(),
+    el('div', { className: 'sites' }, site('Open Twitch', 'https://www.twitch.tv', brand('twitch')), site('Open Kick', 'https://kick.com', brand('kick')), site('Open cyex.tv', 'https://cyex.tv', hollowMark(document, 18))),
+    el('p', { className: 'hint' }, 'You’ll find all settings under the cyex.tv button at the top of Twitch and Kick.'),
+    el('div', { className: 'actions' }, menu, el('span', { className: 'grow' }), button('Close this tab', 'btn primary', () => void closeTab())),
   ];
 }
 
@@ -294,7 +321,8 @@ async function main() {
     if (area === 'sync' && STORAGE_KEY in changes) saver.stored(changes[STORAGE_KEY]?.newValue);
   });
   useTheme(document, settings.theme, settings.corners);
-  state = initial();
+  const progress = await ext().storage.local.get(ONBOARDING_KEY).catch((): Record<string, unknown> => ({}));
+  state = initial(isRerun(progress[ONBOARDING_KEY], settings) ? settings : undefined);
   render();
 }
 

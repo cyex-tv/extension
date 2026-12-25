@@ -11,8 +11,8 @@ const urlPaint = (u: string) => paint('P', { function: 'URL', image_url: u, colo
 
 describe('7TV paint url()', () => {
   it('keeps a plain 7TV CDN url', () => {
-    expect(urlPaint('https://cdn.7tv.app/paint/abc/1x.webp')).toBe('url("https://cdn.7tv.app/paint/abc/1x.webp")');
-    expect(urlPaint('//cdn.7tv.app/paint/abc/1x.webp')).toBe('url("https://cdn.7tv.app/paint/abc/1x.webp")');
+    expect(urlPaint('https://cdn.7tv.app/paint/abc/1x.webp')).toBe('url("https://cdn.7tv.app/paint/abc/1x.webp"), linear-gradient(currentColor, currentColor)');
+    expect(urlPaint('//cdn.7tv.app/paint/abc/1x.webp')).toBe('url("https://cdn.7tv.app/paint/abc/1x.webp"), linear-gradient(currentColor, currentColor)');
   });
   it.each([
     ['backslash', 'https://cdn.7tv.app/a\\");x:url(//evil'],

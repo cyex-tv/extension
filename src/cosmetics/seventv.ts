@@ -2,6 +2,7 @@
 // `{ ctx: "channel", platform, id }`, 7TV sends `cosmetic.create` (a badge or paint's
 // definition) and `entitlement.create` / `entitlement.delete` (who wears which) for the chatters
 // it knows are there. Users are matched by their Twitch or Kick connection ID.
+import { trimChatters } from './trim';
 import { arr, https, isObject, num, str } from '../providers/types';
 import type { Platform } from '../providers/types';
 import { sevenImage } from '../providers/cdn';
@@ -56,13 +57,15 @@ export function paint(id: string, d: Record<string, unknown>): Paint | null {
     .join(' ');
   const color = typeof d.color === 'number' ? rgba(d.color) : undefined;
   if (layers.length === 0 && !color) return null;
+  // The text colour lies under every 7TV paint: a see-through or missing picture leaves the name readable.
+  if (layers.length) layers.push('linear-gradient(currentColor, currentColor)');
   return { id, name: str(d.name) ?? 'Paint', backgroundImage: layers.join(', '), filter: shadows, ...(color ? { color } : {}) };
 }
 
 export function badge(id: string, d: Record<string, unknown>): Badge | null {
   if (!isObject(d.host)) return null;
   const base = str(d.host.url);
-  if (!base) return null;
+  if (!base || !/^https:\/\/cdn\.7tv\.app\/[A-Za-z0-9/_.-]+$/.test(https(base))) return null;
   const files = arr(d.host.files).filter(isObject);
   const pick = (n: string) => (files.some((f) => f.name === n) ? sevenImage(`${https(base)}/${n}`) : null);
   const one = pick('1x.webp');
@@ -70,6 +73,9 @@ export function badge(id: string, d: Record<string, unknown>): Badge | null {
   const two = pick('2x.webp') ?? one;
   return { provider: '7tv', id, title: str(d.tooltip) ?? str(d.name) ?? '7TV badge', urls: [one, two, pick('4x.webp') ?? two] };
 }
+
+/** Wearers remembered for each kind, at most (those on screen aside). 7TV says it once, so there is room for many. */
+export const WEARERS_MAX = 20_000;
 
 /** The 7TV cosmetics seen in one channel. */
 export class SeventvCosmetics {
@@ -108,7 +114,11 @@ export class SeventvCosmetics {
         .filter((c) => str(c.platform)?.toLowerCase() === this.platform)
         .flatMap((c) => str(c.id) ?? []);
       for (const uid of ids) {
-        if (d.type === 'entitlement.create') target.set(uid, ref);
+        if (d.type === 'entitlement.create') {
+          // The latest goes last (see `trim`).
+          target.delete(uid);
+          target.set(uid, ref);
+        }
         else if (target.get(uid) === ref) target.delete(uid);
       }
       return ids;
@@ -119,6 +129,11 @@ export class SeventvCosmetics {
   private *wearersOf(id: string) {
     for (const [uid, ref] of this.wearsBadge) if (ref === id) yield uid;
     for (const [uid, ref] of this.wearsPaint) if (ref === id) yield uid;
+  }
+
+  /** Forgets the wearers 7TV told of longest ago past WEARERS_MAX, never those in `keep`. */
+  trim(keep: () => ReadonlySet<string>): string[] {
+    return trimChatters([this.wearsBadge, this.wearsPaint], WEARERS_MAX, keep);
   }
 
   /** Fill gaps in a cold session without replacing an active live entitlement. */

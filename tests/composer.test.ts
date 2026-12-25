@@ -4,6 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
 import { emoteMenu, MENU_EVENT } from '../src/features/composer';
+import { panelBox, rowsOf, spanOf } from '../src/features/composer/menu';
+import { INSERT_EVENT, readInsert } from '../src/features/composer/insert-event';
 import { insertion, MAX_CHATTERS, tabComplete } from '../src/features/composer/tab';
 import { complete, fold, rank, search, type Cand } from '../src/features/composer/rank';
 import { emoteKey, Store, storeFor, USAGE_CAP } from '../src/features/composer/store';
@@ -142,7 +144,7 @@ const fakeArea = (init: Record<string, unknown> = {}) => {
   const data: Record<string, unknown> = { ...init };
   const area: ExtStorageArea = {
     get: async (keys) => Object.fromEntries((Array.isArray(keys) ? keys : []).filter((k) => k in data).map((k) => [k, data[k]])),
-    set: async (items) => void Object.assign(data, items),
+    set: async (items) => void Object.assign(data, structuredClone(items)),
   };
   return { area, data };
 };
@@ -157,9 +159,44 @@ describe('store', () => {
     expect(s.tab).toBe('bttv');
     s.toggleFavorite('7tv:b');
     s.toggleFavorite('7tv:a');
+    await new Promise((r) => setTimeout(r, 0));
     expect(data.emoteFavorites).toEqual(['7tv:b']);
     s.bump('7tv:b');
+    await new Promise((r) => setTimeout(r, 0));
     expect((data.emoteUsage as Record<string, number>)['7tv:b']).toBe(1);
+  });
+
+  it('keeps what another tab saved meanwhile', async () => {
+    const data: Record<string, unknown> = {};
+    const area = { get: async () => structuredClone(data), set: async (v: object) => void Object.assign(data, structuredClone(v)) } as unknown as ExtStorageArea;
+    const [a, b] = [new Store(area), new Store(area)];
+    await Promise.all([a.ready, b.ready]);
+    const settled = () => new Promise((r) => setTimeout(r, 0));
+    a.toggleFavorite('7tv:1');
+    await settled();
+    b.bump('7tv:2');
+    b.bump('7tv:2');
+    await settled();
+    expect(data).toEqual({ emoteFavorites: ['7tv:1'], emoteUsage: { '7tv:2': 2 } });
+    // Taken off in one tab, it stays off when the other writes.
+    b.toggleFavorite('7tv:1');
+    await settled();
+    a.bump('7tv:2');
+    await settled();
+    expect(data).toEqual({ emoteFavorites: [], emoteUsage: { '7tv:2': 3 } });
+    a.changed({ emoteFavorites: { newValue: ['ffz:9'] } });
+    expect(a.isFavorite('ffz:9')).toBe(true);
+  });
+
+  it('keeps a favourite saved at the very moment another tab counts a use', async () => {
+    const data: Record<string, unknown> = {};
+    const area = { get: async () => structuredClone(data), set: async (v: object) => void Object.assign(data, structuredClone(v)) } as unknown as ExtStorageArea;
+    const [a, b] = [new Store(area), new Store(area)];
+    await Promise.all([a.ready, b.ready]);
+    a.toggleFavorite('7tv:1');
+    b.bump('7tv:2');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(data).toEqual({ emoteFavorites: ['7tv:1'], emoteUsage: { '7tv:2': 1 } });
   });
 
   it('caps usage at 500 entries, dropping the least used', () => {
@@ -393,6 +430,62 @@ describe.each([
   });
 });
 
+describe('tab completion in Kick’s editor', () => {
+  /** Kick's box: the page script's part is played by `take`, which answers when it took the text. */
+  const lexical = (html: string) => {
+    document.body.innerHTML = `<div id="channel-chatroom"><div data-testid="chat-input" data-lexical-editor="true" contenteditable="true"><p>${html}</p></div></div>`;
+    const texts = document.querySelectorAll('[data-lexical-text]');
+    const node = texts[texts.length - 1]!.firstChild as Text;
+    setCaret(node, node.length);
+    return document.querySelector<HTMLElement>('[data-testid="chat-input"]')!;
+  };
+  const word = (t: string) => `<span data-lexical-text="true">${t}</span>`;
+  const own = (name: string) => `<div data-lexical-decorator="true"><img data-emote-id="1" data-emote-name="${name}"></div>`;
+  let asked: { text: string; replace: unknown }[] = [];
+  let taken = true;
+  const take = (e: Event) => {
+    asked.push(readInsert((e as CustomEvent<unknown>).detail)!);
+    if (taken) e.preventDefault();
+  };
+  let f: Feature;
+  beforeEach(() => {
+    asked = [];
+    taken = true;
+    document.addEventListener(INSERT_EVENT, take);
+    f = tabComplete();
+    f.start!(context(kick));
+  });
+  afterEach(() => {
+    document.removeEventListener(INSERT_EVENT, take);
+    f.stop!();
+  });
+
+  it('hands the first word over as one replacement, and types nothing itself', () => {
+    const box = lexical(word('kap'));
+    expect(press(box, 'Tab').defaultPrevented).toBe(true);
+    expect(asked).toMatchObject([{ text: 'Kappa ', replace: 3 }]);
+    expect(box.textContent).toBe('kap');
+  });
+
+  it('writes nothing when the editor declines, and leaves the key to Kick', () => {
+    taken = false;
+    const box = lexical(word('hi kap'));
+    expect(press(box, 'Tab').defaultPrevented).toBe(false);
+    expect(asked).toHaveLength(1);
+    expect(box.textContent).toBe('hi kap');
+  });
+
+  it('goes on cycling after Kick made its own emote of the name', () => {
+    const box = lexical(word('hi kap'));
+    press(box, 'Tab');
+    box.querySelector('p')!.innerHTML = word('hi ') + own('Kappa') + word(' ');
+    const node = box.querySelectorAll('[data-lexical-text]')[1]!.firstChild as Text;
+    setCaret(node, 1);
+    press(box, 'Tab');
+    expect(asked[1]).toMatchObject({ text: 'KappaPride ', replace: 'Kappa '.length });
+  });
+});
+
 describe('tab completion in a textarea', () => {
   const textareaSite: Site = { ...twitch, chatInput: (doc) => doc.querySelector<HTMLElement>('textarea') };
   afterEach(() => (document.body.innerHTML = ''));
@@ -417,12 +510,12 @@ describe('emote menu', () => {
   let f: Feature;
   const panel = () => document.querySelector('.cyextv-em') as HTMLElement | null;
   const cellEls = () => [...document.querySelectorAll<HTMLElement>('.cyextv-em-cell')];
-  const cellNames = () => cellEls().map((c) => c.title);
+  const cellNames = () => cellEls().map((c) => c.getAttribute('aria-label'));
   const tabEls = () => [...document.querySelectorAll<HTMLElement>('.cyextv-em-tab')];
   const titles = () => [...document.querySelectorAll('.cyextv-em-title')].map((t) => t.textContent);
   const flush = () => new Promise((r) => setTimeout(r, 0));
   const toggle = (detail?: { open?: boolean }) => document.dispatchEvent(new CustomEvent(MENU_EVENT, { detail }));
-  const cell = (name: string) => cellEls().find((c) => c.title === name)!;
+  const cell = (name: string) => cellEls().find((c) => c.getAttribute('aria-label') === name)!;
   const searchFor = (q: string) => {
     const box = document.querySelector<HTMLInputElement>('.cyextv-em-search')!;
     box.value = q;
@@ -519,7 +612,7 @@ describe('emote menu', () => {
     f.start!(context(twitch, {}, { ...DEFAULTS, animations: 'off' }));
     toggle();
     tabEls()[1]!.click();
-    const img = document.querySelector<HTMLImageElement>('.cyextv-em-cell[title="Kappa"] img')!;
+    const img = document.querySelector<HTMLImageElement>('.cyextv-em-cell[aria-label="Kappa"] img')!;
     expect(img.src).toContain('still.webp');
     expect(img.loading).toBe('lazy');
   });
@@ -567,7 +660,7 @@ describe('emote menu', () => {
     expect(input.textContent).toBe('hello Kappa ');
   });
 
-  it('toggles a favourite on right-click and lists it first, then Most used by count', () => {
+  it('toggles a favourite on right-click and lists it first, then Most used by count', async () => {
     const { area, data } = fakeArea();
     f.start!(context(twitch, { local: area }));
     toggle();
@@ -575,7 +668,7 @@ describe('emote menu', () => {
     const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
     cell('peepoHappy').dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(true);
-    expect(data.emoteFavorites).toEqual(['7tv:7tv-peepoHappy']);
+    await vi.waitFor(() => expect(data.emoteFavorites).toEqual(['7tv:7tv-peepoHappy']));
     expect(titles()).toEqual(['Favorites', 'Channel']);
     tabEls()[0]!.click();
     expect(cellNames()).toEqual(['peepoHappy']);
@@ -586,13 +679,285 @@ describe('emote menu', () => {
     expect(titles()).toEqual(['Favorites', 'Most used']);
     expect(cellNames()).toEqual(['peepoHappy', 'monkaS', 'catJAM']);
     cellEls()[0]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    expect(data.emoteFavorites).toEqual([]);
+    await vi.waitFor(() => expect(data.emoteFavorites).toEqual([]));
   });
 
-  it('explains the empty Favorites tab', () => {
+  it('opens on emotes while nothing is used yet, and explains the empty Favorites tab', () => {
     f.start!(context(twitch));
     toggle();
+    expect(cellEls().length).toBeGreaterThan(0);
+    expect(tabEls()[1]!.getAttribute('aria-selected')).toBe('true');
+    tabEls()[0]!.click();
     expect(document.querySelector('.cyextv-em-empty')!.textContent).toContain('Right-click');
+  });
+
+  const picked = () => document.querySelector('.cyextv-em-tab[aria-selected="true"]')?.textContent ?? null;
+  const many = (provider: ProviderId, scope: 'channel' | 'global', n: number): EmoteSet => ({ provider, scope, emotes: Array.from({ length: n }, (_, i) => emote(`${provider}${scope}${i}`, provider)) });
+
+  it('opens where the channel has the most emotes, not on the first provider', () => {
+    f.start!(context(twitch, { index: makeIndex([many('cyextv', 'global', 9), many('bttv', 'channel', 2), many('7tv', 'channel', 5)]) }));
+    toggle();
+    expect(picked()).toBe('7TV');
+  });
+
+  it('opens on the tab or the emotes saved, but only when they have something to show here', async () => {
+    const index = makeIndex([many('bttv', 'channel', 2), many('7tv', 'channel', 5)]);
+    const openWith = async (data: Record<string, unknown>) => {
+      f.stop!();
+      f = emoteMenu();
+      f.start!(context(twitch, { index, local: fakeArea(data).area }));
+      toggle();
+      await flush();
+      return picked();
+    };
+    expect(await openWith({ emoteMenuTab: 'bttv' })).toBe('BTTV');
+    expect(await openWith({ emoteMenuTab: 'ffz' })).toBe('7TV');
+    expect(await openWith({ emoteMenuTab: 'fav' })).toBe('7TV');
+    expect(await openWith({ emoteFavorites: ['ffz:gone'] })).toBe('7TV');
+    expect(await openWith({ emoteFavorites: ['bttv:bttv-bttvchannel0'] })).toBe('★');
+    expect(await openWith({ emoteUsage: { 'bttv:bttv-bttvchannel0': 2 } })).toBe('★');
+  });
+
+  it('shows no tab as picked while searching, and a tab picked then ends the search', () => {
+    f.start!(context(twitch));
+    toggle();
+    const box = searchFor('kappa');
+    expect(picked()).toBeNull();
+    // Still one Tab stop.
+    expect(tabEls().filter((t) => t.tabIndex === 0)).toHaveLength(1);
+    searchFor('');
+    expect(picked()).toBe('7TV');
+    searchFor('kappa');
+    tabEls()[2]!.click();
+    expect(box.value).toBe('');
+    expect(picked()).toBe('BTTV');
+    expect(titles()).toEqual(['Global']);
+  });
+
+  it('shows the emote pointed at or focused, with its set and provider, in one fixed place', () => {
+    vi.useFakeTimers();
+    try {
+      f.start!(context(twitch));
+      toggle();
+      const view = document.querySelector<HTMLElement>('.cyextv-em-view')!;
+      const text = () => [view.querySelector('.cyextv-em-name')!.textContent, view.querySelector('.cyextv-em-from')!.textContent];
+      expect(view.hasAttribute('data-empty')).toBe(true);
+      expect(text()[1]).toContain('Right-click');
+      cell('catJAM').querySelector('img')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      expect(view.hasAttribute('data-empty')).toBe(false);
+      expect(text()).toEqual(['catJAM', 'Channel · 7TV']);
+      expect(view.querySelector('img')!.src).toContain('/catJAM/');
+      cell('peepoHappy').focus();
+      expect(text()[0]).toBe('peepoHappy');
+      // No second name from the browser over the preview.
+      expect(cellEls().every((c) => !c.title)).toBe(true);
+      // The space is the panel's own, whatever it holds.
+      const css = document.getElementById('cyextv-emoteMenu')!.textContent!;
+      expect(css).toMatch(/\.cyextv-em-view\{flex:none;[^}]*height:72px/);
+      // A search shows what Enter puts in.
+      searchFor('monka');
+      expect(text()).toEqual(['monkaS', 'Global · BetterTTV']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the first result in the preview while the pointer only rests over the results', () => {
+    f.start!(context(twitch));
+    toggle();
+    const name = () => document.querySelector('.cyextv-em-name')!.textContent;
+    const point = (type: string, on: string, x: number) =>
+      cell(on).dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 9 }));
+    point('mouseover', 'catJAM', 5);
+    expect(name()).toBe('catJAM');
+    searchFor('p');
+    const first = name();
+    const other = cellEls().map((c) => c.getAttribute('aria-label')!).find((n) => n !== first)!;
+    point('mouseover', other, 5);
+    point('mousemove', other, 5);
+    expect(name()).toBe(first);
+    point('mousemove', other, 6);
+    expect(name()).toBe(other);
+  });
+
+  // Twitch's box as measured on 2026/12/24 in a chat without an emote button of its own.
+  const NO_PICKER = '<div class="chat-input__textarea"><div class="chat-wysiwyg-input-box"><div style="padding-inline: 10px 35px;"><div data-a-target="chat-input" role="textbox" contenteditable="true"></div></div></div><div class="end"><div class="row"><div class="cheer"><div><button data-a-target="bits-button">c</button></div></div></div></div></div>';
+
+  it('has its button beside Cheer where Twitch shows no emote button', () => {
+    document.body.innerHTML = NO_PICKER;
+    f.start!(context(twitch));
+    const btn = document.querySelector('.cyextv-em-btn')!;
+    expect(btn.parentElement!.className).toBe('row');
+    expect(btn.nextElementSibling!.className).toBe('cheer');
+    toggle();
+    expect(panel()).not.toBeNull();
+  });
+
+  it('has its button below the box where Twitch shows neither an emote button nor Cheer', () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = '<div class="chat-input__textarea"><div data-a-target="chat-input" role="textbox" contenteditable="true"></div></div><div class="chat-input__buttons-container"><div class="gear"><button data-a-target="chat-settings">s</button></div></div>';
+      f.start!(context(twitch));
+      // Twitch draws its own buttons a moment after the box: ours must not show below first and then jump.
+      vi.advanceTimersByTime(4000);
+      expect(document.querySelector('.cyextv-em-btn')).toBeNull();
+      vi.advanceTimersByTime(4000);
+      const btn = document.querySelector('.cyextv-em-btn')!;
+      expect(btn.nextElementSibling!.className).toBe('gear');
+      // Our settings button goes right before the gear: neither pushes the other away.
+      const settings = document.createElement('div');
+      settings.id = 'cyextv-menu-button';
+      document.querySelector('.gear')!.before(settings);
+      vi.advanceTimersByTime(5000);
+      expect([...btn.parentElement!.children].map((e) => e.id || e.className)).toEqual(['cyextv-em-btn', 'cyextv-menu-button', 'gear']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the text of a message clear of the buttons in the box', () => {
+    let resized = () => {};
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { resized = cb; } observe() {} disconnect() {} });
+    try {
+      document.body.innerHTML = NO_PICKER;
+      f.start!(context(twitch));
+      document.querySelector('.chat-input__textarea')!.getBoundingClientRect = () => ({ right: 332 }) as DOMRect;
+      document.querySelector('.row')!.getBoundingClientRect = () => ({ left: 264 }) as DOMRect;
+      resized();
+      const root = document.documentElement;
+      expect(root.style.getPropertyValue('--cyextv-buttons')).toBe('72px');
+      expect(getComputedStyle(document.querySelector('.chat-wysiwyg-input-box > div')!).getPropertyPriority('padding-inline-end')).toBe('important');
+      f.stop!();
+      expect(root.style.getPropertyValue('--cyextv-buttons')).toBe('');
+      expect('cyextvButtons' in root.dataset).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  describe('with a thousand emotes', () => {
+    const many = Array.from({ length: 1000 }, (_, i) => emote(`emote${i}`));
+    const start = () => {
+      f.start!(context(twitch, { index: makeIndex([{ provider: '7tv', scope: 'channel', emotes: many }, { provider: '7tv', scope: 'global', emotes: [emote('last')] }]) }));
+      toggle();
+    };
+    const all = [...many.map((e) => e.name), 'last'];
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it('draws what is visible at once and the rest after, in order', () => {
+      start();
+      expect(cellEls().length).toBeLessThan(200);
+      expect(titles()).toEqual(['Channel', 'Global']);
+      vi.advanceTimersByTime(1000);
+      expect(cellNames()).toEqual(all);
+    });
+
+    it('has the full height from the start, so the scroll bar stays put', () => {
+      const real = window.getComputedStyle.bind(window);
+      const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation((e, p) =>
+        e.classList.contains('cyextv-em-grid') ? ({ gridTemplateColumns: Array(10).fill('37.6px').join(' ') } as CSSStyleDeclaration) : real(e, p));
+      try {
+        start();
+        const grid = () => document.querySelectorAll<HTMLElement>('.cyextv-em-grid');
+        expect([...grid()].map((g) => g.style.minHeight)).toEqual([`${100 * 38 - 2}px`, '36px']);
+        vi.advanceTimersByTime(1000);
+        expect([...grid()].map((g) => g.style.minHeight)).toEqual(['', '']);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('has them all as soon as it is scrolled or an arrow key moves between them', () => {
+      start();
+      document.querySelector('.cyextv-em-body')!.dispatchEvent(new Event('scroll'));
+      expect(cellNames()).toEqual(all);
+      toggle();
+      toggle();
+      const at = cellEls().at(-1)!;
+      expect(cellEls().length).toBeLessThan(200);
+      at.focus();
+      at.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      expect(document.activeElement!.getAttribute('aria-label')).toBe(all[all.indexOf(at.getAttribute('aria-label')!) + 1]);
+      expect(cellNames()).toEqual(all);
+    });
+
+    it('puts nothing of the old tab into a search or another tab', () => {
+      start();
+      searchFor('last');
+      vi.advanceTimersByTime(1000);
+      expect(cellNames()).toEqual(['last']);
+    });
+  });
+
+  it('counts the rows of a grid the way the browser fills it', () => {
+    expect(rowsOf([], 8)).toBe(0);
+    expect(rowsOf(Array(16).fill(1), 8)).toBe(2);
+    // The wide one doesn't fit in what is left of the first row, and the gap stays empty.
+    expect(rowsOf([1, 1, 1, 1, 1, 1, 3, 1], 8)).toBe(2);
+    expect(rowsOf([4, 4, 4], 6)).toBe(3);
+  });
+
+  it('holds the place of a picture until it has loaded or failed', () => {
+    f.start!(context(twitch));
+    toggle();
+    const [a, b] = cellEls();
+    expect(cellEls().every((c) => 'wait' in c.dataset)).toBe(true);
+    a!.querySelector('img')!.dispatchEvent(new Event('load'));
+    b!.querySelector('img')!.dispatchEvent(new Event('error'));
+    expect([a, b, cellEls()[2]].map((c) => 'wait' in c!.dataset)).toEqual([false, false, true]);
+    const css = document.getElementById('cyextv-emoteMenu')!.textContent!;
+    // Laid over the cell, so nothing changes its size.
+    expect(css).toMatch(/\.cyextv-em-cell\[data-wait\]::before\{content:"";position:absolute;[^}]*background:var\(--cx-raised\)/);
+  });
+
+  it('has a real focus ring on the search field', () => {
+    f.start!(context(twitch));
+    const css = document.getElementById('cyextv-emoteMenu')!.textContent!;
+    expect(css).toMatch(/\.cyextv-em-search:focus\{[^}]*outline:2px solid/);
+    expect(css).not.toMatch(/\.cyextv-em-search\{[^}]*outline:none/);
+  });
+
+  it('gives a wide emote more columns, up to four', () => {
+    const at = (width: number, height = 32) => spanOf([{ scale: 1, url: '', width, height }]);
+    expect([at(32), at(40), at(64), at(96), at(400), at(20), at(0)]).toEqual([1, 1, 2, 3, 4, 1, 1]);
+    expect(spanOf(undefined)).toBe(1);
+    const wide = emote('Wide', '7tv', { images: [{ scale: 1, url: 'https://cdn.7tv.app/w/1x.webp', width: 96, height: 32 }] });
+    f.start!(context(twitch, { index: makeIndex([{ provider: '7tv', scope: 'channel', emotes: [wide, emote('Square')] }]) }));
+    toggle();
+    expect(cell('Wide').style.gridColumn).toContain('span 3');
+    expect(cell('Square').style.gridColumn).toBe('');
+  });
+
+  it('sits on the edges of the message box and inside the window', () => {
+    const view = { width: 1920, height: 1080 };
+    expect(panelBox({ left: 1589, right: 1912, top: 936 }, view)).toEqual({ left: 1589, top: 470, width: 323, height: 460 });
+    // A popout chat as wide as a screen, one narrower than the panel, and one with little room.
+    expect(panelBox({ left: 8, right: 1912, top: 936 }, view)).toMatchObject({ left: 1492, width: 420 });
+    expect(panelBox({ left: 8, right: 252, top: 600 }, { width: 260, height: 700 })).toMatchObject({ left: 8, width: 244 });
+    expect(panelBox({ left: 8, right: 332, top: 330 }, { width: 340, height: 420 })).toMatchObject({ top: 8, height: 316 });
+    expect(panelBox({ left: 8, right: 332, top: 120 }, { width: 340, height: 200 })).toMatchObject({ top: 8, height: 184 });
+    expect(panelBox(null, view)).toMatchObject({ width: 280, left: 1632 });
+  });
+
+  it('moves along when the window changes, and stops listening once closed', () => {
+    f.start!(context(twitch));
+    const input = twitch.chatInput(document)!;
+    let right = 900;
+    let box: Element = input;
+    const btn = document.querySelector('.cyextv-em-btn')!;
+    while (!box.contains(btn)) box = box.parentElement!;
+    box.getBoundingClientRect = () => ({ left: right - 324, right, top: 700, width: 324 }) as DOMRect;
+    toggle();
+    const p = panel()!;
+    expect(p.style.left).toBe('576px');
+    right = 700;
+    window.dispatchEvent(new Event('resize'));
+    expect(p.style.left).toBe('376px');
+    toggle();
+    right = 600;
+    window.dispatchEvent(new Event('resize'));
+    expect(p.style.left).toBe('376px');
   });
 
   it('moves in the grid with arrows and closes on Escape', () => {
@@ -613,6 +978,76 @@ describe('emote menu', () => {
     expect(press(box, 'Escape').defaultPrevented).toBe(true);
     expect(panel()).toBeNull();
     expect(input.textContent).toBe('');
+  });
+
+  it('has three Tab stops, round and round: the search box, the tab picked and the emotes', () => {
+    f.start!(context(twitch));
+    toggle();
+    tabEls()[1]!.click();
+    const box = document.querySelector<HTMLInputElement>('.cyextv-em-search')!;
+    expect(tabEls().map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1]);
+    box.focus();
+    for (const next of [() => tabEls()[1], () => cellEls()[0], () => box]) {
+      expect(press(document.activeElement!, 'Tab').defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(next());
+    }
+    press(box, 'Tab', { shiftKey: true });
+    expect(document.activeElement).toBe(cellEls()[0]);
+    expect(panel()).not.toBeNull();
+  });
+
+  it('moves between its tabs with the arrows, Home and End, and keeps focus on the tab', () => {
+    f.start!(context(twitch));
+    toggle();
+    tabEls()[0]!.click();
+    tabEls()[0]!.focus();
+    for (const [key, at] of [['ArrowRight', 1], ['ArrowLeft', 0], ['ArrowLeft', 3], ['ArrowRight', 0], ['End', 3], ['Home', 0]] as const) {
+      press(document.activeElement!, key);
+      expect(document.activeElement).toBe(tabEls()[at]);
+      expect(tabEls()[at]!.getAttribute('aria-selected')).toBe('true');
+    }
+  });
+
+  it('gives focus back to what had it before: the button that opened it, or the message box', () => {
+    f.start!(context(twitch));
+    const btn = document.querySelector<HTMLButtonElement>('.cyextv-em-btn')!;
+    btn.focus();
+    btn.click();
+    press(document.activeElement!, 'Escape');
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(btn);
+    const input = type(twitch, 'hi').input;
+    input.tabIndex = 0;
+    input.focus();
+    toggle();
+    expect(document.activeElement).not.toBe(input);
+    press(document.activeElement!, 'Escape');
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('gives focus to its button on Escape when nothing, or something else on the page, had it', () => {
+    f.start!(context(twitch));
+    const btn = document.querySelector<HTMLButtonElement>('.cyextv-em-btn')!;
+    const link = document.body.appendChild(document.createElement('button'));
+    // The mouse leaves focus where it was (the button's mousedown is ours).
+    for (const before of [() => (document.activeElement as HTMLElement).blur(), () => link.focus()]) {
+      before();
+      btn.click();
+      press(document.activeElement!, 'Escape');
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(btn);
+    }
+    // Opened with the shortcut, and what had focus is gone.
+    link.focus();
+    toggle();
+    link.remove();
+    press(document.activeElement!, 'Escape');
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('marks the picked tab with the system colors in forced colors', () => {
+    f.start!(context(twitch));
+    expect(document.getElementById('cyextv-emoteMenu')!.textContent).toMatch(/@media \(forced-colors:active\)\{\.cyextv-em-tab\[aria-selected="true"\]\{forced-color-adjust:none;background:Highlight;color:HighlightText\}/);
   });
 
   it('inserts the focused emote on click via keyboard activation target', () => {

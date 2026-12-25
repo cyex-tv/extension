@@ -6,28 +6,28 @@ import type { Section } from '../../options/schema';
 export const NOTIFY_SECTIONS: Section[] = [
   {
     title: 'Desktop notifications',
-    hint: 'Shown by your system. Nothing leaves your browser for these.',
+    hint: 'Nothing leaves your browser for these.',
     items: [
       {
         kind: 'toggle',
         key: 'notify.mentions',
         label: 'When you’re mentioned',
-        hint: 'A message that mentions you, Twitch or Kick, at most one every 10 seconds per chat. Needs mention highlights on. Click it to go to the chat.',
+        hint: 'At most one every 10s per chat. Click it to go there. Needs mention highlights on.',
       },
-      { kind: 'toggle', key: 'notify.onlyUnfocused', label: 'Only when chat isn’t in view', hint: 'No notification while the chat’s tab is open in front of you.' },
+      { kind: 'toggle', key: 'notify.onlyUnfocused', label: 'Only when chat isn’t in view', hint: 'Stays quiet while you’re looking at that chat.' },
       {
         kind: 'toggle',
         key: 'notify.live',
         label: 'When a followed channel goes live',
-        hint: 'Read from the followed channels in Twitch’s side bar, so it needs a Twitch tab open and you signed in. Click it to open the channel.',
+        hint: 'Reads Twitch’s side bar, so keep a Twitch tab open and stay signed in. Click it to open the channel.',
       },
     ],
   },
   {
     title: 'Live alerts',
-    hint: 'For “When a followed channel goes live”, and the sound on its own.',
+    hint: 'For followed channels going live.',
     items: [
-      { kind: 'toggle', key: 'alerts.liveSound', label: 'Sound', hint: 'Plays the mention sound in the Twitch tab. Works without notifications.' },
+      { kind: 'toggle', key: 'alerts.liveSound', label: 'Sound', hint: 'Plays in the Twitch tab, with or without notifications.' },
       {
         kind: 'choice',
         key: 'alerts.liveScope',
@@ -37,7 +37,7 @@ export const NOTIFY_SECTIONS: Section[] = [
           ['listed', 'Only the channels listed'],
         ],
       },
-      { kind: 'names', key: 'alerts.liveChannels', label: 'Channels', hint: 'Used with “Only the channels listed”.', placeholder: 'Channel name' },
+      { kind: 'names', key: 'alerts.liveChannels', label: 'Channels', hint: 'For “Only the channels listed”.', placeholder: 'Channel name' },
     ],
   },
   {
@@ -47,7 +47,7 @@ export const NOTIFY_SECTIONS: Section[] = [
         kind: 'toggle',
         key: 'alerts.bell',
         label: 'New items under the bell',
-        hint: 'How many are new, as a notification. Twitch only draws the items themselves while its menu is open, so the count is all the page shows.',
+        hint: 'Tells you how many are new. Twitch doesn’t say what they are.',
       },
     ],
   },

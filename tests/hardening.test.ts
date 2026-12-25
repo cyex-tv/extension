@@ -146,7 +146,8 @@ describe('highlights stop', () => {
     f.start!(ctx({ settings: s }));
     f.message!(m, { sender: null, login: 'nora', text: 'say hello world', at: 1 });
     expect(frag.querySelector('mark.cyextv-word')!.textContent).toBe('hello');
-    expect(frag.contains(original)).toBe(false);
+    // It never leaves the page: the site may update or remove it at any time.
+    expect(original.parentNode).toBe(frag);
     f.stop!();
     expect(frag.querySelector('mark')).toBeNull();
     expect(frag.firstChild).toBe(original);

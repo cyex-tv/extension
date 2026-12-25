@@ -162,7 +162,8 @@ function mergeBuiltin(v: unknown, d: Builtin): Builtin {
   return { on: bool(o.on, d.on), color: color(o.color), sound: bool(o.sound, d.sound), show: bool(o.show, d.show), notify: bool(o.notify, d.notify) };
 }
 
-const LOGIN = /^[a-z0-9_]{2,25}$/;
+/** Kick's channel addresses can have hyphens. */
+const LOGIN = /^[a-z0-9_-]{2,40}$/;
 const logins = (v: unknown, max: number): string[] =>
   Array.isArray(v) ? [...new Set(v.flatMap((x) => (typeof x === 'string' ? [x.trim().replace(/^[#@]/, '').toLowerCase()] : [])).filter((x) => LOGIN.test(x)))].slice(0, max) : [];
 

@@ -1,11 +1,12 @@
 // Compatibility: which other emote extensions are on the page (the page script looks for 7TV,
-// BetterTTV and FrankerFaceZ), what we leave to each of them, and the "Draw anyway" switch.
+// BetterTTV and FrankerFaceZ), what we leave to each of them, and the "Run alongside" switch.
 // The list of features is kept here rather than read from the features themselves, so the menu
 // script doesn't carry every feature's code; a test checks it against them.
 import type { Other } from '../features/types';
 import { type Settings, merge } from '../settings';
+import { RUN_ALONGSIDE, RUN_ALONGSIDE_HINT } from '../popup/model';
 import { el, toggle } from '../ui/dom';
-import type { ItemCtx } from './items';
+import { type ItemCtx, field } from './items';
 
 export const OTHER_LABEL: Record<Other, string> = { '7tv': '7TV', bttv: 'BetterTTV', ffz: 'FrankerFaceZ' };
 export const OTHERS: readonly Other[] = ['7tv', 'bttv', 'ffz'];
@@ -42,34 +43,32 @@ export function leftTo(other: Other, s: Settings): string[] {
 
 /** One line for Home: what was found, in a few words. */
 export function compatSummary(found: readonly Other[] | null, s: Settings): string {
-  if (found === null) return 'Open this menu on a Twitch or Kick page to check it.';
-  if (!found.length) return 'No other emote extension on this page. Everything is drawn by cyex.tv.';
+  if (found === null) return 'Open this on Twitch or Kick to check.';
+  if (!found.length) return 'No other emote extension on this page.';
   const names = found.map((o) => OTHER_LABEL[o]).join(', ');
-  return s.overrideOthers ? `${names} found. Draw anyway is on: cyex.tv draws everything too.` : `${names} found. What they do already is left to them.`;
+  return s.overrideOthers ? `${names} found. Run alongside is on: cyex.tv draws everything too.` : `${names} found. What they do already is left to them.`;
 }
 
-/** The Compatibility panel: per extension, found or not and what is left to it; then Draw anyway. */
+/** The Compatibility panel: per extension, found or not and what is left to it; then Run alongside. */
 export function compatItem(ctx: ItemCtx): HTMLElement {
   const s = ctx.settings();
   const found = ctx.others ? ctx.others() : null;
   const panel = el('div', { className: 'panel' });
   panel.append(el('p', { className: 'hint pad' }, compatSummary(found, s)));
   if (found) {
-    const list = el('ul', { className: 'changes' });
     for (const o of OTHERS) {
       const here = found.includes(o);
       const left = here ? leftTo(o, s) : [];
-      const text = !here ? `${OTHER_LABEL[o]}: not on this page.` : left.length ? `${OTHER_LABEL[o]}: left to it: ${left.join(', ')}.` : `${OTHER_LABEL[o]}: on this page; cyex.tv draws everything anyway.`;
-      list.append(el('li', {}, text));
+      const text = !here ? 'Not on this page.' : left.length ? `Found. It takes care of: ${left.join(', ')}.` : 'Found. cyex.tv still does everything.';
+      panel.append(field(OTHER_LABEL[o], text));
     }
-    panel.append(list);
   }
   panel.append(
     toggle(
-      'Draw anyway',
+      RUN_ALONGSIDE,
       s.overrideOthers,
       (on) => void ctx.update(merge({ ...ctx.settings(), overrideOthers: on })),
-      'Also show their emotes, and run the features they have, while they are installed.',
+      RUN_ALONGSIDE_HINT,
     ),
   );
   return panel;

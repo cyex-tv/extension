@@ -11,7 +11,7 @@ import { COPIED_MS, cardFacts, copied } from '../src/features/people/card-facts'
 import { watchBodyCard, watchCard } from '../src/features/people/card-watch';
 import { KICK_CSS, kickLineBadges, kickParts, kickShape, kickSlug, markKick, nativeCells, unmarkKick } from '../src/features/people/kick-card';
 import { usercardNotes } from '../src/features/people/notes-card';
-import { usercardMessages } from '../src/features/people/usercard';
+import { MessageLog, usercardMessages } from '../src/features/people/usercard';
 import type { Feature, FeatureContext } from '../src/features/types';
 import { DEFAULTS, type Settings, merge } from '../src/settings';
 import type { Site } from '../src/sites/index';
@@ -173,17 +173,17 @@ describe('Kick card parts', () => {
     expect(kickSlug(p)).toBe('viewer-1');
   });
 
-  it('lets the card scroll only in the room below it, so its end stays in the window', () => {
+  it('leaves the card its height: Kick itself moves it up until its end is in the window', () => {
     document.body.innerHTML = CARD();
     const p = kickParts(document.querySelector('#user-identity')!);
-    p.card.getBoundingClientRect = () => ({ top: 300 }) as DOMRect;
+    // Kick's top follows from the height: a limit taken from it made the card shrink step by step.
+    p.card.getBoundingClientRect = () => ({ top: innerHeight - 355 }) as DOMRect;
+    const before = p.card.style.cssText;
     markKick(p, {} as never, NOW);
-    expect(p.card.style.getPropertyValue('--cx-room')).toBe(`${innerHeight - 308}px`);
+    expect(p.card.style.cssText).toBe(before);
     // The card itself: the panel would cut off Kick's header, which reaches past it.
-    expect(KICK_CSS).toContain('[data-cyextv-kc="card"]{max-height:min(82dvh,760px,var(--cx-room,82dvh));overflow-y:auto');
+    expect(KICK_CSS).toContain('[data-cyextv-kc="card"]:not([data-vaul-drawer]){max-height:min(82dvh,760px);overflow-y:auto');
     expect(KICK_CSS).not.toMatch(/"panel"\]\{[^}]*overflow/);
-    unmarkKick(document);
-    expect(p.card.style.getPropertyValue('--cx-room')).toBe('');
   });
 
   it('falls back when the classes change', () => {
@@ -266,7 +266,7 @@ describe('Kick card header and facts', () => {
     // Inside Kick's panel, right under its grid.
     expect(facts.previousElementSibling?.getAttribute('data-cyextv-kc')).toBe('grid');
     expect(facts.textContent).toContain('User ID4242');
-    expect(facts.textContent).toContain('Chat colour#31d6c2');
+    expect(facts.textContent).toContain('Chat color#31d6c2');
     expect(facts.textContent).toContain('Sub14 months');
     expect(facts.textContent).toContain('Gifted50 subs');
     expect(facts.textContent).not.toContain('Created');
@@ -331,7 +331,6 @@ describe('Kick card header and facts', () => {
   });
 
   it('styles rounded by default and sharp on request, in Kick colours', () => {
-    expect(KICK_CSS).toContain('html:not([data-cyextv-corners="sharp"]) [data-cyextv-kc="card"]');
     expect(KICK_CSS).toContain('html[data-cyextv-corners="sharp"] [data-cyextv-kc="card"]');
     expect(KICK_CSS).toContain('rgb(83 252 24)');
     expect(KICK_CSS).toContain('prefers-reduced-motion');
@@ -390,6 +389,20 @@ describe('Kick card history and the channel lookup', () => {
     expect(section()).toContain('early');
     expect(section()).toContain('later');
   });
+});
+
+it('lists lines in the order they were sent, though Kick draws older ones later', () => {
+  const at = (h: number, m: number) => Date.UTC(2026, 11, 22, h, m);
+  const log = new MessageLog();
+  log.add('a', 'third', at(12, 2), { row: 8 });
+  log.add('a', 'fourth', at(12, 2), { row: 9 });
+  // Scrolling up: older rows, one of them from the same minute, and one that is here already.
+  log.add('a', 'first', at(12, 1), { row: 3 }, true);
+  log.add('a', 'second', at(12, 2), { row: 5 }, true);
+  log.add('a', 'third', at(12, 2), { row: 8 }, true);
+  // Kick dropped old rows and counts from lower down: a new line is still the last.
+  log.add('a', 'fifth', at(12, 2), { row: 4 });
+  expect(log.latest('a', 9).map((e) => e.text).reverse()).toEqual(['first', 'second', 'third', 'fourth', 'fifth']);
 });
 
 describe('Kick card history fixes', () => {

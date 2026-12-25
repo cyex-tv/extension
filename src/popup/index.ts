@@ -10,7 +10,7 @@ import { type Saver, createSaver } from '../ui/saver';
 import { ICON, el, icon, toggle } from '../ui/dom';
 import { useTheme } from '../ui/theme';
 import { toast } from '../ui/toast';
-import { COSMETIC_LABEL, PROVIDER_LABEL, channelKey, channelUrl, mentionTime, onSupportedSite, move, setAnimations, setChannel, setCosmetics, setEmotes } from './model';
+import { COSMETIC_LABEL, PROVIDER_LABEL, RUN_ALONGSIDE, RUN_ALONGSIDE_HINT, providerHint, channelKey, channelUrl, mentionTime, onSupportedSite, siteAccess, move, setAnimations, setChannel, setCosmetics, setEmotes } from './model';
 
 const $ = <T extends Element>(sel: string) => document.querySelector<T>(sel)!;
 
@@ -20,13 +20,15 @@ let here: string | null = null;
 let tabId: number | undefined;
 let onSite = false;
 let mentions: Mention[] = [];
+/** The open tab's site when the browser is keeping the extension off it (the user took access back). */
+let blocked: { name: string; origin: string; allowed: boolean } | null = null;
 /** How many mentions the popup lists; the rest stay stored. */
 const SHOWN_MENTIONS = 5;
 
 async function update(next: Settings) {
   if (next === settings) {
     // A change that was refused (the list of switched-off channels is full).
-    if (settings.disabledChannels.length >= MAX_CHANNELS) toast(`The extension is already off in ${MAX_CHANNELS} channels. Switch one back on first.`);
+    if (settings.disabledChannels.length >= MAX_CHANNELS) toast(`cyex.tv is already off in ${MAX_CHANNELS} channels. Turn one back on first.`);
     return render();
   }
   // Shown at once; saved onto what is stored now. Refused: the popup shows what is stored and says why.
@@ -42,13 +44,15 @@ function render() {
       toggle(`On in ${login}’s chat`, !settings.disabledChannels.includes(here), (on) => update(setChannel(settings, here!, on)), platform === 'kick' ? 'Kick' : 'Twitch'),
     );
   } else {
-    channel.append(el('p', { className: 'hint pad' }, 'Open a Twitch or Kick channel to switch it on or off there.'));
+    channel.append(el('p', { className: 'hint pad' }, 'Open a Twitch or Kick channel to turn cyex.tv on or off there.'));
   }
+
+  if (blocked) channel.prepend(...accessRow(blocked));
 
   const emotes = $('#emotes');
   emotes.replaceChildren(
     ...settings.order.map((id: ProviderId, i) => {
-      const row = toggle(PROVIDER_LABEL[id], settings.emotes[id], (on) => update(setEmotes(settings, id, on)));
+      const row = toggle(PROVIDER_LABEL[id], settings.emotes[id], (on) => update(setEmotes(settings, id, on)), providerHint(id));
       row.querySelector('input')?.setAttribute('aria-label', `${PROVIDER_LABEL[id]} emotes`);
       const up = el('button', { type: 'button', className: 'icon', title: 'Wins earlier', ariaLabel: `Move ${PROVIDER_LABEL[id]} up`, disabled: i === 0 }, icon(ICON.up));
       const down = el('button', { type: 'button', className: 'icon', title: 'Wins later', ariaLabel: `Move ${PROVIDER_LABEL[id]} down`, disabled: i === settings.order.length - 1 }, icon(ICON.down));
@@ -82,8 +86,8 @@ function render() {
 
   const more = $('#more');
   more.replaceChildren(
-    toggle('Tooltips', settings.tooltips, (on) => update({ ...settings, tooltips: on }), 'Name, provider and author on hover.'),
-    toggle('Draw anyway', settings.overrideOthers, (on) => update({ ...settings, overrideOthers: on }), 'Also show a provider’s emotes when its own extension is installed.'),
+    toggle('Tooltips', settings.tooltips, (on) => update({ ...settings, tooltips: on }), 'Name, provider and author when you point at an emote.'),
+    toggle(RUN_ALONGSIDE, settings.overrideOthers, (on) => update({ ...settings, overrideOthers: on }), RUN_ALONGSIDE_HINT),
   );
   const all = el('button', { type: 'button', className: 'wide' }, 'Open settings');
   all.addEventListener('click', () => {
@@ -91,13 +95,26 @@ function render() {
   });
   more.append(all);
   if (onSite && tabId !== undefined) {
-    const check = el('button', { type: 'button', className: 'wide' }, 'Check this page’s selectors');
+    const check = el('button', { type: 'button', className: 'wide' }, 'Check what works on this page');
     check.addEventListener('click', () => {
       void ext().tabs.sendMessage(tabId!, { type: HEALTH_MESSAGE }).catch(() => {});
       window.close();
     });
     more.append(check);
   }
+}
+
+function accessRow(site: NonNullable<typeof blocked>): HTMLElement[] {
+  const note = el('p', { className: 'hint pad', role: 'status' }, site.allowed ? `Allowed. Reload the ${site.name} tab.` : `cyex.tv has no access to ${site.name}, so nothing shows there.`);
+  const allow = el('button', { type: 'button', className: 'wide', disabled: site.allowed }, site.allowed ? 'Allowed' : `Allow on ${site.name}`);
+  allow.addEventListener('click', () => {
+    // No await before the request: browsers only prompt straight from the click.
+    void ext().permissions?.request({ origins: [site.origin] }).then((ok) => {
+      site.allowed = ok;
+      render();
+    }, () => toast('Not allowed. You can still allow it in your browser’s extension settings.'));
+  });
+  return [note, allow];
 }
 
 async function main() {
@@ -122,6 +139,8 @@ async function main() {
     here = channelKey(tab?.url);
     tabId = tab?.id;
     onSite = onSupportedSite(tab?.url);
+    const site = siteAccess(tab?.url);
+    if (site && (await ext().permissions?.contains({ origins: [site.origin] })) === false) blocked = { ...site, allowed: false };
   } catch {
     here = null;
   }

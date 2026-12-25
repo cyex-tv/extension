@@ -8,16 +8,18 @@
 // when they lose focus or on Enter. Each section can go back to its defaults, with an undo.
 import { HIDDEN_EMOTES_KEY, HiddenEmotesStore } from '../features/cleanup/hide-emote';
 import { listsChanged, loadLists, makeLists } from '../features/composer/lists';
+import { ACCESS_GRANTED_KEY } from '../permissions';
 import { NOTES_KEY, NotesStore } from '../features/people/notes';
-import { groupHits, isDefault, resetSection, restoreSection, search } from '../options/model';
+import { groupHits, isDefault, resetSection, restoreSection, search, wantsChangelog } from '../options/model';
 import { CATEGORIES, type Category, GROUPS, type Item, type Section, type SubPage, findCategory } from '../options/schema';
 import { setChannel } from '../popup/model';
 import { MAX_CHANNELS, STORAGE_KEY, type Settings, type Theme, load, merge } from '../settings';
 import { el, icon, input as inputEl, toggle } from '../ui/dom';
 import { type Patch, type Saver, createSaver } from '../ui/saver';
 import { toast } from '../ui/toast';
+import { EMOTE_BROWSER, HELP, ISSUES, PRIVACY, SOURCE, WEBSITE } from '../public-links';
 import { CHANGELOG } from './changelog';
-import { type ItemCtx, type PermissionNote, type RuleError, button, field, itemNode, pageLink, providers } from './items';
+import { type ItemCtx, type PermissionNote, type RuleError, applyAndGiveBack, button, field, itemNode, pageLink, providers } from './items';
 import { hollowMark } from './mark';
 import { compatSummary } from './compat';
 import type { Other } from '../features/types';
@@ -49,8 +51,6 @@ export type MenuEnv = {
   others?(): Other[];
 };
 
-export const WEBSITE = 'https://cyex.tv';
-export const EMOTE_BROWSER = 'https://cyex.tv/emotes';
 /** At this width and under, the rail shows icons only until it is opened (and then lies over the content). */
 export const NARROW = '(max-width: 640px)';
 
@@ -91,7 +91,7 @@ export class Menu {
   private readonly toastBox: HTMLElement;
   private readonly collapseButton: HTMLButtonElement;
   private settings!: Settings;
-  private saver!: Saver;
+  private saver?: Saver;
   private readonly notes = new NotesStore();
   private readonly hidden = new HiddenEmotesStore();
   /** Quick replies, custom commands, emote aliases (this device). */
@@ -99,6 +99,8 @@ export class Menu {
   private route: Route = { view: 'home' };
   private query = '';
   private collapsed: boolean;
+  /** The rail was collapsed by hand in a wide window: a narrow window collapses it too, but only until there is room again. */
+  private railShut = false;
   private ruleError: RuleError | null = null;
   private permissionNote: PermissionNote | null = null;
   private ready = false;
@@ -148,7 +150,7 @@ export class Menu {
     searchButton.setAttribute('aria-label', 'Search settings');
     searchButton.addEventListener('click', () => this.focusSearch());
     this.collapseButton = el('button', { type: 'button', className: 'icon collapse' });
-    this.collapseButton.addEventListener('click', () => this.setCollapsed(!this.collapsed));
+    this.collapseButton.addEventListener('click', () => this.pickCollapsed(!this.collapsed));
     this.nav = el('nav', { id: 'nav', className: 'rail-nav' });
     this.nav.setAttribute('aria-label', 'Settings');
     this.nav.addEventListener('keydown', (e) => this.railKeys(e));
@@ -167,6 +169,11 @@ export class Menu {
         const moveFocus = rail.contains(this.env.root.activeElement);
         this.setCollapsed(true);
         if (moveFocus) this.collapseButton.focus();
+      } else if (!e.matches && this.collapsed !== this.railShut) {
+        const onSearch = this.env.root.activeElement === searchButton;
+        this.setCollapsed(this.railShut);
+        // That button is only there on a collapsed rail; the field takes its place.
+        if (onSearch) this.search.focus();
       }
     });
     this.element.addEventListener('keydown', (e) => {
@@ -215,11 +222,16 @@ export class Menu {
 
   /** Another tab, the popup or the content script changed what is stored: show it. */
   storageChanged(changes: Record<string, ExtStorageChange>, area: string): void {
-    if (!this.ready) return;
+    // Also while the menu is still loading: a change heard then is newer than what was read.
     if (area === 'local' && NOTES_KEY in changes) this.notes.replace(changes[NOTES_KEY]?.newValue);
     if (area === 'local' && HIDDEN_EMOTES_KEY in changes) this.hidden.replace(changes[HIDDEN_EMOTES_KEY]?.newValue);
     listsChanged(this.lists, changes, area);
-    if (area === 'sync' && STORAGE_KEY in changes) this.saver.stored(changes[STORAGE_KEY]?.newValue);
+    // Allowed or turned on on the settings page: the note that sent people there is done.
+    if (this.permissionNote?.page && ((area === 'local' && ACCESS_GRANTED_KEY in changes) || (area === 'sync' && STORAGE_KEY in changes))) {
+      this.permissionNote = null;
+      this.render();
+    }
+    if (area === 'sync' && STORAGE_KEY in changes) this.saver?.stored(changes[STORAGE_KEY]?.newValue);
   }
 
   get current(): Route {
@@ -241,7 +253,7 @@ export class Menu {
   }
 
   focusSearch(): void {
-    if (this.collapsed) this.setCollapsed(false);
+    if (this.collapsed) this.pickCollapsed(false);
     this.search.focus();
     this.search.select();
   }
@@ -261,7 +273,7 @@ export class Menu {
         this.ruleError = null;
         this.permissionNote = null;
         // Through `merge`, so the menu can only ever store what the content scripts accept.
-        return (await this.saver.update(merge(next))).ok;
+        return (await this.saver!.update(merge(next))).ok;
       },
       apply: (patch: Patch) => this.applyPatch(patch),
       toast: (text, undo) => this.toast(text, undo),
@@ -290,7 +302,7 @@ export class Menu {
   private async applyPatch(patch: Patch): Promise<boolean> {
     this.ruleError = null;
     this.permissionNote = null;
-    return (await this.saver.apply(patch)).ok;
+    return (await this.saver!.apply(patch)).ok;
   }
 
   private toast(text: string, undo?: () => void): void {
@@ -299,6 +311,12 @@ export class Menu {
 
   // --- Rail ----------------------------------------------------------------------------------
 
+  /** Collapsed or expanded by hand; in a wide window that choice is kept. */
+  private pickCollapsed(on: boolean): void {
+    if (!isNarrow(this.env.doc)) this.railShut = on;
+    this.setCollapsed(on);
+  }
+
   private setCollapsed(on: boolean): void {
     this.collapsed = on;
     this.applyCollapsed();
@@ -306,7 +324,7 @@ export class Menu {
 
   private applyCollapsed(): void {
     this.element.toggleAttribute('data-collapsed', this.collapsed);
-    const label = this.collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    const label = this.collapsed ? 'Expand side bar' : 'Collapse side bar';
     this.collapseButton.replaceChildren(icon(this.collapsed ? RAIL_ICON.expand : RAIL_ICON.collapse));
     this.collapseButton.title = label;
     this.collapseButton.setAttribute('aria-label', label);
@@ -322,11 +340,12 @@ export class Menu {
 
   private renderRail(): void {
     const motion = typeof this.nav.animate === 'function' && !this.collapsed && this.env.doc.defaultView?.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
-    const previous = new Map<string, { list: HTMLElement; height: number }>();
+    const previous = new Map<string, { list: HTMLElement; height: number; top: string; bottom: string }>();
     if (motion) for (const list of this.nav.querySelectorAll<HTMLElement>('.nav-subs')) {
-      previous.set(list.dataset.category!, { list, height: list.getBoundingClientRect().height });
+      const { marginTop: top, marginBottom: bottom } = getComputedStyle(list);
+      previous.set(list.dataset.category!, { list, height: list.getBoundingClientRect().height, top, bottom });
     }
-    const transitions: [HTMLElement, number, boolean][] = [];
+    const transitions: [HTMLElement, { height: number; top: string; bottom: string } | undefined, boolean][] = [];
     const searching = !!this.query.trim();
     const r = this.route;
     const home = this.railButton('Home', RAIL_ICON.home, 'nav:home', () => this.go({ view: 'home' }, true));
@@ -366,7 +385,7 @@ export class Menu {
           const list = el('div', { className: 'nav-subs' });
           list.dataset.category = c.id;
           if (motion && (!before || before.list.inert || before.list.getAnimations().length)) {
-            transitions.push([list, before?.height ?? 0, true]);
+            transitions.push([list, before, true]);
           }
           for (const p of c.pages) {
             const s = el('button', { type: 'button', className: 'nav-sub' }, p.title);
@@ -386,7 +405,7 @@ export class Menu {
           before.list.querySelectorAll('button').forEach(b => { b.disabled = true; });
           before.list.getAnimations().forEach(a => a.cancel());
           group.append(before.list);
-          transitions.push([before.list, before.height, false]);
+          transitions.push([before.list, before, false]);
         }
       }
       kids.push(group);
@@ -394,10 +413,13 @@ export class Menu {
     this.nav.replaceChildren(...kids);
     for (const [list, from, opening] of transitions) {
       const full = list.scrollHeight;
+      const { marginTop, marginBottom } = getComputedStyle(list);
+      const height = from?.height ?? 0;
+      // The margins fold too: a shut list takes no room at all, so nothing jumps when it goes.
       const animation = list.animate([
-        { height: from + 'px', opacity: from / (full || 1), overflow: 'hidden' },
-        { height: (opening ? full : 0) + 'px', opacity: opening ? 1 : 0, overflow: 'hidden' },
-      ], { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+        { height: `${height}px`, marginTop: from?.top ?? '0px', marginBottom: from?.bottom ?? '0px', opacity: height / (full || 1), overflow: 'hidden' },
+        { height: `${opening ? full : 0}px`, marginTop: opening ? marginTop : '0px', marginBottom: opening ? marginBottom : '0px', opacity: opening ? 1 : 0, overflow: 'hidden' },
+      ], { duration: 200, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: opening ? 'none' : 'forwards' });
       if (!opening) animation.onfinish = () => list.remove();
     }
   }
@@ -450,7 +472,7 @@ export class Menu {
     }
   }
 
-  /** Scrolls the content to a sub-page of the open category (opening it first if needed). */
+  /** Opens the page a card's or chat's button names a setting of, at that setting. */
   focusUsercard(key: string): void {
     if (key.startsWith('history.') || key === 'chat.scrollback') this.jumpTo('chat', 'history', false);
     else this.jumpTo('users', 'usercard', false);
@@ -509,9 +531,9 @@ export class Menu {
     if (isDefault(this.settings, s)) return null;
     const r = button('Reset', 'link', () => {
       const before = this.settings;
-      void this.applyPatch((now) => resetSection(now, s));
+      void applyAndGiveBack(this.ctx(), (now) => resetSection(now, s));
       // Undo puts back this section only; changes made elsewhere since stay.
-      this.toast(`${s.title} is back to the defaults.`, () => void this.applyPatch((now) => restoreSection(now, s, before)));
+      this.toast(`${s.title} is back to the defaults.`, () => void applyAndGiveBack(this.ctx(), (now) => restoreSection(now, s, before)));
     });
     r.setAttribute('aria-label', `Reset ${s.title} to the defaults`);
     r.dataset.fk = `reset:${c.id}:${s.title}`;
@@ -525,9 +547,11 @@ export class Menu {
     let panel: HTMLElement | null = null;
     items.forEach((item, i) => {
       const node = itemNode(ctx, item);
+      // A list named like its section needs no name of its own.
+      if (item.kind === 'names' && item.label === s.title) node.querySelector('.name')?.remove();
       if ('key' in item) node.dataset.setting = item.key;
       this.nameControls(node, `${c.id}:${s.title}:${'key' in item ? item.key : `${item.kind}${i}`}`);
-      if (item.kind === 'toggle' || item.kind === 'choice' || item.kind === 'color' || item.kind === 'number' || item.kind === 'link') {
+      if (item.kind === 'toggle' || item.kind === 'choice' || item.kind === 'color' || item.kind === 'number' || item.kind === 'link' || item.kind === 'flags') {
         if (!panel) stack.append((panel = el('div', { className: 'panel' })));
         panel.append(node);
       } else {
@@ -538,11 +562,13 @@ export class Menu {
     return stack;
   }
 
-  private sectionNode(c: Category, s: Section, items: Item[], title: string): HTMLElement {
-    const head = el('div', { className: 'section-head' }, el('h3', { className: 'label' }, title));
+  /** `under` is the sticky head of a section with the same name: no second heading, Reset goes up there. */
+  private sectionNode(c: Category, s: Section, items: Item[], title: string, under?: HTMLElement): HTMLElement {
+    const sec = el('section', { className: 'section' });
+    const head = under ?? el('div', { className: 'section-head' }, el('h3', { className: 'label' }, title));
     const reset = this.resetButton(c, s);
     if (reset) head.append(reset);
-    const sec = el('section', { className: 'section' }, head);
+    if (!under) sec.append(head);
     if (s.hint) sec.append(el('p', { className: 'hint' }, s.hint));
     sec.append(this.stack(c, s, items));
     return sec;
@@ -586,7 +612,7 @@ export class Menu {
       if (only.hint) body.append(el('p', { className: 'hint' }, only.hint));
       body.append(this.stack(c, only, only.items));
     } else {
-      for (const s of p.sections) body.append(this.sectionNode(c, s, s.items, s.title));
+      for (const s of p.sections) body.append(this.sectionNode(c, s, s.items, s.title, s.title === p.title ? head : undefined));
     }
     return node;
   }
@@ -613,9 +639,14 @@ export class Menu {
   private searchView(): HTMLElement[] {
     const q = this.query.trim();
     const groups = groupHits(search(CATEGORIES, q));
-    if (!groups.length) return [this.viewHead('Search', ''), el('p', { className: 'empty' }, `Nothing matches “${q}”. Try a shorter word.`)];
+    const news = wantsChangelog(q)
+      ? [el('div', { className: 'panel' }, field('Changelog', 'What changed, newest first.', button('Open changelog', 'btn', () => this.go({ view: 'changelog' }, true))))]
+      : [];
+    if (news.length) this.nameControls(news[0]!, 'search:changelog');
+    if (!groups.length && !news.length) return [this.viewHead('Search', ''), el('p', { className: 'empty' }, `Nothing matches “${q}”. Try a shorter word.`)];
     return [
       this.viewHead('Search', `Settings matching “${q}”.`),
+      ...news,
       ...groups.map(({ category, hits }) => {
         const h2 = el('h2', {}, category.title);
         const node = el('section', { className: 'sub-page' }, el('div', { className: 'sub-head' }, h2));
@@ -635,20 +666,28 @@ export class Menu {
       channel.append(
         toggle(`On in ${login}’s chat`, !s.disabledChannels.includes(here), (on) => {
           const next = setChannel(this.settings, here, on);
-          if (next === this.settings) return void (this.toast(`The extension is already off in ${MAX_CHANNELS} channels. Switch one back on first.`), this.render());
+          if (next === this.settings) return void (this.toast(`cyex.tv is already off in ${MAX_CHANNELS} channels. Turn one back on first.`), this.render());
           void ctx.update(next);
         }, platform === 'kick' ? 'Kick' : 'Twitch'),
       );
-    } else channel.append(el('p', { className: 'hint pad' }, 'Open this menu on a Twitch or Kick channel to switch it on or off there.'));
+    } else channel.append(el('p', { className: 'hint pad' }, 'Open this on a Twitch or Kick channel to turn cyex.tv on or off there.'));
 
     const ext = (href: string, text: string) => el('a', { className: 'btn', href, target: '_blank', rel: 'noreferrer' }, text);
     const backup = button('Open backup', 'btn', () => this.go({ view: 'category', id: 'extension', page: 'backup' }));
     const links = el(
       'div',
       { className: 'panel' },
-      field('cyex.tv', 'The website: emotes, badges and your account.', ext(WEBSITE, 'Open cyex.tv')),
-      field('Emote browser', 'Find emotes and add them to a channel.', ext(EMOTE_BROWSER, 'Browse emotes')),
-      field('Settings backup', 'Export your settings to a file, or import one.', backup),
+      field('cyex.tv', 'Emotes, badges and your account.', ext(WEBSITE, 'Open cyex.tv')),
+      field('Emote browser', 'Find emotes for your channel.', ext(EMOTE_BROWSER, 'Browse emotes')),
+      field('Settings backup', 'Save your settings to a file, or load one.', backup),
+    );
+    const about = el(
+      'div',
+      { className: 'panel' },
+      field('Help', 'Common questions, answered.', ext(HELP, 'Open help')),
+      field('Privacy', 'What happens with your data.', ext(PRIVACY, 'Read policy')),
+      field('Source code', 'Free and open source.', ext(SOURCE, 'Open GitHub')),
+      field('Report a problem', 'Bugs and ideas, on GitHub.', ext(ISSUES, 'Open issues')),
     );
 
     const latest = CHANGELOG[0];
@@ -667,19 +706,20 @@ export class Menu {
       field('Other extensions', compatSummary(this.env.others ? this.env.others() : null, s), button('Compatibility', 'btn', () => this.go({ view: 'category', id: 'extension', page: 'compat' }))),
     );
 
-    const setup = el('div', { className: 'panel' }, field('Run setup again', 'The short steps from the first install: your roles and the switches that matter most for them.', pageLink(ctx, 'onboarding.html', 'Run setup')));
+    const setup = el('div', { className: 'panel' }, field('Setup', 'Go through the first steps again.', pageLink(ctx, 'onboarding.html', 'Run setup again')));
 
     const part = (title: string, hint: string | null, ...body: HTMLElement[]) => {
-      const sec = el('section', { className: 'section' }, el('div', { className: 'section-head' }, el('h3', { className: 'label' }, title)));
+      const sec = el('section', { className: 'section' }, el('div', { className: 'section-head' }, el('h2', { className: 'label' }, title)));
       if (hint) sec.append(el('p', { className: 'hint' }, hint));
       sec.append(el('div', { className: 'stack' }, ...body));
       return sec;
     };
     const parts = [
       part('This channel', null, channel),
-      part('Emote providers', 'Order and badges are under Emotes and badges.', providers(ctx, false)),
+      part('Emote providers', 'For their order and badges, see Emotes and badges.', providers(ctx, false)),
       part('Compatibility', null, compat),
       part('Links', null, links),
+      part('Help and about', null, about),
       part('What’s new', null, news),
       part('Setup', null, setup),
     ];
@@ -687,7 +727,7 @@ export class Menu {
     return [
       this.viewHead('Home', `Version ${this.env.version}`),
       el('section', { className: 'sub-page home' }, ...parts),
-      el('p', { className: 'fine' }, 'Saved as you change them, in your browser’s synced storage. Not affiliated with Twitch, Kick, 7TV, BetterTTV or FrankerFaceZ.'),
+      el('p', { className: 'fine' }, 'Changes save by themselves, in your browser and its sync. Not affiliated with Twitch, Kick, 7TV, BetterTTV or FrankerFaceZ.'),
     ];
   }
 
@@ -713,7 +753,11 @@ export class Menu {
     const focused = active?.dataset?.fk;
     // A text field with typing that isn't saved yet (it saves when it loses focus) is kept as it is:
     // the rest is redrawn around it, so a change from elsewhere never wipes what is typed.
-    const typing = active instanceof HTMLInputElement && active.type === 'text' && this.content.contains(active) && active.dataset.base !== undefined && active.value !== active.dataset.base ? active : null;
+    const unsaved = (i: HTMLInputElement) => i.dataset.base !== undefined && i.value !== i.dataset.base;
+    const field = active instanceof HTMLInputElement && active.type === 'text' && this.content.contains(active) ? active : null;
+    // A new entry of several fields is saved once all are filled in: its row stays whole.
+    const newRow = field?.closest('.rule.new') ?? null;
+    const typing = field && (unsaved(field) || (newRow && [...newRow.querySelectorAll('input')].some(unsaved))) ? field : null;
     const caret = typing ? [typing.selectionStart, typing.selectionEnd] : null;
     const key = this.viewKey();
     const same = key === this.drawnView;
@@ -731,9 +775,18 @@ export class Menu {
     else this.content.scrollTop = 0;
 
     if (typing) {
-      const fresh = [...this.content.querySelectorAll<HTMLInputElement>('[data-fk]')].find((e) => e.dataset.fk === typing.dataset.fk && e.getAttribute('aria-label') === typing.getAttribute('aria-label'));
+      const fields = [...this.content.querySelectorAll<HTMLInputElement>('[data-fk]')];
+      const there = fields.find((e) => e.dataset.fk === typing.dataset.fk && e.getAttribute('aria-label') === typing.getAttribute('aria-label'));
+      // Another entry has its place now (one came or went above it): it goes with its own.
+      const moved = there?.dataset.base !== typing.dataset.base && typing.dataset.base ? fields.find((e) => e.dataset.base === typing.dataset.base && e.placeholder === typing.placeholder) : null;
+      const fresh = moved ?? there;
       if (fresh) {
-        fresh.replaceWith(typing);
+        const freshRow = newRow && fresh.closest('.rule.new');
+        if (freshRow) freshRow.replaceWith(newRow);
+        else {
+          typing.setAttribute('aria-label', fresh.getAttribute('aria-label') ?? '');
+          fresh.replaceWith(typing);
+        }
         typing.focus();
         if (caret?.[0] != null && caret[1] != null) typing.setSelectionRange(caret[0], caret[1]);
       }

@@ -2,25 +2,28 @@ import { arrangeCard, cardBody } from './card-layout';
 // Nickname and note fields on the site's user card. Drawn once per person shown, so typing is
 // never interrupted by chat; saved when a field loses focus, on Enter (in the nickname) or on Esc.
 import { watchCard } from './card-watch';
+import { orToast } from '../../ui/not-saved';
 import type { Feature, FeatureContext } from '../types';
 import { NICK_MAX, NOTE_MAX, type NotePlatform, type NotesStore, notes } from './notes';
 
 const ATTR = 'data-cyextv-usercard-notes';
 const BORDER = 'color-mix(in srgb, currentColor 15%, transparent)';
 const CSS = `
-[${ATTR}]{padding:0 12px;border-top:1px solid ${BORDER};font-size:12px;text-align:left;color:inherit}
+[${ATTR}]{padding:0 10px;border-top:1px solid ${BORDER};font-size:12px;text-align:left;color:inherit}
 [${ATTR}] .cyextv-nc-head{font-weight:500;cursor:pointer;padding:6px 0;opacity:.8}
 [${ATTR}] .cyextv-nc-head:hover,[${ATTR}][open] .cyextv-nc-head{opacity:1}
 [${ATTR}] .cyextv-nc-fields{display:grid;gap:5px;padding-bottom:8px}
 [${ATTR}] label{display:grid;gap:2px}
 [${ATTR}] .cyextv-nc-label{opacity:.7}
-[${ATTR}] input,[${ATTR}] textarea{width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid ${BORDER};border-radius:3px;background:transparent;color:inherit;font:inherit}
+[${ATTR}] input,[${ATTR}] textarea{width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid color-mix(in srgb,currentColor 45%,transparent);border-radius:var(--cx-r-c);background:transparent;color:inherit;font:inherit}
 [${ATTR}] textarea{resize:vertical;min-height:44px}
 [${ATTR}] .cyextv-nc-hint{opacity:.6}
 [${ATTR}] .cyextv-nc-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 [${ATTR}] .cyextv-nc-color{display:inline-flex;align-items:center;gap:6px}
 [${ATTR}] input[type="color"]{width:32px;height:22px;padding:0 2px}
-[${ATTR}] .cyextv-nc-clear{padding:2px 6px;border:1px solid ${BORDER};border-radius:3px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+[${ATTR}] .cyextv-nc-clear:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+[${ATTR}] :is(.cyextv-nc-head,input,textarea,.cyextv-nc-clear):focus-visible{outline:2px solid currentColor;outline-offset:1px}
+[${ATTR}] .cyextv-nc-clear{min-height:24px;padding:2px 6px;border:1px solid ${BORDER};border-radius:var(--cx-r-c);background:transparent;color:inherit;font:inherit;cursor:pointer}
 `;
 
 export function buildNotes(doc: Document, platform: NotePlatform, login: string, store: NotesStore): HTMLElement {
@@ -66,7 +69,7 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
   const color = doc.createElement('input');
   color.type = 'color';
   color.value = entry.color || '#a970ff';
-  color.setAttribute('aria-label', 'Name colour');
+  color.setAttribute('aria-label', 'Name color');
   color.dataset.set = entry.color ? '1' : '';
   const clear = doc.createElement('button');
   clear.type = 'button';
@@ -78,7 +81,7 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
   let typed = false;
   const save = () => {
     typed = false;
-    void store.set(platform, login, { nick: nick.value, note: note.value, color: colorValue() });
+    void orToast(doc, store.set(platform, login, { nick: nick.value, note: note.value, color: colorValue() }));
   };
   // The site's own keys (chat shortcuts) stay out of the fields, except Esc, which closes the
   // card as it does anywhere else on it. Saved first: a card that goes away may never fire `change`.
@@ -115,7 +118,7 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
   colorRow.append(color, clear);
   const fields = doc.createElement('div');
   fields.className = 'cyextv-nc-fields';
-  fields.append(field('Nickname', nick), field('Note', note), fieldFor('Name colour', colorRow), hint);
+  fields.append(field('Nickname', nick), field('Note', note), fieldFor('Name color', colorRow), hint);
   wrap.append(head, fields);
   return wrap;
 }

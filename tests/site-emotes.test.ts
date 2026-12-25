@@ -124,7 +124,7 @@ describe('Twitch’s emotes in the emote menu', () => {
     expect(tabs().map((t) => t.textContent)).toEqual(['★', 'Twitch']);
     tabs()[1]!.click();
     expect(titles()).toEqual(['Some Channel', 'Zed', 'Global']);
-    expect(cells().map((c) => c.title)).toEqual(['someLove', 'zedHi', 'Kappa', ':)']);
+    expect(cells().map((c) => c.getAttribute('aria-label'))).toEqual(['someLove', 'zedHi', 'Kappa', ':)']);
     const img = cells()[0]!.querySelector('img')!;
     expect(img.src).toBe('https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_bb/default/dark/1.0');
     expect(img.srcset).toContain('/emotesv2_bb/default/dark/2.0 2x');
@@ -138,19 +138,34 @@ describe('Twitch’s emotes in the emote menu', () => {
     const box = document.querySelector<HTMLInputElement>('.cyextv-em-search')!;
     box.value = 'zed';
     box.dispatchEvent(new Event('input'));
-    expect(cells().map((c) => c.title)).toEqual(['zedHi']);
+    expect(cells().map((c) => c.getAttribute('aria-label'))).toEqual(['zedHi']);
     cells()[0]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     expect(cells()[0]!.classList.contains('cyextv-em-fav')).toBe(true);
     cells()[0]!.click();
     expect(twitch.chatInput(document)!.textContent).toBe('zedHi ');
   });
 
-  it('hides Twitch’s own emote button only once its emotes are in ours, and not when switched off', async () => {
-    f.start!(context(twitch));
-    await tick();
-    expect('cyextvSiteEmotes' in document.documentElement.dataset).toBe(false);
-    f.stop!();
+  it('shows one emote button from the start, and Twitch’s own again only when its emotes don’t come to someone signed in', async () => {
+    const alone = () => 'cyextvSiteEmotes' in document.documentElement.dataset;
+    const real = Date.now;
+    try {
+      for (const self of [null, 'nora']) {
+        Date.now = real;
+        f = emoteMenu();
+        const c = context(twitch);
+        f.start!({ ...c, site: { ...twitch, self: () => self } });
+        await tick();
+        expect(alone()).toBe(true);
+        Date.now = () => real() + 11_000;
+        await new Promise((r) => setTimeout(r, 1100));
+        expect(alone()).toBe(self === null);
+        f.stop!();
+      }
+    } finally {
+      Date.now = real;
+    }
 
+    f = emoteMenu();
     pageAnswers();
     f = emoteMenu();
     f.start!(context(twitch));
@@ -188,7 +203,7 @@ describe('Twitch’s emotes in the emote menu', () => {
       expect(tabs().map((t) => t.textContent)).toEqual(['★', 'Kick']);
       tabs()[1]!.click();
       expect(titles()).toEqual(['Some Channel', 'Some Channel subscribers', 'Global', 'Emojis']);
-      expect(cells().map((c) => c.title)).toEqual(['someHi', 'someSub', 'KEKW', 'emojiAngel']);
+      expect(cells().map((c) => c.getAttribute('aria-label'))).toEqual(['someHi', 'someSub', 'KEKW', 'emojiAngel']);
       expect(cells()[0]!.querySelector('img')!.src).toBe('https://files.kick.com/emotes/11/fullsize');
       cells()[2]!.click();
       expect(got).toEqual([{ emote: { id: '37', name: 'KEKW' } }]);
@@ -197,7 +212,7 @@ describe('Twitch’s emotes in the emote menu', () => {
       // The editor doesn't take it: the emote's code goes in as text.
       document.removeEventListener(INSERT_EVENT, onInsert);
       open();
-      cells().find((c) => c.title === 'KEKW')!.click();
+      cells().find((c) => c.getAttribute('aria-label') === 'KEKW')!.click();
       expect(kick.chatInput(document)!.textContent).toBe('[emote:37:KEKW] ');
     } finally {
       document.removeEventListener(INSERT_EVENT, onInsert);
@@ -289,6 +304,9 @@ describe('Kick’s emotes', () => {
       { owner: null, title: 'Emojis', emotes: [{ id: '1730752', name: 'emojiAngel' }] },
     ]);
     expect(readKickEmotes({})).toEqual([]);
+    // The channel asked for: its subscriber emotes are marked. Another one in the list is one you subscribe to.
+    const two = [{ id: 1, slug: 'here', user: { username: 'Here' }, emotes: [{ id: 5, name: 'hereSub', subscribers_only: true }] }, { id: 2, slug: 'other', user: { username: 'Other' }, emotes: [{ id: 6, name: 'otherSub', subscribers_only: true }] }];
+    expect(readKickEmotes(two, 'here').map((s) => s.subscribers)).toEqual([true, undefined]);
     expect(kickEmoteUrl('37')).toBe('https://files.kick.com/emotes/37/fullsize');
     expect(kickEmoteUrl('3/7')).toBe('');
   });
@@ -299,6 +317,40 @@ describe('Kick’s emotes', () => {
     expect(await fetchKickEmotes('../x', get)).toBeNull();
     expect(await fetchKickEmotes('some_channel', get)).toBeNull();
     expect(urls).toEqual(['/emotes/some_channel']);
+  });
+
+  it('puts text in at Kick’s caret in place of what was typed, one of its emotes included, or not at all', async () => {
+    const { insertKickText } = await import('../src/main/insert');
+    /** A line of one text, maybe after one of Kick's emotes, with the caret at its end. */
+    const boxOf = (text: string, emote?: string) => {
+      const line = { emote: emote ?? null, text };
+      const node = {
+        getTextContent: () => line.text,
+        getPreviousSibling: () => (line.emote ? { getTextContent: () => '', exportJSON: () => ({ emoteName: line.emote }), remove: () => void (line.emote = null) } : null),
+      };
+      const point = () => ({ key: 't', type: 'text' as const, offset: text.length, set(_k: string, o: number) { this.offset = o; } });
+      const anchor = point();
+      const focus = point();
+      const sel = { anchor, focus, insertNodes: () => undefined, insertText: (t: string) => void (line.text = line.text.slice(0, anchor.offset) + t + line.text.slice(focus.offset)) };
+      const state = { _selection: sel, _nodeMap: new Map([['t', node]]) };
+      const editor = { update: (fn: () => void) => fn(), _nodes: new Map(), _pendingEditorState: state } as unknown as Parameters<typeof insertKickText>[0];
+      return { line, editor };
+    };
+    const first = boxOf('kap');
+    expect(insertKickText(first.editor, 'Kappa ', false, 3)).toBe(true);
+    expect(first.line.text).toBe('Kappa ');
+    const later = boxOf('hi kap');
+    insertKickText(later.editor, 'Kappa ', false, 3);
+    expect(later.line.text).toBe('hi Kappa ');
+    const spaced = boxOf('hi');
+    insertKickText(spaced.editor, 'Kappa ', true, 0);
+    expect(spaced.line.text).toBe('hi Kappa ');
+    const own = boxOf(' ', 'Kappa');
+    expect(insertKickText(own.editor, 'KappaPride ', false, 6)).toBe(true);
+    expect(own.line).toEqual({ emote: null, text: 'KappaPride ' });
+    const other = boxOf(' ', 'KEKW');
+    expect(insertKickText(other.editor, 'KappaPride ', false, 6)).toBe(false);
+    expect(other.line).toEqual({ emote: 'KEKW', text: ' ' });
   });
 
   it('replaces all of Kick’s message box through its editor, once', async () => {
@@ -334,5 +386,23 @@ describe('Kick’s emotes', () => {
     expect(insertKickEmote({ ...editor, _nodes: new Map() }, { id: '37', name: 'KEKW' })).toBe(false);
     expect(readInsert(JSON.stringify({ emote: { id: '37', name: 'KEKW' } }))).toEqual({ text: '', spaced: true, replace: 0, emote: { id: '37', name: 'KEKW' } });
     expect(readInsert(JSON.stringify({ emote: { id: '37', name: 'a]b' } }))).toBeNull();
+    expect(readInsert(JSON.stringify({ emote: { id: '37', name: 'KEKW' }, replace: 3 }))?.replace).toBe(3);
+  });
+
+  it('puts an emote in place of the typed word, and nothing when the word isn’t there', async () => {
+    const { insertKickEmote } = await import('../src/main/insert');
+    const log: string[] = [];
+    const point = (offset: number) => ({ key: 't', type: 'text' as const, offset, set(_k: string, o: number) { this.offset = o; } });
+    const sel = { anchor: point(6), focus: point(6), insertNodes: () => void log.push(`nodes over ${sel.anchor.offset}-${sel.focus.offset}`), insertText: (t: string) => void log.push(`text:${t}`) };
+    const editor = {
+      update: (fn: () => void) => fn(),
+      _nodes: new Map([['custom-emote', { klass: { importJSON: (j: unknown) => j } }]]),
+      _pendingEditorState: { _selection: sel, _nodeMap: new Map([['t', {}]]) },
+    } as unknown as Parameters<typeof insertKickEmote>[0];
+    expect(insertKickEmote(editor, { id: '37', name: 'KEKW' }, 3)).toBe(true);
+    expect(log).toEqual(['nodes over 3-6', 'text: ']);
+    sel.anchor.offset = 6;
+    expect(insertKickEmote(editor, { id: '37', name: 'KEKW' }, 9)).toBe(false);
+    expect(log).toHaveLength(2);
   });
 });

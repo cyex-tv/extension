@@ -1,6 +1,7 @@
 // Keyboard shortcuts: Alt+E toggles the emote menu, "/" jumps to the message box, Ctrl+H hides
 // or shows near-duplicates in this tab (cyex deck's). Picking lines (Alt+Up/Down) is
 // src/features/scroll/select.ts.
+import { siteToast } from '../../ui/site-toast';
 import { flipSimilar } from '../lines/similar';
 import type { Feature, FeatureContext } from '../types';
 
@@ -9,15 +10,7 @@ export const NOTE_MS = 1500;
 
 /** A short note over the page that says what a shortcut did (and to screen readers). */
 function note(doc: Document, text: string) {
-  doc.getElementById('cyextv-shortcut-note')?.remove();
-  const n = doc.createElement('div');
-  n.id = 'cyextv-shortcut-note';
-  n.setAttribute('data-cyextv', '');
-  n.setAttribute('role', 'status');
-  n.textContent = text;
-  n.style.cssText = 'position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:2147483000;padding:6px 12px;border-radius:3px;background:rgba(20,20,22,.92);color:#fff;font:600 13px/1.4 Inter,system-ui,sans-serif;pointer-events:none';
-  (doc.body ?? doc.documentElement).append(n);
-  setTimeout(() => n.remove(), NOTE_MS);
+  siteToast(doc, 'cyextv-shortcut-note', text, { ms: NOTE_MS });
 }
 
 /** Whether focus is somewhere text is typed, where "/" must stay a character. */
@@ -48,7 +41,7 @@ export function shortcuts(): Feature {
           const flipped = flipSimilar(ctx.doc);
           const mode = ctx.settings.similar.mode;
           const hidden = mode === 'off' ? flipped : mode === 'hide' ? !flipped : false;
-          note(ctx.doc, mode === 'dim' && !flipped ? 'Near-duplicates dimmed' : hidden ? 'Near-duplicates hidden' : 'Near-duplicates shown');
+          note(ctx.doc, mode === 'dim' && !flipped ? 'Similar messages dimmed' : hidden ? 'Similar messages hidden' : 'Similar messages shown');
           return;
         }
         if (e.ctrlKey || e.metaKey) return;

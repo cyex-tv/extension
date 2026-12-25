@@ -4,6 +4,8 @@
 // that need joiners keep them: ZWNJ (Persian, Indic scripts), direction marks, and ZWJ inside
 // emoji sequences (families, flags) all stay.
 import { textNodes } from '../../chat/render';
+import { restoreWords, rewrite } from '../../chat/text';
+import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
 
 // Zero-width space, word joiner and invisible operators, BOM, soft hyphen, combining grapheme
@@ -23,6 +25,15 @@ export function cleanText(text: string, o: { invisible: boolean; zalgo: boolean 
   if (o.invisible) out = out.replace(INVISIBLE, '').replace(LONE_ZWJ, '');
   if (o.zalgo) out = out.replace(ZALGO, '$1');
   return out;
+}
+
+/**
+ * Words this feature and the ignores changed. An app that starts right after takes them and puts
+ * each line's own words back as it judges it, so nothing flashes; with none, all go back at once.
+ */
+export const changedWords = new Handover<true>();
+export function leaveWords({ doc, site }: FeatureContext): void {
+  changedWords.leave(true, () => doc.querySelectorAll(site.messageSelector).forEach(restoreWords));
 }
 
 export function cleanMessages(): Feature {
@@ -46,21 +57,25 @@ export function cleanMessages(): Feature {
         for (const node of textNodes(name, '')) {
           const before = node.nodeValue ?? '';
           const after = before.replace(BIDI_CONTROLS, '');
-          if (after !== before) node.nodeValue = after;
+          if (after !== before) rewrite(node, after);
         }
       }
       for (const node of textNodes(body, ctx.site.skip)) {
         const before = node.nodeValue ?? '';
         const after = cleanText(before, o);
         if (after !== before) {
-          node.nodeValue = after;
+          rewrite(node, after);
           changed = true;
         }
       }
       if (changed) info.text = cleanText(info.text, o);
       return changed || undefined;
     },
+    words(text) {
+      return ctx ? cleanText(text, { invisible: ctx.settings.chat.cleanInvisible, zalgo: ctx.settings.chat.cleanZalgo }) : text;
+    },
     stop() {
+      if (ctx) leaveWords(ctx);
       ctx = null;
     },
   };

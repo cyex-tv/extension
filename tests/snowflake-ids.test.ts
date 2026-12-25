@@ -80,6 +80,23 @@ describe('Store.remapIds', () => {
   });
 });
 
+describe('Store.remapIds beside a save', () => {
+  it('a use counted meanwhile is written after it, on the new id', async () => {
+    const { data, area } = memory();
+    data.emoteFavorites = [`cyextv:${ULID_A}`];
+    data.emoteUsage = { [`cyextv:${ULID_A}`]: 3 };
+    const s = new Store(area);
+    await s.ready;
+    s.bump('7tv:x');
+    const moving = s.remapIds(new Map([[ULID_A, SNOW_A]]));
+    s.bump('7tv:x');
+    await moving;
+    await new Promise((r) => setTimeout(r));
+    expect(data.emoteFavorites).toEqual([`cyextv:${SNOW_A}`]);
+    expect(data.emoteUsage).toEqual({ [`cyextv:${SNOW_A}`]: 3, '7tv:x': 2 });
+  });
+});
+
 describe('migrateEmoteIds', () => {
   const setup = async () => {
     const { data, area } = memory();

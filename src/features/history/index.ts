@@ -8,8 +8,10 @@
 // is our own block just above Twitch's list, inside the same scroll area: it scrolls with chat
 // and reads like the top of it, but Twitch's "messages kept" trimming doesn't touch it (it is
 // capped here instead), and it is not interleaved with lines Twitch shows itself.
+import { scrollerOf } from '../../sites/index';
 import { LOGS_GRANTED } from '../../permissions';
 import type { FetchJson } from '../../providers/types';
+import { Handover } from '../handover';
 import type { Feature, FeatureContext } from '../types';
 import { type HistoryLine, readHistory } from './irc';
 import { HISTORY_CLASS, HISTORY_CSS, historyBlock, lineElement } from './render';
@@ -20,6 +22,8 @@ export const LOGS_URL = 'https://logs.cyex.app/channel';
 const LOGIN = /^[a-z0-9_]{2,25}$/;
 const POLL_MS = 500;
 const STYLE_ID = 'cyextv-history-style';
+/** On this device: "Not now" was pressed on the offer to allow recent history (the settings page still has it). */
+export const NOT_NOW_KEY = 'historyNotNow';
 /** Logs are asked for the last day only. */
 const LOGS_SPAN_MS = 24 * 60 * 60_000;
 
@@ -73,16 +77,7 @@ export async function loadHistory(fetch: FetchJson, login: string, limit: number
 
 /** A block that survives an app restart (settings saved) for the same channel and length. */
 let kept: { block: HTMLElement; key: string } | null = null;
-let dropping: (() => void) | null = null;
-
-/** The nearest scrolling ancestor, to keep the view on live chat while the block goes in above it. */
-function scroller(el: Element): Element | null {
-  for (let n = el.parentElement; n; n = n.parentElement) {
-    const o = n.ownerDocument.defaultView?.getComputedStyle(n).overflowY;
-    if (o === 'auto' || o === 'scroll') return n;
-  }
-  return null;
-}
+const handover = new Handover<true>();
 
 /**
  * Keeps at most `room` history lines in the block (cyex deck's "Messages kept", for history and
@@ -112,7 +107,7 @@ export function history(): Feature {
   const place = (ctx: FeatureContext, block: HTMLElement) => {
     const list = ctx.site.chatList(ctx.doc);
     if (!list) return false;
-    const box = ctx.site.chatScroller?.(ctx.doc) ?? scroller(list);
+    const box = ctx.site.chatScroller?.(ctx.doc) ?? scrollerOf(list);
     const fromBottom = box ? box.scrollHeight - box.scrollTop - box.clientHeight : 0;
     list.before(block);
     // At the bottom before: stay at the bottom (live chat), not on the block.
@@ -127,7 +122,7 @@ export function history(): Feature {
   const older = (ctx: FeatureContext, block: HTMLElement, login: string, before: number) => {
     const button = ctx.doc.createElement('button');
     button.type = 'button';
-    button.textContent = 'Load older messages';
+    button.textContent = 'Load earlier messages';
     const head = block.firstElementChild!;
     head.append(button);
     button.onclick = async () => {
@@ -138,7 +133,7 @@ export function history(): Feature {
         block.querySelectorAll('[data-cyextv-history]').length;
       const full = () => {
         button.disabled = false;
-        button.textContent = 'Increase messages kept';
+        button.textContent = 'Raise “Messages kept” to load more';
         button.onclick = () => ctx.openUsercardSettings?.('chat.scrollback');
       };
       if (room() <= 0) return full();
@@ -151,7 +146,7 @@ export function history(): Feature {
         if (!block.isConnected || ctx.channel()?.login !== login || !list.isConnected) return;
         const page = readHistory(logLines(data), limit).filter(l => l.at > 0 && l.at < before);
         if (!page.length) {
-          button.textContent = 'No older messages available';
+          button.textContent = 'No earlier messages found';
           return;
         }
         const available = room();
@@ -167,14 +162,14 @@ export function history(): Feature {
         const bottom = box ? box.scrollHeight - box.scrollTop : 0;
         head.after(fragment);
         if (box) box.scrollTop = box.scrollHeight - bottom;
-        button.textContent = 'Load older messages';
+        button.textContent = 'Load earlier messages';
         button.disabled = false;
       } catch (error) {
         if (String(error).includes('no_permission')) {
           block.setAttribute('data-needs-logs','');
-          button.textContent = 'Allow cyex logs';
+          button.textContent = 'Allow logs.cyex.app';
           button.onclick = () => ctx.openUsercardSettings?.('history.enabled');
-        } else button.textContent = 'Retry older messages';
+        } else button.textContent = 'Couldn’t load. Try again';
         button.disabled = false;
       } finally {
         button.removeAttribute('aria-busy');
@@ -204,7 +199,8 @@ export function history(): Feature {
     lastLive = lastHistory = -1;
     kept?.block.remove();
     kept = null;
-    void loadHistory(ctx.fetch!, ch.login, s.lines, s.fromLogs, ctx.now()).then(({ lines, source, permission }) => {
+    void loadHistory(ctx.fetch!, ch.login, s.lines, s.fromLogs, ctx.now()).then(async ({ lines, source, permission }) => {
+      const notNow = permission && !!(await ctx.local?.get(NOT_NOW_KEY).catch(() => null))?.[NOT_NOW_KEY];
       if (stopped || loading !== key) return;
       loading = '';
       if (ctx.channel()?.login !== ch.login) return;
@@ -215,7 +211,16 @@ export function history(): Feature {
         button.type = 'button';
         button.textContent = 'Allow recent chat history';
         button.onclick = () => ctx.openUsercardSettings?.('history.enabled');
-        block.firstElementChild?.replaceChildren(button);
+        const later = ctx.doc.createElement('button');
+        later.type = 'button';
+        later.textContent = 'Not now';
+        // Out of sight at once, its room kept so chat doesn't move; from the next chat on it is gone.
+        later.onclick = () => {
+          block.style.visibility = 'hidden';
+          void ctx.local?.set({ [NOT_NOW_KEY]: true }).catch(() => {});
+        };
+        block.firstElementChild?.replaceChildren(button, later);
+        block.hidden = !!notNow;
       }
       if (s.fromLogs && lines[0]?.at) older(ctx, block, ch.login, lines[0].at);
       if (place(ctx, block)) kept = { block, key };
@@ -230,7 +235,7 @@ export function history(): Feature {
       stopped = false;
       doc = ctx.doc;
       // A stop just before (the settings were saved) keeps the block for this start to reuse.
-      dropping = null;
+      handover.take();
       if (ctx.site.platform !== 'twitch' || !ctx.fetch) return;
       if (!ctx.doc.getElementById(STYLE_ID)) {
         const style = ctx.doc.createElement('style');
@@ -249,16 +254,12 @@ export function history(): Feature {
       timer = null;
       loading = '';
       // Taken down unless a new start (same tick) wants it again.
-      const drop = () => {
-        if (dropping !== drop) return;
-        dropping = null;
+      handover.leave(true, () => {
         kept?.block.remove();
         kept = null;
         doc?.getElementById(STYLE_ID)?.remove();
         doc?.querySelectorAll(`.${HISTORY_CLASS}`).forEach((b) => b.remove());
-      };
-      dropping = drop;
-      queueMicrotask(drop);
+      });
     },
   };
 }

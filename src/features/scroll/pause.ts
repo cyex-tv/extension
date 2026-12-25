@@ -5,6 +5,8 @@
 // the site trims above don't shift it), and Twitch, seeing the view off the bottom, holds its own
 // auto-scroll as if you had scrolled up. Moving on scrolls back to the bottom, and Twitch follows
 // live chat again. Your own scrolling while paused is left alone, and then nothing jumps back.
+// Before the held line is trimmed in a fast chat, Twitch's own pause takes over; Kick's does from
+// the start (hold.ts).
 //
 // Other features pause too through `holdChat` (a selected line, say).
 //
@@ -12,7 +14,8 @@
 // for every row there: positions are read with `getBoundingClientRect`, relative to the scroller,
 // which works on both sites. Kick has its own "N new messages" jump button; while our pill shows it
 // is hidden, and our pill's click presses it, so Kick follows live chat again too.
-import type { Feature, FeatureContext } from '../types';
+import { cameSince, type Feature, type FeatureContext, type MessageInfo } from '../types';
+import { askKick, askSite, nearTop, releaseKick, releaseSite, siteHolds } from './hold';
 
 const PILL = 'cyextv-paused';
 const ATTR = 'data-cyextv-paused';
@@ -23,23 +26,26 @@ export const USER_SCROLL_MS = 300;
 export const AT_BOTTOM_PX = 30;
 /** How long a newly shown pill lets clicks through to the line under it. */
 export const PILL_ARM_MS = 400;
+/** Twitch has taken over the pause by then. */
+const HANDOVER_MS = 150;
+/** Set for a moment after a pause, while the site takes its own "Chat paused" button away. */
+const AFTER_ATTR = 'data-cyextv-resumed';
+export const AFTER_MS = 700;
 
 const CSS = `
 .${PILL}{position:sticky;bottom:0;height:0;display:flex;align-items:flex-start;justify-content:center;z-index:3;pointer-events:none}
 .chat-list--default > .${PILL}{position:absolute;inset:auto 0 0}
-.${PILL}>button{pointer-events:auto;transform:translateY(calc(-100% - 8px));padding:4px 10px;border:0;border-radius:3px;font:600 12px/1.4 Inter,system-ui,sans-serif;white-space:nowrap;color:#fff;background:rgba(20,20,22,.88);box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
+.${PILL}>button{pointer-events:auto;transform:translateY(calc(-100% - 8px));box-sizing:border-box;display:inline-flex;align-items:center;height:28px;padding:0 10px;border:1px solid var(--cx-border);border-radius:var(--cx-r-c);font:600 12px/16px Inter,system-ui,sans-serif;white-space:nowrap;color:var(--cx-text);background:var(--cx-surface);box-shadow:var(--cx-lift);cursor:pointer}
+.${PILL}>button:hover{background:var(--cx-over)}
 .${PILL}>button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 html[${ATTR}] :is(.chat-paused-footer,[data-a-target="chat-paused-footer"],[class*="chat-paused-footer"]){display:none!important}
-html[${ATTR}] [data-cx-scroll-notice]{display:none!important}
+html:is([${ATTR}],[${AFTER_ATTR}]) :is([data-cx-scroll-notice],[data-chat-entries] > .grid > div > button[data-part="root"]){display:none!important}
 @layer base{:where([data-chat-entries][data-cyextv-pill]){position:relative}}
 [data-chat-entries] > .${PILL}{position:absolute;inset:auto 0 0}
-[data-chat-entries] > .${PILL}>button{display:inline-flex;align-items:center;height:28px;padding:0 12px;border:1px solid rgba(255,255,255,.12);border-radius:14px;font:600 12px/16px Inter,system-ui,sans-serif;color:#fff;background:rgba(24,27,31,.96);box-shadow:0 2px 8px rgba(0,0,0,.45)}
-[data-chat-entries] > .${PILL}>button:hover{background:rgb(35,39,43)}
-html[data-cyextv-corners="sharp"] [data-chat-entries] > .${PILL}>button{border-radius:3px}
 `;
 
-/** Kick's own jump button: `button[data-part="root"]` whose label says "N new messages". */
-const KICK_JUMP = /^\s*(?:\d+\+?\s+)?new messages?\b/i;
+/** Kick's own jump button: `button[data-part="root"]` whose label says "N new messages" or "Chat paused for scrolling". */
+const KICK_JUMP = /^\s*(?:(?:\d+\+?\s+)?new messages?|chat paused)\b/i;
 
 /** Where `el` sits in `box`'s scrolled content (rows moved by `translateY` included). */
 export function topIn(el: Element, box: Element): number {
@@ -64,13 +70,14 @@ export function firstBelow(lines: readonly Element[], box: Element, top: number)
 
 const KEY_NAMES = { ctrl: 'Control', alt: 'Alt', shift: 'Shift' } as const;
 
-/** The pill's words for `n` lines that came in while paused. */
-export function pausedText(n: number): string {
+/** The pill's words for `n` lines that came in while paused; `more`: at least that many. */
+export function pausedText(n: number, more = false): string {
   if (n <= 0) return 'Chat paused';
+  if (more && n <= 999) return `${n}+ new messages`;
   return n === 1 ? '1 new message' : `${n > 999 ? '999+' : n} new messages`;
 }
 
-type Control = { set(reason: string, on: boolean): void };
+type Control = { set(reason: string, on: boolean): void; moved(): void };
 let current: Control | null = null;
 
 /** Pauses chat for `reason` (or lets it go); nothing happens while the pause feature is off. */
@@ -78,16 +85,34 @@ export function holdChat(reason: string, on: boolean): void {
   current?.set(reason, on);
 }
 
+/** Chat was scrolled on purpose (to a selected line, say): a pause holds what shows now. */
+export function chatMoved(): void {
+  current?.moved();
+}
+
 export function chatPause(): Feature {
   let ctx: FeatureContext | null = null;
   const reasons = new Set<string>();
   let box: HTMLElement | null = null;
   let pinned = false;
+  /** Lines from before this were on the page already: judged again after a settings change, not new. */
+  let startedAt = 0;
   let savedTop = 0;
   let anchor: HTMLElement | null = null;
   let anchorTop = 0;
+  /** The held line's message, on a site that draws lines again (Kick). */
+  let anchorId: string | null = null;
+  /** The lines in view below the held one, and how far below it: the next one is held when it is removed (a ban, on Kick). */
+  let below: { id: string; by: number }[] = [];
+  /** Watches the list's height, so a line removed above is made up for before the page is drawn. */
+  let sized: ResizeObserver | null = null;
+  /** The list's first line when the pause began: once it is gone, the site is trimming. */
+  let oldest: Element | null = null;
+  let asking = false;
   let userUntil = 0;
   let userMoved = false;
+  /** The scroll bar is being dragged: that says nothing but `scroll` until it is let go. */
+  let dragging = false;
   let count = 0;
   let pendingPin = false;
   let nextLookup = 0;
@@ -96,6 +121,11 @@ export function chatPause(): Feature {
   let nextJumpLook = 0;
   let pill: HTMLElement | null = null;
   let stillTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Where the pointer was last over chat, and whether it rested there long enough to let chat go. */
+  let lastAt = '';
+  let rested = false;
+  /** The site replaced the list during a pause: it goes on in the new one as soon as that can be held. */
+  let moving = false;
   /** The pill was clicked: hover doesn't pause again until the pointer leaves chat. */
   let hoverOff = false;
   /** The last pointer was a finger or pen: its stand-in mouse events aren't hovering. */
@@ -120,13 +150,79 @@ export function chatPause(): Feature {
     // old place would be written back over their scroll.
     if (rememberFrame) {
       cancelRemember();
-      remember();
+      scrolledByUser();
       return;
     }
+    if (anchor && !anchor.isConnected && !(anchor = drawnAgain())) return lost();
+    noteBelow();
     // The top line moved (lines trimmed above it): follow it, so the view shows the same lines.
-    const shift = anchor?.isConnected ? topIn(anchor, box) - anchorTop : 0;
-    const target = savedTop + shift;
-    if (box.scrollTop !== target) box.scrollTop = target;
+    const target = savedTop + (anchor ? topIn(anchor, box) - anchorTop : 0);
+    if (box.scrollTop !== target) {
+      box.scrollTop = target;
+      // Kick moved the view: it isn't holding (its chat was too short to, or it was let go).
+      kickTurn(askKick);
+    }
+    keepRows();
+  };
+
+  /** One of our own turns of the wheel for Kick: not the user scrolling. */
+  const kickTurn = (turn: (box: Element) => void) => {
+    if (ctx?.site.platform !== 'kick' || !box) return;
+    asking = true;
+    turn(box);
+    asking = false;
+  };
+
+  /** The held line under a new element (Kick draws its rows anew at times), or the first one below it that is still there. */
+  const drawnAgain = (): HTMLElement | null => {
+    const sent = ctx?.site.sent;
+    if (!ctx || !sent || !anchorId) return null;
+    const list = ctx.site.chatList(ctx.doc);
+    if (!list) return null;
+    const drawn = new Map(ctx.site.messages(list).map((m) => [sent(m)?.id, m as HTMLElement]));
+    const next = [{ id: anchorId, by: 0 }, ...below].find((line) => drawn.has(line.id));
+    if (!next) return null;
+    anchorId = next.id;
+    anchorTop += next.by;
+    return drawn.get(next.id)!;
+  };
+
+  const noteBelow = () => {
+    below = [];
+    const sent = ctx?.site.sent;
+    const list = sent && ctx!.site.chatList(ctx!.doc);
+    if (!list || !box || !anchor || !anchorId) return;
+    const lines = ctx!.site.messages(list);
+    const top = topIn(anchor, box);
+    for (let i = lines.indexOf(anchor) + 1; i > 0 && i < lines.length; i++) {
+      const by = topIn(lines[i]!, box) - top;
+      if (by > box.clientHeight) break;
+      const id = sent!(lines[i]!)?.id;
+      if (id) below.push({ id, by });
+    }
+  };
+
+  /** The held line is gone (chat cleared, or trimmed after all): hold what shows now instead. */
+  const lost = () => {
+    if (!box) return;
+    remember();
+    // At the live edge nothing below is unseen.
+    if (anchor && atBottom(box)) {
+      count = 0;
+      drawPill();
+    }
+  };
+
+  /** Twitch trims from the top: it holds chat itself before the held line's turn comes. */
+  const keepRows = () => {
+    if (ctx?.site.platform !== 'twitch' || !box || !anchor || !oldest || oldest.isConnected) return;
+    const list = ctx.site.chatList(ctx.doc);
+    if (!list || siteHolds(list) || !nearTop(anchor, list)) return;
+    asking = true;
+    askSite(box);
+    asking = false;
+    // No new line may come by to say so any more: the pill's count is a "+" from here.
+    ctx.doc.defaultView?.setTimeout(drawPill, HANDOVER_MS);
   };
 
   const remember = () => {
@@ -134,6 +230,20 @@ export function chatPause(): Feature {
     savedTop = box.scrollTop;
     anchor = anchorIn(box);
     anchorTop = anchor ? topIn(anchor, box) : 0;
+    anchorId = (anchor && ctx?.site.sent?.(anchor)?.id) ?? null;
+    below = [];
+  };
+
+  const atBottom = (b: HTMLElement) => b.scrollHeight - b.scrollTop - b.clientHeight <= AT_BOTTOM_PX;
+
+  /** The user's own scroll: up, they stay there after the pause; back at the bottom, they follow live chat again. */
+  const scrolledByUser = () => {
+    if (!box) return;
+    remember();
+    userMoved = !atBottom(box);
+    if (userMoved || !count) return;
+    count = 0;
+    drawPill();
   };
 
   const cancelRemember = () => {
@@ -143,29 +253,34 @@ export function chatPause(): Feature {
 
   const onScroll = () => {
     if (!pinned || !box) return;
-    if (now() < userUntil) {
+    if (dragging || now() < userUntil) {
       // The user scrolls: that's where they want to be now. Looked up once a frame, not per event.
       userMoved = true;
       const view = ctx?.doc.defaultView;
       if (!rememberFrame && view) rememberFrame = view.requestAnimationFrame(() => {
         rememberFrame = 0;
-        if (pinned) remember();
+        if (pinned) scrolledByUser();
       });
-      else if (!view) remember();
+      else if (!view) scrolledByUser();
       return;
     }
     pin();
   };
   const onUser = (e: Event) => {
+    if (asking) return;
     // A click inside chat (a name, a button) isn't scrolling; one on the scroll bar itself is.
-    if (e.type === 'pointerdown' && e.target !== box) return;
+    if (e.type === 'pointerdown') {
+      if (e.target !== box) return;
+      dragging = true;
+    }
     userUntil = now() + USER_SCROLL_MS;
   };
 
   const drawPill = () => {
     if (!ctx || !pinned) return;
-    if (pill?.isConnected) { pill.firstElementChild!.textContent = pausedText(count); return; }
     const list = ctx.site.chatList(ctx.doc);
+    const words = pausedText(count, siteHolds(list));
+    if (pill?.isConnected) { pill.firstElementChild!.textContent = words; return; }
     if (!list) return;
     if (!pill) {
       pill = ctx.doc.createElement('div');
@@ -193,7 +308,7 @@ export function chatPause(): Feature {
       entries.append(pill);
     }
     else list.after(pill);
-    pill.firstElementChild!.textContent = pausedText(count);
+    pill.firstElementChild!.textContent = words;
     // The pill shows the moment the pointer comes into chat, over the last line: a click already
     // on its way there (an emote, a name) goes through to it instead of resuming chat.
     // (On the button: it takes clicks on its own, `pointer-events:auto`, inside a pill that doesn't.)
@@ -227,32 +342,70 @@ export function chatPause(): Feature {
     box = ctx.site.chatScroller?.(ctx.doc) ?? null;
     if (!box) return;
     // Already scrolled up: the site holds chat itself; nothing to pin.
-    if (box.scrollHeight - box.scrollTop - box.clientHeight > AT_BOTTOM_PX) return;
+    if (!atBottom(box)) return;
     pinned = true;
-    userMoved = false;
+    userMoved = dragging = false;
     count = 0;
+    oldest = ctx.site.chatList(ctx.doc)?.firstElementChild ?? null;
     remember();
     box.addEventListener('scroll', onScroll, { passive: true });
     for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.addEventListener(e, onUser, { passive: true });
     ctx.doc.documentElement.setAttribute(ATTR, '');
+    afterPause(false);
+    kickTurn(askKick);
+    noteBelow();
+    const Observer = ctx.site.platform === 'kick' ? ctx.doc.defaultView?.ResizeObserver : undefined;
+    if (Observer && anchor?.parentElement) {
+      sized = new Observer(() => pin());
+      sized.observe(anchor.parentElement);
+    }
     drawPill();
   };
 
-  const end = () => {
+  let afterTimer: ReturnType<typeof setTimeout> | null = null;
+  const afterPause = (on: boolean) => {
+    if (afterTimer) clearTimeout(afterTimer);
+    afterTimer = on ? setTimeout(() => afterPause(false), AFTER_MS) : null;
+    ctx?.doc.documentElement.toggleAttribute(AFTER_ATTR, on);
+  };
+
+  /** `press`: Twitch's own pause is let go too, where it has taken over. */
+  const end = (press = true) => {
     if (!pinned) return;
     pinned = false;
     cancelRemember();
+    sized?.disconnect();
+    sized = null;
+    below = [];
     if (box) {
       box.removeEventListener('scroll', onScroll);
       for (const e of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.removeEventListener(e, onUser);
       // Back to live chat, unless the user scrolled somewhere on purpose.
-      if (!userMoved) box.scrollTop = box.scrollHeight;
+      if (!userMoved || atBottom(box)) {
+        if (press && siteHolds(ctx?.site.chatList(ctx.doc))) releaseSite(panelOf(box));
+        box.scrollTop = box.scrollHeight;
+        kickTurn(releaseKick);
+        if (ctx?.site.platform === 'kick') afterPause(true);
+      }
     }
     ctx?.doc.documentElement.removeAttribute(ATTR);
     pill?.parentElement?.removeAttribute('data-cyextv-pill');
     pill?.remove();
-    anchor = null;
+    anchor = oldest = null;
+    anchorId = null;
     count = 0;
+  };
+
+  /** The list held is gone from the page: that pause ends, and what asked for it holds the new list. */
+  const renew = () => {
+    if (pinned && !box?.isConnected) {
+      end(false);
+      box = null;
+      moving = true;
+    }
+    if (!moving) return;
+    if (reasons.size) begin();
+    moving = !pinned && reasons.size > 0;
   };
 
   const set = (reason: string, on: boolean) => {
@@ -265,6 +418,7 @@ export function chatPause(): Feature {
   // Hover: over the chat's scroll area.
   const inChat = (t: EventTarget | null) => {
     if (!ctx || !(t instanceof Node)) return false;
+    if (pinned && !box?.isConnected) renew();
     if (!box?.isConnected) {
       // Browse pages often have no chat. Avoid a document scan on every mouse sample.
       const time = now();
@@ -284,11 +438,13 @@ export function chatPause(): Feature {
   const resume = (notify: boolean) => {
     if (!ctx) return;
     const target = ctx.site.chatScroller?.(ctx.doc);
+    nextJumpLook = 0;
+    flagJump();
     hoverOff = true;
     reasons.clear();
     userMoved = false;
     userUntil = 0;
-    end();
+    end(false);
     if (!target) return;
     if (notify) panelOf(target)?.querySelector<HTMLElement>(
       'button[data-cx-scroll-notice],[role="button"][data-cx-scroll-notice],button[data-a-target="chat-paused-footer"]'
@@ -326,12 +482,19 @@ export function chatPause(): Feature {
     // A tap on a name must not hold chat until the next tap elsewhere.
     if (over && touch) return;
     if (!over) {
-      hoverOff = false;
+      hoverOff = rested = false;
+      lastAt = '';
       if (stillTimer) clearTimeout(stillTimer);
       stillTimer = null;
       return set('hover', false);
     }
     if (hoverOff) return;
+    const { clientX, clientY } = e as MouseEvent;
+    const at = `${clientX},${clientY}`;
+    // Lines moving under a pointer that rests send events too: it still rests.
+    if (at === lastAt && (rested || stillTimer)) return;
+    lastAt = at;
+    rested = false;
     if (!pinned && e.type === 'mousemove' && now() < retryHover) return;
     if (!pinned) retryHover = now() + 120;
     set('hover', true);
@@ -340,6 +503,7 @@ export function chatPause(): Feature {
       if (stillTimer) clearTimeout(stillTimer);
       stillTimer = setTimeout(() => {
         stillTimer = null;
+        rested = true;
         set('hover', false);
       }, still * 1000);
     }
@@ -351,7 +515,8 @@ export function chatPause(): Feature {
 
   const onPointer = (e: Event) => {
     // A pen that hovers reports moves too, but a lifted one never leaves: treated as touch.
-    const type = (e as PointerEvent).pointerType;
+    const { pointerType: type, buttons } = e as PointerEvent;
+    if (e.type === 'pointermove' && !buttons) dragging = false;
     if (type) touch = type !== 'mouse';
   };
 
@@ -363,13 +528,25 @@ export function chatPause(): Feature {
   };
   const onBlur = () => set('key', false);
 
+  /** One more message while paused. */
+  const came = (info: MessageInfo) => {
+    if (!cameSince(info, startedAt)) return;
+    renew();
+    if (!pinned) return;
+    count++;
+    flagJump();
+    if (count <= 1000 || !pill?.isConnected) drawPill();
+  };
+
   return {
     id: 'chatPause',
     enabled: (s) => s.chat.pauseOnHover || s.chat.pauseKey !== 'none',
     start(c) {
       ctx = c;
-      current = { set };
-      hoverOff = false;
+      current = { set, moved: () => void (pinned && remember()) };
+      startedAt = c.now();
+      hoverOff = rested = moving = false;
+      lastAt = '';
       touch = false;
       // Capture: the pointer's kind is known before the mouse events that follow it.
       for (const t of ['pointerover', 'pointerdown', 'pointermove']) c.doc.addEventListener(t, onPointer, { capture: true, passive: true });
@@ -387,9 +564,10 @@ export function chatPause(): Feature {
       c.doc.defaultView?.addEventListener('blur', onBlur);
     },
     message(_m, info) {
-      if (!pinned || info.at === 0) return;
-      count++;
-      flagJump();
+      if (!cameSince(info, startedAt)) return;
+      renew();
+      if (!pinned) return;
+      if (!info.told) came(info);
       // Read geometry once after the batch of message writes.
       if (!pendingPin) {
         pendingPin = true;
@@ -398,8 +576,8 @@ export function chatPause(): Feature {
           if (pinned) pin();
         });
       }
-      if (count <= 1000 || !pill?.isConnected) drawPill();
     },
+    heard: came,
     stop() {
       const c = ctx;
       cancelResume();
@@ -407,6 +585,7 @@ export function chatPause(): Feature {
       c?.doc.removeEventListener('wheel', cancelResume, true);
       reasons.clear();
       end();
+      afterPause(false);
       if (stillTimer) clearTimeout(stillTimer);
       stillTimer = null;
       if (c) {

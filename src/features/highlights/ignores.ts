@@ -1,7 +1,9 @@
 // Ignores: hide messages from people you muted or that match a "hide" word, and swap the words
 // of the other rules for a placeholder. The node is hidden with CSS, never removed (the page's
-// React owns it). Swapped words stay swapped after stop(); the page owns that text.
+// React owns it). Swapped words come back when the rule goes (`leaveWords`).
 import { textNodes } from '../../chat/render';
+import { rewrite } from '../../chat/text';
+import { leaveWords } from '../looks/clean';
 import type { Feature, FeatureContext } from '../types';
 import { type IgnoreRules, compileIgnores } from './match';
 import { WhenSense } from './when';
@@ -34,6 +36,8 @@ export function ignores(): Feature {
         message.setAttribute(HIDDEN, 'ignore');
         return false;
       }
+      // The site wrote other words into a line hidden for its old ones.
+      if (message.getAttribute(HIDDEN) === 'ignore') message.removeAttribute(HIDDEN);
       if (!rules.swaps || rules.isOwn(info.login)) return;
       const body = ctx.site.body(message);
       if (!body) return;
@@ -42,13 +46,21 @@ export function ignores(): Feature {
         const text = node.nodeValue ?? '';
         const swapped = rules.swap(text, env);
         if (swapped !== text) {
-          node.nodeValue = swapped;
+          rewrite(node, swapped);
           changed = true;
         }
       }
       return changed ? true : undefined;
     },
+    heard(info) {
+      if (ctx && rules && sense && rules.hides(info, sense.env(ctx.channel()?.login ?? null, false))) return false;
+    },
+    words(text, info) {
+      if (!ctx || !rules?.swaps || !sense || rules.isOwn(info.login)) return text;
+      return rules.swap(text, sense.env(ctx.channel()?.login ?? null, false));
+    },
     stop() {
+      if (ctx) leaveWords(ctx);
       ctx?.doc.getElementById(STYLE_ID)?.remove();
       ctx?.doc.querySelectorAll(`[${HIDDEN}="ignore"]`).forEach((m) => m.removeAttribute(HIDDEN));
       rules = null;

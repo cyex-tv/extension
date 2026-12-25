@@ -1,42 +1,32 @@
-// The toolbar and store icons: the cyex mark (three bars on the 32 grid, the middle one in the
-// accent) on transparency, drawn here so no binary files live in the repo. Edges are
-// supersampled so the small sizes stay crisp.
+// The toolbar and store icons: the cyex.tv mark (three hollow square bars, the middle one in the
+// accent) on transparency. The outer bars are a grey that shows on light and dark browsers alike,
+// as one file has to do for both. Drawn here so no binary files live in the repo.
 import { deflateSync } from 'node:zlib';
 
-const INK = [232, 232, 234];
-const ACCENT = [20, 90, 255];
-// x, y, w, h on the 32 grid (cyex-design brand.md).
-const BARS = [
-  [3, 5, 15, 6, INK],
-  [10, 13, 18, 6, ACCENT],
-  [3, 21, 15, 6, INK],
-];
-const SS = 4;
+const GREY = [154, 156, 164];
+// The beta and the self-reloading test build differ by the middle bar, so they can sit next to the store one.
+const MIDDLE = { store: [20, 90, 255], beta: [0, 184, 212], dev: [255, 176, 0] };
+// Whole pixels per size, so the bars stay sharp: [line width, outer bar, middle bar], bars as
+// [x, y, w, h]. The third bar is the first one moved down. 32 is the mark's own grid; 128 is that
+// times three inside the stores' 16 px margin; 16 has taller bars, or their insides would close up.
+const LAYOUT = {
+  16: [1, [1, 1, 9, 4], [5, 6, 10, 4]],
+  32: [2, [3, 5, 15, 6], [10, 13, 18, 6]],
+  48: [3, [4, 6, 23, 10], [15, 19, 28, 10]],
+  128: [6, [25, 31, 45, 18], [46, 55, 54, 18]],
+};
 
-function colourAt(x, y) {
-  for (const [bx, by, bw, bh, c] of BARS) if (x >= bx && x < bx + bw && y >= by && y < by + bh) return c;
-  return null;
-}
-
-function draw(size) {
+function draw(size, flavour) {
+  const [line, top, mid] = LAYOUT[size];
+  const bottom = [top[0], size - top[1] - top[3], top[2], top[3]];
   const px = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      let r = 0, g = 0, b = 0, a = 0;
-      for (let sy = 0; sy < SS; sy++) {
-        for (let sx = 0; sx < SS; sx++) {
-          const c = colourAt(((x + (sx + 0.5) / SS) * 32) / size, ((y + (sy + 0.5) / SS) * 32) / size);
-          if (!c) continue;
-          r += c[0]; g += c[1]; b += c[2]; a += 1;
-        }
+  for (const [bar, colour] of [[top, GREY], [bottom, GREY], [mid, MIDDLE[flavour]]]) {
+    const [bx, by, w, h] = bar;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (x >= line && x < w - line && y >= line && y < h - line) continue;
+        px.set([...colour, 255], ((by + y) * size + bx + x) * 4);
       }
-      const i = (y * size + x) * 4;
-      if (a) {
-        px[i] = Math.round(r / a);
-        px[i + 1] = Math.round(g / a);
-        px[i + 2] = Math.round(b / a);
-      }
-      px[i + 3] = Math.round((a / (SS * SS)) * 255);
     }
   }
   return px;
@@ -62,8 +52,8 @@ function chunk(type, data) {
 }
 
 /** An RGBA PNG of the icon at `size` px. */
-export function png(size) {
-  const px = draw(size);
+export function png(size, flavour = 'store') {
+  const px = draw(size, flavour);
   const rows = Buffer.alloc(size * (size * 4 + 1));
   for (let y = 0; y < size; y++) px.copy(rows, y * (size * 4 + 1) + 1, y * size * 4, (y + 1) * size * 4);
   const ihdr = Buffer.alloc(13);
@@ -79,6 +69,6 @@ export function png(size) {
   ]);
 }
 
-export function icons() {
-  return Object.fromEntries([16, 32, 48, 128].map((s) => [s, png(s)]));
+export function icons(flavour = 'store') {
+  return Object.fromEntries([16, 32, 48, 128].map((s) => [s, png(s, flavour)]));
 }

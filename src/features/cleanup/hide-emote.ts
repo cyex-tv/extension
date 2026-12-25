@@ -4,13 +4,15 @@
 // screen and nothing is rewritten. A hidden emote shows as its name or as nothing (a setting).
 // Shift or Ctrl with the right button keeps the browser's own menu.
 import { EMOTE_CDN_HOSTS, cdnUrl } from '../../providers/cdn';
-import { EMOTE_CLASS } from '../../chat/render';
+import { EMOTE_CLASS, PROVIDER_NAME } from '../../chat/render';
 import { DEFAULT_ORDER } from '../../providers';
 import type { ProviderId } from '../../providers/types';
-import { resolveTheme } from '../../ui/theme';
+import { siteLook } from '../../ui/site-tokens';
 import type { Feature, FeatureContext } from '../types';
 import { ALIAS_LENGTH, localLists } from '../composer/lists';
 import { setAlias } from '../emotes/aliases';
+import { Stored, listChange } from '../stored';
+import { orToast } from '../../ui/not-saved';
 
 export const HIDDEN_EMOTES_KEY = 'hiddenEmotes';
 export const HIDDEN_EMOTES_MAX = 200;
@@ -44,53 +46,50 @@ export function readHidden(stored: unknown): HiddenEmote[] {
 
 /** The hidden emotes for this content script or page: loaded once, saved on change, listeners told. */
 export class HiddenEmotesStore {
-  private items: HiddenEmote[] = [];
-  private listeners = new Set<() => void>();
-  private local: ExtStorageArea | null = null;
+  private stored = new Stored<HiddenEmote[]>(HIDDEN_EMOTES_KEY, readHidden);
 
-  async load(local: ExtStorageArea | null): Promise<void> {
-    this.local = local;
-    if (!local) return;
-    try {
-      this.replace((await local.get(HIDDEN_EMOTES_KEY))[HIDDEN_EMOTES_KEY]);
-    } catch {
-      /* no storage: nothing hidden */
-    }
+  load(local: ExtStorageArea | null): Promise<void> {
+    return this.stored.load(local);
   }
 
   /** Takes a new stored value (another tab or the settings page changed it). */
   replace(stored: unknown): void {
-    this.items = readHidden(stored);
-    for (const l of this.listeners) l();
+    this.stored.replace(stored);
   }
 
   list(): HiddenEmote[] {
-    return [...this.items];
+    return [...this.stored.value];
   }
 
   has(e: Pick<HiddenEmote, 'provider' | 'id'>): boolean {
-    return this.items.some((x) => emoteKey(x) === emoteKey(e));
+    return this.stored.value.some((x) => emoteKey(x) === emoteKey(e));
   }
 
+  /** Hides or shows one emote; rejects when it couldn't be saved (and was taken back). */
   async add(e: HiddenEmote): Promise<void> {
-    if (this.has(e)) return;
-    await this.set(readHidden([...this.items, e]));
+    if (!this.has(e)) await this.change((list) => [...list, e]);
   }
 
-  async remove(e: Pick<HiddenEmote, 'provider' | 'id'>): Promise<void> {
-    await this.set(this.items.filter((x) => emoteKey(x) !== emoteKey(e)));
+  remove(e: Pick<HiddenEmote, 'provider' | 'id'>): Promise<void> {
+    return this.change((list) => list.filter((x) => emoteKey(x) !== emoteKey(e)));
   }
 
-  /** Replaces the whole list (unhide all, or undoing that). */
-  async set(items: HiddenEmote[]): Promise<void> {
-    this.items = readHidden(items);
-    for (const l of this.listeners) l();
-    await this.local?.set({ [HIDDEN_EMOTES_KEY]: this.items }).catch(() => {});
+  private async change(fn: (list: HiddenEmote[]) => HiddenEmote[]) {
+    if (!(await this.stored.update(fn))) throw new Error('hidden emotes not saved');
+  }
+
+  /** Saves the list as edited here; what another tab changed meanwhile stays. False when it couldn't be saved. */
+  set(items: HiddenEmote[]): Promise<boolean> {
+    return this.stored.update(listChange(this.stored.value, readHidden(items)));
+  }
+
+  /** Replaces the whole list, whatever is stored (an imported backup). */
+  setAll(items: HiddenEmote[]): Promise<boolean> {
+    return this.stored.update(() => items);
   }
 
   subscribe(fn: () => void): () => void {
-    this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
+    return this.stored.subscribe(fn);
   }
 }
 
@@ -112,22 +111,22 @@ export function hiddenEmoteCss(list: readonly HiddenEmote[], style: 'text' | 'no
 const HOST_ID = 'cyextv-emote-menu';
 const MENU_CSS = `
 :host { all: initial; position: fixed; z-index: 2147483000; }
-:host { --surface:#26272c; --hover:#2d2e34; --border:#43454d; --text:#e8e8ea; --dim:#9fa1a9; --accent-text:#e8e8ea; --font:Inter,system-ui,sans-serif; }
-:host([data-theme='light']) { --surface:#fff; --hover:#f6f6f7; --border:#c4c6cc; --text:#1b1c20; --dim:#6b6d76; --accent-text:#1b1c20; }
+:host { --surface:var(--cx-surface); --hover:var(--cx-over); --border:var(--cx-border); --text:var(--cx-text); --dim:var(--cx-dim); --font:Inter,system-ui,sans-serif; }
 * { box-sizing: border-box; }
-.menu { min-width: 190px; max-width: 260px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.35); font: 13px/1.4 var(--font); overflow: hidden; }
+.menu { min-width: 190px; max-width: 260px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--cx-r-s); box-shadow: var(--cx-lift); font: 13px/1.4 var(--font); overflow: hidden; padding-bottom: 4px; }
 .head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .head img { height: 28px; width: auto; max-width: 56px; object-fit: contain; }
 .who { display: grid; min-width: 0; }
 .who b { font-weight: 600; overflow-wrap: anywhere; }
-.who span { color: var(--dim); font-size: .75rem; }
-button { display: block; width: 100%; height: 34px; padding: 0 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-button:hover, button:focus-visible { background: var(--hover); outline: none; }
-button:focus-visible { font-weight: 600; }
-input { display: block; width: calc(100% - 16px); height: 30px; margin: 6px 8px 8px; padding: 0 8px; background: var(--hover); color: var(--text); border: 1px solid var(--border); border-radius: 3px; font: inherit; outline: none; }
-input:focus { border-color: var(--dim); }
+.who span { color: var(--dim); font-size: 12px; }
+button { display: block; width: calc(100% - 8px); height: 30px; margin: 4px 4px 0; padding: 0 6px; border: 0; border-radius: var(--cx-r-c); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+button:hover { background: var(--hover); }
+button:focus-visible { background: var(--hover); outline: 2px solid currentColor; outline-offset: -2px; }
+button:active { opacity: .6; }
+input { display: block; width: calc(100% - 16px); height: 30px; margin: 6px 8px 4px; padding: 0 8px; background: var(--cx-raised); color: var(--text); border: 1px solid var(--cx-field); border-radius: var(--cx-r-c); font: inherit; outline: none; }
+input:focus { border-color: var(--text); }
+input:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 `;
-const PROVIDER_NAME: Record<ProviderId, string> = { cyextv: 'cyex.tv', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
 
 /** What a right-clicked emote element is, or null when it can't be told (no ID). */
 export function emoteOf(wrap: HTMLElement): HiddenEmote | null {
@@ -172,7 +171,7 @@ export function hideEmotes(store: HiddenEmotesStore = hiddenEmotes): Feature {
     const host = doc.createElement('div');
     host.id = HOST_ID;
     host.setAttribute('data-cyextv', '');
-    host.dataset.theme = resolveTheme(ctx.settings.theme, doc.defaultView?.matchMedia?.('(prefers-color-scheme: light)').matches ?? false);
+    siteLook(doc, ctx.settings.theme);
     const root = host.attachShadow({ mode: 'open' });
     const css = doc.createElement('style');
     css.textContent = MENU_CSS;
@@ -261,7 +260,7 @@ export function hideEmotes(store: HiddenEmotesStore = hiddenEmotes): Feature {
       } else if (ev.key === 'Tab') done();
     };
     item.addEventListener('click', () => {
-      void (hidden ? store.remove(emote) : store.add(emote));
+      void orToast(doc, hidden ? store.remove(emote) : store.add(emote));
       done();
     });
     doc.addEventListener('pointerdown', outside, true);

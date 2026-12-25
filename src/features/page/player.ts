@@ -1,10 +1,11 @@
 // Player tweaks (Twitch): skip the mature-content warning, a small stats overlay, and what a click
 // on the video does. Each clicks or reads Twitch's own player parts; nothing of the player is
 // rewritten. With 7TV installed these are left to it (it has the same switches), unless
-// "Draw anyway" is on, so two extensions never both react to one click.
+// "Run alongside" is on, so two extensions never both react to one click.
 import { clickable } from '../cleanup/auto-claim';
 import type { Feature, FeatureContext } from '../types';
 import { el, onTick, part, partSelector, shadowHost } from './ui';
+import { count } from '../people/card-data';
 
 /**
  * "Skip the mature-content warning": clicks Twitch's own "Start watching" on the warning, and
@@ -91,7 +92,7 @@ export function videoStats(video: HTMLVideoElement, now: number, last: FrameCoun
   return { stats, frames };
 }
 
-const fixed = (n: number, d: number) => n.toFixed(d);
+const fixed = (n: number, d: number) => n.toFixed(d).replace('.', ',');
 
 /** The overlay's rows, as label and value text. */
 export function statRows(s: Stats): [string, string][] {
@@ -100,8 +101,8 @@ export function statRows(s: Stats): [string, string][] {
   if (s.buffer !== undefined) rows.push([s.source === 'video' && s.latency === undefined ? 'Buffer (latency at least)' : 'Buffer', `${fixed(s.buffer, 2)} s`]);
   if (s.width && s.height) rows.push(['Resolution', `${s.width}×${s.height}`]);
   if (s.fps !== undefined) rows.push(['Frames', `${Math.round(s.fps)} fps`]);
-  if (s.bitrate !== undefined) rows.push(['Bitrate', `${Math.round(s.bitrate / 1000).toLocaleString('en-US')} kbps`]);
-  if (s.dropped !== undefined) rows.push(['Dropped', `${Math.round(s.dropped).toLocaleString('en-US')} frames`]);
+  if (s.bitrate !== undefined) rows.push(['Bitrate', `${count(s.bitrate / 1000)} kbps`]);
+  if (s.dropped !== undefined) rows.push(['Dropped', `${count(s.dropped)} frames`]);
   return rows;
 }
 
@@ -110,7 +111,7 @@ const WANT = 'data-cyextv-want-stats';
 const STATS_CSS = `
 :host { position: absolute; top: 8px; left: 8px; z-index: 5; pointer-events: none; }
 .box { padding: 6px 8px; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text); border: 1px solid var(--border);
-  border-radius: 3px; font: 12px/1.45 var(--font); min-width: 150px; }
+  border-radius: var(--cx-r-s); font: 12px/1.45 var(--font); width: 220px; }
 .row { display: flex; justify-content: space-between; gap: 12px; }
 .k { color: var(--dim); }
 .v { font-family: var(--mono); font-variant-numeric: tabular-nums; }

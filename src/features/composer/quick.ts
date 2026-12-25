@@ -1,9 +1,11 @@
 // Quick replies (cyex deck): saved phrases, up to 20 of 500 characters, kept on this device. A
 // button by the message box opens a short list; a click (or Enter) puts the phrase in the box at
 // the caret, without sending. "Save this message" keeps what the box holds as a new phrase;
-// the × removes one (with the rest editable on the settings page, Writing → Quick replies).
+// the cross removes one (with the rest editable on the settings page, Writing → Quick replies).
 import { boxText } from '../moderation/send';
 import { svg } from '../moderation/style';
+import { orToast } from '../../ui/not-saved';
+import { iconButtonCss } from '../../ui/site-tokens';
 import type { Feature, FeatureContext } from '../types';
 import { insertAtCaret, restoreCaret, saveCaret, type Saved } from './editor';
 import { type LocalLists, QUICK_LENGTH, QUICK_MAX, localLists } from './lists';
@@ -11,12 +13,7 @@ import { type Popover, openPopover, place } from './popover';
 
 const HOST_ID = 'cyextv-quick-replies';
 const CHECK_MS = 1000;
-const BUTTON_CSS = `
-.cyextv-qr-btn{all:unset;box-sizing:border-box;width:30px;height:30px;display:inline-flex;align-self:center;vertical-align:middle;align-items:center;justify-content:center;border-radius:3px;cursor:pointer;color:inherit;opacity:.8}
-.cyextv-qr-btn:hover,.cyextv-qr-btn[aria-expanded="true"]{background:color-mix(in srgb,currentColor 14%,transparent);opacity:1}
-.cyextv-qr-btn:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
-.cyextv-qr-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-`;
+const BUTTON_CSS = iconButtonCss('.cyextv-qr-btn');
 // Lucide "message-square-text".
 /** A speech bubble with two lines of text, as one path. */
 const ICON = 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM13 8H7M17 12H7';
@@ -79,6 +76,9 @@ export function quickReplies(lists: LocalLists = localLists): Feature {
     const doc = ctx.doc;
     const items = lists.quickReplies.list();
     const panel = pop.panel;
+    // Focus stays on the row it was on, or the nearest one left: outside the list, Esc wouldn't reach it.
+    const had = pop.root.activeElement as HTMLElement | null;
+    const rowAt = had ? [...panel.querySelectorAll('.row')].findIndex((r) => r.contains(had)) : -1;
     panel.replaceChildren();
     const head = doc.createElement('div');
     head.className = 'head';
@@ -107,9 +107,10 @@ export function quickReplies(lists: LocalLists = localLists): Feature {
       const x = doc.createElement('button');
       x.type = 'button';
       x.className = 'x';
-      x.textContent = '×';
+      x.append(svg(doc, 'M18 6 6 18M6 6l12 12'));
+      x.title = 'Remove';
       x.setAttribute('aria-label', `Remove “${text.slice(0, 40)}”`);
-      x.addEventListener('click', () => void lists.quickReplies.set(lists.quickReplies.list().filter((t) => t !== text)));
+      x.addEventListener('click', () => void orToast(doc, lists.quickReplies.set(lists.quickReplies.list().filter((t) => t !== text))));
       row.append(item, x);
       list.append(row);
     }
@@ -124,9 +125,14 @@ export function quickReplies(lists: LocalLists = localLists): Feature {
     save.textContent = 'Save this message';
     save.disabled = !current || items.length >= QUICK_MAX || items.includes(current.slice(0, QUICK_LENGTH));
     save.title = items.length >= QUICK_MAX ? `Up to ${QUICK_MAX} replies` : 'Keeps what the message box holds';
-    save.addEventListener('click', () => void lists.quickReplies.set([...lists.quickReplies.list(), current]));
+    save.addEventListener('click', () => void orToast(doc, lists.quickReplies.set([...lists.quickReplies.list(), current])));
     foot.append(save);
     panel.append(foot);
+    if (!had) return;
+    if (button) place(pop, button);
+    const rows = [...panel.querySelectorAll('.row')];
+    const row = rows[rowAt < 0 ? rows.length - 1 : Math.min(rowAt, rows.length - 1)];
+    (row?.querySelector<HTMLElement>(had.matches('.x') ? '.x' : '.item') ?? (save.disabled ? panel : save)).focus();
   };
 
   const open = () => {
@@ -161,8 +167,10 @@ export function quickReplies(lists: LocalLists = localLists): Feature {
     };
     doc.addEventListener('pointerdown', outside, true);
     host.addEventListener('keydown', key);
-    doc.defaultView?.addEventListener('resize', () => close(false), { once: true });
+    const resized = () => close(false);
+    doc.defaultView?.addEventListener('resize', resized);
     cleanup = () => {
+      doc.defaultView?.removeEventListener('resize', resized);
       doc.removeEventListener('pointerdown', outside, true);
       host.removeEventListener('keydown', key);
     };

@@ -1,11 +1,16 @@
 // Chat actions stay separate from picker insertion and native Twitch emotes.
 import { emoteOf, hiddenEmotes } from '../cleanup/hide-emote';
+import { adderName } from '../../providers/seventv';
 import { siteEmoteUrl, visibleSets } from '../../site-emotes';
 import { day } from '../people/card-logs';
 import { beside, preview, CSS as tipCss } from '../cleanup/rich-tooltips';
 import type { Feature, FeatureContext } from '../types';
 import { EMOTE_CLASS } from '../../chat/render';
 import { insertAtCaret } from './editor';
+import { svg } from '../moderation/style';
+import { orToast } from '../../ui/not-saved';
+import { closeToast, siteToast } from '../../ui/site-toast';
+import { slimScroll } from '../../ui/scrollbar';
 import { askEmote } from './insert-event';
 
 const TOAST_ID = 'cyextv-toast';
@@ -18,7 +23,6 @@ const CHANNEL_CHECK_MS = 500;
 const KEY = 'data-cyextv-key';
 const KEY_ATTRS = [KEY, 'tabindex', 'role', 'aria-label'];
 const TWITCH_EMOTE = /^https:\/\/static-cdn\.jtvnw\.net\/emoticons\/v[12]\/([\w-]+)\//;
-const CSS = `#${TOAST_ID}{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:2147483646;padding:6px 10px;border:1px solid #43454d;border-radius:3px;background:#26272c;color:#e8e8ea;font:600 12px/1.4 Inter,system-ui,sans-serif;pointer-events:none}`;
 
 /** One of the site's own emotes (not drawn by us), as the card shows it. */
 type Own = { id: string; provider: 'twitch' | 'kick'; big: string };
@@ -33,20 +37,9 @@ export function clickedEmote(target: EventTarget | null, messageSelector: string
 export function emoteClick(): Feature {
   let ctx: FeatureContext | null = null;
   let style: HTMLStyleElement | null = null;
-  let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   function toast(text: string) {
-    if (!ctx) return;
-    let t = ctx.doc.getElementById(TOAST_ID);
-    if (!t) {
-      t = ctx.doc.createElement('div');
-      t.id = TOAST_ID;
-      t.setAttribute('role', 'status');
-      ctx.doc.body.append(t);
-    }
-    t.textContent = text;
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => ctx?.doc.getElementById(TOAST_ID)?.remove(), TOAST_MS);
+    if (ctx) siteToast(ctx.doc, TOAST_ID, text, { ms: TOAST_MS });
   }
 
   let card: HTMLElement | null = null;
@@ -82,8 +75,8 @@ export function emoteClick(): Feature {
   }
   function copy(name: string, label = name) {
     const clip = ctx?.doc.defaultView?.navigator.clipboard;
-    if (!clip) return toast('Clipboard unavailable');
-    void clip.writeText(name).then(() => toast('Copied ' + label), () => toast('Copy failed'));
+    if (!clip) return toast('Couldn’t copy. Allow clipboard access and try again.');
+    void clip.writeText(name).then(() => toast('Copied ' + label), () => toast('Couldn’t copy. Allow clipboard access and try again.'));
   }
   function show(c: FeatureContext, target: HTMLElement, name: string, own?: Own, from?: HTMLElement | null) {
     const { doc, site } = c;
@@ -102,7 +95,9 @@ export function emoteClick(): Feature {
       panel.append(b);
       return b;
     };
-    const dismiss = action('×', close);
+    const dismiss = action('', close);
+    dismiss.append(svg(doc, 'M18 6 6 18M6 6l12 12'));
+    dismiss.title = 'Close';
     dismiss.setAttribute('aria-label','Close');
     dismiss.className = 'cx-dismiss';
     const id = own?.id ?? target.dataset.id;
@@ -111,26 +106,44 @@ export function emoteClick(): Feature {
     if (own) Object.assign(data.dataset,{provider,name,big:own.big});
     preview(doc, data, panel);
     const heading = panel.querySelector('.cyextv-tip-name');
-    const copyName = action('Copy name', () => copy(name));
+    const copyName = action('', () => copy(name));
     copyName.className = 'cx-copy';
-    heading?.after(copyName);
+    copyName.title = 'Copy name';
+    copyName.setAttribute('aria-label', 'Copy name');
+    copyName.append(svg(doc, 'M8 8h12v13H8z M4 16H3V3h12v1'));
+    const nameRow = doc.createElement('div');
+    nameRow.className = 'cx-name-row';
+    heading?.replaceWith(nameRow);
+    if (heading) nameRow.append(heading, copyName);
+    panel.querySelectorAll<HTMLElement>('.cyextv-tip-name').forEach((n) => { n.title = n.textContent ?? ''; });
     const facts = doc.createElement('dl');
     const fact = (label:string, value:string) => {
       const key = doc.createElement('dt'), val = doc.createElement('dd');
       key.textContent = label;
       val.textContent = value;
       facts.append(key,val);
+      return val;
     };
     if (own) {
       const set = visibleSets.get(doc)?.find(s => s.emotes.some(e => e.id === own.id));
-      // Kick names its sets ("<channel> subscribers", "Global", "Emojis"); Twitch's read as before.
-      if (set) fact('Set', set.owner?.name || (own.provider === 'kick' ? set.title : '') || 'Global');
+      if (set?.owner?.name) fact('Channel', set.owner.name);
     } else {
       const entry = c.index?.find(name,target.closest<HTMLElement>('[data-cyextv-uid]')?.dataset.cyextvUid);
       if (entry && entry.id === id && entry.provider === provider) {
+        if (entry.original) {
+          const original = doc.createElement('div');
+          original.className = 'cyextv-tip-by';
+          original.textContent = 'Originally ' + entry.original;
+          original.title = entry.original;
+          nameRow.after(original);
+        }
         if (entry.addedBy) fact('Added by',entry.addedBy);
+        else if (entry.adder && c.fetch) {
+          // Its line is there from the start, so nothing moves when the name comes in.
+          const by = fact('Added by','…');
+          void adderName(c.fetch, entry.adder).then((n) => { by.textContent = n ?? 'Unknown'; });
+        }
         if (entry.addedAt) fact('Added',day(entry.addedAt));
-        fact('Set',entry.event || (c.index.isChannel(entry) ? 'Channel set' : c.index.find(name) === entry ? 'Global' : 'Personal'));
       }
     }
     if (facts.childElementCount) panel.append(facts);
@@ -157,7 +170,7 @@ export function emoteClick(): Feature {
       const hidden = hiddenEmotes.has(emote);
       footer.append(action(hidden ? 'Show' : 'Hide', () => {
         close();
-        void (hidden ? hiddenEmotes.remove(emote) : hiddenEmotes.add(emote)).catch(() => toast('Could not save emote preference'));
+        void orToast(doc, hidden ? hiddenEmotes.remove(emote) : hiddenEmotes.add(emote));
       }));
     }
     anchor = target;
@@ -167,7 +180,7 @@ export function emoteClick(): Feature {
       returnTo = active instanceof HTMLElement && active !== doc.body ? active : null;
     }
     card = panel;
-    const position = () => { if (panel === card && target.isConnected) beside(panel, target, site.messageSelector); };
+    const position = () => { if (panel === card && target.isConnected) beside(panel, target); };
     panel.addEventListener('load', position, true);
     if (site.platform === 'kick') doc.documentElement.dataset[OPEN] = '';
     if (!channelTimer) {
@@ -175,6 +188,8 @@ export function emoteClick(): Feature {
       channelTimer = setInterval(() => { if (ctx !== c || where(c) !== opened) close(); }, CHANNEL_CHECK_MS);
     }
     doc.body.append(panel);
+    // As wide as its name needs, then fixed: what comes in later never resizes it.
+    panel.style.width = Math.ceil(panel.getBoundingClientRect().width) + 'px';
     position();
     dismiss.focus({preventScroll:true});
   }
@@ -305,25 +320,26 @@ export function emoteClick(): Feature {
       ctx = c;
       style = c.doc.createElement('style');
       style.id = 'cyextv-emoteClick';
-      style.textContent = `${tipCss}${CSS}
-.cyextv-tip.cyextv-emote-card{--cx-card:#2b2b2d;--cx-well:#18181b;--cx-dim:#bcbec6;--cx-line:#ffffff20;--cx-hover:#ffffff25;pointer-events:auto;overflow:auto;overscroll-behavior:contain;width:300px;padding:13px;background:var(--cx-card);overflow-wrap:anywhere;z-index:2147482999}
-.cyextv-tip.cyextv-emote-card[data-site="kick"]{--cx-card:rgb(24,27,31);--cx-well:rgb(9,11,15);--cx-text:#fff;--cx-dim:rgb(169,173,181);--cx-line:color-mix(in srgb,var(--cx-text) 13%,transparent);--cx-hover:color-mix(in srgb,var(--cx-text) 12%,transparent);color:var(--cx-text);border-color:var(--cx-line);border-radius:8px;font-family:Inter,system-ui,sans-serif}
-.cyextv-emote-card[data-site="kick"] :is(img,button,a){border-radius:4px}
-html[data-cyextv-corners="sharp"] .cyextv-emote-card[data-site="kick"] :is(img,button,a){border-radius:3px}
-html[data-cyextv-corners="sharp"] .cyextv-tip.cyextv-emote-card[data-site="kick"]{border-radius:3px}
-.cyextv-emote-card .cyextv-tip-part{display:grid;grid-template-columns:82px minmax(0,1fr);gap:4px 12px;align-items:start}
-.cyextv-emote-card img{grid-row:1/4;width:82px;height:82px;object-fit:contain;background:var(--cx-well);padding:5px;margin:0;box-sizing:border-box}
-.cyextv-emote-card .cyextv-tip-name{font-size:16px;line-height:1.25;padding-right:20px;grid-column:2}
-.cyextv-emote-card .cyextv-tip-by{color:var(--cx-dim);grid-column:2}
-.cyextv-emote-card button,.cyextv-emote-card a{display:inline-block;padding:4px;color:inherit;background:none;border:0;border-radius:3px;font:inherit;cursor:pointer}
-.cyextv-emote-card .cx-dismiss{position:absolute;right:7px;top:5px;font-size:18px;line-height:1;width:24px;height:24px;padding:0;display:grid;place-items:center}
-.cyextv-emote-card .cx-copy{justify-self:start;grid-column:2;color:#ccc;padding:0 3px}
-.cyextv-emote-card[data-site="kick"] .cx-copy{color:var(--cx-dim)}
-.cyextv-emote-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0 0}
+      style.textContent = `${tipCss}
+.cyextv-tip.cyextv-emote-card{pointer-events:auto;overflow:auto;overscroll-behavior:contain;min-width:min(300px,100vw - 16px);max-width:min(420px,100vw - 16px);padding:13px;overflow-wrap:anywhere;z-index:2147482999}${slimScroll('.cyextv-tip.cyextv-emote-card')}
+.cyextv-emote-card :is(img,button,a){border-radius:var(--cx-r-c)}
+.cyextv-emote-card .cyextv-tip-part{position:relative;box-sizing:content-box;min-height:82px;padding-left:94px}
+.cyextv-emote-card img{position:absolute;left:0;width:82px;height:82px;object-fit:contain;background:var(--cx-well);padding:5px;margin:0;box-sizing:border-box}
+.cyextv-emote-card .cx-name-row{display:flex;align-items:center;gap:4px;min-width:0;padding-right:24px}
+.cyextv-emote-card .cyextv-tip-name{font-size:16px;line-height:24px;min-width:0}
+.cyextv-emote-card .cyextv-tip-part>.cyextv-tip-by{margin-top:4px}
+.cyextv-emote-card :is(.cyextv-tip-name,.cyextv-tip-by,dd){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cyextv-emote-card button,.cyextv-emote-card a{display:inline-block;padding:4px;color:inherit;background:none;border:0;font:inherit;cursor:pointer}
+.cyextv-emote-card .cx-dismiss{position:absolute;right:5px;top:5px;font-size:18px;line-height:1;width:28px;height:28px;padding:0;display:grid;place-items:center}
+.cyextv-emote-card :is(.cx-dismiss,.cx-copy) svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cyextv-emote-card .cx-copy{flex:none;width:24px;height:24px;padding:0;display:grid;place-items:center;color:var(--cx-muted)}
+.cyextv-emote-card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:12px 0 0}
 .cyextv-emote-card dt{color:var(--cx-dim)}
 .cyextv-emote-card dd{margin:0}
-.cyextv-emote-card .cx-emote-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;border-top:1px solid var(--cx-line);padding-top:8px;margin-top:12px}
-.cyextv-emote-card :is(button,a):hover{background:var(--cx-hover)}
+.cyextv-emote-card .cx-emote-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;border-top:1px solid var(--cx-border);padding-top:8px;margin-top:12px}
+.cyextv-emote-card :is(button,a):hover{background:var(--cx-over)}
+.cyextv-emote-card :is(button,a):focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.cyextv-emote-card :is(button,a):active{opacity:.6}
 /* Kick: a wrapped action fills its row instead of sitting alone at one end. */
 .cyextv-emote-card[data-site="kick"] .cx-emote-actions > *{flex:1 0 auto;text-align:center;white-space:nowrap}
 html[data-cyextv-emote-card] [data-radix-popper-content-wrapper]:has([role="tooltip"]){display:none!important}
@@ -349,9 +365,7 @@ ${c.site.nativeEmote && c.settings.chat.emoteClick === 'card' ? `${c.site.messag
       ctx?.doc.querySelectorAll(`[${KEY}]`).forEach(unmark);
       walkedFrom = null;
       pressedFrom = null;
-      ctx?.doc.getElementById(TOAST_ID)?.remove();
-      if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = null;
+      if (ctx) closeToast(ctx.doc, TOAST_ID);
       style?.remove();
       style = null;
       ctx = null;

@@ -27,7 +27,8 @@ export type When = {
 export type WhenEnv = { channel: string | null; role: WhenRole | null; live: boolean | null; first: boolean };
 
 const MAX_CHANNELS = 50;
-const LOGIN = /^[a-z0-9_]{2,25}$/;
+/** Kick's channel addresses can have hyphens. */
+const LOGIN = /^[a-z0-9_-]{2,40}$/;
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 

@@ -13,7 +13,7 @@ import { DEFAULT_ORDER } from '../src/providers';
 import { DEFAULTS, HISTORY_MAX, type Settings, compact, hiddenInRule, merge, personRule } from '../src/settings';
 import type { Site } from '../src/sites/index';
 import { chatPause, holdChat, pausedText } from '../src/features/scroll/pause';
-import { RECENT_URL, loadHistory, trim } from '../src/features/history/index';
+import { NOT_NOW_KEY, RECENT_URL, history, loadHistory, trim } from '../src/features/history/index';
 import { compileIgnores, compilePattern, compileRules } from '../src/features/highlights/match';
 import { fold, foldMap } from '../src/features/highlights/lookalike';
 import { WhenSense, holds, readWhen } from '../src/features/highlights/when';
@@ -203,6 +203,127 @@ describe('pause chat', () => {
     f.stop!();
   });
 
+  /** The site puts a new list in the old one's place. */
+  const replaceList = () => {
+    const next = box.cloneNode(true) as HTMLElement;
+    next.querySelector('.cyextv-paused')?.remove();
+    for (const [k, v] of [['scrollHeight', 1000], ['clientHeight', 500]] as const) Object.defineProperty(next, k, { configurable: true, get: () => v });
+    let at = 500;
+    Object.defineProperty(next, 'scrollTop', { configurable: true, get: () => at, set: (v: number) => void (at = Math.min(500, Math.max(0, v))) });
+    box.replaceWith(next);
+    return next;
+  };
+  it.each(['the pointer moves', 'a message comes'])('holds the new list when the site replaces it during a pause (%s)', (how) => {
+    const f = chatPause();
+    f.start!(fctx());
+    over(chatList().firstElementChild!);
+    say(f, 'two');
+    const next = replaceList();
+    // What a new list comes with isn't news: nothing is held yet.
+    say(f, 'backlog', 'nora', { at: 0 });
+    expect(document.querySelector('.cyextv-paused')).toBeNull();
+    if (how === 'a message comes') say(f, 'three');
+    else over(chatList().firstElementChild!);
+    expect(document.querySelector('.cyextv-paused')!.previousElementSibling).toBe(chatList());
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe(how === 'a message comes' ? '1 new message' : 'Chat paused');
+    next.scrollTop = 400;
+    next.dispatchEvent(new Event('scroll'));
+    expect(next.scrollTop).toBe(500);
+    leave();
+    expect(document.querySelector('.cyextv-paused')).toBeNull();
+    f.stop!();
+  });
+
+  /** Twitch's list: keeps `max` lines, scrolls to the newest unless paused, pauses on a wheel turn off the bottom. */
+  const fakeTwitch = (f: Feature, max: number, canPause = true) => {
+    const list = chatList() as HTMLElement;
+    const paused = 'chat-scrollable-area__message-container--paused';
+    const state = { asks: 0, held: false, unread: 0 };
+    const viewport = document.createElement('div');
+    viewport.className = 'chat-list--default';
+    document.body.append(viewport);
+    viewport.append(box);
+    viewport.insertAdjacentHTML('beforeend', '<div class="chat-paused-footer"><button>Chat paused due to scroll</button></div>');
+    document.querySelector<HTMLElement>('.chat-paused-footer button')!.onclick = () => { state.held = false; list.classList.remove(paused); };
+    // 25px a line, in a 500px view.
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => list.childElementCount * 25 });
+    Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => void (top = Math.max(0, Math.min(list.childElementCount * 25 - 500, v))) });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const at = this.parentElement === list ? [...list.children].indexOf(this) * 25 - top : 0;
+      return new DOMRect(0, at, 300, this.parentElement === list ? 25 : 500);
+    });
+    box.addEventListener('wheel', () => {
+      if (list.childElementCount * 25 - top - 500 <= 10) return;
+      state.asks++;
+      if (canPause) { state.held = true; list.classList.add(paused); }
+    });
+    const arrive = async (n: number) => {
+      for (let i = 0; i < n; i++) {
+        if (state.held) { state.unread++; continue; }
+        say(f, `m${i}`);
+        while (list.childElementCount > max) list.firstElementChild!.remove();
+        box.scrollTop = 1e6;
+        await Promise.resolve();
+      }
+    };
+    return { list, state, arrive };
+  };
+  const firstShown = (list: Element) => list.children[Math.round(top / 25)];
+
+  it('keeps the same line in view in a fast chat: Twitch’s own pause takes over before that line is trimmed', async () => {
+    const f = chatPause();
+    const { list, state, arrive } = fakeTwitch(f, 150);
+    f.start!(fctx());
+    await arrive(200);
+    over(list.lastElementChild!);
+    const held = firstShown(list)!;
+    await arrive(60);
+    // Far from being trimmed: chat goes on drawing, and counting, new lines.
+    expect(state.asks).toBe(0);
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe('60 new messages');
+    await arrive(400);
+    expect(state.held).toBe(true);
+    expect(held.isConnected).toBe(true);
+    expect(firstShown(list)).toBe(held);
+    await vi.waitFor(() => expect(document.querySelector('.cyextv-paused')!.textContent).toMatch(/^\d+\+ new messages$/));
+    // Leaving lets Twitch go on, at the newest line.
+    leave();
+    expect(state.held).toBe(false);
+    expect(top).toBe(list.childElementCount * 25 - 500);
+    f.stop!();
+    vi.restoreAllMocks();
+  });
+
+  it('holds what shows now, and counts from there, when the held line is trimmed after all', async () => {
+    const f = chatPause();
+    const { list, arrive } = fakeTwitch(f, 150, false);
+    f.start!(fctx());
+    await arrive(200);
+    over(list.lastElementChild!);
+    const first = firstShown(list)!;
+    await arrive(131);
+    expect(first.isConnected).toBe(false);
+    const held = firstShown(list)!;
+    await arrive(20);
+    expect(firstShown(list)).toBe(held);
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe('20 new messages');
+    f.stop!();
+    vi.restoreAllMocks();
+  });
+
+  it('does not count lines judged again after a settings change as new', () => {
+    const f = chatPause();
+    const c = fctx();
+    f.start!(c);
+    over(chatList().firstElementChild!);
+    const row = chatList().firstElementChild!;
+    f.message!(row, { sender: null, login: 'a', text: 'one', at: c.now() - 60_000 });
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe('Chat paused');
+    f.message!(row, { sender: null, login: 'a', text: 'two', at: c.now() });
+    expect(document.querySelector('.cyextv-paused')!.textContent).toBe('1 new message');
+    f.stop!();
+  });
+
   it('explicit resume clears a manual scroll and Twitch pause together, even on empty chat', () => {
     const viewport = document.createElement('div');
     viewport.className = 'chat-list--default';
@@ -321,7 +442,8 @@ describe('pause chat', () => {
     expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(true);
     vi.advanceTimersByTime(2100);
     expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
-    over(chatList().firstElementChild!);
+    // It moves again: paused again.
+    chatList().firstElementChild!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 5 }));
     (document.querySelector('.cyextv-paused button') as HTMLButtonElement).click();
     expect(document.documentElement.hasAttribute('data-cyextv-paused')).toBe(false);
     // Still over chat: no pause again until the pointer leaves and comes back.
@@ -385,6 +507,40 @@ describe('history cap and messages kept', () => {
     // Without gap filling: what the service has.
     const only = await loadHistory(fetch, 'chan', 1000, false, 3_000_000);
     expect(only.lines).toHaveLength(800);
+  });
+
+  it('offers recent history once: "Not now" is kept on this device, without moving chat', async () => {
+    const data: Record<string, unknown> = {};
+    const fetch = vi.fn(async () => { throw new Error('no_permission'); });
+    const open = vi.fn();
+    const start = async () => {
+      document.body.innerHTML = LIST;
+      const f = history();
+      f.start!(fctx(DEFAULTS, twitch, { fetch, local: memory(data), openUsercardSettings: open }));
+      await vi.waitFor(() => expect(document.querySelector('.cyextv-history')).not.toBeNull());
+      return { f, block: document.querySelector<HTMLElement>('.cyextv-history')! };
+    };
+    const first = await start();
+    expect(first.block.hidden).toBe(false);
+    const [allow, later] = [...first.block.querySelectorAll('button')];
+    expect(allow!.textContent).toBe('Allow recent chat history');
+    allow!.click();
+    expect(open).toHaveBeenCalledWith('history.enabled');
+    later!.click();
+    // Its room stays while this chat is open.
+    expect(first.block.isConnected && !first.block.hidden).toBe(true);
+    expect(first.block.style.visibility).toBe('hidden');
+    expect(data[NOT_NOW_KEY]).toBe(true);
+    first.f.stop!();
+    await Promise.resolve();
+    const next = await start();
+    expect(next.block.hidden).toBe(true);
+    // The hidden block stands for this chat: the service isn't asked again on every look.
+    const asked = fetch.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(fetch.mock.calls.length).toBe(asked);
+    next.f.stop!();
+    await Promise.resolve();
   });
 
   it('the History block gives up its oldest lines first', () => {
@@ -580,7 +736,6 @@ describe('built-in highlights and rule extras', () => {
 });
 
 describe('notice rows: subs, announcements, watch streaks', () => {
-  const frame = () => new Promise((r) => setTimeout(r, 40));
   it('recognizes standalone, delayed and nested streaks while leaving regular chat alone', async () => {
     document.body.innerHTML = LIST;
     const f = noticeHighlights();
@@ -588,10 +743,10 @@ describe('notice rows: subs, announcements, watch streaks', () => {
     chatList().innerHTML = '<div data-test-selector="viewer-milestone"></div><div class="user-notice-line"></div>' +
       '<div class="user-notice-line"><span class="watch-streak"></span></div>' +
       '<div data-a-target="chat-line-message">a watch streak</div><div class="user-notice-line">nora subscribed</div>';
-    await frame();
+    const lit = () => [...chatList().children].map(r => r.getAttribute('data-cyextv-hl'));
+    await vi.waitFor(() => expect(lit()).toEqual(['streak', null, 'streak', null, null]), { timeout: 5000 });
     chatList().children[1]!.textContent = 'Shared a watch streak';
-    await frame();
-    expect([...chatList().children].map(r => r.getAttribute('data-cyextv-hl'))).toEqual(['streak', 'streak', 'streak', null, null]);
+    await vi.waitFor(() => expect(lit()).toEqual(['streak', 'streak', 'streak', null, null]), { timeout: 5000 });
     expect(chatList().querySelectorAll('[data-cyextv-hl]')).toHaveLength(3);
     f.stop!();
   });
@@ -603,9 +758,8 @@ describe('notice rows: subs, announcements, watch streaks', () => {
     chatList().insertAdjacentHTML('beforeend', '<div class="user-notice-line" data-cyextv-notice="sub">nora subscribed</div>');
     chatList().insertAdjacentHTML('beforeend', '<div data-test-selector="user-notice-line" data-cyextv-notice="">Announcement hello all</div>');
     chatList().insertAdjacentHTML('beforeend', '<div class="user-notice-line" data-cyextv-notice="">nora is raiding with 5 viewers</div>');
-    await frame();
     const rows = [...chatList().children] as HTMLElement[];
-    expect(rows.map((r) => r.dataset.cyextvHl ?? null)).toEqual(['sub', 'announcement', null]);
+    await vi.waitFor(() => expect(rows.map((r) => r.dataset.cyextvHl ?? null)).toEqual(['sub', 'announcement', null]), { timeout: 5000 });
     expect(rows[0]!.style.getPropertyValue('--cyextv-hl')).toBe('#a970ff');
     f.stop!();
     expect(rows[0]!.dataset.cyextvHl).toBeUndefined();
@@ -615,9 +769,8 @@ describe('notice rows: subs, announcements, watch streaks', () => {
     const f = noticeHighlights();
     f.start!(fctx(merge({ highlight: { builtins: { subs: { on: false } } } })));
     chatList().insertAdjacentHTML('beforeend', '<div class="user-notice-line" data-cyextv-notice="streak">nora shared a watch streak</div><div class="user-notice-line" data-cyextv-notice="sub">x</div>');
-    await frame();
     const rows = [...chatList().children] as HTMLElement[];
-    expect(rows.map((r) => r.dataset.cyextvHl ?? null)).toEqual(['streak', null]);
+    await vi.waitFor(() => expect(rows.map((r) => r.dataset.cyextvHl ?? null)).toEqual(['streak', null]), { timeout: 5000 });
     expect(rows[0]!.style.getPropertyValue('--cyextv-hl')).toBe('#4fd6ff');
     f.stop!();
   });
@@ -627,6 +780,7 @@ describe('filters: hidden in one chat', () => {
   it('reads "name in channel" and hides only there', () => {
     expect(hiddenInRule({ name: 'Nora in #Lumen_Fox' })).toEqual({ name: 'nora', channel: 'lumen_fox' });
     expect(hiddenInRule({ name: 'nora', channel: 'chan' })).toEqual({ name: 'nora', channel: 'chan' });
+    expect(hiddenInRule({ name: 'nora in some-name' })).toEqual({ name: 'nora', channel: 'some-name' });
     expect(hiddenInRule({ name: 'nora' })).toBeNull();
     const chat = merge({ chat: { hiddenIn: [{ name: 'nora', channel: 'chan' }] } }).chat;
     const ig = compileIgnores(chat, null);
@@ -677,7 +831,7 @@ describe('settings page rows for rules and built-ins', () => {
     role.value = 'mod';
     role.dispatchEvent(new Event('change'));
     expect(merge(saved).chat.highlights[0]!.when).toEqual({ channels: ['chan'], role: 'mod' });
-    const channels = document.querySelector<HTMLInputElement>('.rule-group input[aria-label="Channels"]')!;
+    const channels = document.querySelector<HTMLInputElement>('.rule-group input[aria-label="Channels, Words rule 1"]')!;
     expect(channels.value).toBe('chan');
     channels.value = 'a_b, c_d';
     channels.dispatchEvent(new Event('change'));
@@ -862,10 +1016,10 @@ describe('hotkeys', () => {
     f.start!(fctx());
     key('h', { ctrlKey: true });
     expect(document.documentElement.hasAttribute(SIMILAR_FLIP)).toBe(true);
-    expect(document.getElementById('cyextv-shortcut-note')!.textContent).toBe('Near-duplicates hidden');
+    expect(document.getElementById('cyextv-shortcut-note')!.textContent).toBe('Similar messages hidden');
     key('h', { ctrlKey: true });
     expect(document.documentElement.hasAttribute(SIMILAR_FLIP)).toBe(false);
-    expect(document.getElementById('cyextv-shortcut-note')!.textContent).toBe('Near-duplicates shown');
+    expect(document.getElementById('cyextv-shortcut-note')!.textContent).toBe('Similar messages shown');
     f.stop!();
   });
 

@@ -1,13 +1,13 @@
-// What happens when you press Enter in the message box, before the site sends it:
+// What happens when you press Enter in the message box or click Send, before the site sends it:
 // - your custom commands (`/name ...`) are expanded first, and only the expansion is sent;
 // - Ctrl+Enter (Cmd+Enter) sends and keeps the text in the box, for saying it again;
-// - "Send the same message again" (Twitch, off by default): Twitch turns down a message identical
+// - "Bypass duplicate message warning" (Twitch, off by default): Twitch turns down a message identical
 //   to the one you sent less than 30 seconds ago. Only then, the message gets a space and the
 //   invisible tag character U+E0000 at its end, so Twitch sees a different message while people
 //   see the same one (the next repeat goes without it again). cyex.tv's own "Remove invisible
 //   characters" takes it off for everyone using the extension.
 // Text goes through the site's own box and send (moderation/send.ts), as if typed.
-import { boxText, sendLater } from '../moderation/send';
+import { boxText, holdBox, holdWhileSent, sendClicked, sendLater } from '../moderation/send';
 import type { Feature, FeatureContext } from '../types';
 import { expandTyped } from './commands';
 import { type LocalLists, localLists } from './lists';
@@ -25,6 +25,9 @@ export function varied(text: string, last: { text: string; at: number } | null, 
   return last.text.endsWith(BYPASS) ? bare(text) : `${bare(text)}${BYPASS}`;
 }
 
+/** `keep` is back in the box by then. */
+const KEEP_MS = 250;
+
 type Later = (fn: () => void, ms: number) => void;
 
 export function composerSend(lists: LocalLists = localLists, later: Later = (fn, ms) => void setTimeout(fn, ms)): Feature {
@@ -36,7 +39,19 @@ export function composerSend(lists: LocalLists = localLists, later: Later = (fn,
     if (!ctx) return;
     const session = ctx;
     last = { text, at: ctx.now() };
-    sendLater(session.doc, session.site, box, text, keep, later, () => ctx === session);
+    // No mod command takes the box, and this for a draft, before it went (and `keep` is back).
+    const free = holdBox(session.doc);
+    sendLater(session.doc, session.site, box, text, keep, later, () => ctx === session, (pressed) => {
+      if (pressed && keep) return later(free, KEEP_MS);
+      if (pressed) holdWhileSent(session.doc, box, text, later);
+      free();
+    });
+  };
+
+  /** The site's send button: the same as Enter. */
+  const onClick = (e: MouseEvent) => {
+    const box = ctx && !e.defaultPrevented ? sendClicked(e, ctx.doc, ctx.site) : null;
+    if (box) go(e, box, false);
   };
 
   const onKey = (e: KeyboardEvent) => {
@@ -44,11 +59,17 @@ export function composerSend(lists: LocalLists = localLists, later: Later = (fn,
     const { doc, site, settings } = ctx;
     const box = site.chatInput(doc);
     if (!box || !(e.target instanceof Node) || !box.contains(e.target)) return;
+    const ctrl = (e.ctrlKey || e.metaKey) && settings.composer.ctrlEnter;
+    if ((e.ctrlKey || e.metaKey) && !ctrl) return;
+    go(e, box, ctrl);
+  };
+
+  const go = (e: Event, box: HTMLElement, ctrl: boolean) => {
+    if (!ctx) return;
+    const { doc, site, settings } = ctx;
     const typed = boxText(box).trim();
     if (!typed) return;
     const c = settings.composer;
-    const ctrl = (e.ctrlKey || e.metaKey) && c.ctrlEnter;
-    if ((e.ctrlKey || e.metaKey) && !ctrl) return;
     const expanded = c.commands ? expandTyped(typed, site.platform, lists.commands.list(), { user: site.self(doc) ?? '', channel: ctx.channel()?.login ?? '' }) : null;
     let text = expanded ?? typed;
     const bypass = c.bypassDuplicate && site.platform === 'twitch';
@@ -72,9 +93,11 @@ export function composerSend(lists: LocalLists = localLists, later: Later = (fn,
       ctx = c;
       last = null;
       c.doc.addEventListener('keydown', onKey, true);
+      c.doc.addEventListener('click', onClick, true);
     },
     stop() {
       ctx?.doc.removeEventListener('keydown', onKey, true);
+      ctx?.doc.removeEventListener('click', onClick, true);
       ctx = null;
     },
   };

@@ -19,11 +19,11 @@ import {
   combine,
   drop,
   initial,
+  isRerun,
   knobsFor,
   next,
   readProgress,
   review,
-  roleProgress,
   setValue,
   shouldShow,
   skip,
@@ -151,12 +151,9 @@ describe('steps', () => {
     expect(steps(s)).toEqual(['welcome', 'roles', 'viewer', 'mod', 'review', 'done']);
     s = next(s);
     expect(s.step).toBe('viewer');
-    expect(roleProgress(s)).toEqual({ at: 1, of: 2 });
     s = next(s);
-    expect(roleProgress(s)).toEqual({ at: 2, of: 2 });
     expect(next(s).step).toBe('review');
     expect(back(back(back(s))).step).toBe('welcome');
-    expect(roleProgress(initial())).toBeNull();
   });
 
   it('needs at least one role to continue', () => {
@@ -239,6 +236,51 @@ describe('review', () => {
     expect(finish(s).chat.mentionComma).toBe(true);
     const nuke = review(DEFAULTS, setValue(picked('mod'), 'mod.nuke', true))[0]!.lines.find((l) => l.id === 'mod.nuke');
     expect(nuke).toMatchObject({ value: 'On' });
+  });
+});
+
+describe('run again', () => {
+  const mine = merge({ chat: { deleted: 'hidden', autoClaim: true, hide: { topPrime: true } }, mod: { enabled: false, buttons: [] } });
+  const again = (...roles: Role[]) => ({ ...roles.reduce(toggleRole, next(initial(mine))), step: 'review' as const });
+
+  it('starts every control from what is saved, and proposes nothing', () => {
+    const s = again('viewer', 'streamer', 'mod');
+    expect(s.values).toMatchObject({ mentions: 'on', tabComplete: 'on', deleted: 'hidden', autoClaim: true, cleanTwitch: false, 'mod.enabled': false, 'mod.buttons': false, 'mod.flags': true });
+    expect(review(mine, s).flatMap((g) => g.lines)).toEqual([]);
+    expect(apply(mine, { ...s, step: 'done' })).toBe(mine);
+  });
+
+  it('reads every control the way it writes it', () => {
+    for (const k of Object.values(KNOBS)) for (const v of k.options?.map(([o]) => o) ?? [true, false]) expect(k.read(merge(k.write(DEFAULTS, v))), `${k.id} ${v}`).toBe(v);
+  });
+
+  it('saves only what you change', () => {
+    const s = setValue(again('viewer', 'mod'), 'mod.enabled', true);
+    expect(review(mine, s).flatMap((g) => g.lines.map((l) => l.id))).toEqual(['mod.enabled']);
+    const out = apply(mine, { ...s, step: 'done' });
+    expect(out).toEqual(merge({ ...mine, mod: { ...mine.mod, enabled: true } }));
+    // Part of a set stays as it was, also after switching it on and off again.
+    expect(apply(mine, { ...setValue(setValue(again('viewer'), 'cleanTwitch', true), 'cleanTwitch', false), step: 'done' })).toBe(mine);
+  });
+
+  it('is told by an earlier finish, or by settings of your own', () => {
+    expect(isRerun(undefined, DEFAULTS)).toBe(false);
+    expect(isRerun({ done: true, version: 1, at: 1 }, DEFAULTS)).toBe(true);
+    expect(isRerun(undefined, mine)).toBe(true);
+  });
+});
+
+describe('run again with hide sets that share keys', () => {
+  const both = finish(picked('viewer', 'streamer'));
+  const again = () => ({ ...(['viewer', 'streamer'] as Role[]).reduce(toggleRole, next(initial(both))), step: 'done' as const });
+
+  it.each([
+    ['cleanTwitch', 'liveClutter', CLEAN_TWITCH, STREAMER_HIDE],
+    ['liveClutter', 'cleanTwitch', STREAMER_HIDE, CLEAN_TWITCH],
+  ])('switching %s off leaves %s, not touched, fully on', (off, kept, offKeys, keptKeys) => {
+    const out = apply(both, setValue(again(), off, false));
+    expect(KNOBS[kept]!.read(out)).toBe(true);
+    for (const k of offKeys) expect(out.chat.hide[k], k).toBe(keptKeys.includes(k));
   });
 });
 
@@ -333,6 +375,8 @@ describe('the page', () => {
     box.click();
   };
   let removeTab: ReturnType<typeof vi.fn>;
+  let access: { request: ReturnType<typeof vi.fn>; contains: ReturnType<typeof vi.fn> };
+  const allow = () => document.querySelector<HTMLButtonElement>('.history-allow')!;
 
   beforeEach(async () => {
     data.sync = {};
@@ -341,7 +385,9 @@ describe('the page', () => {
     refuse = false;
     vi.resetModules();
     removeTab = vi.fn(async () => {});
+    access = { request: vi.fn(async () => true), contains: vi.fn(async () => false) };
     const api = {
+      permissions: access,
       runtime: { id: 'x', openOptionsPage: vi.fn(async () => {}), getURL: (p: string) => p, sendMessage: vi.fn(), onMessage: { addListener() {} }, onInstalled: { addListener() {} } },
       tabs: { query: async () => [], create: vi.fn(async () => ({})), getCurrent: async () => ({ id: 7 }), remove: removeTab },
       storage: { sync: area(data.sync, true), local: area(data.local), onChanged: { addListener() {} } },
@@ -360,6 +406,26 @@ describe('the page', () => {
     expect(labels()).toEqual(['Skip, use defaults', 'Get started']);
   });
 
+  it('run again: shows your choices, Skip changes nothing and says so', async () => {
+    data.local[ONBOARDING_KEY] = { done: true, version: ONBOARDING_VERSION, at: 1 };
+    data.sync[STORAGE_KEY] = { chat: { emoteMenu: false } };
+    vi.resetModules();
+    document.body.innerHTML = '<main id="step"></main><div id="toast"></div>';
+    await import('../src/onboarding/index');
+    await flush();
+    expect(labels()).toEqual(['Skip', 'Get started']);
+    await press('Get started');
+    tick('Viewer and chatter');
+    await press('Continue');
+    const row = [...document.querySelectorAll<HTMLLabelElement>('.row')].find((r) => r.textContent!.startsWith('Emote menu'))!;
+    expect(row.querySelector('input')!.checked).toBe(false);
+    await press('Skip');
+    expect(document.querySelector('#step .lead')!.textContent).toMatch(/^Nothing changed\./);
+    // The step strip says "Done" already.
+    expect(document.querySelector('#step > .label')).toBeNull();
+    expect(writes).toBe(0);
+  });
+
   it('skipping marks it done and writes no settings', async () => {
     await press('Skip, use defaults');
     expect(title()).toBe('You’re set');
@@ -367,6 +433,42 @@ describe('the page', () => {
     expect(writes).toBe(0);
     expect(readProgress(data.local[ONBOARDING_KEY])?.done).toBe(true);
     expect(document.activeElement).toBe(document.querySelector('h1'));
+  });
+
+  it('says on welcome what is sent where, with the privacy policy', () => {
+    expect(document.querySelector('#step')!.textContent).toContain('No cookies or chat messages are sent.');
+    expect(document.querySelector('#step a[href="https://cyex.tv/privacy"]')).not.toBeNull();
+  });
+
+  it('offers recent history on the last step and asks from the click', async () => {
+    await press('Skip, use defaults');
+    expect(document.body.textContent).toContain('Reload any Twitch or Kick tabs you have open.');
+    expect(document.body.textContent).toContain('recent-messages.zneix.eu');
+    expect(access.request).not.toHaveBeenCalled();
+    allow().click();
+    expect(access.request).toHaveBeenCalledWith({ origins: ['https://recent-messages.zneix.eu/*'] });
+    await flush();
+    expect(allow().textContent).toBe('Allowed');
+    expect(allow().disabled).toBe(true);
+    expect(writes).toBe(0);
+    // No setting changed: open tabs are told the access is there.
+    expect(data.local.accessGranted).toEqual(expect.any(Number));
+  });
+
+  it('a refusal leaves the button and the settings as they were', async () => {
+    access.request.mockResolvedValue(false);
+    await press('Skip, use defaults');
+    allow().click();
+    await flush();
+    expect(allow().textContent).toBe('Allow');
+    expect(document.querySelector('#toast')!.textContent).toContain('Not allowed');
+    expect(writes).toBe(0);
+  });
+
+  it('shows history as allowed when it already is', async () => {
+    access.contains.mockResolvedValue(true);
+    await press('Skip, use defaults');
+    expect(allow().textContent).toBe('Allowed');
   });
 
   it('Continue on roles needs a pick; Skip and Back are there', async () => {
@@ -391,7 +493,6 @@ describe('the page', () => {
     tick('Moderator');
     await press('Continue');
     expect(title()).toBe('Viewer and chatter');
-    expect(document.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('1');
     // Timestamps off by hand.
     const ts = [...document.querySelectorAll<HTMLLabelElement>('.row')].find((r) => r.textContent!.startsWith('Show timestamps'))!.querySelector('input')!;
     expect(ts.checked).toBe(true);
@@ -403,10 +504,9 @@ describe('the page', () => {
     await press('Continue');
     expect(title()).toBe('Moderator');
     expect([...document.querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['1m', '10m', '1h', '1d']);
-    expect(document.querySelector('.warn')!.textContent).toMatch(/Powerful/);
+    expect(document.querySelector('.warn')!.textContent).toMatch(/Careful/);
     await press('Continue');
-    expect(title()).toBe('Check what changes');
-    expect(document.body.textContent).toContain('Change later in the cyex.tv menu: the button in the top bar.');
+    expect(title()).toBe('What will change');
     const rows = () => [...document.querySelectorAll('.row')].map((r) => r.textContent);
     // On by default now (cyex deck's), so switching it off by hand is a change to list.
     expect(rows()).toContain('Show timestampsOff');
@@ -429,11 +529,21 @@ describe('the page', () => {
     expect(saved.mod.flags.returning).toBe(true);
     expect(readProgress(data.local[ONBOARDING_KEY])?.version).toBe(ONBOARDING_VERSION);
     expect(document.querySelector('a[href="https://cyex.tv"]')).not.toBeNull();
-    expect(document.querySelector('a[href="https://www.twitch.tv"]')).not.toBeNull();
+    expect(document.querySelector('a[href="https://www.twitch.tv"] svg')).not.toBeNull();
+    expect(document.querySelector('a[href="https://kick.com"] svg')).not.toBeNull();
     expect(document.querySelector('a[href*="options.html"]')).toBeNull();
     expect([...document.querySelectorAll('button')].some(b => b.textContent === 'Open settings')).toBe(true);
-    await press('Done');
+    await press('Close this tab');
     expect(removeTab).toHaveBeenCalledWith(7);
+  });
+
+  it('keeps the setup page in place when settings open over it', () => {
+    const fs = (globalThis as unknown as { process: { getBuiltinModule(id: 'node:fs'): { readFileSync(path: string, encoding: 'utf8'): string } } }).process.getBuiltinModule('node:fs');
+    const popupCss = fs.readFileSync('src/popup/popup.css', 'utf8');
+    // The toolbar popup grows for the menu; the setup page carries `welcome` and must not.
+    expect(popupCss).toContain('body:not(.welcome):has(> #cyextv-menu)');
+    expect(popupCss).not.toMatch(/^body:has\(> #cyextv-menu\)/m);
+    expect(fs.readFileSync('src/onboarding/onboarding.html', 'utf8')).toContain('<body class="welcome">');
   });
 
   it('Back returns through the steps without saving', async () => {
@@ -455,7 +565,7 @@ describe('the page', () => {
     await press('Continue');
     refuse = true;
     await press('Finish');
-    expect(title()).toBe('Check what changes');
+    expect(title()).toBe('What will change');
     expect(document.querySelector('#toast')!.textContent).toMatch(/weren’t saved\. Too big to sync/);
     expect(data.local[ONBOARDING_KEY]).toBeUndefined();
   });

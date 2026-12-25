@@ -235,6 +235,22 @@ describe('name clicks', () => {
     delete document.documentElement.dataset.cyextvRole;
     f.stop!();
   });
+
+  it('knows you are a mod from your own message that isn’t drawn', () => {
+    const f = nameClicks();
+    f.start!(ctx(twitch, withS({ chat: { ...DEFAULTS.chat, myNames: ['me'] }, names: { display: 'both', click: { plain: 'ban', ctrl: 'card', shift: 'card', middle: 'card' } } })));
+    const m = say(f, 'hi', 'nora');
+    const click = () => twitch.nameElement(m)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(click()).toBe(true);
+    f.heard!({ sender: null, login: 'me', text: 'hi', at: 1, id: 'a', sent: 1, badges: ['moderator'], replyTo: null, name: 'me', color: '' });
+    expect(click()).toBe(false);
+    // And over a settings change.
+    document.querySelector('.cyextv-ban-ask')?.remove();
+    f.stop!();
+    f.start!(ctx(twitch, withS({ chat: { ...DEFAULTS.chat, myNames: ['me'] }, names: { display: 'both', click: { plain: 'ban', ctrl: 'card', shift: 'card', middle: 'card' } } })));
+    expect(click()).toBe(false);
+    f.stop!();
+  });
 });
 
 describe('scroll marks', () => {
@@ -284,6 +300,9 @@ describe('similar messages', () => {
     expect(distance('kitten', 'sitting')).toBe(3);
     expect(distance('abc', 'abc')).toBe(0);
     expect(distance('aaaa', 'bbbbbbbbbb', 2)).toBe(3);
+    // A limit only cuts the work short: within it the answer is the same.
+    const words = ['', 'a', 'kitten', 'sitting', 'mitten', 'kittens on a mat', 'a kitten on the mat', 'xxxxxxx'];
+    for (const a of words) for (const b of words) for (const limit of [0, 1, 2, 3, 5, 8, 30]) expect(distance(a, b, limit)).toBe(Math.min(distance(a, b), limit + 1));
     expect(similarity('hello world', 'hello world!')).toBeGreaterThan(90);
     expect(alike('buy cheap followers now', 'buy cheap followers now!', 90)).toBe(true);
     expect(alike('what a play', 'what a pass', 90)).toBe(false);
@@ -450,6 +469,27 @@ describe('quick replies', () => {
     expect(document.getElementById('cyextv-quick-replies')).toBeNull();
     f.stop!();
     expect(document.querySelector('.cyextv-qr-btn')).toBeNull();
+  });
+
+  it('keeps the keyboard in the list when a reply is removed, so Esc still closes it', async () => {
+    document.body.innerHTML += '<div class="buttons"><div><button data-a-target="emote-picker-button">e</button></div></div>';
+    const lists = makeLists();
+    await lists.quickReplies.set(['one', 'two']);
+    const f = quickReplies(lists);
+    f.start!(ctx(twitch));
+    document.querySelector<HTMLButtonElement>('.cyextv-qr-btn')!.click();
+    const root = document.getElementById('cyextv-quick-replies')!.shadowRoot!;
+    for (const left of [['two'], []]) {
+      const x = root.querySelector<HTMLButtonElement>('.x')!;
+      x.focus();
+      x.click();
+      await Promise.resolve();
+      expect([...root.querySelectorAll('.item')].map((i) => i.textContent)).toEqual(left);
+      expect(root.activeElement).not.toBeNull();
+    }
+    root.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+    expect(document.getElementById('cyextv-quick-replies')).toBeNull();
+    f.stop!();
   });
 });
 

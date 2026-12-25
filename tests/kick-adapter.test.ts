@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 // The Kick adapter and page script against the markup captured on kick.com.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { kickSelf, tagKickLine, watchKickChat } from '../src/main/react';
+import { hydrated, kickSelf, tagKickLine, watchKickChat } from '../src/main/react';
+import { cardBody } from '../src/features/people/card-layout';
+import { KICK_CSS, kickParts, kickShape, markKick } from '../src/features/people/kick-card';
 import { kick } from '../src/sites/kick';
 import { KICK_LIVE, KICK_USERCARD, kickLiveList } from './site-fixtures';
 
@@ -63,6 +65,20 @@ describe('rows drawn again', () => {
     list.insertAdjacentHTML('beforeend', row(7));
     expect(kick.redrawn!(list.lastElementChild!)).toBe(false);
   });
+
+  it('knows messages by their own ID once Kick numbers its rows anew', () => {
+    const row = (i: number, id: string, s: number) =>
+      KICK_LIVE.plain.replace(/data-index="\d+"/, `data-index="${i}" data-cyextv-sent="${1_790_000_000_000 + s * 1000} ${id}"`);
+    const list = load(kickLiveList([row(298, 'a', 10), row(299, 'b', 10)]))[0]!.parentElement!;
+    expect([...list.children].map((r) => kick.redrawn!(r))).toEqual([false, false]);
+    // Two at once in a full list: they take the top two numbers, and both are new.
+    list.insertAdjacentHTML('beforeend', row(298, 'c', 11) + row(299, 'd', 11));
+    const [c, d] = [...list.children].slice(-2);
+    expect([kick.redrawn!(c!), kick.redrawn!(d!), kick.redrawn!(c!)]).toEqual([false, false, false]);
+    // Scrolled up and down again: known ones and ones from long before are old.
+    list.insertAdjacentHTML('afterbegin', row(100, 'z', 1) + row(297, 'b', 10));
+    expect([...list.children].slice(0, 2).map((r) => kick.redrawn!(r))).toEqual([true, true]);
+  });
 });
 
 describe('a line', () => {
@@ -122,6 +138,29 @@ describe('the usercard', () => {
   });
 });
 
+describe('the usercard on a phone-width page', () => {
+  const sheet = (inner: string) => `<div role="dialog" data-vaul-drawer="" class="bg-surface-bg-default"><div><div class="p-4">${inner}</div></div></div>`;
+  it('is the sheet with a person’s name in it, not another sheet or our own link', () => {
+    document.body.innerHTML = sheet('<h2>Chat rules</h2><div data-cyextv=""><a title="Kick profile" href="https://kick.com/x">K</a></div>');
+    expect(kick.userCard(document)).toBeNull();
+    document.body.insertAdjacentHTML('beforeend', sheet('<div><a title="No_Mac" href="https://kick.com/no-mac">No_Mac</a></div><div class="grid auto-cols-fr grid-flow-col"></div><a href="/no-mac">View channel</a>'));
+    const card = document.querySelectorAll('[data-vaul-drawer]')[1]!;
+    expect(card.matches(kick.userCardSelector!)).toBe(true);
+    expect(kick.userCard(document)).toEqual({ card, login: 'no_mac' });
+    // Our sections go in the part that scrolls, with Kick's own.
+    expect(cardBody(card)).toBe(card.querySelector('.p-4'));
+  });
+  it('is left to Kick to size and drag', () => {
+    document.body.innerHTML = sheet('<div class="relative aspect-[304/107]"><img></div><a title="No_Mac" href="https://kick.com/no-mac">No_Mac</a>');
+    const card = document.querySelector<HTMLElement>('[data-vaul-drawer]')!;
+    const parts = kickParts(card);
+    expect(kickShape(card, parts).layer).toBeNull();
+    markKick(parts, { nativeCells: [] } as never, 0);
+    expect(card.style.getPropertyValue('--cx-room')).toBe('');
+    for (const [, sel] of KICK_CSS.matchAll(/^([^{\n]*)\{(?:max-height:min|cursor:grab)/gm)) expect(sel).toContain(':not([data-vaul-drawer])');
+  });
+});
+
 describe('who is signed in', () => {
   const answer = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
 
@@ -149,6 +188,18 @@ describe('who is signed in', () => {
 });
 
 describe('the page script on Kick', () => {
+  it('notes when a message was sent and its ID, nothing odd', () => {
+    const row = load()[1]!;
+    const message = { id: '01a2-b3', created_at: '2026-12-23T21:37:00+00:00', sender: { id: 7 } };
+    Object.assign(row.querySelector('button[title]')!, { __reactFiber$x: { memoizedProps: { message } } });
+    expect(tagKickLine(row)).toBe(true);
+    expect(row.getAttribute('data-cyextv-sent')).toBe(`${Date.UTC(2026, 11, 23, 21, 37)} 01a2-b3`);
+    const other = load()[1]!;
+    Object.assign(other.querySelector('button[title]')!, { __reactFiber$x: { memoizedProps: { message: { ...message, id: 'a b"' } } } });
+    tagKickLine(other);
+    expect(other.hasAttribute('data-cyextv-sent')).toBe(false);
+  });
+
   it('tags a row, and again when the row shows someone else', () => {
     const row = load()[1]!;
     const name = () => row.querySelector('button[title]')!;
@@ -229,4 +280,14 @@ describe('reading the layout', () => {
     expect(kick.chatInput(document)).not.toBe(input);
     expect(kick.chatInput(document)!.isConnected).toBe(true);
   });
+});
+
+it('sees when React has taken over a part of the page: no part above it still waits', () => {
+  const el = document.createElement('div');
+  expect(hydrated(el)).toBe(false);
+  const part = { flags: 4096, return: null };
+  (el as unknown as Record<string, unknown>)['__reactFiber$t'] = { flags: 0, return: { flags: 1, return: part } };
+  expect(hydrated(el)).toBe(false);
+  part.flags = 0;
+  expect(hydrated(el)).toBe(true);
 });
