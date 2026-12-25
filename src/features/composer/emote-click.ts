@@ -161,7 +161,7 @@ export function emoteClick(): Feature {
       returnTo = active instanceof HTMLElement && active !== doc.body ? active : null;
     }
     card = panel;
-    const position = () => { if (panel === card && target.isConnected) beside(panel, target, site.messageSelector); };
+    const position = () => { if (panel === card && target.isConnected) beside(panel, target); };
     panel.addEventListener('load', position, true);
     if (site.platform === 'kick') doc.documentElement.dataset[OPEN] = '';
     if (!channelTimer) {

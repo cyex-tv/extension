@@ -129,14 +129,21 @@ describe('emote data for tooltips', () => {
   });
 });
 
-it('puts the card beside a whole replay line, not over its words', () => {
-  document.body.innerHTML = '<div class="vod-message"><span id="emote"></span></div><div id="card"></div>';
-  const [line, emote, card] = [document.querySelector<HTMLElement>('.vod-message')!, document.getElementById('emote')!, document.getElementById('card')!];
-  line.getBoundingClientRect = () => new DOMRect(600, 300, 340, 40);
-  emote.getBoundingClientRect = () => new DOMRect(800, 306, 28, 28);
+it('opens the card right beside its emote: right, else left, else above or below, never over it', () => {
+  document.body.innerHTML = '<span id="emote"></span><div id="card"></div>';
+  const [emote, card] = [document.getElementById('emote')!, document.getElementById('card')!];
   card.getBoundingClientRect = () => new DOMRect(0, 0, 200, 100);
-  beside(card, emote, twitch.messageSelector);
-  expect(parseFloat(card.style.left) + 200).toBeLessThanOrEqual(600);
+  const at = (x: number, y: number) => {
+    emote.getBoundingClientRect = () => new DOMRect(x, y, 28, 28);
+    beside(card, emote);
+    return [parseFloat(card.style.left), parseFloat(card.style.top)];
+  };
+  expect(at(300, 306)).toEqual([336, 270]);
+  expect(at(innerWidth - 60, 306)).toEqual([innerWidth - 60 - 208, 270]);
+  expect(at(300, innerHeight - 30)[1]).toBe(innerHeight - 104);
+  card.getBoundingClientRect = () => new DOMRect(0, 0, innerWidth - 20, 100);
+  expect(at(300, 306)[1]).toBe(198);
+  expect(at(300, 20)[1]).toBe(56);
 });
 
 describe('richTooltips', () => {
@@ -220,27 +227,23 @@ describe('richTooltips', () => {
     f.stop!();
   });
 
-  it('keeps a growing preview outside the whole row and flips in a narrow window', () => {
+  it('keeps a growing preview right above its emote, below it when there is no room', () => {
     const f = richTooltips();
     f.start!(ctx(twitch, DEFAULTS));
-    const row = document.createElement('div');
-    row.setAttribute('data-a-target', 'chat-line-message');
     const el = document.createElement('span');
     el.className = 'cyextv-emote';
     Object.assign(el.dataset, {name:'cat', big:'https://cdn.7tv.app/emote/cat/4x.webp'});
-    row.append(el);
-    document.body.append(row);
-    row.getBoundingClientRect = () => new DOMRect(innerWidth - 320, 100, 320, 58);
-    el.getBoundingClientRect = () => new DOMRect(innerWidth - 110, 120, 28, 28);
+    document.body.append(el);
+    el.getBoundingClientRect = () => new DOMRect(400, 320, 28, 28);
     fire(el, 'mouseover');
     const tip = document.querySelector<HTMLElement>('.cyextv-tip')!;
     tip.getBoundingClientRect = () => new DOMRect(0,0,160,180);
     const img = tip.querySelector('img')!;
     img.dispatchEvent(new Event('load'));
-    expect(parseFloat(tip.style.left) + 160).toBeLessThan(innerWidth - 320);
-    row.getBoundingClientRect = () => new DOMRect(0,100,innerWidth,58);
+    expect([tip.style.left, tip.style.top]).toEqual(['334px', '132px']);
+    el.getBoundingClientRect = () => new DOMRect(400, 100, 28, 28);
     img.dispatchEvent(new Event('load'));
-    expect(parseFloat(tip.style.top)).toBeGreaterThan(158);
+    expect(tip.style.top).toBe('136px');
     f.stop!();
   });
 

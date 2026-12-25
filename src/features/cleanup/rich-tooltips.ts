@@ -71,28 +71,34 @@ export function preview(doc: Document, target: HTMLElement, el: HTMLElement) {
   }
 }
 
-// Measure again when images decode. A right-hand chat usually has room on its left.
-export function beside(el: HTMLElement, target: HTMLElement, selector: string) {
-  const win = el.ownerDocument.defaultView!;
-  const width = win.innerWidth, height = win.innerHeight;
-  const row = (target.closest(selector + ', .cyextv-uc-row, .chat-line__message, .vod-message') ?? target).getBoundingClientRect();
+/** The preview, close to its emote: centred above it, below when there is no room. Placed again when its pictures arrive. */
+export function above(el: HTMLElement, target: HTMLElement) {
+  const { innerWidth: width, innerHeight: height } = el.ownerDocument.defaultView!;
+  const at = place(target.getBoundingClientRect(), el.getBoundingClientRect(), { width, height });
+  el.style.left = at.left + 'px';
+  el.style.top = at.top + 'px';
+}
+
+/** The card, right next to its emote and never over it: on its right, else its left, else above or below. */
+export function beside(el: HTMLElement, target: HTMLElement) {
+  const { innerWidth: width, innerHeight: height } = el.ownerDocument.defaultView!;
   const anchor = target.getBoundingClientRect();
   el.style.maxHeight = Math.max(0, height - 8) + 'px';
   const box = el.getBoundingClientRect();
-  const left = row.left - GAP - box.width;
-  const right = row.right + GAP;
-  if (left >= 4 || right + box.width <= width - 4) {
-    el.style.left = (left >= 4 ? left : right) + 'px';
+  const left = anchor.left - GAP - box.width;
+  const right = anchor.right + GAP;
+  const fitsRight = right + box.width <= width - 4;
+  if (fitsRight || left >= 4) {
+    el.style.left = (fitsRight ? right : left) + 'px';
     el.style.top = Math.max(4, Math.min(height - 4 - box.height, anchor.top + (anchor.height - box.height) / 2)) + 'px';
-  } else {
-    const boundary = row.top <= GAP + 4 && row.bottom >= height - GAP - 4 ? anchor : row;
-    const above = boundary.top - GAP - 4;
-    const below = height - boundary.bottom - GAP - 4;
-    const h = Math.max(0, Math.min(box.height, Math.max(above, below)));
-    el.style.maxHeight = h + 'px';
-    el.style.left = place(anchor, box, {width, height}).left + 'px';
-    el.style.top = (above >= h ? boundary.top - GAP - h : boundary.bottom + GAP) + 'px';
+    return;
   }
+  const over = anchor.top - GAP - 4;
+  const under = height - anchor.bottom - GAP - 4;
+  const h = Math.max(0, Math.min(box.height, Math.max(over, under)));
+  el.style.maxHeight = h + 'px';
+  el.style.left = place(anchor, box, { width, height }).left + 'px';
+  el.style.top = (over >= h ? anchor.top - GAP - h : anchor.bottom + GAP) + 'px';
 }
 
 export function richTooltips(): Feature {
@@ -119,7 +125,7 @@ export function richTooltips(): Feature {
       };
       const position = () => {
         if (!card || !shown) return;
-        beside(card, shown.target, ctx.site.messageSelector);
+        above(card, shown.target);
         const { top, left } = shown.target.getBoundingClientRect();
         Object.assign(shown, { top, left });
       };
