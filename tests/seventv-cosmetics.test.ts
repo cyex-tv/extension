@@ -96,7 +96,7 @@ describe('7TV cosmetics in a channel', () => {
     expect(looks.paintOf('100816422')?.name).toBe('Ice Cold');
     looks.handle(BADGE);
     looks.handle(entitlement('BADGE', 'B1'));
-    expect(looks.badgeOf('100816422')).toMatchObject({ provider: '7tv', title: '7TV Subscriber (3 Years)', urls: ['https://cdn.7tv.app/badge/B1/1x.webp', 'https://cdn.7tv.app/badge/B1/2x.webp', 'https://cdn.7tv.app/badge/B1/4x.webp'] });
+    expect(looks.badgeOf('100816422')).toMatchObject({ provider: '7tv', title: '7TV Subscriber - 3 Years', urls: ['https://cdn.7tv.app/badge/B1/1x.webp', 'https://cdn.7tv.app/badge/B1/2x.webp', 'https://cdn.7tv.app/badge/B1/4x.webp'] });
     looks.handle(entitlement('PAINT', 'P1', 'entitlement.delete'));
     expect(looks.paintOf('100816422')).toBeUndefined();
     expect(new SeventvCosmetics('kick').handle(entitlement('PAINT', 'P1'))).toEqual(['8547806']);
@@ -165,7 +165,7 @@ describe('7TV cosmetics in a channel', () => {
     expect(name.dataset.cyextvPaint).toBe('P1');
     expect(name.style.backgroundImage).toContain('linear-gradient');
     expect(name.style.getPropertyValue('-webkit-text-fill-color')).toBe('transparent');
-    expect([...document.querySelectorAll('.cyextv-badges img')].map((i) => (i as HTMLImageElement).alt)).toEqual(['7TV Subscriber (3 Years)']);
+    expect([...document.querySelectorAll('.cyextv-badges img')].map((i) => (i as HTMLImageElement).alt)).toEqual(['7TV Subscriber - 3 Years']);
     // Taken back: the name is plain again.
     ws.receive({ op: 0, d: entitlement('PAINT', 'P1', 'entitlement.delete') });
     expect(name.dataset.cyextvPaint).toBeUndefined();

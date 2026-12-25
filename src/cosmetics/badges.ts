@@ -10,7 +10,7 @@ export type ExtraBadgeSet = 'ffzap' | 'chatsen' | 'dankchat' | 'homies' | 'sator
 export type Badge = {
   provider: BadgeProvider;
   id: string;
-  /** The tooltip's first line, e.g. "cyex founder #37". */
+  /** What pointing at it shows: the badge's name (its description only where it has no name). */
   title: string;
   /** 1x, 2x and 4x (the same picture when the provider has one size). */
   urls: [string, string, string];
