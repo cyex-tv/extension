@@ -13,7 +13,7 @@ import { ffzRoomBadges, roomBadgeCss } from '../cosmetics/ffz-room';
 import { satorinoBadges, chatsenBadges, dankchatBadges, ffzapBadges, homiesBadges } from '../cosmetics/extra-badges';
 import { printedEarlier } from '../features/looks/timestamps';
 import { BADGE_SETS } from '../features/tools-settings';
-import { CyexCosmetics, FONT_MESSAGE, type PaintCss, USERS_MAX, loadCatalog, lookupUsers, paintCss } from '../cosmetics/cyextv';
+import { CyexCosmetics, FONT_MESSAGE, type PaintCss, USERS_MAX, avifSupported, loadCatalog, lookupUsers, paintCss } from '../cosmetics/cyextv';
 import { NAME_FONT_CSS, NameFonts, clearFonts, fontFits, setFont } from '../cosmetics/name-fonts';
 import { notes } from '../features/people/notes';
 import { CosmeticsLive } from '../live/cosmetics';
@@ -723,7 +723,7 @@ export class App {
   /** The paint a chatter shows: cyex.tv's when they have one, else 7TV's. */
   private paintFor(sender: string): { id: string; name: string; source: string; css: PaintCss } | null {
     const cyex = this.settings.cosmetics.cyextv ? this.cyexLooks?.paintOf(sender) : undefined;
-    const css = cyex ? paintCss(cyex, { animated: this.moving() }) : null;
+    const css = cyex ? paintCss(cyex, { animated: this.moving(), avif: avifSupported() }) : null;
     if (cyex && css) return { id: `cyextv:${cyex.id}`, name: cyex.name, source: 'cyex.tv', css };
     const paint = this.seventvCosmeticsOn() ? this.seventvLooks?.paintOf(sender) : undefined;
     if (!paint) return null;

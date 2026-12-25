@@ -12,6 +12,8 @@ import {
   parseBadge,
   parseCatalog,
   parsePaint,
+  probeAvif,
+  avifSupported,
   safeColor,
 } from '../src/cosmetics/cyextv';
 import { CosmeticsLive, MAX_USER_TOPICS } from '../src/live/cosmetics';
@@ -180,6 +182,57 @@ describe('reading the catalog', () => {
     // An image paint whose picture is missing keeps its colour, or is dropped.
     expect(parsePaint({ ...RAW_PAINT, kind: 'image', image: null })).toMatchObject({ color: '#ffaa00' });
     expect(parsePaint({ ...RAW_PAINT, color: null, kind: 'image', image: null })).toBeNull();
+  });
+
+  describe('AVIF paints', () => {
+    const sized = (name: string, scale: number, size: number, format = 'webp', is_static = false) => ({ ...file(name, scale, is_static, format), size });
+    const image = (...files: unknown[]) => parsePaint({ ...RAW_PAINT, kind: 'image', stops: [], image: { ...PAINT_IMG, files } })!.image!;
+    const dir = PAINT_IMG.host;
+
+    it('takes the AVIF of the size it would pick anyway, when lighter', () => {
+      const img = image(
+        sized('1x.webp', 1, 2600), sized('2x.webp', 2, 9000), sized('4x.webp', 4, 30000), sized('1x_static.webp', 2, 50, 'webp', true),
+        sized('1x.avif', 1, 700, 'avif'), sized('2x.avif', 2, 2000, 'avif'), sized('4x.avif', 4, 6000, 'avif'),
+      );
+      expect(img).toEqual({ url: `${dir}/2x.webp`, still: `${dir}/1x_static.webp`, avif: `${dir}/2x.avif` });
+      const css = (animated: boolean, avif?: boolean) => paintCss({ ...linear(), kind: 'image', image: img }, { animated, avif })!.backgroundImage;
+      expect(css(true, true)).toContain('/2x.avif"');
+      expect(css(true, false)).toContain('/2x.webp"');
+      expect(css(true)).toContain('/2x.webp"');
+      expect(css(false, true)).toContain('/1x_static.webp"');
+    });
+
+    it('keeps WebP when the AVIF is not lighter, missing, of another size, unsized or a still', () => {
+      const webp = sized('2x.webp', 2, 900);
+      for (const other of [
+        [sized('2x.avif', 2, 900, 'avif')],
+        [sized('2x.avif', 2, 901, 'avif')],
+        [],
+        [sized('1x.avif', 1, 10, 'avif')],
+        [{ ...sized('2x.avif', 2, 10, 'avif'), size: undefined }],
+        [sized('2x_static.avif', 2, 10, 'avif', true)],
+      ])
+        expect(image(webp, ...other)).toEqual({ url: `${dir}/2x.webp` });
+      expect(image({ ...webp, size: undefined }, sized('2x.avif', 2, 10, 'avif'))).toEqual({ url: `${dir}/2x.webp` });
+    });
+
+    it('holds the AVIF address to the same checks', () => {
+      expect(image(sized('2x.webp', 2, 900), sized('../2x.avif', 2, 10, 'avif')).avif).toBeUndefined();
+    });
+
+    it('asks the browser once it can decode one, and tries again after a failure', async () => {
+      vi.stubGlobal('createImageBitmap', () => Promise.reject(new Error('no')));
+      await probeAvif();
+      expect(avifSupported()).toBe(false);
+      const decode = vi.fn(async (_: Blob) => ({ close() {} }));
+      vi.stubGlobal('createImageBitmap', decode);
+      await probeAvif();
+      await probeAvif();
+      expect(avifSupported()).toBe(true);
+      expect(decode).toHaveBeenCalledTimes(1);
+      expect(decode.mock.calls[0]![0].type).toBe('image/avif');
+      vi.unstubAllGlobals();
+    });
   });
 
   it('a broken entry never loses the rest of the catalog', () => {
