@@ -9,6 +9,7 @@ import type { SocketFactory } from '../live/socket';
 import { type BadgeMap, type BadgeProvider, bttvBadges, cyexDeck, ffzBadges } from '../cosmetics/badges';
 import { SevenPresence } from '../live/presence';
 import { SeventvCosmetics } from '../cosmetics/seventv';
+import { ffzRoomBadges, roomBadgeCss } from '../cosmetics/ffz-room';
 import { satorinoBadges, chatsenBadges, dankchatBadges, ffzapBadges, homiesBadges } from '../cosmetics/extra-badges';
 import { printedEarlier } from '../features/looks/timestamps';
 import { BADGE_SETS } from '../features/tools-settings';
@@ -535,6 +536,7 @@ export class App {
   }
 
   private enterChannel(ch: Channel) {
+    void this.loadRoomBadges(ch);
     if (this.deps.local) this.usage?.watch(ch, this.deps.local,
       this.settings.shareEmoteCounts ? () => this.channel === ch && !this.stopped &&
         !!this.channelSets.get('cyextv')?.emotes.length && !!this.deps.site.chatRoots?.(this.doc).length &&
@@ -678,6 +680,24 @@ export class App {
     const scopes: ParentNode[] = this.broad || !this.roots.length ? [this.doc] : this.roots;
     return scopes.flatMap((r) => [...r.querySelectorAll<HTMLElement>('[data-cyextv-uid]')]);
   }
+
+  /** The channel's own FFZ mod and VIP badges, over Twitch's. FFZ's own extension draws them itself. */
+  private async loadRoomBadges(ch = this.channel) {
+    const id = 'cyextv-ffz-room';
+    if (this.roomBadgesOf !== ch) this.doc.getElementById(id)?.remove();
+    this.roomBadgesOf = ch;
+    if (!ch || ch.platform !== 'twitch' || !this.settings.cosmetics.ffz || this.disabledHere() || this.others().includes('ffz')) return;
+    const badges = await ffzRoomBadges(this.deps.fetch, ch.id).catch(() => null);
+    // One that fails keeps what it had, until the next round.
+    if (!badges || this.stopped || this.channel !== ch) return;
+    const css = roomBadgeCss(badges, `${this.deps.site.messageSelector}, .viewer-card, .cyextv-uc-row`);
+    const style = this.doc.getElementById(id) ?? this.doc.createElement('style');
+    style.id = id;
+    if (style.textContent !== css) style.textContent = css;
+    if (!css) style.remove();
+    else if (!style.isConnected) this.doc.head.append(style);
+  }
+  private roomBadgesOf: Channel | null = null;
 
   /** The badges a chatter shows, provider by provider. */
   badgesOf(userId: string) {
@@ -889,6 +909,7 @@ export class App {
         placeMotion(img, { moving: { src: b.urls[0], set: set(b.urls) }, still: { src: b.stills[0], set: set(b.stills) } }, !this.moving());
       }
       img.alt = b.title;
+      img.dataset.provider = b.provider;
       img.height = 18;
       img.decoding = 'async';
       if (b.color) img.style.backgroundColor = b.color;
@@ -1371,7 +1392,10 @@ export class App {
     this.doc.addEventListener('mouseover', this.hover, { passive: true });
     this.doc.addEventListener('mouseout', this.hover, { passive: true });
     this.doc.addEventListener('copy', this.copy);
-    if (this.badgeProviders().length) this.badgeTimer = setInterval(() => void this.loadBadges(), BADGE_REFRESH_MS);
+    if (this.badgeProviders().length) this.badgeTimer = setInterval(() => {
+      void this.loadBadges();
+      void this.loadRoomBadges();
+    }, BADGE_REFRESH_MS);
 
     let pending = new Set<Element>();
     let scheduled = false;
@@ -1695,6 +1719,7 @@ export class App {
     }
     // Our badges go too, so a new App places them again under its settings.
     if (!keepDrawn) {
+      this.doc.getElementById('cyextv-ffz-room')?.remove();
       this.doc.querySelectorAll('.cyextv-badges').forEach((n) => n.remove());
       // The badge rows Kick's adapter made for lines without Kick badges.
       this.doc.querySelectorAll('[data-cyextv="badge-slot"]').forEach((n) => n.remove());

@@ -6,12 +6,14 @@ export type ChangelogEntry = { version: string; date: string; items: string[] };
 export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '0.1.3',
-    date: '2026/12/24',
+    date: '2026/12/25',
     items: [
       'Kick gets usercards with paints, badges, chat history and your notes, plus emote cards, replies on every message, highlights and mentions.',
       'On Kick, nothing is missed while the tab is in the background or chat is paused, and deleted messages stay readable.',
       'The emote menu opens on your channel’s emotes and shows the one you point at large. Tab and “:” know Twitch’s and Kick’s own emotes too.',
       'Pressing Tab shows a small preview above the message box: the emote you picked, and the ones the next Tab brings.',
+      'Click any badge for a small card with all the badges that person wears. Badges and paints show their name when you point at them.',
+      'Channels’ own FrankerFaceZ mod and VIP badges now show on Twitch.',
       'Zero-width emotes now sit on top of emoji, Twitch emotes and other extensions’ emotes.',
       'Sharp corners and hidden avatars now cover stories, Streaming Together, Hype Trains and co-streams in the side bar.',
       'Buttons, menus and cards look the same everywhere, and usercards are more compact.',

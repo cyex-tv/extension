@@ -303,7 +303,7 @@ if (!kick) {
   });
   document.addEventListener('cyextv-badge-info', e => {
     const img = e.target;
-    if (img instanceof HTMLImageElement && img.matches('.viewer-card button img[src*="/badges/v1/"]')) badgeInfo(img);
+    if (img instanceof HTMLImageElement && img.matches(':is(.viewer-card button, [data-a-target="chat-badge"]) img[src*="/badges/v1/"]')) badgeInfo(img);
   });
   document.addEventListener('cyextv-badge-catalogue', e => {
     const list = e.target;

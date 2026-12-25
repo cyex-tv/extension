@@ -129,6 +129,8 @@ export type ChatSettings = {
   /** Emote size in percent of the sites' 28 px; 0 keeps it. */
   emoteScale: number;
   emoteClick: EmoteClick;
+  /** A click on a badge opens a card about it. */
+  badgeCards: boolean;
   /** Right-click an emote to hide it (the list is kept on this device). */
   emoteHide: boolean;
   hiddenEmoteStyle: HiddenEmoteStyle;
@@ -434,6 +436,7 @@ export const CHAT_DEFAULTS: ChatSettings = {
   compact: false,
   emoteScale: 0,
   emoteClick: 'card',
+  badgeCards: true,
   emoteHide: true,
   hiddenEmoteStyle: 'text',
   cleanInvisible: true,
@@ -729,6 +732,7 @@ export function mergeChat(stored: unknown): ChatSettings {
     compact: b('compact'),
     emoteScale: range(c.emoteScale, 50, 300, 0),
     emoteClick: oneOf(c.emoteClick, ['card', 'off', 'insert', 'copy'] as const, d.emoteClick),
+    badgeCards: b('badgeCards'),
     emoteHide: b('emoteHide'),
     hiddenEmoteStyle: oneOf(c.hiddenEmoteStyle, ['text', 'none'] as const, d.hiddenEmoteStyle),
     cleanInvisible: b('cleanInvisible'),

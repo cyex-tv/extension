@@ -43,7 +43,7 @@ describe('categories', () => {
     const since = ['shareEmoteCounts', 'mod.', 'history.', 'links.', 'notify.', 'translate.', 'chat.usercardLogs', 'chat.usercardNames', 'page.', 'streamer.', 'names.', 'lines.', 'similar.', 'highlight.', 'composer.', 'emoteFx.', 'card.', 'badgeSets.', 'modPlus.', 'box.', 'alerts.',
       'sevenMirror', 'sevenPresence', 'corners', 'twitchColor', 'twitchAccent', 'twitchCorners',
       // Deck parity, chat part.
-      'chat.pause', 'chat.scrollback', 'chat.hiddenIn', 'chat.emoteChanges', 'chat.plainNames', 'chat.emoteMenuOnly', 'chat.tabPreview'];
+      'chat.pause', 'chat.scrollback', 'chat.hiddenIn', 'chat.emoteChanges', 'chat.plainNames', 'chat.emoteMenuOnly', 'chat.tabPreview', 'chat.badgeCards'];
     const isNew = (k: string) => since.some((p) => k.startsWith(p));
     const keys = all.filter((k) => !k.startsWith('chat.hide.') && !k.startsWith('chat.hideKick.') && !isNew(k));
     expect([...keys].sort()).toEqual([...KEYS_BEFORE].sort());

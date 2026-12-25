@@ -266,9 +266,11 @@ export function badgeInfo(img: HTMLImageElement) {
       if (set === 'subscriber' && /^\d{1,4}$/.test(months)) {
         img.dataset.cyextvSubMonths = months;
       }
-      if (typeof v.description !== 'string' || !v.description) continue;
       const name = v.title ?? v.displayName ?? v.name;
-      if (typeof name === 'string') return {name, description:v.description};
+      if (typeof name !== 'string') continue;
+      if (typeof v.description === 'string' && v.description) return {name, description:v.description};
+      // A chat line's badge has a title only.
+      if (v.__typename === 'Badge') return {name, description:''};
     }
     return null;
   });

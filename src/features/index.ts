@@ -7,6 +7,7 @@ import { hideClutter } from './cleanup/hide-clutter';
 import { hideEmotes } from './cleanup/hide-emote';
 import { richTooltips } from './cleanup/rich-tooltips';
 import { emoteMenu, tabComplete } from './composer';
+import { badgeCard } from './composer/badge-card';
 import { emoteClick } from './composer/emote-click';
 import { highlights, ignores } from './highlights';
 import { cleanMessages } from './looks/clean';
@@ -93,6 +94,7 @@ export const FEATURES: FeatureFactory[] = [
   tabComplete,
   emoteMenu,
   emoteClick,
+  badgeCard,
   () => emoteSuggest(),
   // Deck tools: before the send handler, so a big cheer is asked about first.
   () => chatBox(),

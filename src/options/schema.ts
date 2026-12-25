@@ -385,6 +385,7 @@ export const CATEGORIES: Category[] = [
                   ['off', 'Nothing'],
                 ],
               },
+              { kind: 'toggle', key: 'chat.badgeCards', label: 'Badge cards', hint: 'Click a badge to see it large, with the others that person wears.' },
             ],
           },
         ],
