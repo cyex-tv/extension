@@ -165,6 +165,8 @@ export type ChatSettings = {
   hiddenIn: HiddenIn[];
   // Writing
   tabComplete: boolean;
+  /** Pictures of the matches above the message box while Tab goes through them. */
+  tabPreview: boolean;
   mentionComma: boolean;
   emoteMenu: boolean;
   /** Hide the site's own emote button (Twitch, Kick) once its emotes are in ours. */
@@ -457,6 +459,7 @@ export const CHAT_DEFAULTS: ChatSettings = {
   hiddenPeople: [],
   hiddenIn: [],
   tabComplete: true,
+  tabPreview: true,
   mentionComma: false,
   emoteMenu: true,
   emoteMenuOnly: true,
@@ -750,6 +753,7 @@ export function mergeChat(stored: unknown): ChatSettings {
     hiddenPeople: names(c.hiddenPeople),
     hiddenIn: list(c.hiddenIn, hiddenInRule),
     tabComplete: b('tabComplete'),
+    tabPreview: b('tabPreview'),
     mentionComma: b('mentionComma'),
     emoteMenu: b('emoteMenu'),
     emoteMenuOnly: b('emoteMenuOnly'),

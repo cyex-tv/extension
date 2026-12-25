@@ -37,15 +37,17 @@
 @supports not selector(::-webkit-scrollbar) {
   .menu[data-collapsed] .rail-nav { scrollbar-width: none; }
 }
-.nav-group { display: grid; gap: 1px; }
-.nav-label { margin: 0; padding: 0 10px 4px; }
+/* The items keep their own distance: a gap would stay behind a list that folds shut, until it is gone. */
+.nav-group { display: grid; }
+:is(.nav-item, .nav-subs) + .nav-item { margin-top: 1px; }
+.nav-label { margin: 0; padding: 0 10px 5px; }
 /* The open category: bold text and a brighter icon on a quiet grey step. */
 .nav-item { display: flex; align-items: center; gap: 9px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); text-align: left; cursor: pointer; font-weight: 400; white-space: nowrap; }
 .nav-item svg { flex: none; width: 16px; height: 16px; color: var(--dim); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .nav-item .name { overflow: hidden; text-overflow: ellipsis; }
 .nav-item svg:last-child { margin-left: auto; width: 14px; height: 14px; }
 .nav-item[aria-expanded='false'] svg:last-child { rotate: -90deg; }
-.nav-collapse { justify-self: start; margin: 4px 6px 0; }
+.nav-collapse { justify-self: start; margin: 5px 6px 0; }
 .nav-collapse:disabled { color: var(--dim); cursor: default; }
 .menu[data-collapsed] .nav-collapse, .menu[data-collapsed] .nav-item svg:last-child { display: none; }
 .fold-all { float: right; margin-left: 8px; }
@@ -55,7 +57,7 @@
 .nav-item[aria-current='page'] .name { font-weight: 700; }
 .nav-item[aria-current='page'] svg { color: var(--text); }
 .rail-nav :focus-visible { outline-offset: -2px; }
-.nav-subs { display: grid; gap: 1px; margin: 1px 0 4px; }
+.nav-subs { display: grid; gap: 1px; margin: 2px 0 4px; }
 /* The sub-page in view: brighter, bolder text. Never a bar down its left side (owner, 2026/12/05). */
 .nav-sub { display: block; width: 100%; height: 28px; padding: 0 10px 0 35px; border: 0; border-radius: var(--radius); background: none; color: var(--dim); text-align: left; font-size: .8rem; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav-sub[aria-current='location'] { color: var(--text); font-weight: 700; }
@@ -92,7 +94,11 @@
   .fold-track { transition: grid-template-rows var(--base) var(--ease), opacity var(--base) var(--ease); }
 }
 /* The last sub-page can still scroll up to the top, so a jump to it lands and the rail agrees. */
-.sub-page[data-page]:last-child:not([data-closed]) { min-height: 100%; align-content: start; }
+.sub-page[data-page]:last-child { min-height: 0; align-content: start; }
+.sub-page[data-page]:last-child:not([data-closed]) { min-height: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .sub-page[data-page]:last-child { transition: min-height var(--base) var(--ease); }
+}
 .sub-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 0 -28px; padding: 6px 28px; background: var(--bg); border-bottom: 1px solid var(--border); }
 .fold { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 28px; margin-left: -6px; padding: 0 6px; border: 0; border-radius: var(--radius); background: none; text-align: left; cursor: pointer; }
 .fold:hover { background: var(--surface-hover); }

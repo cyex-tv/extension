@@ -20,6 +20,7 @@ Automated tests cover parsing, settings and most edge cases. This list is for wh
 - [ ] Send with Enter and with the Send button: each message goes out once. With a custom command, both send its words, never the command.
 - [ ] Type a custom command and pick a name from Twitch's own list with Enter: it fills in the name and sends nothing yet.
 - [ ] Tab twice on a word that starts one of Twitch's own emotes: the second Tab shows the next match, and focus stays in the message box.
+- [ ] While Tab goes through matches, their pictures show above the box and slide; a click on one picks it, typing closes them.
 - [ ] A follower-only or subscriber-only chat you can't write in: nothing of ours is out of place around the message box.
 - [ ] A mention of you lights up and, with sound on, chimes once.
 - [ ] Open a usercard: paint, badges, facts, messages, notes. Drag it.

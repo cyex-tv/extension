@@ -340,11 +340,12 @@ export class Menu {
 
   private renderRail(): void {
     const motion = typeof this.nav.animate === 'function' && !this.collapsed && this.env.doc.defaultView?.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
-    const previous = new Map<string, { list: HTMLElement; height: number }>();
+    const previous = new Map<string, { list: HTMLElement; height: number; top: string; bottom: string }>();
     if (motion) for (const list of this.nav.querySelectorAll<HTMLElement>('.nav-subs')) {
-      previous.set(list.dataset.category!, { list, height: list.getBoundingClientRect().height });
+      const { marginTop: top, marginBottom: bottom } = getComputedStyle(list);
+      previous.set(list.dataset.category!, { list, height: list.getBoundingClientRect().height, top, bottom });
     }
-    const transitions: [HTMLElement, number, boolean][] = [];
+    const transitions: [HTMLElement, { height: number; top: string; bottom: string } | undefined, boolean][] = [];
     const searching = !!this.query.trim();
     const r = this.route;
     const home = this.railButton('Home', RAIL_ICON.home, 'nav:home', () => this.go({ view: 'home' }, true));
@@ -384,7 +385,7 @@ export class Menu {
           const list = el('div', { className: 'nav-subs' });
           list.dataset.category = c.id;
           if (motion && (!before || before.list.inert || before.list.getAnimations().length)) {
-            transitions.push([list, before?.height ?? 0, true]);
+            transitions.push([list, before, true]);
           }
           for (const p of c.pages) {
             const s = el('button', { type: 'button', className: 'nav-sub' }, p.title);
@@ -404,7 +405,7 @@ export class Menu {
           before.list.querySelectorAll('button').forEach(b => { b.disabled = true; });
           before.list.getAnimations().forEach(a => a.cancel());
           group.append(before.list);
-          transitions.push([before.list, before.height, false]);
+          transitions.push([before.list, before, false]);
         }
       }
       kids.push(group);
@@ -412,10 +413,13 @@ export class Menu {
     this.nav.replaceChildren(...kids);
     for (const [list, from, opening] of transitions) {
       const full = list.scrollHeight;
+      const { marginTop, marginBottom } = getComputedStyle(list);
+      const height = from?.height ?? 0;
+      // The margins fold too: a shut list takes no room at all, so nothing jumps when it goes.
       const animation = list.animate([
-        { height: from + 'px', opacity: from / (full || 1), overflow: 'hidden' },
-        { height: (opening ? full : 0) + 'px', opacity: opening ? 1 : 0, overflow: 'hidden' },
-      ], { duration: 200, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+        { height: `${height}px`, marginTop: from?.top ?? '0px', marginBottom: from?.bottom ?? '0px', opacity: height / (full || 1), overflow: 'hidden' },
+        { height: `${opening ? full : 0}px`, marginTop: opening ? marginTop : '0px', marginBottom: opening ? marginBottom : '0px', opacity: opening ? 1 : 0, overflow: 'hidden' },
+      ], { duration: 200, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: opening ? 'none' : 'forwards' });
       if (!opening) animation.onfinish = () => list.remove();
     }
   }

@@ -11,10 +11,12 @@ import { completions } from '../../chat/modifiers';
 import { RoleWatch } from '../moderation/roles';
 import { ownNames } from '../highlights/match';
 import { type OwnEmote, insertOwn, ownEmotes, sawOwnBadges } from './own-emotes';
+import { type Carousel, openCarousel } from './carousel';
+import type { Emote } from '../../providers/types';
 
 export const MAX_CHATTERS = 500;
 
-type Item = Cand & { key?: string; own?: OwnEmote };
+type Item = Cand & { key?: string; own?: OwnEmote; emote?: Emote };
 
 type Cycle = {
   field: HTMLElement;
@@ -41,6 +43,7 @@ export function tabComplete(): Feature {
   /** login (lower case) -> name shown, oldest first. */
   const chatters = new Map<string, string>();
   let cycle: Cycle | null = null;
+  let carousel: Carousel | null = null;
   let channelId: string | null = null;
   let roles: RoleWatch | null = null;
   let mine = new Set<string>();
@@ -54,6 +57,8 @@ export function tabComplete(): Feature {
   const endCycle = () => {
     const c = cycle;
     cycle = null;
+    carousel?.close();
+    carousel = null;
     const pick = c?.list[c.i];
     if (pick?.key) store?.bump(pick.key);
   };
@@ -70,7 +75,7 @@ export function tabComplete(): Feature {
     if (!mention && ctx.settings.emoteFx.modifiers && query.includes('+')) {
       const known = completions(query, (n) => !!ctx!.index.find(n));
       const emote = ctx.index.find(query.split('+')[0]!);
-      if (known.length && emote) return known.map((c) => ({ name: c.word, kind: 'emote' as const, provider: emote.provider }));
+      if (known.length && emote) return known.map((c) => ({ name: c.word, kind: 'emote' as const, provider: emote.provider, emote }));
     }
     const items: Item[] = [];
     const aliased: Item[] = [];
@@ -79,12 +84,12 @@ export function tabComplete(): Feature {
       const byKey = new Map(ctx.index.all().map((e) => [emoteKey(e), e]));
       for (const a of localLists.aliases.list()) {
         const e = byKey.get(`${a.provider}:${a.id}`);
-        if (e && a.alias.toLowerCase().startsWith(query.toLowerCase()) && !aliased.some((x) => x.name === e.name)) aliased.push({ name: e.name, kind: 'emote', provider: e.provider, key: emoteKey(e) });
+        if (e && a.alias.toLowerCase().startsWith(query.toLowerCase()) && !aliased.some((x) => x.name === e.name)) aliased.push({ name: e.name, kind: 'emote', provider: e.provider, key: emoteKey(e), emote: e });
       }
     }
     // The site's own first: both sites draw their own emote for a name a provider has too.
     if (!mention) for (const e of ownEmotes(ctx)) if (!e.locked) items.push({ name: e.name, kind: 'emote', key: e.key, own: e });
-    if (!mention) for (const e of ctx.index.all()) items.push({ name: e.name, kind: 'emote', provider: e.provider, key: emoteKey(e) });
+    if (!mention) for (const e of ctx.index.all()) items.push({ name: e.name, kind: 'emote', provider: e.provider, key: emoteKey(e), emote: e });
     for (const name of chatters.values()) items.push({ name, kind: 'chatter' });
     const ranked = complete(query, items, ctx.settings.order);
     return aliased.length ? [...aliased, ...ranked.filter((r) => !aliased.some((a) => a.name === r.name))] : ranked;
@@ -103,6 +108,38 @@ export function tabComplete(): Feature {
     return true;
   };
 
+  /** Kick's box makes its own emote of a name it has too; the next pick replaces that emote. */
+  const held = (c: Cycle, caret: Caret): number | null => {
+    const name = c.list[c.i]!.name;
+    if (!caret.before.trim() && emoteBefore(caret) === name) return name.length + caret.before.length;
+    return caret.before.endsWith(c.inserted) ? c.inserted.length : null;
+  };
+
+  /** Goes `by` picks on, round and round. False when the pick isn't before the caret any more. */
+  const step = (c: Cycle, caret: Caret, by: number, quick: boolean): boolean => {
+    const length = held(c, caret);
+    if (length === null) return false;
+    const n = c.list.length;
+    c.i = (((c.i + by) % n) + n) % n;
+    apply(c, caret, length);
+    carousel?.go(by, quick);
+    return true;
+  };
+
+  /** The pictures above the box; only where there are emotes to show. */
+  const preview = (c: Cycle) => {
+    if (!ctx?.settings.chat.tabPreview || !c.list.some((x) => x.kind === 'emote')) return;
+    carousel = openCarousel(ctx, c.field, c.list, (by) => {
+      const caret = ctx && cycle === c ? caretOf(ctx.doc, c.field) : null;
+      if (!caret || !step(c, caret, by, false)) endCycle();
+    });
+  };
+
+  // Leaving the box, or a click anywhere but on the pictures, ends the cycle.
+  const onLeave = (e: Event) => {
+    if (cycle && e.target instanceof Node && (e.type === 'pointerdown' ? !carousel?.holds(e) : cycle.field.contains(e.target))) endCycle();
+  };
+
   const onKey = (e: KeyboardEvent) => {
     if (!ctx || MODIFIER_KEYS.has(e.key)) return;
     if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey || e.isComposing || e.defaultPrevented) {
@@ -119,13 +156,7 @@ export function tabComplete(): Feature {
     const caret = caretOf(ctx.doc, field);
     if (!caret) return;
 
-    // Kick's box makes its own emote of a name it has too; the next Tab replaces that emote.
-    const own = cycle && !caret.before.trim() && emoteBefore(caret) === cycle.list[cycle.i]?.name;
-    if (cycle && cycle.field === field && cycle.list.length > 0 && (own || caret.before.endsWith(cycle.inserted))) {
-      const n = cycle.list.length;
-      const len = own ? cycle.list[cycle.i]!.name.length + caret.before.length : cycle.inserted.length;
-      cycle.i = (cycle.i + (e.shiftKey ? -1 : 1) + n) % n;
-      apply(cycle, caret, len);
+    if (cycle && cycle.field === field && step(cycle, caret, e.shiftKey ? -1 : 1, e.repeat)) {
       e.preventDefault();
       e.stopPropagation();
       return;
@@ -145,6 +176,7 @@ export function tabComplete(): Feature {
       cycle = null;
       return;
     }
+    preview(cycle);
     e.preventDefault();
     e.stopPropagation();
   };
@@ -159,6 +191,8 @@ export function tabComplete(): Feature {
       mine = ownNames(c.site.self(c.doc), c.settings.chat.myNames);
       roles = new RoleWatch(c.doc, () => mine, () => c.channel()?.login ?? null);
       c.doc.addEventListener('keydown', onKey, true);
+      c.doc.addEventListener('focusout', onLeave, true);
+      c.doc.addEventListener('pointerdown', onLeave, true);
     },
     message(message, info) {
       if (!ctx || !info.login) return;
@@ -184,6 +218,8 @@ export function tabComplete(): Feature {
     },
     stop() {
       ctx?.doc.removeEventListener('keydown', onKey, true);
+      ctx?.doc.removeEventListener('focusout', onLeave, true);
+      ctx?.doc.removeEventListener('pointerdown', onLeave, true);
       if (cycle) endCycle();
       roles?.leave();
       roles = null;

@@ -150,6 +150,7 @@ Features for the page around chat, Twitch only (Kick's page has too few stable h
 | Feature | Who has it | Twitch | Kick | Effort | Value | Decision |
 |---|---|---|---|---|---|---|
 | Tab completion of emotes from every provider | 7 F B D | yes | yes | M | L | built (composer) |
+| Pictures of the matches above the box while Tab goes through them, round and round; a click picks one | 7 | yes | yes | S | S | built (composer), on |
 | Tab completion of chatters after @, comma option | 7 F B D | yes | yes | M | L | built (composer) |
 | Tab completion of / commands (site commands, mod ones for mods, plus yours) | D | yes | yes | S | S | built (chat parity), on |
 | Ctrl+Enter sends and keeps the text | 7 | yes | yes | S | S | built (chat parity), on |

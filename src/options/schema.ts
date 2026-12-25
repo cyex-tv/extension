@@ -665,6 +665,7 @@ export const CATEGORIES: Category[] = [
             title: 'Completion',
             items: [
               { kind: 'toggle', key: 'chat.tabComplete', label: 'Tab completion', hint: 'Press Tab to finish an emote or name. After @ it only finds people.' },
+              { kind: 'toggle', key: 'chat.tabPreview', label: 'Preview emotes on Tab', hint: 'Shows the emote you picked and the ones the next Tab brings.' },
               { kind: 'toggle', key: 'chat.mentionComma', label: 'Mention users with a comma', hint: 'At the start of a message, Tab writes “@name, ”.' },
             ],
           },

@@ -101,6 +101,7 @@ export const ALSO: Record<string, string> = {
   'streamer.shortcut': 'hotkey obs',
   'streamer.when': 'obs privacy',
   'chat.tabComplete': 'autocomplete tab complete',
+  'chat.tabPreview': 'autocomplete tab carousel preview',
   'composer.colon': 'autocomplete',
   'composer.commandCompletion': 'autocomplete',
   'composer.quickReplies': 'quick reply macro',
