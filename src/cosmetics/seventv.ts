@@ -71,7 +71,7 @@ export function badge(id: string, d: Record<string, unknown>): Badge | null {
   const one = pick('1x.webp');
   if (!one) return null;
   const two = pick('2x.webp') ?? one;
-  return { provider: '7tv', id, title: str(d.tooltip) ?? str(d.name) ?? '7TV badge', urls: [one, two, pick('4x.webp') ?? two] };
+  return { provider: '7tv', id, title: str(d.name) || str(d.tooltip) || '7TV badge', urls: [one, two, pick('4x.webp') ?? two] };
 }
 
 /** Wearers remembered for each kind, at most (those on screen aside). 7TV says it once, so there is room for many. */

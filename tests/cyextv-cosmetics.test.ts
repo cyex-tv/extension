@@ -153,7 +153,9 @@ describe('reading the catalog', () => {
 
   it('reads a badge: moving 1x/2x/4x and the first frames', () => {
     const b = parseBadge(BADGE)!;
-    expect(b).toMatchObject({ provider: 'cyextv', id: 'B1', title: 'Early supporter' });
+    expect(b).toMatchObject({ provider: 'cyextv', id: 'B1', title: 'Sample: Early' });
+    // The description only stands in for a missing name.
+    expect(parseBadge({ ...BADGE, name: '' })?.title).toBe('Early supporter');
     expect(b.urls).toEqual([`${CDN}/1x.webp`, `${CDN}/2x.webp`, `${CDN}/4x.webp`]);
     expect(b.stills).toEqual([`${CDN}/1x_static.webp`, `${CDN}/2x_static.webp`, `${CDN}/4x_static.webp`]);
   });
@@ -348,7 +350,7 @@ describe('the app', () => {
     expect(names[1]!.dataset.cyextvPaint).toBeUndefined();
     const imgs = [...document.querySelectorAll<HTMLImageElement>('.cyextv-badges img')];
     expect(imgs).toHaveLength(2);
-    expect(imgs[0]!.alt).toBe('Early supporter');
+    expect(imgs[0]!.alt).toBe('Sample: Early');
     expect(imgs[0]!.title).toBe('');
     expect(imgs[0]!.srcset).toBe(`${CDN}/1x.webp 1x, ${CDN}/2x.webp 2x, ${CDN}/4x.webp 4x`);
     app.stop();

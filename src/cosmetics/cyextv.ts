@@ -133,7 +133,7 @@ export function parseBadge(raw: unknown): Badge | null {
   const stills = all.filter((p) => p.still);
   if (pics.length === 0) return null;
   const urls = ([1, 2, 4] as const).map((s) => best(pics, s)!.url) as [string, string, string];
-  const badge: Badge = { provider: 'cyextv', id, title: (str(raw.tooltip) || str(raw.name) || 'cyex.tv badge').slice(0, 120), urls };
+  const badge: Badge = { provider: 'cyextv', id, title: (str(raw.name) || str(raw.tooltip) || 'cyex.tv badge').slice(0, 120), urls };
   if (stills.length) badge.stills = ([1, 2, 4] as const).map((s) => best(stills, s)!.url) as [string, string, string];
   return badge;
 }
