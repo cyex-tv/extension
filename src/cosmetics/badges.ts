@@ -1,6 +1,7 @@
 // Chat badges from other providers, shown before a chatter's name. Each provider is its own
 // module and its own switch; tooltips always name the provider (ADR 0011: two "cyex" badge
 // sources can sit side by side). All three are keyed by Twitch user ID.
+import { badgePicture } from '../providers/cdn';
 import { type FetchJson, arr, https, isObject, num, str } from '../providers/types';
 
 export type BadgeProvider = 'cyextv' | 'cyexdeck' | '7tv' | 'bttv' | 'ffz' | ExtraBadgeSet;
@@ -42,11 +43,11 @@ const kindOk = (id: string) => /^[a-z][a-z0-9-]{0,39}$/.test(id);
 
 function images(v: unknown): [string, string, string] | null {
   if (!isObject(v)) return null;
-  const one = str(v['1x']);
+  const pic = (size: string) => badgePicture('cyexdeck', https(str(v[size]) ?? ''));
+  const one = pic('1x');
   if (!one) return null;
-  const two = str(v['2x']) ?? one;
-  const four = str(v['4x']) ?? two;
-  return [https(one), https(two), https(four)];
+  const two = pic('2x') || one;
+  return [one, two, pic('4x') || two];
 }
 
 function fallbackTitle(kind: string): string {
@@ -110,9 +111,8 @@ export async function bttvBadges(fetch: FetchJson): Promise<BadgeMap> {
   for (const u of arr(list)) {
     if (!isObject(u) || !isObject(u.badge)) continue;
     const user = str(u.providerId);
-    const svg = str(u.badge.svg);
-    if (!user || !svg) continue;
-    const url = https(svg);
+    const url = badgePicture('bttv', https(str(u.badge.svg) ?? ''));
+    if (!user || !url) continue;
     push(out, user, { provider: 'bttv', id: String(u.badge.type ?? 'badge'), title: str(u.badge.description) ?? 'BTTV badge', urls: [url, url, url] });
   }
   return out;
@@ -129,9 +129,12 @@ export async function ffzBadges(fetch: FetchJson): Promise<BadgeMap> {
     if (!isObject(b) || str(b.replaces)) continue;
     const id = num(b.id);
     if (id === undefined || !isObject(b.urls)) continue;
-    const one = str(b.urls['1']);
+    const files = b.urls;
+    const pic = (size: string) => badgePicture('ffz', https(str(files[size]) ?? ''));
+    const one = pic('1');
     if (!one) continue;
-    const urls: [string, string, string] = [https(one), https(str(b.urls['2']) ?? one), https(str(b.urls['4']) ?? str(b.urls['2']) ?? one)];
+    const two = pic('2') || one;
+    const urls: [string, string, string] = [one, two, pic('4') || two];
     const color = str(b.color);
     defs.set(String(id), { provider: 'ffz', id: String(id), title: str(b.title) ?? 'FFZ badge', urls, ...(color ? { color } : {}) });
   }

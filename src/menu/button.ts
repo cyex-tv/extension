@@ -84,7 +84,7 @@ export function menuButton(doc: Document, platform: Site['platform'], onpress: (
   const host = doc.createElement('div');
   host.id = BUTTON_ID;
   host.setAttribute('data-cyextv', '');
-  const root = host.attachShadow({ mode: 'open' });
+  const root = host.attachShadow({ mode: 'closed' });
   const style = doc.createElement('style');
   style.textContent = BASE_CSS + (platform === 'kick' ? KICK_CSS : TWITCH_CSS + TWITCH_CHAT_CSS) + CHAT_CSS;
   const button = doc.createElement('button');
@@ -111,11 +111,13 @@ export function menuButton(doc: Document, platform: Site['platform'], onpress: (
     onpress(button);
   });
   root.append(style, button, tip);
+  buttons.set(host, button);
   return host;
 }
 
-/** The button inside a placed host (tests and focus return). */
-export const buttonOf = (host: Element | null): HTMLButtonElement | null => host?.shadowRoot?.querySelector('button') ?? null;
+/** The button inside a placed host (the root is closed to the page). */
+const buttons = new WeakMap<Element, HTMLButtonElement>();
+export const buttonOf = (host: Element | null): HTMLButtonElement | null => (host && buttons.get(host)) ?? null;
 
 /**
  * Puts the button in the site's top bar and keeps it there: the sites redraw the bar as you move

@@ -22,3 +22,28 @@ export function cdnUrl(url: unknown): string {
     return '';
   }
 }
+
+/** Where each badge list keeps its pictures: host and start of the path ("*." for any subdomain). */
+const BADGE_PICTURES = {
+  cyexdeck: ['*.cyex.app/'],
+  bttv: ['cdn.betterttv.net/'],
+  ffz: ['cdn.frankerfacez.com/'],
+  chatsen: ['raw.githubusercontent.com/chatsen/'],
+  dankchat: ['api.dank.chat/', 'flxrs.com/'],
+  homies: ['cdn.chatterinohomies.com/', 'chatterinohomies.com/', 'itzalex.github.io/'],
+  satorino: ['satorino.satos.cc/badges/'],
+} as const;
+
+/** `url` when it is a plain https picture where `list` keeps its own, else ''. */
+export function badgePicture(list: keyof typeof BADGE_PICTURES, url: unknown): string {
+  // Nothing that could break out of an attribute.
+  if (typeof url !== 'string' || url.length > 2048 || /[\s"'<>\\`\u0000-\u001f\u007f]/.test(url)) return '';
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:' || u.username || u.password || u.port) return '';
+    const at = u.hostname + u.pathname;
+    return BADGE_PICTURES[list].some((p) => (p.startsWith('*.') ? `${u.hostname}/`.endsWith(p.slice(1)) : at.startsWith(p))) ? url : '';
+  } catch {
+    return '';
+  }
+}

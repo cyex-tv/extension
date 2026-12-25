@@ -172,7 +172,7 @@ export function hideEmotes(store: HiddenEmotesStore = hiddenEmotes): Feature {
     host.id = HOST_ID;
     host.setAttribute('data-cyextv', '');
     siteLook(doc, ctx.settings.theme);
-    const root = host.attachShadow({ mode: 'open' });
+    const root = host.attachShadow({ mode: 'closed' });
     const css = doc.createElement('style');
     css.textContent = MENU_CSS;
     const panel = doc.createElement('div');

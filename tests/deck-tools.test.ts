@@ -10,7 +10,8 @@ import { createNotifier } from '../src/background/notify';
 import { profile as twitchProfile } from '../src/main/card-profile';
 import { badgeInfo, publicCard } from '../src/main/react';
 import { cyexPicture, sevenCard, equipped } from '../src/features/people/card-header';
-import { homiesBadges, picture, readChatsen, readDankchat, readFfzap, readHomies } from '../src/cosmetics/extra-badges';
+import { badgePicture } from '../src/providers/cdn';
+import { homiesBadges, readChatsen, readDankchat, readFfzap, readHomies } from '../src/cosmetics/extra-badges';
 import { chatBox, cheerBits, flagShortcodes, measure, readNotice } from '../src/features/composer/box';
 import { readCommands } from '../src/features/composer/lists';
 import type { LocalLists } from '../src/features/composer/lists';
@@ -474,8 +475,8 @@ describe('extra badge sets', () => {
   it('Chatsen: the most important badge a person wears', () => {
     const m = readChatsen({
       badges: [
-        { name: 'patreon_tier1', title: 'Patreon', image: 'https://cdn.chatsen.app/p1.png' },
-        { name: 'developer', title: 'Developer', image: 'https://cdn.chatsen.app/dev.png' },
+        { name: 'patreon_tier1', title: 'Patreon', image: 'https://raw.githubusercontent.com/chatsen/resources/master/assets/p1.png' },
+        { name: 'developer', title: 'Developer', image: 'https://raw.githubusercontent.com/chatsen/resources/master/assets/dev.png' },
         { name: 'evil', title: 'x', image: 'javascript:alert(1)' },
       ],
       users: [{ id: '5', badges: [{ badgeName: 'patreon_tier1' }, { badgeName: 'developer' }] }, { id: '6', badges: [{ badgeName: 'evil' }] }],
@@ -495,11 +496,11 @@ describe('extra badge sets', () => {
   });
 
   it('Chatterino Homies: the team’s lists first, then people’s own; one failing list is skipped', async () => {
-    const team = { badges: [{ tooltip: 'Homie', image1: 'https://i.imgur.com/a.png', users: ['1', ''] }] };
-    const made = { badges: [{ userId: '1', tooltip: 'My own', image1: 'https://i.imgur.com/b.png', image2: 'http://not-https' }] };
+    const team = { badges: [{ tooltip: 'Homie', image1: 'https://cdn.chatterinohomies.com/badges/a.png', users: ['1', ''] }] };
+    const made = { badges: [{ userId: '1', tooltip: 'My own', image1: 'https://cdn.chatterinohomies.com/badges/b.png', image2: 'http://not-https' }] };
     const m = readHomies(made, team, null);
     expect(m.get('1')!.map((b) => b.title)).toEqual(['Homie', 'My own']);
-    expect(m.get('1')![1]!.urls).toEqual(['https://i.imgur.com/b.png', 'https://i.imgur.com/b.png', 'https://i.imgur.com/b.png']);
+    expect(m.get('1')![1]!.urls).toEqual(['https://cdn.chatterinohomies.com/badges/b.png', 'https://cdn.chatterinohomies.com/badges/b.png', 'https://cdn.chatterinohomies.com/badges/b.png']);
     const fetch = vi.fn(async (url: string) => {
       if (url.includes('chatterinohomies')) throw new Error('timeout');
       return url.endsWith('badges') ? team : null;
@@ -509,8 +510,17 @@ describe('extra badge sets', () => {
   });
 
   it('only draws plain https pictures', () => {
-    expect(picture('https://x.y/a.png')).toBe(true);
-    for (const bad of ['http://x.y/a.png', 'https://x.y/a b.png', 'https://x.y/"onerror', 'data:image/png;base64,x']) expect(picture(bad), bad).toBe(false);
+    expect(badgePicture('dankchat', 'https://flxrs.com/a.png')).toBe('https://flxrs.com/a.png');
+    for (const bad of ['http://flxrs.com/a.png', 'https://flxrs.com/a b.png', 'https://flxrs.com/"onerror', 'data:image/png;base64,x', 'https://flxrs.com:81/a.png', 'https://a@flxrs.com/a.png', 'https://flxrs.com.example.org/a.png']) expect(badgePicture('dankchat', bad), bad).toBe('');
+    expect(badgePicture('chatsen', 'https://raw.githubusercontent.com/chatsen/../someone/a.png')).toBe('');
+    expect(badgePicture('cyexdeck', 'https://notcyex.app/a.png')).toBe('');
+  });
+
+  it('leaves out badges whose picture is on another host', () => {
+    const at = 'https://example.org/a.png';
+    expect(readChatsen({ badges: [{ name: 'developer', image: at }], users: [{ id: '5', badges: [{ badgeName: 'developer' }] }] }).size).toBe(0);
+    expect(readDankchat([{ type: 'Supporter', url: at, users: ['5'] }]).size).toBe(0);
+    expect(readHomies({ badges: [{ userId: '1', tooltip: 'x', image1: at }] }, { badges: [{ tooltip: 'x', image1: at, users: ['2'] }] }, null).size).toBe(0);
   });
 });
 

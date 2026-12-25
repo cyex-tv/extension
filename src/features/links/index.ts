@@ -153,7 +153,7 @@ export function linkPreviews(): Feature {
     h.id = HOST_ID;
     h.setAttribute('data-cyextv', '');
     siteLook(c.doc, c.settings.theme);
-    const root = h.attachShadow({ mode: 'open' });
+    const root = h.attachShadow({ mode: 'closed' });
     const style = c.doc.createElement('style');
     style.textContent = CSS;
     const card = cardElement(c.doc, d, c.settings.links.thumbnails);

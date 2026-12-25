@@ -10,6 +10,7 @@ import {
   type Platform,
   ShapeError,
   arr,
+  emoteName,
   https,
   isObject,
   isPlatformId,
@@ -45,7 +46,7 @@ export function member(raw: unknown): Emote | null {
   if (!isObject(raw) || !isObject(raw.emote)) return null;
   const e = raw.emote;
   const id = str(e.id);
-  const name = str(raw.name) ?? str(e.name);
+  const name = emoteName(str(raw.name) ?? e.name);
   const host = str(e.host);
   if (!id || !name || !host) return null;
   const files = arr(e.files);

@@ -201,12 +201,7 @@ describe('a provider that never answers', () => {
 
   it('a body that stalls after the headers is cut too', async () => {
     const stall: typeof fetch = async (_url, init) =>
-      ({
-        ok: true,
-        status: 200,
-        headers: new Headers(),
-        json: () => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'TimeoutError')))),
-      }) as unknown as Response;
+      new Response(new ReadableStream({ start: (c) => init?.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'TimeoutError'))) }));
     expect(await createFetcher(stall, Date.now, 40)({ url: 'https://7tv.io/v3/emote-sets/global' })).toEqual({ ok: false, status: 200, error: 'timeout' });
   });
 
