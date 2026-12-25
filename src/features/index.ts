@@ -49,6 +49,7 @@ import { emoteSuggest } from './composer/suggest';
 import { emoteAliases } from './emotes/aliases';
 import { emoteLooks } from './emotes/looks';
 // Deck tools (user card facts, message box helpers, the notification bell).
+import { hoverNames } from './cleanup/hover-names';
 import { cardFacts } from './people/card-facts';
 import { chatBox } from './composer/box';
 import { bellAlerts } from './notify/bell';
@@ -72,6 +73,7 @@ export const FEATURES: FeatureFactory[] = [
   emoteAliases,
   autoClaim,
   richTooltips,
+  hoverNames,
   nicknames,
   usercardNotes,
   usercardMessages,

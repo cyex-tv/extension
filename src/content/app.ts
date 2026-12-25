@@ -6,7 +6,7 @@
 import { EmoteIndex } from '../chat/index';
 import { ChannelLive } from '../live/sources';
 import type { SocketFactory } from '../live/socket';
-import { type BadgeMap, type BadgeProvider, badgeTooltip, bttvBadges, cyexDeck, ffzBadges } from '../cosmetics/badges';
+import { type BadgeMap, type BadgeProvider, bttvBadges, cyexDeck, ffzBadges } from '../cosmetics/badges';
 import { SevenPresence } from '../live/presence';
 import { SeventvCosmetics } from '../cosmetics/seventv';
 import { satorinoBadges, chatsenBadges, dankchatBadges, ffzapBadges, homiesBadges } from '../cosmetics/extra-badges';
@@ -720,11 +720,6 @@ export class App {
     if (own?.readable !== undefined) name.dataset.cyextvReadable = own.readable;
     delete name.dataset.cyextvPaint;
     delete name.dataset.cyextvPaintName;
-    // The tooltip we gave the name, and only ours.
-    if (name.hasAttribute('data-cyextv-paint-title')) {
-      name.removeAttribute('data-cyextv-paint-title');
-      name.removeAttribute('title');
-    }
   }
 
   /** A paint (cyex.tv's or 7TV's) on the chatter's name, or none (taking back one that was there). */
@@ -739,7 +734,7 @@ export class App {
     // The paint owns the colour now; the readable-colours feature must not put an old one back.
     delete name.dataset.cyextvReadable;
     name.dataset.cyextvPaint = paint.id;
-    // The paint's name, for the user card (deck tools).
+    // The paint's name, for the user card (deck tools) and the hover label.
     name.dataset.cyextvPaintName = `${paint.name.slice(0, 60)} (${paint.source})`;
     const css = paint.css;
     if (css.backgroundImage) {
@@ -757,11 +752,6 @@ export class App {
       } else name.style.color = 'transparent';
     } else if (css.color) name.style.color = css.color;
     if (css.filter) name.style.filter = css.filter;
-    // A name that has a title of its own keeps it: Kick's is the login, which the adapter reads.
-    if (this.settings.tooltips && !name.hasAttribute('title')) {
-      name.title = `${paint.name}\n${paint.source} paint`;
-      name.setAttribute('data-cyextv-paint-title', '');
-    }
   }
 
   /** Lines whose words the site changed after they were first drawn. */
@@ -901,7 +891,6 @@ export class App {
       img.alt = b.title;
       img.height = 18;
       img.decoding = 'async';
-      if (this.settings.tooltips) img.title = badgeTooltip(b);
       if (b.color) img.style.backgroundColor = b.color;
       wrap.append(img);
     }

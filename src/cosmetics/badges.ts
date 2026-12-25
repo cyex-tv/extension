@@ -23,23 +23,6 @@ export type Badge = {
 /** Each provider's badges, by Twitch user ID, in the order they show. */
 export type BadgeMap = Map<string, Badge[]>;
 
-const PROVIDER_NAME: Record<BadgeProvider, string> = {
-  cyextv: 'cyex.tv',
-  cyexdeck: 'cyex deck',
-  '7tv': '7TV',
-  bttv: 'BTTV',
-  ffz: 'FFZ',
-  ffzap: 'FFZ:AP',
-  chatsen: 'Chatsen',
-  dankchat: 'DankChat',
-  satorino: 'Satorino',
-  homies: 'Chatterino Homies',
-};
-
-export function badgeTooltip(b: Badge): string {
-  return `${b.title}\n${PROVIDER_NAME[b.provider]}`;
-}
-
 function push(map: BadgeMap, user: string, badge: Badge) {
   const list = map.get(user);
   if (list) list.push(badge);

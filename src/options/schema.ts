@@ -370,7 +370,7 @@ export const CATEGORIES: Category[] = [
               },
               { kind: 'toggle', key: 'animateOnlyFocused', label: 'Animate only when focused', hint: 'Everything pauses while the window is in the background. Needs Animations on.', needs: { key: 'animations', is: 'on' } },
               { kind: 'toggle', key: 'shareEmoteCounts', label: 'Help count channel emotes', hint: 'Sends cyex.tv the platform and channel ID and, if your browser is picked, which cyex.tv emotes chat uses and how often. Never messages or names.' },
-              { kind: 'toggle', key: 'tooltips', label: 'Tooltips', hint: 'Name, provider and author when you point at an emote.' },
+              { kind: 'toggle', key: 'tooltips', label: 'Tooltips', hint: 'The names of emotes, badges and paints when you point at them.' },
               { kind: 'toggle', key: 'chat.richTooltips', label: 'Large previews', hint: 'Shows the emote large. Needs Tooltips.', needs: { key: 'tooltips' } },
               { kind: 'number', key: 'chat.emoteScale', label: 'Emote size', hint: 'Not for Twitch’s and Kick’s own emotes.', min: 50, max: 300, unit: '%', zero: 'Like the site' },
               {

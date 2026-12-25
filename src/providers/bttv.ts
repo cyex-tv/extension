@@ -40,6 +40,8 @@ export function emote(raw: unknown): Emote | null {
   }
   const owner = isObject(raw.user) ? str(raw.user.displayName) : undefined;
   if (owner) out.owner = owner;
+  const original = str(raw.codeOriginal);
+  if (original && original !== name) out.original = original;
   return out;
 }
 

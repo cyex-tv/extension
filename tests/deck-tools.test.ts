@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
 import { allowed, createFetcher, optionalOrigin } from '../src/background/fetcher';
 import { createNotifier } from '../src/background/notify';
-import { badgeTooltip } from '../src/cosmetics/badges';
 import { profile as twitchProfile } from '../src/main/card-profile';
 import { badgeInfo, publicCard } from '../src/main/react';
 import { cyexPicture, sevenCard, equipped } from '../src/features/people/card-header';
@@ -467,7 +466,6 @@ describe('extra badge sets', () => {
     expect(m.get('4867723')![0]!.color).toBeUndefined();
     expect(m.get('47965880')![0]).toMatchObject({ title: 'FFZ:AP Supporter', color: '#ff0000' });
     expect(m.size).toBe(2);
-    expect(badgeTooltip(m.get('47965880')![0]!)).toBe('FFZ:AP Supporter\nFFZ:AP');
   });
 
   it('Chatsen: the most important badge a person wears', () => {

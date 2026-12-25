@@ -14,7 +14,6 @@ import {
   parsePaint,
   safeColor,
 } from '../src/cosmetics/cyextv';
-import { badgeTooltip } from '../src/cosmetics/badges';
 import { CosmeticsLive, MAX_USER_TOPICS } from '../src/live/cosmetics';
 import type { SocketLike } from '../src/live/socket';
 import { CYEXTV_EVENTS } from '../src/live/sources';
@@ -157,7 +156,6 @@ describe('reading the catalog', () => {
     expect(b).toMatchObject({ provider: 'cyextv', id: 'B1', title: 'Early supporter' });
     expect(b.urls).toEqual([`${CDN}/1x.webp`, `${CDN}/2x.webp`, `${CDN}/4x.webp`]);
     expect(b.stills).toEqual([`${CDN}/1x_static.webp`, `${CDN}/2x_static.webp`, `${CDN}/4x_static.webp`]);
-    expect(badgeTooltip(b)).toBe('Early supporter\ncyex.tv');
   });
 
   it('skips a badge without ready files or from a foreign host', () => {
@@ -346,11 +344,12 @@ describe('the app', () => {
     expect(names[0]!.dataset.cyextvPaint).toBe('cyextv:P1');
     expect(names[0]!.style.backgroundImage).toBe('linear-gradient(90deg, #ff8800 0%, #aa00ffcc 100%)');
     expect(names[0]!.style.color).toBe('transparent');
-    expect(names[0]!.title).toBe('Sunset\ncyex.tv paint');
+    expect(names[0]!.dataset.cyextvPaintName).toBe('Sunset (cyex.tv)');
     expect(names[1]!.dataset.cyextvPaint).toBeUndefined();
     const imgs = [...document.querySelectorAll<HTMLImageElement>('.cyextv-badges img')];
     expect(imgs).toHaveLength(2);
-    expect(imgs[0]!.title).toBe('Early supporter\ncyex.tv');
+    expect(imgs[0]!.alt).toBe('Early supporter');
+    expect(imgs[0]!.title).toBe('');
     expect(imgs[0]!.srcset).toBe(`${CDN}/1x.webp 1x, ${CDN}/2x.webp 2x, ${CDN}/4x.webp 4x`);
     app.stop();
     expect(document.querySelector('.cyextv-badges')).toBeNull();

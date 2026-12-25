@@ -66,6 +66,12 @@ export function member(raw: unknown): Emote | null {
   }
   const owner = isObject(e.owner) ? str(e.owner.display_name) ?? str(e.owner.displayName) : undefined;
   if (owner) emote.owner = owner;
+  const original = str(e.name);
+  if (original && original !== name) emote.original = original;
+  const added = Date.parse(str(raw.added_at) ?? '');
+  if (added) emote.addedAt = added;
+  const adder = isObject(raw.added_by_user) ? str(raw.added_by_user.display_name) : undefined;
+  if (adder) emote.addedBy = adder;
   return emote;
 }
 

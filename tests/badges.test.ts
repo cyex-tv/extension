@@ -105,7 +105,7 @@ describe('placing badges in chat', () => {
     app.process(line);
     const imgs = [...line.querySelectorAll('.cyextv-badges img')] as HTMLImageElement[];
     expect(imgs.map((i) => i.alt)).toEqual(['cyex founder #37', 'cyex supporter+']);
-    expect(imgs[0]!.title).toBe('cyex founder #37\ncyex deck');
+    expect(imgs[0]!.alt).toBe('cyex founder #37');
     expect(line.querySelector('.cyextv-badges')!.nextElementSibling!.className).toBe('chat-line__username');
   });
 });

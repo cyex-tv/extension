@@ -1,5 +1,6 @@
 // Chat actions stay separate from picker insertion and native Twitch emotes.
 import { emoteOf, hiddenEmotes } from '../cleanup/hide-emote';
+import { adderName } from '../../providers/seventv';
 import { siteEmoteUrl, visibleSets } from '../../site-emotes';
 import { day } from '../people/card-logs';
 import { beside, preview, CSS as tipCss } from '../cleanup/rich-tooltips';
@@ -105,26 +106,44 @@ export function emoteClick(): Feature {
     if (own) Object.assign(data.dataset,{provider,name,big:own.big});
     preview(doc, data, panel);
     const heading = panel.querySelector('.cyextv-tip-name');
-    const copyName = action('Copy name', () => copy(name));
+    const copyName = action('', () => copy(name));
     copyName.className = 'cx-copy';
-    heading?.after(copyName);
+    copyName.title = 'Copy name';
+    copyName.setAttribute('aria-label', 'Copy name');
+    copyName.append(svg(doc, 'M8 8h12v13H8z M4 16H3V3h12v1'));
+    const nameRow = doc.createElement('div');
+    nameRow.className = 'cx-name-row';
+    heading?.replaceWith(nameRow);
+    if (heading) nameRow.append(heading, copyName);
+    panel.querySelectorAll<HTMLElement>('.cyextv-tip-name').forEach((n) => { n.title = n.textContent ?? ''; });
     const facts = doc.createElement('dl');
     const fact = (label:string, value:string) => {
       const key = doc.createElement('dt'), val = doc.createElement('dd');
       key.textContent = label;
       val.textContent = value;
       facts.append(key,val);
+      return val;
     };
     if (own) {
       const set = visibleSets.get(doc)?.find(s => s.emotes.some(e => e.id === own.id));
-      // Kick names its sets ("<channel> subscribers", "Global", "Emojis"); Twitch's read as before.
-      if (set) fact('Set', set.owner?.name || (own.provider === 'kick' ? set.title : '') || 'Global');
+      if (set?.owner?.name) fact('Channel', set.owner.name);
     } else {
       const entry = c.index?.find(name,target.closest<HTMLElement>('[data-cyextv-uid]')?.dataset.cyextvUid);
       if (entry && entry.id === id && entry.provider === provider) {
+        if (entry.original) {
+          const original = doc.createElement('div');
+          original.className = 'cyextv-tip-by';
+          original.textContent = 'Originally ' + entry.original;
+          original.title = entry.original;
+          nameRow.after(original);
+        }
         if (entry.addedBy) fact('Added by',entry.addedBy);
+        else if (entry.adder && c.fetch) {
+          // Its line is there from the start, so nothing moves when the name comes in.
+          const by = fact('Added by','…');
+          void adderName(c.fetch, entry.adder).then((n) => { by.textContent = n ?? 'Unknown'; });
+        }
         if (entry.addedAt) fact('Added',day(entry.addedAt));
-        fact('Set',entry.event || (c.index.isChannel(entry) ? 'Channel set' : c.index.find(name) === entry ? 'Global' : 'Personal'));
       }
     }
     if (facts.childElementCount) panel.append(facts);
@@ -169,6 +188,8 @@ export function emoteClick(): Feature {
       channelTimer = setInterval(() => { if (ctx !== c || where(c) !== opened) close(); }, CHANNEL_CHECK_MS);
     }
     doc.body.append(panel);
+    // As wide as its name needs, then fixed: what comes in later never resizes it.
+    panel.style.width = Math.ceil(panel.getBoundingClientRect().width) + 'px';
     position();
     dismiss.focus({preventScroll:true});
   }
@@ -300,17 +321,19 @@ export function emoteClick(): Feature {
       style = c.doc.createElement('style');
       style.id = 'cyextv-emoteClick';
       style.textContent = `${tipCss}
-.cyextv-tip.cyextv-emote-card{pointer-events:auto;overflow:auto;overscroll-behavior:contain;width:300px;max-width:calc(100vw - 16px);padding:13px;overflow-wrap:anywhere;z-index:2147482999}${slimScroll('.cyextv-tip.cyextv-emote-card')}
+.cyextv-tip.cyextv-emote-card{pointer-events:auto;overflow:auto;overscroll-behavior:contain;min-width:min(300px,100vw - 16px);max-width:min(420px,100vw - 16px);padding:13px;overflow-wrap:anywhere;z-index:2147482999}${slimScroll('.cyextv-tip.cyextv-emote-card')}
 .cyextv-emote-card :is(img,button,a){border-radius:var(--cx-r-c)}
-.cyextv-emote-card .cyextv-tip-part{display:grid;grid-template-columns:82px minmax(0,1fr);gap:4px 12px;align-items:start}
-.cyextv-emote-card img{grid-row:1/4;width:82px;height:82px;object-fit:contain;background:var(--cx-well);padding:5px;margin:0;box-sizing:border-box}
-.cyextv-emote-card .cyextv-tip-name{font-size:16px;line-height:1.25;padding-right:24px;grid-column:2}
-.cyextv-emote-card .cyextv-tip-by{color:var(--cx-dim);grid-column:2}
+.cyextv-emote-card .cyextv-tip-part{position:relative;box-sizing:content-box;min-height:82px;padding-left:94px}
+.cyextv-emote-card img{position:absolute;left:0;width:82px;height:82px;object-fit:contain;background:var(--cx-well);padding:5px;margin:0;box-sizing:border-box}
+.cyextv-emote-card .cx-name-row{display:flex;align-items:center;gap:4px;min-width:0;padding-right:24px}
+.cyextv-emote-card .cyextv-tip-name{font-size:16px;line-height:24px;min-width:0}
+.cyextv-emote-card .cyextv-tip-part>.cyextv-tip-by{margin-top:4px}
+.cyextv-emote-card :is(.cyextv-tip-name,.cyextv-tip-by,dd){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .cyextv-emote-card button,.cyextv-emote-card a{display:inline-block;padding:4px;color:inherit;background:none;border:0;font:inherit;cursor:pointer}
 .cyextv-emote-card .cx-dismiss{position:absolute;right:5px;top:5px;font-size:18px;line-height:1;width:28px;height:28px;padding:0;display:grid;place-items:center}
-.cyextv-emote-card .cx-dismiss svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-.cyextv-emote-card .cx-copy{justify-self:start;grid-column:2;color:var(--cx-muted);min-height:24px;padding:0 3px;margin-left:-3px}
-.cyextv-emote-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:12px 0 0}
+.cyextv-emote-card :is(.cx-dismiss,.cx-copy) svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cyextv-emote-card .cx-copy{flex:none;width:24px;height:24px;padding:0;display:grid;place-items:center;color:var(--cx-muted)}
+.cyextv-emote-card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:12px 0 0}
 .cyextv-emote-card dt{color:var(--cx-dim)}
 .cyextv-emote-card dd{margin:0}
 .cyextv-emote-card .cx-emote-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;border-top:1px solid var(--cx-border);padding-top:8px;margin-top:12px}

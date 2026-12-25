@@ -132,7 +132,7 @@ describe('the card of Kick’s own emotes', () => {
   const card = () => document.querySelector<HTMLElement>('.cyextv-emote-card');
   const button = (label: string) => [...card()!.querySelectorAll('button')].find((b) => b.textContent === label)!;
 
-  it('shows name, picture, source and set, and keeps Kick’s tooltip away while open', () => {
+  it('shows name, picture and source, and keeps Kick’s tooltip away while open', () => {
     page(message(0, 'viewer1'));
     visibleSets.set(document, [{ owner: null, title: 'Some Channel subscribers', emotes: [{ id: '5747996', name: 'goldKEKW' }] }]);
     start(emoteClick(), context(site));
@@ -143,8 +143,8 @@ describe('the card of Kick’s own emotes', () => {
     expect(card()!.querySelector('.cyextv-tip-name')!.textContent).toBe('goldKEKW');
     expect(card()!.querySelector('.cyextv-tip-by')!.textContent).toBe('Kick');
     expect(card()!.querySelector('img')!.src).toBe(KEKW);
-    expect(card()!.querySelector('dl')!.textContent).toBe('SetSome Channel subscribers');
-    expect(card()!.textContent).toContain('Copy name');
+    expect(card()!.querySelector('dl')).toBeNull();
+    expect(card()!.querySelector('[aria-label="Copy name"]')).not.toBeNull();
     expect(card()!.textContent).not.toContain('Hide');
     expect(onRow).not.toHaveBeenCalled();
     expect('cyextvEmoteCard' in document.documentElement.dataset).toBe(true);

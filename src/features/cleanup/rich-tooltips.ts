@@ -32,9 +32,9 @@ export function partsOf(emote: HTMLElement): Part[] {
 }
 
 /** Where the card goes: centred above the emote, flipped below when it doesn't fit, kept in view. */
-export function place(anchor: DOMRect, card: { width: number; height: number }, view: { width: number; height: number }): { left: number; top: number } {
-  let top = anchor.top - card.height - GAP;
-  if (top < 4) top = anchor.bottom + GAP;
+export function place(anchor: DOMRect, card: { width: number; height: number }, view: { width: number; height: number }, gap = GAP): { left: number; top: number } {
+  let top = anchor.top - card.height - gap;
+  if (top < 4) top = anchor.bottom + gap;
   if (top + card.height > view.height - 4) top = Math.max(4, view.height - card.height - 4);
   let left = anchor.left + anchor.width / 2 - card.width / 2;
   left = Math.min(Math.max(4, left), Math.max(4, view.width - card.width - 4));

@@ -189,9 +189,7 @@ it('keeps the size of the top bar button under the pointer, like the ones beside
   expect(src('menu/button.ts')).not.toMatch(/scale:\s*1\.\d/);
 });
 
-it('lines “Copy name” up with the emote’s name above it, and writes cyex.tv the same everywhere', () => {
-  const pad = /\.cx-copy\{[^}]*padding:0 (\d+)px;margin-left:-(\d+)px\}/.exec(src('features/composer/emote-click.ts'))!;
-  expect(pad[1]).toBe(pad[2]);
+it('writes cyex.tv the same everywhere', () => {
   expect(src('features/composer/menu.ts')).not.toContain('cyexTV');
 });
 
