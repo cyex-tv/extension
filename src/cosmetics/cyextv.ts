@@ -24,8 +24,8 @@ export const MAX_BLUR = 8;
 export type PaintKind = 'linear_gradient' | 'radial_gradient' | 'image';
 export type PaintStop = { at: number; color: string };
 export type PaintShadow = { x: number; y: number; radius: number; color: string };
-/** A picture paint's file, and its first frame when the picture moves. */
-export type PaintImage = { url: string; still?: string };
+/** A picture paint's file, its first frame when the picture moves, and a smaller AVIF of the file. */
+export type PaintImage = { url: string; still?: string; avif?: string };
 
 export type CyexPaint = {
   id: string;
@@ -102,19 +102,40 @@ export function parseFont(raw: unknown): NameFont | null {
   return id && /^[\w-]{1,64}$/.test(id) && url ? { id, url } : null;
 }
 
-type Pic = { scale: number; url: string; still: boolean };
+/** A 2×2 AVIF, decoded from bytes: nothing is fetched, so no page's CSP has a say. */
+const AVIF_PROBE =
+  'AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAAAWAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAAACAAAAAgAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAAAebWRhdAoFGAA2wCAyDRgAAABQAAAAALATSyg=';
+let avifDecodes = false;
+let avifProbe: Promise<void> | null = null;
 
-function files(image: unknown): Pic[] {
+/** Finds out whether this browser shows AVIF; until it has, paints are drawn as WebP. */
+export function probeAvif(): Promise<void> {
+  return (avifProbe ??= (async () => {
+    try {
+      const bytes = Uint8Array.from(atob(AVIF_PROBE), (c) => c.charCodeAt(0));
+      (await createImageBitmap(new Blob([bytes], { type: 'image/avif' }))).close();
+      avifDecodes = true;
+    } catch {
+      avifProbe = null;
+    }
+  })());
+}
+
+export const avifSupported = () => avifDecodes;
+
+type Pic = { scale: number; url: string; still: boolean; size?: number };
+
+function files(image: unknown, format: 'webp' | 'avif' = 'webp'): Pic[] {
   if (!isObject(image)) return [];
   const out: Pic[] = [];
   for (const f of arr(image.files)) {
     if (!isObject(f)) continue;
     const name = str(f.name);
-    if (!name || str(f.format) !== 'webp') continue;
+    if (!name || str(f.format) !== format) continue;
     const scale = num(f.scale) ?? Number(name.match(/^(\d)x/)?.[1]);
     const url = imageUrl(image.host, name);
     if (!url || ![1, 2, 3, 4].includes(scale)) continue;
-    out.push({ scale, url, still: f.is_static === true });
+    out.push({ scale, url, still: f.is_static === true, size: num(f.size) });
   }
   return out;
 }
@@ -183,7 +204,9 @@ export function parsePaint(raw: unknown): CyexPaint | null {
     const moving = best(pics.filter((p) => !p.still), 2);
     if (!moving) return color ? paint : null;
     const still = best(pics.filter((p) => p.still), 2);
-    paint.image = { url: moving.url, ...(still ? { still: still.url } : {}) };
+    // The moving AVIF of that same size, only when it is the lighter file.
+    const avif = files(raw.image, 'avif').find((p) => !p.still && p.scale === moving.scale && (p.size ?? 0) > 0 && p.size! < (moving.size ?? 0));
+    paint.image = { url: moving.url, ...(still ? { still: still.url } : {}), ...(avif ? { avif: avif.url } : {}) };
   }
   return paint;
 }
@@ -192,10 +215,11 @@ const stopText = (stops: PaintStop[]) => stops.map((s) => `${s.color} ${round(cl
 
 /**
  * A paint as CSS for the name element. Pure: the same paint always gives the same strings.
- * `animated: false` swaps a moving picture for its first frame. A paint that can't be drawn as
+ * `animated: false` swaps a moving picture for its first frame; `avif` takes the AVIF file where
+ * there is one. A paint that can't be drawn as
  * given (fewer than two valid stops, no picture) falls back to its plain colour, or to null.
  */
-export function paintCss(paint: CyexPaint, opts: { animated: boolean }): PaintCss | null {
+export function paintCss(paint: CyexPaint, opts: { animated: boolean; avif?: boolean }): PaintCss | null {
   const filter = paint.shadows
     .slice(0, MAX_SHADOWS)
     .flatMap((s) => {
@@ -209,7 +233,7 @@ export function paintCss(paint: CyexPaint, opts: { animated: boolean }): PaintCs
   const plain = (): PaintCss | null => (color ? { backgroundImage: '', backgroundSize: '', backgroundRepeat: '', filter, color } : null);
   const repeating = paint.repeat ? 'repeating-' : '';
   if (paint.kind === 'image') {
-    const raw = (!opts.animated && paint.image?.still) || paint.image?.url;
+    const raw = (!opts.animated && paint.image?.still) || (opts.avif && paint.image?.avif) || paint.image?.url;
     const url = raw && /^https:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9/_.-]+$/.test(raw) ? raw : null;
     if (!url) return plain();
     // A flat layer in the text colour under the picture (as cyex.tv draws it): a picture that
@@ -259,6 +283,7 @@ export function parseCatalog(raw: unknown): Catalog | null {
 
 /** `fresh` revalidates with the ETag instead of using a recent answer. */
 export async function loadCatalog(fetch: FetchJson, fresh = false): Promise<Catalog | null> {
+  void probeAvif();
   return parseCatalog(await fetch(COSMETICS_URL, { fresh }));
 }
 

@@ -118,7 +118,7 @@ export class HealthPanel {
     this.host = h(doc, 'div', { id: PANEL_ID });
     this.host.setAttribute('data-cyextv', '');
     siteLook(doc, this.deps.theme);
-    this.root = this.host.attachShadow({ mode: 'open' });
+    this.root = this.host.attachShadow({ mode: 'closed' });
     (doc.body ?? doc.documentElement).append(this.host);
     this.refresh();
     this.root.querySelector<HTMLElement>('.panel')?.focus();

@@ -8,6 +8,7 @@
 // A list that fails keeps what the set had (the app's loader); for Homies one failing list of the
 // three is skipped.
 import type { Badge, BadgeMap } from './badges';
+import { badgePicture } from '../providers/cdn';
 import { type FetchJson, arr, isObject, str } from '../providers/types';
 
 export const FFZAP_URL = 'https://api.ffzap.com/v1/supporters';
@@ -26,7 +27,7 @@ export async function satorinoBadges(fetch: FetchJson): Promise<BadgeMap> {
     if (!isObject(art)) continue;
     const name = title(str(art.name) ?? '');
     const urls: [string, string, string] = [str(art.image1x) ?? '', str(art.image2x) ?? '', str(art.image3x) ?? ''];
-    if (!name || !urls.every(url => picture(url) && /^https:\/\/satorino\.satos\.cc\/badges\/[\w.-]+\.webp$/.test(url))) continue;
+    if (!name || !urls.every(url => badgePicture('satorino', url) && /\/badges\/[\w.-]+\.webp$/.test(url))) continue;
     catalog.set(id, { provider: 'satorino', id, title: name, urls });
   }
   const out: BadgeMap = new Map();
@@ -42,8 +43,6 @@ export const HOMIES_MADE_URL = 'https://chatterinohomies.com/api/badges/list';
 export const HOMIES_TEAM_URL = 'https://itzalex.github.io/badges';
 export const HOMIES_TEAM_MORE_URL = 'https://itzalex.github.io/badges2';
 
-/** A picture we may draw: https, short, nothing that could break out of an attribute. */
-export const picture = (url: string) => url.length <= 2048 && url.startsWith('https://') && !/[\s"'<>\\`\u0000-\u001f\u007f]/.test(url);
 const userId = (id: string) => /^\d{1,20}$/.test(id);
 const title = (t: string) => t.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
 const slug = (name: string) =>
@@ -99,9 +98,9 @@ export function readChatsen(raw: unknown): BadgeMap {
   for (const b of arr(raw.badges)) {
     if (!isObject(b)) continue;
     const name = str(b.name) ?? '';
-    const image = str(b.image) ?? '';
+    const image = badgePicture('chatsen', b.image);
     const id = slug(name);
-    if (!id || !picture(image)) continue;
+    if (!id || !image) continue;
     known.set(name, { provider: 'chatsen', id, title: title(str(b.title)?.trim() || name), urls: [image, image, image] });
   }
   const rank = (n: string) => {
@@ -124,10 +123,10 @@ export function readDankchat(raw: unknown): BadgeMap {
   for (const k of arr(raw)) {
     if (!isObject(k)) continue;
     const kind = str(k.type) ?? '';
-    const url = str(k.url) ?? '';
+    const url = badgePicture('dankchat', k.url);
     const t = title(kind);
     // The official app hides this one too.
-    if (!t || kind === 'DankChat Top Supporter' || !picture(url)) continue;
+    if (!t || kind === 'DankChat Top Supporter' || !url) continue;
     let id = slug(kind) || 'badge';
     if (taken.has(id)) id = `${id}-${taken.size}`;
     taken.add(id);
@@ -138,10 +137,10 @@ export function readDankchat(raw: unknown): BadgeMap {
 }
 
 function homiesUrls(b: Record<string, unknown>): [string, string, string] | null {
-  const one = str(b.image1) ?? '';
-  if (!picture(one)) return null;
-  const two = picture(str(b.image2) ?? '') ? str(b.image2)! : one;
-  const three = picture(str(b.image3) ?? '') ? str(b.image3)! : two;
+  const one = badgePicture('homies', b.image1);
+  if (!one) return null;
+  const two = badgePicture('homies', b.image2) || one;
+  const three = badgePicture('homies', b.image3) || two;
   return [one, two, three];
 }
 

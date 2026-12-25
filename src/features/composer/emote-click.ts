@@ -320,28 +320,29 @@ export function emoteClick(): Feature {
       ctx = c;
       style = c.doc.createElement('style');
       style.id = 'cyextv-emoteClick';
+      // Every rule names both classes: the hover preview has the same styles, and may come later in the page.
       style.textContent = `${tipCss}
 .cyextv-tip.cyextv-emote-card{pointer-events:auto;overflow:auto;overscroll-behavior:contain;min-width:min(300px,100vw - 16px);max-width:min(420px,100vw - 16px);padding:13px;overflow-wrap:anywhere;z-index:2147482999}${slimScroll('.cyextv-tip.cyextv-emote-card')}
-.cyextv-emote-card :is(img,button,a){border-radius:var(--cx-r-c)}
-.cyextv-emote-card .cyextv-tip-part{position:relative;box-sizing:content-box;min-height:82px;padding-left:94px}
-.cyextv-emote-card img{position:absolute;left:0;width:82px;height:82px;object-fit:contain;background:var(--cx-well);padding:5px;margin:0;box-sizing:border-box}
-.cyextv-emote-card .cx-name-row{display:flex;align-items:center;gap:4px;min-width:0;padding-right:24px}
-.cyextv-emote-card .cyextv-tip-name{font-size:16px;line-height:24px;min-width:0}
-.cyextv-emote-card .cyextv-tip-part>.cyextv-tip-by{margin-top:4px}
-.cyextv-emote-card :is(.cyextv-tip-name,.cyextv-tip-by,dd){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.cyextv-emote-card button,.cyextv-emote-card a{display:inline-block;padding:4px;color:inherit;background:none;border:0;font:inherit;cursor:pointer}
-.cyextv-emote-card .cx-dismiss{position:absolute;right:5px;top:5px;font-size:18px;line-height:1;width:28px;height:28px;padding:0;display:grid;place-items:center}
-.cyextv-emote-card :is(.cx-dismiss,.cx-copy) svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.cyextv-emote-card .cx-copy{flex:none;width:24px;height:24px;padding:0;display:grid;place-items:center;color:var(--cx-muted)}
-.cyextv-emote-card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:12px 0 0}
-.cyextv-emote-card dt{color:var(--cx-dim)}
-.cyextv-emote-card dd{margin:0}
-.cyextv-emote-card .cx-emote-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;border-top:1px solid var(--cx-border);padding-top:8px;margin-top:12px}
-.cyextv-emote-card :is(button,a):hover{background:var(--cx-over)}
-.cyextv-emote-card :is(button,a):focus-visible{outline:2px solid currentColor;outline-offset:-2px}
-.cyextv-emote-card :is(button,a):active{opacity:.6}
+.cyextv-tip.cyextv-emote-card :is(img,button,a){border-radius:var(--cx-r-c)}
+.cyextv-tip.cyextv-emote-card .cyextv-tip-part{position:relative;box-sizing:content-box;min-height:82px;padding-left:94px}
+.cyextv-tip.cyextv-emote-card img{position:absolute;left:0;width:82px;height:82px;object-fit:contain;background:var(--cx-well);padding:5px;margin:0;box-sizing:border-box}
+.cyextv-tip.cyextv-emote-card .cx-name-row{display:flex;align-items:center;gap:4px;min-width:0;padding-right:24px}
+.cyextv-tip.cyextv-emote-card .cyextv-tip-name{font-size:16px;line-height:24px;min-width:0}
+.cyextv-tip.cyextv-emote-card .cyextv-tip-part>.cyextv-tip-by{margin-top:4px}
+.cyextv-tip.cyextv-emote-card :is(.cyextv-tip-name,.cyextv-tip-by,dd){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cyextv-tip.cyextv-emote-card button,.cyextv-tip.cyextv-emote-card a{display:inline-block;padding:4px;color:inherit;background:none;border:0;font:inherit;cursor:pointer}
+.cyextv-tip.cyextv-emote-card .cx-dismiss{position:absolute;right:5px;top:5px;font-size:18px;line-height:1;width:28px;height:28px;padding:0;display:grid;place-items:center}
+.cyextv-tip.cyextv-emote-card :is(.cx-dismiss,.cx-copy) svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cyextv-tip.cyextv-emote-card .cx-copy{flex:none;width:24px;height:24px;padding:0;display:grid;place-items:center;color:var(--cx-muted)}
+.cyextv-tip.cyextv-emote-card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:12px 0 0}
+.cyextv-tip.cyextv-emote-card dt{color:var(--cx-dim)}
+.cyextv-tip.cyextv-emote-card dd{margin:0}
+.cyextv-tip.cyextv-emote-card .cx-emote-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;border-top:1px solid var(--cx-border);padding-top:8px;margin-top:12px}
+.cyextv-tip.cyextv-emote-card :is(button,a):hover{background:var(--cx-over)}
+.cyextv-tip.cyextv-emote-card :is(button,a):focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.cyextv-tip.cyextv-emote-card :is(button,a):active{opacity:.6}
 /* Kick: a wrapped action fills its row instead of sitting alone at one end. */
-.cyextv-emote-card[data-site="kick"] .cx-emote-actions > *{flex:1 0 auto;text-align:center;white-space:nowrap}
+.cyextv-tip.cyextv-emote-card[data-site="kick"] .cx-emote-actions > *{flex:1 0 auto;text-align:center;white-space:nowrap}
 html[data-cyextv-emote-card] [data-radix-popper-content-wrapper]:has([role="tooltip"]){display:none!important}
 ${c.site.nativeEmote && c.settings.chat.emoteClick === 'card' ? `${c.site.messageSelector} [data-emote-id]{cursor:pointer}` : ''}
 :is(${c.site.messageSelector},.cyextv-uc-row) .${EMOTE_CLASS}{cursor:pointer}

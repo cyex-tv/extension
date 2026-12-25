@@ -1,7 +1,7 @@
 // FrankerFaceZ's public v1 API: the default global sets and a Twitch room's sets. FFZ has no
 // Kick emotes. Modifier emotes (flip, grow, hidden...) change the emote before them; they're
 // kept with their `modifier_flags` and marked zero-width so they never take space of their own.
-import { type Emote, type EmoteImage, type EmoteProvider, type EmoteSet, type FetchJson, type Platform, ShapeError, arr, https, isObject, isPlatformId, num, str } from './types';
+import { type Emote, type EmoteImage, type EmoteProvider, type EmoteSet, type FetchJson, type Platform, ShapeError, arr, emoteName, https, isObject, isPlatformId, num, str } from './types';
 import { cdnUrl } from './cdn';
 
 export const API = 'https://api.frankerfacez.com/v1';
@@ -21,7 +21,7 @@ function images(urls: unknown, width: number, height: number): EmoteImage[] {
 export function emoticon(raw: unknown): Emote | null {
   if (!isObject(raw)) return null;
   const id = num(raw.id);
-  const name = str(raw.name);
+  const name = emoteName(raw.name);
   const width = num(raw.width) ?? 28;
   const height = num(raw.height) ?? 28;
   if (id === undefined || !name) return null;

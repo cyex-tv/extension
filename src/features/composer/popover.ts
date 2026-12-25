@@ -47,7 +47,7 @@ export function openPopover(doc: Document, id: string, theme: Theme, label: stri
   host.id = id;
   host.setAttribute('data-cyextv', '');
   siteLook(doc, theme);
-  const root = host.attachShadow({ mode: 'open' });
+  const root = host.attachShadow({ mode: 'closed' });
   const style = doc.createElement('style');
   style.textContent = POPOVER_CSS;
   const panel = doc.createElement('div');

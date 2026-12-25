@@ -129,7 +129,7 @@ export function scrollMarks(): Feature {
       host.style.display = 'none';
       host.setAttribute('role', 'group');
       host.setAttribute('aria-label', 'Highlights in chat');
-      root = host.attachShadow({ mode: 'open' });
+      root = host.attachShadow({ mode: 'closed' });
       const style = ctx.doc.createElement('style');
       style.textContent = CSS;
       root.append(style);
