@@ -34,7 +34,7 @@ Five at 1280×800, dark and light, made-up names where people show, plus a 440×
 The item exists: https://chromewebstore.google.com/detail/cyextv/eaolhlilodknkmbjjfhnmbfhigbnamen. Every version goes there, never to a new item.
 
 1. Developer dashboard → Items → cyex.tv → Package → Upload new package. Upload `cyex-tv-0.1.3-chrome.zip`.
-2. Store listing: name, summary, description and category from `docs/store-listing.md`. Add the screenshots and the promo tile. Homepage https://cyex.tv, support https://github.com/cyex-tv/extension/issues.
+2. Store listing: name, summary, description and category from `docs/store-listing.md`. Add the screenshots and the promo tile. Homepage https://cyex.tv, support https://cyex.tv/help.
 3. Privacy practices: paste the texts below.
 4. Distribution: public, all regions.
 5. Submit for review.
@@ -94,7 +94,7 @@ The policy needs this sentence:
 3. "Do you need to submit source code?": yes. Upload `cyex-tv-0.1.3-source.zip`.
 4. Release notes: the 0.1.3 lines from `src/menu/changelog.ts`.
 5. Notes to reviewer: the text below.
-6. Product page: replace the summary and description with `docs/store-listing.md`, replace the privacy policy with a link to https://cyex.tv/privacy, set homepage https://cyex.tv and support https://github.com/cyex-tv/extension/issues, licence AGPL-3.0.
+6. Product page: replace the summary and description with `docs/store-listing.md`, replace the privacy policy with a link to https://cyex.tv/privacy, set homepage https://cyex.tv and support https://cyex.tv/help, licence AGPL-3.0.
 
 ### Notes to reviewer
 
