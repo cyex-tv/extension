@@ -2,6 +2,7 @@
 // (storage.local; the sites never see them). The nickname shows instead of their display name in
 // chat (their real name stays in the tooltip, with the note); both are edited on the site's user
 // card or on the settings page.
+import { paintRoom } from '../names/display';
 import { BIDI_CONTROLS } from '../looks/clean';
 import { Stored } from '../stored';
 import { streamer } from '../streamer/state';
@@ -147,7 +148,7 @@ export const notes = new NotesStore();
 const NICK_ATTR = 'data-cyextv-nick';
 // The name's own text is shrunk to nothing and the nickname drawn after it, so the site's text
 // node (which React owns) is never touched. Paints still apply: the pseudo-element is the name's.
-const CSS = `[${NICK_ATTR}]{font-size:0!important;unicode-bidi:isolate}[${NICK_ATTR}]::after{content:attr(${NICK_ATTR});font-size:var(--cyextv-nick-size,13px)}`;
+const CSS = `[${NICK_ATTR}]{font-size:0!important;unicode-bidi:isolate}[${NICK_ATTR}]::after{content:attr(${NICK_ATTR});font-size:var(--cyextv-nick-size,13px)}${paintRoom(`[${NICK_ATTR}]`, '--cyextv-nick-size')}`;
 
 const TITLED = 'data-cyextv-titled';
 

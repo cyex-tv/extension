@@ -13,11 +13,19 @@ const SHOWN = 'data-cyextv-display';
 const OWN = 'data-cyextv-own-login';
 const STYLE_ID = 'cyextv-names';
 
+/**
+ * Inline text of size 0 has a box without height, and a paint fills only that box: the name would
+ * be invisible. Padding above and below an inline box takes no room in the line. (Kick's name is a
+ * button, which keeps its height.)
+ */
+export const paintRoom = (name: string, size: string) => `${name}[data-cyextv-paint]:not(button){padding-block:var(${size},13px) calc(var(${size},13px)*.28)}`;
+
 export const NAMES_CSS = `
 [${ATTR}="both"]:not([data-cyextv-nick])::after{content:" (" attr(${LOGIN}) ")";font-weight:400;opacity:.75}
 :is([${ATTR}="login"],[${ATTR}="loginDisplay"]):not([data-cyextv-nick]){font-size:0!important;unicode-bidi:isolate}
 [${ATTR}="login"]:not([data-cyextv-nick])::after{content:attr(${LOGIN});font-size:var(--cyextv-name-size,13px)}
 [${ATTR}="loginDisplay"]:not([data-cyextv-nick])::after{content:attr(${LOGIN}) " (" attr(${SHOWN}) ")";font-size:var(--cyextv-name-size,13px)}
+${paintRoom(`:is([${ATTR}="login"],[${ATTR}="loginDisplay"]):not([data-cyextv-nick])`, '--cyextv-name-size')}
 [${OWN}]{display:none!important}
 `;
 
