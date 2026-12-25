@@ -10,6 +10,9 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       'cyex.tv subscribers can pick a font for their name. You see it in chat, in mentions and on usercards, together with their paint.',
       'Don’t want them? Turn off “Name fonts” under Emotes, Providers.',
+      'Pointing at a badge shows its real name, not its description. On Kick the label looks like Kick’s own.',
+      'Large animated paints load much faster.',
+      'In the emote card, the picture no longer covers the emote’s name.',
     ],
   },
   {
