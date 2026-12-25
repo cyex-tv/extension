@@ -9,6 +9,7 @@ import {
   type Platform,
   ShapeError,
   arr,
+  emoteName,
   https,
   isObject,
   isPlatformId,
@@ -44,7 +45,7 @@ function images(host: Record<string, unknown>, still: boolean): EmoteImage[] {
 export function active(raw: unknown): Emote | null {
   if (!isObject(raw) || !isObject(raw.data) || !isObject(raw.data.host)) return null;
   const id = str(raw.id);
-  const name = str(raw.name);
+  const name = emoteName(raw.name);
   if (!id || !name) return null;
   const moving = images(raw.data.host, false);
   if (moving.length === 0) return null;

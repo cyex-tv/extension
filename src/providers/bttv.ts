@@ -1,7 +1,7 @@
 // BetterTTV's public v3 API: global emotes and a Twitch channel's own and shared emotes.
 // BTTV has no Kick emotes. A handful of old global emotes are drawn on top of the one before
 // them; BTTV marks them by name only.
-import { type Emote, type EmoteProvider, type EmoteSet, type FetchJson, type Platform, ShapeError, arr, isObject, isPlatformId, str } from './types';
+import { type Emote, type EmoteProvider, type EmoteSet, type FetchJson, type Platform, ShapeError, arr, emoteName, isObject, isPlatformId, str } from './types';
 
 export const API = 'https://api.betterttv.net/3';
 export const CDN = 'https://cdn.betterttv.net/emote';
@@ -12,7 +12,7 @@ export const ZERO_WIDTH = new Set(['SoSnowy', 'IceCold', 'SantaHat', 'TopHat', '
 export function emote(raw: unknown): Emote | null {
   if (!isObject(raw)) return null;
   const id = str(raw.id);
-  const name = str(raw.code);
+  const name = emoteName(raw.code);
   if (!id || !name || raw.modifier === true) return null;
   const width = typeof raw.width === 'number' ? raw.width : 28;
   const height = typeof raw.height === 'number' ? raw.height : 28;

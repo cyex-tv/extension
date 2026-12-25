@@ -72,13 +72,13 @@ export const TOKENS = `
 * { box-sizing: border-box; }
 `;
 
-/** A host element with an open shadow root, in the extension's theme, styled with `css`. */
+/** A host element with a closed shadow root, in the extension's theme, styled with `css`. */
 export function shadowHost(doc: Document, id: string, settings: Settings, css: string): { host: HTMLElement; root: ShadowRoot } {
   const host = doc.createElement('div');
   host.id = id;
   host.setAttribute('data-cyextv', '');
   siteLook(doc, settings.theme);
-  const root = host.attachShadow({ mode: 'open' });
+  const root = host.attachShadow({ mode: 'closed' });
   const style = doc.createElement('style');
   style.textContent = TOKENS + css;
   root.append(style);

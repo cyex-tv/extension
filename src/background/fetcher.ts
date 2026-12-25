@@ -5,6 +5,7 @@
 import { API_HOSTS } from '../providers';
 import { API_ORIGIN, onLocalApi } from '../env';
 import { HISTORY_ORIGIN, LOGS_ORIGIN, TRANSLATE_ORIGIN } from '../permissions';
+import { readCapped } from './preview';
 import { SATORINO_ORIGIN, CHATSEN_ORIGIN, DANKCHAT_ORIGIN, FFZAP_ORIGIN, HOMIES_ORIGIN, HOMIES_TEAM_ORIGIN, IVR_ORIGIN, ROLES_ORIGIN } from '../permissions';
 
 /** `fresh`: ask the API again now (revalidating with the ETag) instead of using a fresh-enough answer. */
@@ -19,6 +20,9 @@ const MAX_ENTRIES = 500;
 const MISSING_CHANNEL_MS = 30_000;
 /** A provider that hasn't answered (headers and body) by then counts as down, so chat never waits on it. */
 export const FETCH_TIMEOUT_MS = 5000;
+
+/** The most one answer may hold, unpacked. The largest lists in use are a few MB (a full 7TV set, the Homies badges). */
+export const ANSWER_MAX_BYTES = 32 * 1024 * 1024;
 
 /**
  * Hosts reached only once the user switched their feature on (optional host permissions), each
@@ -67,6 +71,12 @@ export function allowed(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Whether an answer that was redirected still comes from the host asked, or from one that is always allowed. */
+function stayed(asked: string, final: string): boolean {
+  if (!final || new URL(final).origin === new URL(asked).origin) return true;
+  return allowed(final) && !optionalOrigin(final);
 }
 
 /**
@@ -133,6 +143,11 @@ export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number
     } catch {
       return instead(req, hit, 0, late() ? 'timeout' : 'offline');
     }
+    const drop = () => void res.body?.cancel().catch(() => {});
+    if (!stayed(req.url, res.url)) {
+      drop();
+      return instead(req, hit, 0, 'not_allowed');
+    }
     if (res.status === 304 && hit) {
       if (current()) hit.at = now();
       return { ok: true, data: hit.data };
@@ -148,9 +163,15 @@ export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number
     }
     if (!res.ok) return instead(req, hit, res.status, 'http');
     if (res.status === 204) return { ok: true, data: null };
+    if (Number(res.headers.get('content-length') ?? 0) > ANSWER_MAX_BYTES) {
+      drop();
+      return instead(req, hit, res.status, 'too_large');
+    }
     let data: unknown;
     try {
-      data = await res.json();
+      const { bytes, cut } = await readCapped(res, ANSWER_MAX_BYTES);
+      if (cut) return instead(req, hit, res.status, 'too_large');
+      data = JSON.parse(new TextDecoder().decode(bytes));
     } catch {
       return instead(req, hit, res.status, late() ? 'timeout' : 'bad_json');
     }

@@ -73,7 +73,7 @@ async function build(doc: Document): Promise<Open> {
   const host = doc.createElement('div');
   host.id = MENU_ID;
   host.setAttribute('data-cyextv', '');
-  const root = host.attachShadow({ mode: 'open' });
+  const root = host.attachShadow({ mode: 'closed' });
   const cx = doc.createElement('div');
   cx.className = 'cx';
   const backdrop = doc.createElement('div');
