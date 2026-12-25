@@ -11,6 +11,7 @@ import { member } from '../src/providers/cyextv';
 import { active, adderName } from '../src/providers/seventv';
 import type { Emote } from '../src/providers/types';
 import { DEFAULTS } from '../src/settings';
+import { kick } from '../src/sites/kick';
 import { twitch } from '../src/sites/twitch';
 
 const ctx = (extra: Partial<FeatureContext> = {}): FeatureContext => ({ doc: document, site: twitch, settings: DEFAULTS, index: null as never, now: () => 0, channel: () => null, others: () => [], local: null, ...extra });
@@ -26,6 +27,17 @@ describe('names on hover', () => {
   beforeEach(() => {
     document.body.innerHTML = `<p><span class="cyextv-badges"><img alt="FFZ Supporter"><img alt="7TV Subscriber"></span>
       <b data-cyextv-paint="p" data-cyextv-paint-name="Arctic Aurora (7TV)" style="background-image: linear-gradient(red, blue); color: transparent">lumen</b><i>text</i></p>`;
+  });
+
+  it('looks like the site’s own label, on Kick too', () => {
+    const css = () => document.getElementById('cyextv-hoverNames')!.textContent!;
+    start(hoverNames());
+    expect(css()).not.toContain('500 14px/20px');
+    running!.stop!();
+    start(hoverNames(), ctx({ site: kick }));
+    expect(css()).toContain('500 14px/20px');
+    point(document.querySelector('img')!);
+    expect(tip()!.textContent).toBe('FFZ Supporter');
   });
 
   it('shows a badge’s name alone, one label at a time, and goes with the pointer', () => {

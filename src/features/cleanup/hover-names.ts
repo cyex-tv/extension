@@ -22,6 +22,11 @@ html[data-cyextv-theme="light"] .cyextv-hover-name[data-of="badge"]{background:#
 @media (forced-colors:active){.cyextv-hover-name{border:1px solid CanvasText}}
 `;
 
+/** Kick's own badge label is a little larger than Twitch's. */
+export const KICK_CSS = `
+.cyextv-hover-name[data-of="badge"]{padding:8px;border-radius:min(var(--cx-r-s),8px);font:500 14px/20px Inter,"Inter Fallback",system-ui,sans-serif;box-shadow:0 4px 32px rgb(9 11 15/.3)}
+`;
+
 export function hoverNames(): Feature {
   let stop: (() => void) | null = null;
   return {
@@ -32,7 +37,7 @@ export function hoverNames(): Feature {
       const view = doc.defaultView!;
       const style = doc.createElement('style');
       style.id = 'cyextv-hoverNames';
-      style.textContent = CSS;
+      style.textContent = CSS + (ctx.site.platform === 'kick' ? KICK_CSS : '');
       (doc.head ?? doc.documentElement).append(style);
       let tip: HTMLElement | null = null;
       let shown: { target: HTMLElement; top: number; left: number } | null = null;
