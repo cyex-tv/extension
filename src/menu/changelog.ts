@@ -5,6 +5,14 @@ export type ChangelogEntry = { version: string; date: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.4',
+    date: '2026/12/25',
+    items: [
+      'cyex.tv subscribers can pick a font for their name. You see it in chat, in mentions and on usercards, together with their paint.',
+      'Don’t want them? Turn off “Name fonts” under Emotes, Providers.',
+    ],
+  },
+  {
     version: '0.1.3',
     date: '2026/12/25',
     items: [
