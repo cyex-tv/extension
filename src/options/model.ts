@@ -72,6 +72,7 @@ export const ALSO: Record<string, string> = {
   twitchCorners: 'roundness',
   animations: 'performance freeze gif',
   animateOnlyFocused: 'performance',
+  nameFonts: 'typeface username lettering',
   sevenPresence: 'privacy',
   shareEmoteCounts: 'privacy',
   disabledChannels: 'disable block turn off',

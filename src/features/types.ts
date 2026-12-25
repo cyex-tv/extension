@@ -27,6 +27,8 @@ export type FeatureContext = {
   seedSeven?: (id: string, paint: import('../cosmetics/seventv').Paint | null, badge: import('../cosmetics/badges').Badge | null) => void;
   watchCardPaint?: (listener: (ids: string[]) => void) => () => void;
   cardPaint?: (id: string) => { name: string; source: string; css: import('../cosmetics/cyextv').PaintCss } | null;
+  /** The font family a chatter's name shows in, once it has loaded; asking fetches it. */
+  nameFont?: (id: string) => string | null;
   /** A message to the background (previews, notifications); absent outside the extension. */
   openUsercardSettings?: (key?: string) => void;
   send?: (message: unknown) => Promise<unknown>;

@@ -269,7 +269,7 @@ describe('the user card', () => {
     const profile = document.querySelector<HTMLAnchorElement>('.viewer-card-header__display-name a')!;
     Object.assign(profile,{__reactFiber$test:{memoizedProps:{user:{login:'nora',followers:{totalCount:132},createdAt:'2020-04-02T12:00:00Z'}}}});
     profile.addEventListener('cyextv-public-card',()=>publicCard(profile));
-    running.start!(ctx(with_({}), { fetch: fetchFor(), cardPaint: () => ({
+    running.start!(ctx(with_({}), { fetch: fetchFor(), nameFont: () => '"cyextv-name-1"', cardPaint: () => ({
       name: 'Sky', source: '7TV', css: { backgroundImage: 'linear-gradient(red, blue)', backgroundSize: 'cover', backgroundRepeat: '', filter: '' }
     }) }));
     await tick(5);
@@ -278,6 +278,7 @@ describe('the user card', () => {
     expect(card.querySelector('.cyextv-tools a[title="7TV profile"]')).not.toBeNull();
     expect(card.querySelector('.cyextv-card-painted')).not.toBeNull();
     expect(card.classList.contains('cyextv-log-paint')).toBe(true);
+    expect([profile.dataset.cyextvFont, card.hasAttribute('data-cyextv-font-rows')]).toEqual(['name', true]);
     expect((card as HTMLElement).style.getPropertyValue('--cx-art')).toBe('linear-gradient(red, blue)');
     expect(card.querySelector('.cyextv-seven-logo')).not.toBeNull();
     expect(card.textContent).toContain('Followers132');
@@ -311,6 +312,8 @@ describe('the user card', () => {
     expect(card.querySelector('details')!.open).toBe(true);
     running.stop!();
     expect(card.querySelector('.cyextv-card-painted,.cyextv-tools,.cyextv-native-badges')).toBeNull();
+    expect(profile.dataset.cyextvFont).toBeUndefined();
+    expect(card.hasAttribute('data-cyextv-font-rows')).toBe(false);
     expect(card.querySelector('.tw-avatar img')).not.toBeNull();
   });
 

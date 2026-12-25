@@ -308,9 +308,11 @@ describe('Kick card header and facts', () => {
   });
 
   it('takes everything back on stop', async () => {
-    const { card, kept } = await open({ cardPaint: () => ({ name: 'Sunset', source: '7TV', css: { backgroundImage: 'linear-gradient(red, blue)', backgroundSize: 'cover', backgroundRepeat: '', filter: '' } }) });
+    const { card, kept } = await open({ nameFont: () => '"cyextv-name-1"', cardPaint: () => ({ name: 'Sunset', source: '7TV', css: { backgroundImage: 'linear-gradient(red, blue)', backgroundSize: 'cover', backgroundRepeat: '', filter: '' } }) });
+    expect(kept.name!.hasAttribute('data-cyextv-font')).toBe(true);
     running.pop()!.stop!();
-    expect(card.querySelector('[data-cyextv-kc],[data-cyextv-age],.cyextv-tools,.cyextv-identity,.cyextv-name-copy,[data-cyextv-cardfacts],.cyextv-card-painted,.cyextv-cf-badges')).toBeNull();
+    expect(card.querySelector('[data-cyextv-kc],[data-cyextv-age],.cyextv-tools,.cyextv-identity,.cyextv-name-copy,[data-cyextv-cardfacts],.cyextv-card-painted,.cyextv-cf-badges,[data-cyextv-font]')).toBeNull();
+    expect(card.hasAttribute('data-cyextv-font-rows')).toBe(false);
     expect(card.hasAttribute('data-cyextv-kc')).toBe(false);
     expect(card.style.getPropertyValue('--cx-art')).toBe('');
     expect(document.getElementById('cyextv-cardfacts')).toBeNull();
