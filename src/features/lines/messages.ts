@@ -6,6 +6,7 @@
 // Only our own nodes, attributes, inline custom properties and CSS: the site's text is untouched.
 import { EMOTE_CLASS } from '../../chat/render';
 import { swap, unswap } from '../../chat/text';
+import { setFont } from '../../cosmetics/name-fonts';
 import { ById } from '../by-id';
 import type { MeStyle } from '../chat-settings';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
@@ -101,7 +102,7 @@ export function meStyle(): Feature {
   };
 }
 
-type Look = { color: string; paint: string; filter: string };
+type Look = { color: string; paint: string; filter: string; sender?: string | null };
 const MENTION = 'data-cyextv-mention';
 const MENTION_CSS = `[${MENTION}]{color:var(--cyextv-mc)!important}[${MENTION}="paint"]{background-image:var(--cyextv-mp);background-size:cover;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:var(--cyextv-mf,none)}`;
 const SEEN_MAX = 2000;
@@ -200,7 +201,7 @@ export function mentionStyle(): Feature {
     const look = name ? lookOf(name) : null;
     if (look && info.login) {
       seen.delete(info.login);
-      seen.set(info.login, look);
+      seen.set(info.login, { ...look, sender: info.sender });
       if (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value as string);
     }
     const painted = ctx.settings.lines.mentionStyle === 'painted';
@@ -215,6 +216,12 @@ export function mentionStyle(): Feature {
         if (l.filter) el.style.setProperty('--cyextv-mf', l.filter);
         el.setAttribute(MENTION, 'paint');
       } else if (l.color) el.setAttribute(MENTION, 'color');
+      const font = painted && l.sender ? ctx.nameFont?.(l.sender) : null;
+      if (font && !el.hasAttribute('data-cyextv-font')) {
+        // The fonts have no "@": it keeps the line's own.
+        const own = ctx.doc.defaultView?.getComputedStyle(el).fontFamily;
+        setFont(el, own ? `${font}, ${own}` : font);
+      }
     }
   };
   return {
@@ -238,6 +245,7 @@ export function mentionStyle(): Feature {
       ctx?.doc.querySelectorAll(`span[${AT}]`).forEach((n) => unswap(n, n.textContent ?? ''));
       ctx?.doc.querySelectorAll<HTMLElement>(`[${MENTION}]`).forEach((n) => {
         n.removeAttribute(MENTION);
+        setFont(n, null);
         for (const p of ['--cyextv-mc', '--cyextv-mp', '--cyextv-mf']) n.style.removeProperty(p);
       });
       style?.remove();

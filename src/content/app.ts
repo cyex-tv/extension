@@ -13,7 +13,9 @@ import { ffzRoomBadges, roomBadgeCss } from '../cosmetics/ffz-room';
 import { satorinoBadges, chatsenBadges, dankchatBadges, ffzapBadges, homiesBadges } from '../cosmetics/extra-badges';
 import { printedEarlier } from '../features/looks/timestamps';
 import { BADGE_SETS } from '../features/tools-settings';
-import { CyexCosmetics, type PaintCss, USERS_MAX, loadCatalog, lookupUsers, paintCss } from '../cosmetics/cyextv';
+import { CyexCosmetics, FONT_MESSAGE, type PaintCss, USERS_MAX, loadCatalog, lookupUsers, paintCss } from '../cosmetics/cyextv';
+import { NAME_FONT_CSS, NameFonts, clearFonts, fontFits, setFont } from '../cosmetics/name-fonts';
+import { notes } from '../features/people/notes';
 import { CosmeticsLive } from '../live/cosmetics';
 import { isActive, placeMotion, setPaused } from '../chat/motion';
 import { type ModifierMode, newBudget } from '../chat/modifiers';
@@ -187,6 +189,9 @@ export class App {
   /** cyex.tv badges and paints: the catalog and the chatters seen. */
   private cyexLooks: CyexCosmetics | null = null;
   private cyexLive: CosmeticsLive | null = null;
+  /** The fonts names show in; null while switched off. */
+  private nameFonts: NameFonts | null = null;
+  private unwatchNicks: (() => void) | null = null;
   private looksSeen = new Map<string, number>();
   private looksQueue = new Set<string>();
   private looksGeneration = 0;
@@ -278,6 +283,7 @@ export class App {
         this.cardListener = listener;
         return () => { if (this.cardListener === listener) this.cardListener = undefined; };
       },
+      nameFont: id => this.fontFor(id),
       now: this.now,
       channel: () => this.channel,
       others: () => this.others(),
@@ -774,6 +780,43 @@ export class App {
     if (css.filter) name.style.filter = css.filter;
   }
 
+  /** The family of a chatter's name font once it is here, or null. */
+  private fontFor(sender: string): string | null {
+    const font = this.nameFonts && this.cyexLooks?.fontOf(sender);
+    return font ? this.nameFonts!.family(font) : null;
+  }
+
+  /**
+   * The chatter's name font, when it has every letter of the name as shown. After the features: a
+   * nickname, or a name drawn with more than the login, keeps the site's font.
+   */
+  private applyFont(message: Element, sender: string) {
+    const name = this.nameFonts && this.deps.site.nameElement(message);
+    if (!name) return;
+    const login = name.dataset.cyextvName === 'login';
+    const shown = login ? (name.dataset.cyextvLogin ?? '') : name.dataset.cyextvName ? '' : (name.textContent?.trim() ?? '');
+    const fits = !name.hasAttribute('data-cyextv-nick') && fontFits(shown);
+    setFont(name, fits ? this.fontFor(sender) : null, login ? 'login' : 'name');
+  }
+
+  private startFonts() {
+    const { cosmetics, nameFonts } = this.settings;
+    const { send } = this.deps;
+    if (!nameFonts || !cosmetics.cyextv || !send) return;
+    this.nameFonts = new NameFonts(
+      this.doc,
+      async (url) => {
+        const file = await send({ type: FONT_MESSAGE, url });
+        if (typeof file !== 'string') throw new Error('no font');
+        return Uint8Array.from(atob(file), (c) => c.charCodeAt(0)).buffer;
+      },
+      (id) => this.relook(this.cyexLooks?.wearing(id) ?? []),
+      this.now,
+    );
+    // A name whose nickname was taken off shows its font again.
+    this.unwatchNicks = notes.subscribe(() => this.relookScreenSoon());
+  }
+
   /** Lines whose words the site changed after they were first drawn. */
   private readonly rewritten = new WeakSet<Element>();
   // A cold page can deliver hundreds of lines and several catalogs together.
@@ -883,6 +926,7 @@ export class App {
     const name = this.deps.site.nameElement(m);
     if (name?.dataset.cyextvPaint?.startsWith('cyextv:')) this.clearPaint(name);
     this.applyPaint(m, id);
+    this.applyFont(m, id);
   }
 
   private badgeKey(sender: string): string {
@@ -1063,6 +1107,7 @@ export class App {
     if (fresh && !replay && !info.told && !this.rejudged.has(message) && cameSince(info, this.startedAt) && body && this.usage?.enabled) this.usage.observe(body, this.channelSets.get('cyextv'), this.deps.site.messageId(message));
     if (fresh) for (const f of this.running) if (replay ? f.replay : f.message) guard(f, () => (replay ? f.replay!(message) : f.message!(message, info)));
     if (again) for (const f of this.running) if (f.rewritten) guard(f, () => f.rewritten!(message, info));
+    if (sender) this.applyFont(message, sender);
     if (sender && this.allowPersonal) this.wantPersonal(sender);
     if (sender && this.cyexLooks) this.wantLooks(sender);
   }
@@ -1384,10 +1429,11 @@ export class App {
     }
     const style = this.doc.createElement('style');
     style.id = 'cyextv-styles';
-    style.textContent = this.deps.site.platform === 'kick' ? STYLES + KICK_BADGE_CSS : STYLES;
+    style.textContent = STYLES + NAME_FONT_CSS + (this.deps.site.platform === 'kick' ? KICK_BADGE_CSS : '');
     if (!this.doc.getElementById(style.id)) this.doc.head.append(style);
 
     this.watchFocus();
+    this.startFonts();
     this.startCyexLooks();
     this.doc.addEventListener('mouseover', this.hover, { passive: true });
     this.doc.addEventListener('mouseout', this.hover, { passive: true });
@@ -1706,6 +1752,11 @@ export class App {
     this.cyexLive?.stop();
     this.cyexLive = null;
     this.cyexLooks = null;
+    this.unwatchNicks?.();
+    this.unwatchNicks = null;
+    this.nameFonts?.stop();
+    this.nameFonts = null;
+    clearFonts(this.doc);
     // Paints first: what a feature did to a name's colour is under them.
     this.doc.querySelectorAll<HTMLElement>('[data-cyextv-paint]').forEach((n) => this.clearPaint(n));
     for (const f of this.running) f.stop?.();

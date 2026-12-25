@@ -1,5 +1,5 @@
-// cyex.tv chat cosmetics (ADR 0015): badges before the name and paints on it. The catalog is
-// `GET /v1/cosmetics` (every badge and paint); `GET /v1/cosmetics/users` says which of them each
+// cyex.tv chat cosmetics (ADR 0015): badges before the name, paints on it and its font (ADR 0094).
+// The catalog is `GET /v1/cosmetics` (every badge, paint and font); `GET /v1/cosmetics/users` says which of them each
 // chatter shows. Everything from the API is untrusted text: colours must match a strict pattern,
 // pictures must be https files on cyex.tv's own hosts, and counts are capped before any of it
 // reaches CSS or an element.
@@ -72,6 +72,34 @@ export function imageUrl(host: unknown, name: unknown): string | null {
   if (u.protocol !== 'https:' || u.port || u.username || u.password || u.search || u.hash) return null;
   if (!IMAGE_HOSTS.includes(u.hostname) || !/^[A-Za-z0-9/_.-]*$/.test(u.pathname) || u.pathname.includes('..')) return null;
   return `https://${u.hostname}${u.pathname.replace(/\/+$/, '')}/${name}`;
+}
+
+/** A name font's file on cyex.tv's CDN, `/cosmetics/fonts/<sha256>/<file>.woff2`; null for anything else. */
+export function fontUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.length > 300) return null;
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (u.search || u.hash || !/\/cosmetics\/fonts\/[0-9a-f]{64}\/[a-z0-9_-]{1,40}\.woff2$/.test(u.pathname)) return null;
+  // A local beta build takes them from its local API, under whatever path that serves files.
+  if (onLocalApi(u)) return u.href;
+  return u.protocol === 'https:' && u.host === 'cdn.cyex.tv' && !u.username && !u.password && u.pathname.startsWith('/cosmetics/fonts/') ? u.href : null;
+}
+
+/** Asks the background for a font file (`url`); answers with it as base64, or null. */
+export const FONT_MESSAGE = 'font';
+
+/** A font a subscriber's name can show in. */
+export type NameFont = { id: string; url: string };
+
+export function parseFont(raw: unknown): NameFont | null {
+  if (!isObject(raw)) return null;
+  const id = str(raw.id);
+  const url = fontUrl(raw.url);
+  return id && /^[\w-]{1,64}$/.test(id) && url ? { id, url } : null;
 }
 
 type Pic = { scale: number; url: string; still: boolean };
@@ -206,13 +234,14 @@ export function paintCss(paint: CyexPaint, opts: { animated: boolean }): PaintCs
   return { backgroundImage, backgroundSize: 'cover', backgroundRepeat: 'no-repeat', filter, ...(color ? { color } : {}) };
 }
 
-type Catalog = { badges: Map<string, Badge>; paints: Map<string, CyexPaint> };
+type Catalog = { badges: Map<string, Badge>; paints: Map<string, CyexPaint>; fonts: Map<string, NameFont> };
 
 /** The catalog, as it arrived. A broken entry is left out, never the whole answer. */
 export function parseCatalog(raw: unknown): Catalog | null {
   if (!isObject(raw)) return null;
   const badges = new Map<string, Badge>();
   const paints = new Map<string, CyexPaint>();
+  const fonts = new Map<string, NameFont>();
   for (const b of arr(raw.badges)) {
     const p = parseBadge(b);
     if (p) badges.set(p.id, p);
@@ -221,7 +250,11 @@ export function parseCatalog(raw: unknown): Catalog | null {
     const c = parsePaint(p);
     if (c) paints.set(c.id, c);
   }
-  return { badges, paints };
+  for (const f of arr(raw.fonts)) {
+    const n = parseFont(f);
+    if (n) fonts.set(n.id, n);
+  }
+  return { badges, paints, fonts };
 }
 
 /** `fresh` revalidates with the ETag instead of using a recent answer. */
@@ -229,10 +262,13 @@ export async function loadCatalog(fetch: FetchJson, fresh = false): Promise<Cata
   return parseCatalog(await fetch(COSMETICS_URL, { fresh }));
 }
 
-export type Shown = { badgeId?: string; paintId?: string };
+export type Shown = { badgeId?: string; paintId?: string; fontId?: string };
 
-const shownOf = (badgeId: string | undefined, paintId: string | undefined): Shown | undefined =>
-  badgeId || paintId ? { ...(badgeId ? { badgeId } : {}), ...(paintId ? { paintId } : {}) } : undefined;
+/** From a lookup's row or an event; an API without name fonts has no `font_id`. */
+function shownOf(row: Record<string, unknown>): Shown | undefined {
+  const [badgeId, paintId, fontId] = [str(row.badge_id), str(row.paint_id), str(row.font_id)];
+  return badgeId || paintId || fontId ? { ...(badgeId ? { badgeId } : {}), ...(paintId ? { paintId } : {}), ...(fontId ? { fontId } : {}) } : undefined;
+}
 
 /** What these chatters show (platform user IDs); chatters showing nothing are absent. */
 export async function lookupUsers(fetch: FetchJson, platform: Platform, userIds: string[], fresh = false): Promise<Map<string, Shown>> {
@@ -246,7 +282,7 @@ export async function lookupUsers(fetch: FetchJson, platform: Platform, userIds:
     if (!isObject(u)) continue;
     const id = str(u.platform_user_id);
     if (!id || !isPlatformId(id)) continue;
-    const s = shownOf(str(u.badge_id), str(u.paint_id));
+    const s = shownOf(u);
     if (s) out.set(id, s);
   }
   return out;
@@ -259,6 +295,7 @@ export const SHOWN_MAX = 5000;
 export class CyexCosmetics {
   private badges = new Map<string, Badge>();
   private paints = new Map<string, CyexPaint>();
+  private fonts = new Map<string, NameFont>();
   private shown = new Map<string, Shown>();
 
   constructor(readonly platform: Platform) {}
@@ -267,6 +304,7 @@ export class CyexCosmetics {
   setCatalog(c: Catalog): string[] {
     this.badges = c.badges;
     this.paints = c.paints;
+    this.fonts = c.fonts;
     return [...this.shown.keys()];
   }
 
@@ -276,7 +314,7 @@ export class CyexCosmetics {
     for (const id of asked) {
       const next = found.get(id);
       const prev = this.shown.get(id);
-      if (prev?.badgeId !== next?.badgeId || prev?.paintId !== next?.paintId) changed.push(id);
+      if (prev?.badgeId !== next?.badgeId || prev?.paintId !== next?.paintId || prev?.fontId !== next?.fontId) changed.push(id);
       // The one asked about last goes last (see `trim`).
       this.shown.delete(id);
       if (next) this.shown.set(id, next);
@@ -298,7 +336,7 @@ export class CyexCosmetics {
     if (type === 'user.cosmetics_updated') {
       const m = /^user:(twitch|kick):(\d{1,20})$/.exec(str(data.topic) ?? '');
       if (!m || m[1] !== this.platform) return [];
-      const s = shownOf(str(data.badge_id), str(data.paint_id));
+      const s = shownOf(data);
       return this.setUsers([m[2]!], new Map(s ? [[m[2]!, s]] : []));
     }
     const kind = str(data.cosmetic_kind);
@@ -328,5 +366,15 @@ export class CyexCosmetics {
   paintOf(userId: string): CyexPaint | undefined {
     const id = this.shown.get(userId)?.paintId;
     return id ? this.paints.get(id) : undefined;
+  }
+
+  fontOf(userId: string): NameFont | undefined {
+    const id = this.shown.get(userId)?.fontId;
+    return id ? this.fonts.get(id) : undefined;
+  }
+
+  /** The chatters whose name shows in this font. */
+  wearing(fontId: string): string[] {
+    return [...this.shown].filter(([, s]) => s.fontId === fontId).map(([id]) => id);
   }
 }

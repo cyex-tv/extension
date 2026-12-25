@@ -3,6 +3,7 @@ import { slimScroll } from '../../ui/scrollbar';
 import { API_ORIGIN } from '../../env';
 import { cardDrag } from './card-drag';
 import { imageUrl } from '../../cosmetics/cyextv';
+import { fontFits, setFont, setRowsFont } from '../../cosmetics/name-fonts';
 import { SeventvCosmetics, paint, badge } from '../../cosmetics/seventv';
 import { sevenImage } from '../../providers/cdn';
 import { arr, isObject, str } from '../../providers/types';
@@ -498,6 +499,8 @@ export class CardHeader {
       this.clearPaint();
       f.paint = null;
     }
+    const font = s.card.show.paint && fontFits(name?.textContent?.trim() ?? '') ? this.ctx.nameFont?.(id) : null;
+    this.showFont(font ?? null);
     const badge = this.seven?.badge ?? this.fallback?.badge;
     if (badge && /^https:\/\/cdn\.(7tv\.app|lilb\.dev)\//.test(badge.urls[0]) && !f.badges.some(b => b.src === badge.urls[0])) {
       f.badges.push({ src: badge.urls[0], alt: badge.title });
@@ -514,7 +517,16 @@ export class CardHeader {
     this.selector.remove();
     for (const img of this.pictures.values()) img.remove();
     for (const img of this.probes) img.onload = img.onerror = null;
+    this.showFont(null);
     this.clearPaint();
+  }
+
+  /** The name font on the card's name and before its message lines, or (null) off again. */
+  private showFont(font: string | null) {
+    const name = this.shape.name();
+    const card = this.shape.card();
+    if (name) setFont(name, font);
+    if (card && card !== name) setRowsFont(card, font);
   }
 
   private clearPaint() {

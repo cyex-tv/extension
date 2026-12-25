@@ -341,6 +341,8 @@ export type Settings = {
   overrideOthers: boolean;
   theme: Theme;
   corners: 'rounded' | 'sharp';
+  /** Names in the font their owner picked on cyex.tv. */
+  nameFonts: boolean;
   sevenMirror: boolean;
   sevenPresence: boolean;
   twitchCorners: boolean;
@@ -600,6 +602,7 @@ export const DEFAULTS: Settings = {
   overrideOthers: false,
   theme: 'system',
   corners: 'rounded',
+  nameFonts: true,
   sevenMirror: false,
   sevenPresence: false,
   twitchCorners: false,
@@ -865,6 +868,7 @@ export function merge(stored: unknown): Settings {
     overrideOthers: typeof s.overrideOthers === 'boolean' ? s.overrideOthers : DEFAULTS.overrideOthers,
     theme: oneOf(s.theme, ['dark', 'light', 'system'] as const, DEFAULTS.theme),
     corners: oneOf(s.corners, ['rounded', 'sharp'] as const, DEFAULTS.corners),
+    nameFonts: bool(s.nameFonts, DEFAULTS.nameFonts),
     sevenMirror: bool(s.sevenMirror, false),
     sevenPresence: bool(s.sevenPresence, false),
     twitchCorners: bool(s.twitchCorners, false),

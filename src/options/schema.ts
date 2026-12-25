@@ -420,7 +420,10 @@ export const CATEGORIES: Category[] = [
         title: 'Providers',
         sections: [
           { title: 'Which wins', hint: 'When two providers use the same name, the higher one wins.', items: [{ kind: 'providers' }] },
-          { title: 'Badges and paints', hint: 'Pick whose badges and paints you see.', items: [{ kind: 'cosmetics' }] },
+          { title: 'Badges and paints', hint: 'Pick whose badges and paints you see.', items: [
+            { kind: 'cosmetics' },
+            { kind: 'toggle', key: 'nameFonts', label: 'Name fonts', hint: 'Show the fonts subscribers pick for their name.' },
+          ] },
           BADGE_SETS_SECTION,
           { title: '7TV', items: [
             { kind: 'toggle', key: 'sevenMirror', label: 'Load 7TV images from a mirror', hint: 'Uses cdn.lilb.dev, run by a third party, instead of 7TV’s cdn.7tv.app.' },

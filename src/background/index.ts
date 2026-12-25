@@ -14,6 +14,8 @@ import { OPEN_PAGE_MESSAGE } from '../menu/button';
 import { ONBOARDING_KEY, shouldShow } from '../onboarding/model';
 import { CHATTERINO_RESOLVER_ORIGIN, CYEX_RESOLVER_ORIGIN, HAS_PERMISSION_MESSAGE, RELEASE_UNUSED_MESSAGE } from '../permissions';
 import { type Request, createFetcher } from './fetcher';
+import { FONT_MESSAGE } from '../cosmetics/cyextv';
+import { fetchFont } from './fonts';
 import { createNotifier } from './notify';
 import { answerHasPermission, menuPermissions, presenceRefused, releaseSaved } from './pages';
 import { INLINE_PERMISSION_MESSAGE } from '../permissions';
@@ -80,6 +82,10 @@ ext().runtime.onMessage.addListener((message, sender, reply) => {
     presenceRefused(request, ext().storage.sync)
       .then((refused) => (refused ? { ok: false as const, status: 0, error: 'no_permission' } : handle(request)))
       .then(reply, () => reply({ ok: false, status: 0, error: 'failed' }));
+    return true;
+  }
+  if (m?.type === FONT_MESSAGE) {
+    fetchFont(m.url).then(reply, () => reply(null));
     return true;
   }
   if (m?.type === 'preview') {
