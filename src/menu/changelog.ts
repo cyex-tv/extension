@@ -5,19 +5,15 @@ export type ChangelogEntry = { version: string; date: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: '0.1.5',
-    date: '2026/12/26',
-    items: ['Our Discord and X are one click away, on the menu’s Home page and in the toolbar pop-up.'],
-  },
-  {
     version: '0.1.4',
-    date: '2026/12/25',
+    date: '2026/12/26',
     items: [
       'cyex.tv subscribers can pick a font for their name. You see it in chat, in mentions and on usercards, together with their paint.',
       'Don’t want them? Turn off “Name fonts” under Emotes, Providers.',
       'Pointing at a badge shows its real name, not its description. On Kick the label looks like Kick’s own.',
       'Large animated paints load much faster.',
       'In the emote card, the picture no longer covers the emote’s name.',
+      'Our Discord and X are one click away, on the menu’s Home page and in the toolbar pop-up.',
     ],
   },
   {
