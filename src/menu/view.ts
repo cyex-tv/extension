@@ -17,7 +17,7 @@ import { MAX_CHANNELS, STORAGE_KEY, type Settings, type Theme, load, merge } fro
 import { el, icon, input as inputEl, toggle } from '../ui/dom';
 import { type Patch, type Saver, createSaver } from '../ui/saver';
 import { toast } from '../ui/toast';
-import { EMOTE_BROWSER, HELP, ISSUES, PRIVACY, SOURCE, WEBSITE } from '../public-links';
+import { DISCORD, EMOTE_BROWSER, HELP, ISSUES, PRIVACY, SOURCE, WEBSITE, X } from '../public-links';
 import { CHANGELOG } from './changelog';
 import { type ItemCtx, type PermissionNote, type RuleError, applyAndGiveBack, button, field, itemNode, pageLink, providers } from './items';
 import { hollowMark } from './mark';
@@ -681,6 +681,12 @@ export class Menu {
       field('Emote browser', 'Find emotes for your channel.', ext(EMOTE_BROWSER, 'Browse emotes')),
       field('Settings backup', 'Save your settings to a file, or load one.', backup),
     );
+    const community = el(
+      'div',
+      { className: 'panel' },
+      field('Discord', 'Talk to us, get help and share ideas.', ext(DISCORD, 'Join Discord')),
+      field('X', 'News about cyex.tv.', ext(X, 'Open X')),
+    );
     const about = el(
       'div',
       { className: 'panel' },
@@ -719,6 +725,7 @@ export class Menu {
       part('Emote providers', 'For their order and badges, see Emotes and badges.', providers(ctx, false)),
       part('Compatibility', null, compat),
       part('Links', null, links),
+      part('Community', null, community),
       part('Help and about', null, about),
       part('What’s new', null, news),
       part('Setup', null, setup),

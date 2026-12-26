@@ -5,6 +5,11 @@ export type ChangelogEntry = { version: string; date: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.5',
+    date: '2026/12/26',
+    items: ['Our Discord and X are one click away, on the menu’s Home page and in the toolbar pop-up.'],
+  },
+  {
     version: '0.1.4',
     date: '2026/12/25',
     items: [
