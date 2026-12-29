@@ -51,10 +51,6 @@ describe('tokenize with modifiers', () => {
     expect(tokenize('KEKW+w', find, { modifiers: { mode: 'off', budget: budget() } })).toEqual([{ kind: 'text', text: 'KEKW+w' }]);
     expect(tokenize('KEKW+w', find)).toEqual([{ kind: 'text', text: 'KEKW+w' }]);
   });
-  it('doesn’t widen one that spins', () => {
-    expect(tokenize('KEKW+w+s', find, { modifiers: all() })).toMatchObject([{ kind: 'emote', text: 'KEKW+w+s', mods: ['s'] }]);
-    expect(tokenize('catJAM KEKW+o+w+s', find, { modifiers: all() })).toMatchObject([{ kind: 'emote', overlayMods: { 0: ['s'] } }]);
-  });
   it('leaves the moving codes off under "still"', () => {
     const [t] = tokenize('KEKW+w+s', find, { modifiers: { mode: 'still', budget: budget() } });
     expect(t).toMatchObject({ kind: 'emote', mods: ['w'] });
@@ -108,30 +104,41 @@ describe('drawing', () => {
     expect(body.querySelectorAll('[data-mod]')).toHaveLength(MAX_MODIFIED);
     expect(body.textContent).toContain('KEKW+f');
   });
-  it('neither widens a picture that spins with its stack, nor spins one its stack widens', () => {
-    const over = (text: string) => draw(text).querySelector<HTMLElement>('img.cyextv-over')!.dataset.mod;
-    expect(over('catJAM KEKW+o+w')).toBe('w');
-    expect(over('catJAM+s KEKW+o+w')).toBeUndefined();
-    expect(over('catJAM KEKW+o+s')).toBe('s');
-    expect(over('catJAM+w KEKW+o+s')).toBeUndefined();
+  const [STILL, MOVING] = MODIFIER_STYLES.split('@media (prefers-reduced-motion: no-preference)') as [string, string];
+  it('doesn’t widen what spins, nor what lies on it; where nothing moves it is wide', () => {
+    expect(MOVING).toContain('[data-mod~="s"], [data-mod~="s"] > [data-mod~="w"] { --mw: 1; }');
+    expect(MOVING).toContain(`.${EMOTE_CLASS}[data-mod~="s"] { margin-inline: 0.1em; }`);
+    expect(STILL).not.toContain('~="s"');
+    expect(draw('KEKW+w+s').querySelector<HTMLElement>(`.${EMOTE_CLASS}`)!.dataset.mod).toBe('w s');
   });
-  it('makes room in the line for a wide picture that spins, by the widest one of a stack', () => {
+  it('draws a picture on top with its own codes only, none of them twice over its stack’s', () => {
+    expect(STILL).toContain(`:where(.${EMOTE_CLASS}, .cyextv-zw) > :where(img[data-mod]) { --mw: 1; --mt: 1; --mf: 1; --mfv: 1; --msm: 1; }`);
+    const on = (text: string) => {
+      const over = draw(text).querySelector<HTMLElement>('img.cyextv-over')!;
+      return [over.dataset.mod, over.parentElement!.dataset.modOn];
+    };
+    expect(on('catJAM KEKW+o+w+s')).toEqual(['w s', 'w s']);
+    expect(on('catJAM+w KEKW+o+w+f')).toEqual(['f', 'f']);
+    expect(on('catJAM+t KEKW+o+t+s')).toEqual([undefined, undefined]);
+    expect(on('catJAM+w KEKW+o+s')).toEqual([undefined, undefined]);
+    // Beside an emote of the site's there is no room to make.
+    const body = document.createElement('span');
+    body.innerHTML = '<img alt="Kappa"><span> Zero+w+f</span>';
+    renderEmotes(body, find, '', { animations: 'on', tooltips: false, modifiers: 'all' });
+    expect(body.querySelector<HTMLElement>('.cyextv-external img')!.dataset.mod).toBe('f');
+  });
+  it('makes room in the line for a wide picture on top, and for one that spins', () => {
     const wide = { ...emote('Wide'), images: [{ scale: 1 as const, url: 'https://x/Wide', width: 112, height: 28 }] };
-    const stack = (text: string) => {
+    const width = (text: string) => {
       const body = document.createElement('span');
       body.textContent = text;
       renderEmotes(body, (w) => (w === 'Wide' ? wide : find(w)), '', { animations: 'on', tooltips: false, modifiers: 'all' });
-      const wrap = body.querySelector<HTMLElement>(`.${EMOTE_CLASS}, .cyextv-zw`)!;
-      return [wrap.style.getPropertyValue('--cyextv-w'), wrap.hasAttribute('data-spins')];
+      return body.querySelector<HTMLElement>(`.${EMOTE_CLASS}, .cyextv-zw`)!.style.getPropertyValue('--cyextv-w');
     };
-    expect(stack('Wide+s')).toEqual(['112px', false]);
-    expect(stack('KEKW+w Wide+o')).toEqual(['112px', false]);
-    expect(stack('KEKW Wide+o+s')).toEqual(['112px', true]);
-    expect(stack('😀 Wide+o+s')).toEqual(['112px', true]);
-    expect(stack('Wide KEKW+o+s')).toEqual(['28px', true]);
-    const moving = MODIFIER_STYLES.slice(MODIFIER_STYLES.indexOf('@media (prefers-reduced-motion: no-preference)'));
-    expect(moving).toContain(`.${EMOTE_CLASS}:is([data-mod~="s"], [data-spins]) { margin-block: calc(-0.3em + max(var(--mroom, 0px), (var(--cyextv-w, 28px) - 28px) / 2)`);
-    expect(moving).toContain('.cyextv-zw[data-spins] { margin-block: calc(max(0px, (var(--cyextv-w, 28px) - 28px) / 2)');
+    expect(['Wide+s', 'KEKW+w Wide+o', 'KEKW Wide+o+s', '😀 Wide+o+w', 'Wide KEKW+o+s'].map(width)).toEqual(['112px', '112px', '112px', '112px', '28px']);
+    expect(STILL).toContain(`:is(.${EMOTE_CLASS}, .cyextv-zw):is([data-mod~="w"], [data-mod-on~="w"]) { margin-inline: calc(var(--cyextv-w, 28px)`);
+    expect(MOVING).toContain(`.${EMOTE_CLASS}:is([data-mod~="s"], [data-mod-on~="s"]) { margin-block: calc(-0.3em + max(var(--mroom, 0px), (var(--cyextv-w, 28px) - 28px) / 2)`);
+    expect(MOVING).toContain('.cyextv-zw[data-mod-on~="s"] { margin-block: calc(max(0px, (var(--cyextv-w, 28px) - 28px) / 2)');
   });
   it('shows plain text when modifiers are off', () => {
     expect(draw('KEKW+w', 'off').querySelector(`.${EMOTE_CLASS}`)).toBeNull();

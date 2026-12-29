@@ -616,12 +616,12 @@ describe('emote effects', () => {
 it('an emote with an effect stays in the room its own line has for it', () => {
   const css = emoteLooksCss(EMOTE_FX_DEFAULTS);
   // Pulled back by the margin of the emote before it, never by a picture's width; a widened one keeps its room.
-  expect(css).toContain(`.${EMOTE_CLASS}[data-fx~="z"]:not([data-fx~="w"],[data-fx~="grow"],[data-mod~="w"]){margin-left:calc(.1em * -1)}`);
+  expect(css).toContain(`.${EMOTE_CLASS}[data-fx~="z"]:not([data-fx~="w"],[data-fx~="grow"],[data-mod~="w"],[data-mod-on~="w"]){margin-left:calc(.1em * -1)}`);
   expect(css.match(/margin-left:[^}]*/g)).toEqual(['margin-left:calc(.1em * -1)']);
   // Turned by 45 or 90 degrees: room above and below for half of what it is wider than tall.
   expect(css).toContain(':is([data-fx~="r45"],[data-fx~="r90"]){margin-block:calc(-.3em + max(0px, (var(--cyextv-w,28px) * var(--fx-gy,1) - 28px) / 2)');
   const spaced = emoteLooksCss({ ...EMOTE_FX_DEFAULTS, spacing: 4 });
-  expect(spaced).toContain(`.${EMOTE_CLASS}:not([data-fx~="z"],[data-fx~="w"],[data-fx~="grow"],[data-mod~="w"]){margin-left:4px;margin-right:4px}`);
+  expect(spaced).toContain(`.${EMOTE_CLASS}:not([data-fx~="z"],[data-fx~="w"],[data-fx~="grow"],[data-mod~="w"],[data-mod-on~="w"]){margin-left:4px;margin-right:4px}`);
   expect(spaced).toContain('{margin-left:calc(4px * -1)}');
 });
 

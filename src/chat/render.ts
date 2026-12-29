@@ -194,16 +194,26 @@ function stackOn(body: Element, base: HTMLElement, t: Extract<Token, { kind: 'em
   return native ? wrap : null;
 }
 
+/**
+ * A stack's codes and effects draw what lies on it too. So a picture on top isn't stretched the way
+ * its stack is, and doesn't spin in one that is stretched: by code, what in the stack leaves it out.
+ */
+const CLASH: Record<string, string[]> = { w: ['w', 'grow', 'r45', 'r90'], t: ['t', 'grow'], s: ['w', 't', 'grow'] };
+
 function overlay(wrap: HTMLElement, o: Emote, codes: string[] | undefined, opts: RenderOptions) {
   const pic = picture(wrap.ownerDocument, o, opts, true);
   noteWidth(wrap, o);
   if (codes) {
-    // What spins isn't widened, by its stack no more than by its own codes (modifiers.ts).
-    const stack = wrap.dataset.mod?.split(' ') ?? [];
-    codes = codes.filter((c) => !(c === 'w' && stack.includes('s')) && !(c === 's' && stack.includes('w')));
+    const { mod = '', fx = '', modOn } = wrap.dataset;
+    const stack = `${mod} ${fx}`.split(' ');
+    // Beside an emote of the site's no room can be made for a wide one.
+    const native = wrap.classList.contains('cyextv-external');
+    codes = codes.filter((c) => !CLASH[c]?.some((s) => stack.includes(s)) && !(c === 'w' && native));
     pic.dataset.modOver = '';
-    if (codes.length) pic.dataset.mod = codes.join(' ');
-    if (codes.includes('s')) wrap.dataset.spins = '';
+    if (codes.length) {
+      pic.dataset.mod = codes.join(' ');
+      wrap.dataset.modOn = [modOn, ...codes].filter(Boolean).join(' ');
+    }
   }
   // A modifier that only changes the emote under it shows nothing of its own.
   const flags = o.modifierFlags;
@@ -324,22 +334,27 @@ export const turnRoom = (width: string, least = '0px') => `max(${least}, (${widt
 
 /**
  * Modifier effects use the individual transform properties (scale, rotate, translate), so the
- * ones typed together stack and the moving ones can animate without undoing the still ones.
+ * ones typed together stack and the moving ones can animate without undoing the still ones. A
+ * picture on top has its own codes only (`data-mod-on` on its stack names them).
  * Wide, tall and spinning ones also widen or heighten the margin, so the line makes room: a picture
- * over the name, the badges or another line would take their clicks. Moving ones are
+ * must not lie over the name, the badges or another line, or take their clicks. What spins isn't
+ * widened, as it would sweep over other people's lines. Moving ones are
  * only drawn when the visitor hasn't asked for less motion.
  */
 export const MODIFIER_STYLES = `
+:where(.${EMOTE_CLASS}, .cyextv-zw) > :where(img[data-mod]) { --mw: 1; --mt: 1; --mf: 1; --mfv: 1; --msm: 1; }
 .${EMOTE_CLASS}[data-mod], :is(.${EMOTE_CLASS},.cyextv-zw) > img[data-mod] { scale: calc(var(--mw, 1) * var(--mf, 1) * var(--msm, 1)) calc(var(--mt, 1) * var(--mfv, 1) * var(--msm, 1)); transform-origin: center; }
 [data-mod~="w"] { --mw: 2; } [data-mod~="t"] { --mt: 1.6; } [data-mod~="f"] { --mf: -1; } [data-mod~="fv"] { --mfv: -1; } [data-mod~="sm"] { --msm: 0.6; }
 [data-mod~="g"] { opacity: 0.5; }
-.${EMOTE_CLASS}[data-mod~="w"] { margin-inline: calc(var(--cyextv-w, 28px) * var(--cyextv-size, 1) / 2 + 0.1em); }
-.${EMOTE_CLASS}[data-mod~="t"] { --mroom: 8.4px; margin-block: calc(-0.3em + var(--mroom) * var(--cyextv-size, 1)); }
+:is(.${EMOTE_CLASS}, .cyextv-zw):is([data-mod~="w"], [data-mod-on~="w"]) { margin-inline: calc(var(--cyextv-w, 28px) * var(--cyextv-size, 1) / 2 + 0.1em); }
+.${EMOTE_CLASS}:is([data-mod~="t"], [data-mod-on~="t"]) { --mroom: 8.4px; margin-block: calc(-0.3em + var(--mroom) * var(--cyextv-size, 1)); }
 .${EMOTE_CLASS} > img.cyextv-over[data-mod-over] { align-self: end; }
 @media (prefers-reduced-motion: no-preference) {
   [data-mod~="s"] { animation: cyextv-spin 2s linear infinite; }
-  .${EMOTE_CLASS}:is([data-mod~="s"], [data-spins]) { margin-block: calc(-0.3em + ${turnRoom('var(--cyextv-w, 28px)', 'var(--mroom, 0px)')}); }
-  .cyextv-zw[data-spins] { margin-block: calc(${turnRoom('var(--cyextv-w, 28px)')}); }
+  [data-mod~="s"], [data-mod~="s"] > [data-mod~="w"] { --mw: 1; }
+  .${EMOTE_CLASS}[data-mod~="s"] { margin-inline: 0.1em; }
+  .${EMOTE_CLASS}:is([data-mod~="s"], [data-mod-on~="s"]) { margin-block: calc(-0.3em + ${turnRoom('var(--cyextv-w, 28px)', 'var(--mroom, 0px)')}); }
+  .cyextv-zw[data-mod-on~="s"] { margin-block: calc(${turnRoom('var(--cyextv-w, 28px)')}); }
   [data-mod~="sh"] { animation: cyextv-shake 0.5s linear infinite; }
   [data-mod~="rb"] { animation: cyextv-rainbow 3s linear infinite; }
 }

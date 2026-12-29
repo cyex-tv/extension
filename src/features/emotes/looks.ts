@@ -8,7 +8,7 @@ import type { Feature } from '../types';
 
 const E = `.${EMOTE_CLASS}`;
 /** Drawn wider than its place: its margins are the room for that. */
-const WIDENED = '[data-fx~="w"],[data-fx~="grow"],[data-mod~="w"]';
+const WIDENED = '[data-fx~="w"],[data-fx~="grow"],[data-mod~="w"],[data-mod-on~="w"]';
 const WIDTH = 'var(--cyextv-w,28px) * var(--cyextv-size,1)';
 
 export function emoteLooksCss(fx: EmoteFxSettings): string {
