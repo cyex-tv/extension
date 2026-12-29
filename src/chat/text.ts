@@ -110,7 +110,7 @@ const words = new WeakMap<Text, { from: string; to: string }>();
 let rewrote = false;
 
 /** The words a site's text node stands for, our parts included. */
-const wordsOf = (site: Text) => partsOf.get(site)?.map(textOf).join('') ?? site.data;
+const wordsOf = (site: Text) => partsOf.get(site)?.map((p) => textOf(p)).join('') ?? site.data;
 
 /** Changes the words of a text node, remembering the site's own for `restoreWords`. */
 export function rewrite(node: Text, text: string): void {

@@ -11,12 +11,12 @@ import { type Find, type Token, tokenize } from './tokenize';
 
 export const EMOTE_CLASS = 'cyextv-emote';
 
-/** An element's text as typed: drawn emotes count as their names. */
-export function textOf(body: Node): string {
+/** An element's text as typed: drawn emotes count as their names, the site's own pictures as `words` says. */
+export function textOf(body: Node, words = (img: HTMLImageElement): string => img.alt): string {
   let out = '';
   const walk = (n: Node) => {
     if (n instanceof Element && (n.classList.contains(EMOTE_CLASS) || n.classList.contains('cyextv-zw'))) out += (n as HTMLElement).dataset.text ?? '';
-    else if (n instanceof HTMLImageElement) out += n.alt;
+    else if (n instanceof HTMLImageElement) out += words(n);
     else if (n.nodeType === 3) out += n.nodeValue ?? '';
     else n.childNodes.forEach(walk);
   };

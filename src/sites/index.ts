@@ -132,6 +132,8 @@ export interface Site {
   userCardSelector?: string;
   /** The site's own emote under `el` (its id, name and image), for emote cards. */
   nativeEmote?(el: Element): { id: string; name: string; url: string } | null;
+  /** The words a picture in a message counts as, where that isn't simply its `alt`. */
+  pictureWords?(img: HTMLImageElement): string;
 }
 
 /** Site notice rows the built-in highlights know. */

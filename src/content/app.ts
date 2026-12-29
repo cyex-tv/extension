@@ -1082,7 +1082,7 @@ export class App {
       const old = message.hasAttribute('data-cyextv-history') || this.deps.site.redrawn?.(message);
       arrived.set(message, old ? 0 : (heard?.at ?? (this.fromBacklog(message, tag?.at) ? 0 : this.now())));
     }
-    const info: MessageInfo = { sender: sender ?? null, login: fresh || again || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? featureText(body) : '', at: arrived.get(message)! };
+    const info: MessageInfo = { sender: sender ?? null, login: fresh || again || this.presence ? this.deps.site.login(message) : null, text: fresh && body ? featureText(body, this.deps.site) : '', at: arrived.get(message)! };
     if (tag) Object.assign(info, { id: heard?.id ?? tag.id, sent: tag.at });
     if (heard ? this.ofThisChat(heard) : !tag && this.heard?.covers(this.channel?.login)) info.told = true;
     else if (tag && fresh && !replay) this.heard?.sawLine(tag.id);
@@ -1104,11 +1104,11 @@ export class App {
         if (r === true) changed = true;
       }
       // A feature rewrote the words: later features should judge what is shown.
-      if (changed && body && !removed) info.text = featureText(body);
+      if (changed && body && !removed) info.text = featureText(body, this.deps.site);
     } else if (again) {
       // Ignored and cleaned like the first ones, but no second alert.
       if (removed) this.wordsOf(heard, info);
-      else info.text = body ? featureText(body) : '';
+      else info.text = body ? featureText(body, this.deps.site) : '';
       for (const f of this.running) if (f.prepare && guard(f, () => f.prepare!(message, info)) === false) return;
     }
     if (sender) {
@@ -1836,8 +1836,8 @@ export class App {
 }
 
 /** A message body's text as typed: drawn emotes count as their names. */
-function featureText(body: Element): string {
-  return textOf(body).replace(/\s+/g, ' ').trim();
+function featureText(body: Element, site: Site): string {
+  return textOf(body, site.pictureWords).replace(/\s+/g, ' ').trim();
 }
 
 /** Notes when `id` was asked about, keeping at most SEEN_MAX entries (the oldest go first). */

@@ -4,7 +4,7 @@
 // the broadcaster's user ID.
 import type { HideSelectors, KickHide } from '../hide';
 import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, firstOf, loginFromPath, type Site, scrollerOf, shown, shownOf, taggedBadges } from './index';
-import { TAG_EVENT } from './kick-feed';
+import { TAG_EVENT, emoteWords } from './kick-feed';
 
 // Every Kick selector the extension uses is in this file.
 
@@ -301,6 +301,7 @@ export const kick: Site = {
     const name = emote?.getAttribute('data-emote-name')?.trim().slice(0, 100);
     return name && EMOTE_ID.test(id) ? { id, name, url: `https://files.kick.com/emotes/${id}/fullsize` } : null;
   },
+  pictureWords: (img) => (img.closest('[data-emote-id]') ? emoteWords(img.alt) : img.alt),
   // Lighter chat: only Kick's chat list is watched.
   chatRoots(doc) {
     const list = liveList(doc);

@@ -31,14 +31,14 @@ export type FeedItem = {
 };
 export type Feed = { channel: string; items: FeedItem[] };
 
-/** A piece of a message: words, or one of Kick's own emotes by its ID. */
+/** A piece of a message: words, or one of Kick's own emotes by its ID (`text` is its name, or '', see `emoteWords`). */
 export type FeedPart = { text: string; emote?: string; kick?: true };
 
 const ID = /^[\w-]{1,64}$/;
 const NAME = /^[\w.-]{1,40}$/;
 const SLUG = /^[a-z0-9_-]{1,40}$/;
 const BADGE = /^[a-z0-9_-]{1,40}$/;
-const EMOTE = /\[emote:(\d{1,20}):([^\]]{0,100})\]/g;
+const EMOTE = /\[emote:(\d+):([^\]]*)\]/g;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -76,13 +76,19 @@ export function readFeed(detail: unknown): Feed | null {
   }
 }
 
+/**
+ * The words one of Kick's own emotes counts as: its name, when it looks like one. The sender writes
+ * that name, and others see only the picture.
+ */
+export const emoteWords = (name: string): string => (/^\w{1,100}$/.test(name) ? name : '');
+
 /** Kick writes its own emotes as `[emote:id:name]`: the message as words and emotes. */
 export function feedParts(text: string): FeedPart[] {
   const out: FeedPart[] = [];
   let at = 0;
   for (const m of text.matchAll(EMOTE)) {
     if (m.index > at) out.push({ text: text.slice(at, m.index) });
-    out.push({ text: m[2]!, emote: m[1]!, kick: true });
+    out.push({ text: emoteWords(m[2]!), emote: m[1]!, kick: true });
     at = m.index + m[0].length;
   }
   if (at < text.length) out.push({ text: text.slice(at) });

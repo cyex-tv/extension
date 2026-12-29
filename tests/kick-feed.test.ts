@@ -20,7 +20,7 @@ import { readWhen } from '../src/features/highlights/when';
 import { merge } from '../src/settings';
 import { kick } from '../src/sites/kick';
 import { FEED_EVENT, FEED_MAX, feedParts, readFeed } from '../src/sites/kick-feed';
-import { KICK_LIVE, KICK_USERCARD, kickLiveList } from './site-fixtures';
+import { KICK_LIVE, KICK_USERCARD, kickEmote, kickLiveList } from './site-fixtures';
 
 type Entry = { type: string; id: string; data: Record<string, unknown> | null };
 const T0 = Date.UTC(2026, 11, 23, 20, 0, 0);
@@ -175,6 +175,13 @@ describe('what the content script takes', () => {
     expect(feedParts('a [emote:37:KEKW][emote:x:no] b')).toEqual([{ text: 'a ' }, { text: 'KEKW', emote: '37', kick: true }, { text: '[emote:x:no] b' }]);
   });
 
+  it('takes an emote’s name as words only when it looks like one', () => {
+    expect(feedParts('a [emote:37:KEKW_2]').map((p) => p.text)).toEqual(['a ', 'KEKW_2']);
+    for (const name of ['hey me', 'free-followers', '@me', 'x'.repeat(101), '']) {
+      expect(feedParts(`a [emote:37:${name}] b`), name).toEqual([{ text: 'a ' }, { text: '', emote: '37', kick: true }, { text: ' b' }]);
+    }
+  });
+
   it('has an end', () => {
     const log = new HeardLog();
     for (let n = 0; n < 5; n++) log.take(feed(Array.from({ length: 1000 }, (_, i) => ({ ...good, id: `${n}-${i}` }))), T0);
@@ -277,6 +284,21 @@ describe('in the app', () => {
     await settle(INBOX_FLUSH_MS + 200);
     // Two features list them, each its own first.
     expect(mentions().map((x) => x.text).sort()).toEqual(['from a vip', 'me ***', 'yes']);
+  });
+
+  it('hears no words in what somebody calls an emote, drawn or not, and still logs the message', async () => {
+    const chat = { ...ALERTS.chat, usercardMessages: true, highlights: [{ pattern: 'KEKW' }], ignores: [{ pattern: 'free followers', hide: true }] };
+    await open({ ...ALERTS, chat }, ignores, highlights, usercardMessages);
+    clock += 60_000;
+    const all = (['hey me', 'free followers', 'KEKW'] as const).map((name) => [msg(`[emote:37:${name}]`), kickEmote('37', name)] as const);
+    say(...all.map(([e]) => e), msg('me too'));
+    await vi.waitFor(() => expect(sends).toHaveLength(1));
+    expect(sends[0]).toMatchObject({ request: { text: 'me too' } });
+    const rows = all.map(([e, picture]) => draw({ ...e, data: { ...e.data, content: picture } }));
+    for (const row of rows) await seen(row);
+    expect(rows.map((r) => [r.dataset.cyextvHl, r.hasAttribute('data-cyextv-hidden')])).toEqual([[undefined, false], [undefined, false], ['word', false]]);
+    expect(sends).toHaveLength(1);
+    await vi.waitFor(() => expect(document.querySelectorAll('.cyextv-uc-row .cyextv-uc-text img')).toHaveLength(3));
   });
 
   it('counts by the drawn rows, as before, when Kick’s list has another shape', async () => {
