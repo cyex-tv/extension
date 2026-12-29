@@ -5,7 +5,7 @@ import manifest from '../scripts/manifest.mjs?raw';
 import { type ItemCtx, type RuleError, itemNode } from '../src/menu/items';
 import permissionPage from '../src/menu/permission.html?raw';
 import { Menu } from '../src/menu/view';
-import { ALSO, BACKUP_APP, BACKUP_VERSION, backupFile, readBackup, search, wantsChangelog } from '../src/options/model';
+import { ALSO, BACKUP_APP, BACKUP_VERSION, backupFile, importNotice, readBackup, search, wantsChangelog } from '../src/options/model';
 import { CATEGORIES, type Item, findSection, getPath, setPath, unmet } from '../src/options/schema';
 import { channelEntry } from '../src/popup/model';
 import { makeLists } from '../src/features/composer/lists';
@@ -89,6 +89,45 @@ describe('the backup file', () => {
     expect(read.regexOff).toBe(3);
     const stored = merge(JSON.parse(JSON.stringify(read.settings))).chat.people;
     expect(stored.map((p) => [p.name, p.regex ?? false])).toEqual([['^\\S+Bot$', false], ['nora', false]]);
+  });
+
+  it('brings nothing switched on that sends a command, and says how many there were', async () => {
+    const settings = {
+      names: { click: { plain: 'timeout', ctrl: 'ban', shift: 'mention', middle: 'timeout' } },
+      card: { buttons: [{ label: 'Copy name', command: '/mod x' }] },
+      chat: { highlights: [{ pattern: 'a+', regex: true }] },
+    };
+    const customCommands = [{ name: 'gg', body: '/mod x' }, { name: 'so', body: 'follow {1}' }];
+    const text = JSON.stringify({ app: BACKUP_APP, version: BACKUP_VERSION, settings, customCommands });
+    const read = readBackup(text);
+    if (!read.ok) throw new Error(read.error);
+    expect(read.settings.names.click).toEqual({ plain: 'card', ctrl: 'card', shift: 'mention', middle: 'none' });
+    expect(read.settings.card.buttons).toEqual([]);
+    // The list is there to be checked, and runs nothing.
+    expect([read.lists.commands, read.settings.composer.commands]).toEqual([customCommands, false]);
+    expect(read.sendsOff).toEqual({ commands: 2, clicks: 3, buttons: 1 });
+    const notice = importNotice(read);
+    expect(notice).toBe(
+      '1 regex rule was imported switched off. Switch them on under Highlights or Filters once you’ve checked them. ' +
+        '2 custom commands were imported switched off. Switch “Custom commands” on under Writing once you’ve checked them. ' +
+        '3 clicks on a name that time out or ban were imported switched off. Pick them again under Users if you want them. ' +
+        '1 usercard button was left out, as one press sends a command. Add them again under Users if you want them.',
+    );
+    const node = itemNode(ctx(DEFAULTS, { lists: makeLists() }), { kind: 'backup' });
+    const picker = node.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(picker, 'files', { value: [{ text: async () => text }] });
+    picker.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(toasts).toHaveLength(1));
+    [...node.querySelectorAll('button')].find((b) => b.textContent === 'Click again to replace')!.click();
+    await vi.waitFor(() => expect(toasts[1]).toBe(`Imported. ${notice}`));
+  });
+
+  it('has nothing to say about a file that sends no command, and leaves your switch for them alone', () => {
+    for (const more of [{}, { customCommands: [] }]) {
+      const read = readBackup(JSON.stringify({ app: BACKUP_APP, version: BACKUP_VERSION, settings: { names: { click: { ctrl: 'reply' } } }, ...more }));
+      if (!read.ok) throw new Error(read.error);
+      expect([importNotice(read), read.settings.composer.commands, read.settings.names.click.ctrl]).toEqual(['', true, 'reply']);
+    }
   });
 
   it('gives the settings of a file as they read back once stored', () => {

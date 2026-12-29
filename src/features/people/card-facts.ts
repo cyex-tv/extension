@@ -414,11 +414,11 @@ async function ask<T>(p: () => Promise<T | null>): Promise<Ask<T>> {
   }
 }
 
-/** The text a card button sends: {user} is the card's person, {channel} this chat; your own commands expanded. */
-export function buttonText(b: CardButton, vars: { user: string; channel: string; self: string }, lists: LocalLists, platform: 'twitch' | 'kick'): string | null {
+/** The text a card button sends: {user} is the card's person, {channel} this chat; your own commands expanded, unless they are switched off (`own`). */
+export function buttonText(b: CardButton, vars: { user: string; channel: string; self: string }, lists: LocalLists, platform: 'twitch' | 'kick', own = true): string | null {
   const text = expandBody(b.command, { user: vars.user, channel: vars.channel, args: [] });
   if (!text) return null;
-  const custom = expandTyped(text, platform, lists.commands.list(), { user: vars.self, channel: vars.channel });
+  const custom = own ? expandTyped(text, platform, lists.commands.list(), { user: vars.self, channel: vars.channel }) : null;
   return (custom ?? text) || null;
 }
 
@@ -524,7 +524,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
         // Only for the person the card's own name link shows now: the site can show someone else in the same card.
         const now = c.site.userCard(c.doc);
         if (now?.login !== f.login || now.guessed) return sayNotSent(c.doc, b.label);
-        const text = buttonText(b, { user: f.login, channel: f.channel ?? '', self: c.site.self(c.doc) ?? '' }, lists, c.site.platform);
+        const text = buttonText(b, { user: f.login, channel: f.channel ?? '', self: c.site.self(c.doc) ?? '' }, lists, c.site.platform, c.settings.composer.commands);
         if (text) sendOrSay(c.doc, text, b.label, deps.sender?.(c) ?? chatSender(c.doc, c.site));
       },
       openRole: (role) => {

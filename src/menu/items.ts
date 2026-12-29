@@ -7,7 +7,7 @@ import { regexProblem } from '../features/highlights/match';
 import { COMMAND_BODY_MAX, COMMANDS_MAX, type LocalLists, QUICK_LENGTH, QUICK_MAX, readCommands } from '../features/composer/lists';
 import { NICK_MAX, NOTE_MAX, type NotesStore, splitNoteKey } from '../features/people/notes';
 import { entryChange } from '../features/stored';
-import { type Imported, backupFile, readBackup, regexNotice } from '../options/model';
+import { type Imported, backupFile, importNotice, readBackup } from '../options/model';
 import { type Item, type RuleField, getPath, pageOf, setPath, unmet } from '../options/schema';
 import { ext } from '../ext';
 import type { PermissionAnswer } from '../permissions';
@@ -643,7 +643,7 @@ function backupItem(ctx: ItemCtx): HTMLElement {
       void applyAndGiveBack(ctx, () => before);
     };
     const done = allSaved ? 'Imported.' : 'Settings imported, but some notes or lists couldn’t be saved.';
-    const said = result.regexOff ? `${done} ${regexNotice(result.regexOff)}` : done;
+    const said = `${done} ${importNotice(result)}`.trim();
     ctx.toast(said, undo);
     await giveBack(ctx);
     if (await lacksAccess(ctx)) ctx.toast(`${said} Some of it needs browser access: search for “browser access” to allow it.`, undo);

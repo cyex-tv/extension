@@ -1,4 +1,5 @@
 // The settings menu's logic, apart from the menu: search, "reset this group", and the backup file.
+import { CLICK_KEYS, NAME_DEFAULTS } from '../features/chat-settings';
 import { HIDDEN_EMOTES_KEY, type HiddenEmote, readHidden } from '../features/cleanup/hide-emote';
 import { ALIASES_KEY, COMMANDS_KEY, type CustomCommand, type EmoteAlias, QUICK_REPLIES_KEY, readAliases, readCommands, readQuickReplies } from '../features/composer/lists';
 import { NOTES_KEY, type Notes, readNotes } from '../features/people/notes';
@@ -188,6 +189,8 @@ export type Imported =
       lists: { [K in keyof BackupLists]: BackupLists[K] | null };
       /** Regex rules the file carried; they arrive switched off (as plain text) until you switch them on. */
       regexOff: number;
+      /** What in the file sends a command, and arrives so that nothing is sent (see `switchSendsOff`). */
+      sendsOff: SendsOff;
     }
   | { ok: false; error: string };
 
@@ -206,6 +209,33 @@ export function switchRegexOff(settings: Settings): { settings: Settings; count:
 
 export const regexNotice = (n: number) => `${n} regex ${n === 1 ? 'rule was' : 'rules were'} imported switched off. Switch them on under Highlights or Filters once you’ve checked them.`;
 
+export type SendsOff = { commands: number; clicks: number; buttons: number };
+
+/**
+ * The settings with nothing on that sends a command, as a file can be someone else's, and how many of
+ * each kind there were. Custom commands (they come beside the settings) have a switch, a click on a name
+ * goes back to its default, and usercard buttons, which can't be switched off, are left out.
+ */
+export function switchSendsOff(settings: Settings, commands: readonly CustomCommand[]): { settings: Settings; off: SendsOff } {
+  const { names, card, composer } = settings;
+  const sends = CLICK_KEYS.filter((k) => names.click[k] === 'timeout' || names.click[k] === 'ban');
+  const click = { ...names.click, ...Object.fromEntries(sends.map((k) => [k, NAME_DEFAULTS.click[k]])) };
+  return {
+    settings: { ...settings, names: { ...names, click }, card: { ...card, buttons: [] }, composer: { ...composer, commands: composer.commands && !commands.length } },
+    off: { commands: commands.length, clicks: sends.length, buttons: card.buttons.length },
+  };
+}
+
+/** What an import left switched off or out, and where to turn to; '' when nothing was. */
+export function importNotice({ regexOff, sendsOff: { commands, clicks, buttons } }: Pick<Extract<Imported, { ok: true }>, 'regexOff' | 'sendsOff'>): string {
+  const says: string[] = [];
+  if (regexOff) says.push(regexNotice(regexOff));
+  if (commands) says.push(`${commands} custom ${commands === 1 ? 'command was' : 'commands were'} imported switched off. Switch “Custom commands” on under Writing once you’ve checked them.`);
+  if (clicks) says.push(`${clicks} ${clicks === 1 ? 'click on a name that times out or bans was' : 'clicks on a name that time out or ban were'} imported switched off. Pick them again under Users if you want them.`);
+  if (buttons) says.push(`${buttons} usercard ${buttons === 1 ? 'button was' : 'buttons were'} left out, as one press sends a command. Add them again under Users if you want them.`);
+  return says.join(' ');
+}
+
 /** Reads a backup file. Unknown or broken values fall back to the defaults, like stored settings do. */
 export function readBackup(text: string): Imported {
   if (text.length > BACKUP_MAX_BYTES) return { ok: false, error: 'That file is too big to be a settings file.' };
@@ -219,15 +249,17 @@ export function readBackup(text: string): Imported {
   if (!o || o.app !== BACKUP_APP || typeof o.settings !== 'object' || o.settings === null || Array.isArray(o.settings)) return { ok: false, error: 'That isn’t a cyex.tv settings file.' };
   if (typeof o.version !== 'number') return { ok: false, error: 'That isn’t a cyex.tv settings file.' };
   if (o.version > BACKUP_VERSION) return { ok: false, error: 'That file is from a newer version of the extension. Update it first.' };
-  const { settings: off, count } = switchRegexOff(merge(o.settings));
+  const commands = COMMANDS_KEY in o ? readCommands(o[COMMANDS_KEY]) : null;
+  const { settings: plain, count } = switchRegexOff(merge(o.settings));
+  const { settings: quiet, off } = switchSendsOff(plain, commands ?? []);
   // As it reads back from storage: a people rule without its regex is a plain name.
-  const settings = merge(off);
+  const settings = merge(quiet);
   const size = fits(settings);
   if (!size.ok) return { ok: false, error: `That file’s settings are ${size.message.replace(/^Too big to sync/, 'too big to sync')}` };
   const lists = {
     quickReplies: QUICK_REPLIES_KEY in o ? readQuickReplies(o[QUICK_REPLIES_KEY]) : null,
-    commands: COMMANDS_KEY in o ? readCommands(o[COMMANDS_KEY]) : null,
+    commands,
     aliases: ALIASES_KEY in o ? readAliases(o[ALIASES_KEY]) : null,
   };
-  return { ok: true, settings, notes: NOTES_KEY in o ? readNotes(o[NOTES_KEY]) : null, hidden: HIDDEN_EMOTES_KEY in o ? readHidden(o[HIDDEN_EMOTES_KEY]) : null, lists, regexOff: count };
+  return { ok: true, settings, notes: NOTES_KEY in o ? readNotes(o[NOTES_KEY]) : null, hidden: HIDDEN_EMOTES_KEY in o ? readHidden(o[HIDDEN_EMOTES_KEY]) : null, lists, regexOff: count, sendsOff: off };
 }

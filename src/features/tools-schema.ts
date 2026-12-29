@@ -50,7 +50,7 @@ export const USERCARD_SECTIONS: Section[] = [
   },
   {
     title: 'Your buttons',
-    hint: 'Sends a command from your message box. {user} is the person, {channel} this chat. Your custom commands work too.',
+    hint: 'Sends a command from your message box. {user} is the person, {channel} this chat. Your custom commands work too, while they’re on.',
     items: [
       {
         kind: 'rules',

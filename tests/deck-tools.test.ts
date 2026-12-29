@@ -450,6 +450,8 @@ describe('the user card', () => {
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-cyextv-cardfacts] .cyextv-cf-buttons button')) b.click();
     expect(sent).toEqual(['!so nora in chan', 'hello nora']);
     expect(buttonText({ label: 'x', command: '{user}' }, { user: '', channel: 'c', self: 'me' }, lists(), 'twitch')).toBeNull();
+    // With custom commands switched off, one is only words.
+    expect(buttonText({ label: 'SO', command: '/so {user}' }, { user: 'nora', channel: 'c', self: 'me' }, lists([{ name: 'so', body: '!so {1}' }]), 'twitch', false)).toBe('/so nora');
   });
 
   it('runs your buttons only for the person the card’s own name link shows', async () => {
