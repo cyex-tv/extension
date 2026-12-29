@@ -109,7 +109,7 @@ const LINES = {
 };
 
 describe('regex rules on RE2', () => {
-  it('runs every attack pattern on every 200-character attack line in under 50 ms, or refuses it', () => {
+  it('runs every attack pattern on every attack line in under 50 ms for each 200 characters, or refuses it', () => {
     const slow: string[] = [];
     let refused = 0;
 
@@ -122,8 +122,9 @@ describe('regex rules on RE2', () => {
           continue;
         }
         for (const [name, line] of Object.entries(LINES)) {
-          // Lines longer than the cap are cut first; the cap stays 200.
+          // Lines longer than the cap are cut first.
           for (const text of [line, line.repeat(50)]) {
+            const most = 50 * (Math.min(text.length, REGEX_TEXT_MAX) / 200);
             const time = (by: typeof m) => {
               const t = performance.now();
               by.ranges(text);
@@ -131,8 +132,8 @@ describe('regex rules on RE2', () => {
             };
             let ms = time(m);
             // A busy machine is slow now and then, a slow pattern always: tried afresh before it counts.
-            for (let i = 0; i < 4 && ms >= 50; i++) ms = Math.min(ms, time(compilePattern(p, { regex: true, wholeWord: false, matchCase })!));
-            if (ms >= 50) slow.push(`${p} on ${name}: ${ms.toFixed(0)} ms`);
+            for (let i = 0; i < 4 && ms >= most; i++) ms = Math.min(ms, time(compilePattern(p, { regex: true, wholeWord: false, matchCase })!));
+            if (ms >= most) slow.push(`${p} on ${name}: ${ms.toFixed(0)} ms`);
           }
         }
       }
@@ -177,7 +178,7 @@ describe('regex rules on RE2', () => {
     expect(regexProblem('(a+)+$')).toBeNull();
   });
 
-  it('matches like before: case, Unicode letters, positions in UTF-16, empty matches skipped, 200-character cap', () => {
+  it('matches like before: case, Unicode letters, positions in UTF-16, empty matches skipped, cut at the cap', () => {
     const ci = compilePattern('HELLO', { regex: true, wholeWord: false, matchCase: false })!;
     expect(ci.ranges('say hello')).toEqual([[4, 9]]);
     expect(compilePattern('HELLO', { regex: true, wholeWord: false, matchCase: true })!.ranges('say hello')).toEqual([]);

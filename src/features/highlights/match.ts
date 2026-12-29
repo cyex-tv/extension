@@ -46,8 +46,8 @@ export const COLORS: Record<Kind, string> = {
 /** Where a rule is judged when no page is around (tests, the settings page): conditions with a channel or role don't hold. */
 const NO_ENV: WhenEnv = { channel: null, role: null, live: null, first: false };
 
-/** Text handed to a regex rule is cut to this many characters, so even a large pattern stays cheap. */
-export const REGEX_TEXT_MAX = 200;
+/** A regex rule sees this many characters of a text: any whole message, and even a large pattern stays cheap. */
+export const REGEX_TEXT_MAX = 2000;
 
 /** A compiled rule. `ranges`: every non-empty match in a text, as [start, end) in UTF-16 units. */
 export type Matcher = {
@@ -82,7 +82,7 @@ export function regexProblem(pattern: string): string | null {
 
 /**
  * RE2's cost per character grows with the compiled program, so very large patterns (thousands of
- * steps, from big counted repeats) are refused: under this, a 200-character line takes a few ms.
+ * steps, from big counted repeats) are refused: under this, every 200 characters take a few ms.
  */
 export const REGEX_PROGRAM_MAX = 1000;
 

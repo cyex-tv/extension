@@ -267,7 +267,12 @@ describe('regex rules that can freeze chat', () => {
     expect(COLORS.word).toBeTruthy();
   });
 
-  it('hands a regex rule only the first 200 characters of a line', () => {
+  it('shows a regex rule the whole message, up to 2,000 characters', () => {
+    const chat = merge({ chat: { highlights: [rule('z$', { regex: true })], ignores: [{ pattern: 'z$', regex: true, hide: true }] } }).chat;
+    const text = `${'a '.repeat(249)}az`;
+    expect([text.length, REGEX_TEXT_MAX]).toEqual([500, 2000]);
+    expect(compileRules(chat, null).classify({ login: 'x', text }, false)?.kind).toBe('word');
+    expect(compileIgnores(chat, null).hides({ login: 'x', text })).toBe(true);
     const re = compilePattern('z', { regex: true, wholeWord: false, matchCase: false })!;
     const line = `${'a'.repeat(REGEX_TEXT_MAX)}z`;
     expect(ranges(re, line)).toEqual([]);
