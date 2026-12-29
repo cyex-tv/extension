@@ -2,6 +2,7 @@
 // What the lists we read may bring: how much, from where, which pictures and which names.
 import { describe, expect, it, vi } from 'vitest';
 import { ANSWER_MAX_BYTES, createFetcher } from '../src/background/fetcher';
+import { EmoteIndex } from '../src/chat/index';
 import { bttvBadges, cyexDeck, ffzBadges } from '../src/cosmetics/badges';
 import { openPopover } from '../src/features/composer/popover';
 import { shadowHost } from '../src/features/page/ui';
@@ -81,10 +82,19 @@ describe('emote names', () => {
     }
   });
 
-  it('are never one of Twitch’s cheer codes, from any provider', () => {
+  it('are drawn and offered unless Twitch reads them as a cheer, whoever provides them', () => {
+    const cheers = ['Cheer500', 'cheer1', 'KAPPA50', '4Head100', 'uni5', 'bobrossCheer5000', 'xCHEER1'];
+    const fine = ['Kappa', 'cheer', 'Cheer500x', 'cheer-5', 'catJAM2', '500', 'bobross5000', 'xKappa50'];
     for (const m of make) {
-      for (const n of ['Cheer500', 'cheer1', 'KAPPA50', '4Head100', 'uni5']) expect(m(n), n).toBeNull();
-      for (const n of ['Kappa', 'cheer', 'Cheer500x', 'xCheer500', 'cheer-5', 'catJAM2', '500']) expect(m(n)?.name).toBe(n);
+      const emotes = [...cheers, ...fine].map((n) => m(n)!);
+      for (const scope of ['channel', 'global', 'personal'] as const) {
+        const index = new EmoteIndex([]);
+        if (scope === 'personal') index.setPersonal('7', [{ provider: '7tv', scope, emotes }]);
+        else index.setSets([{ provider: '7tv', scope, emotes }]);
+        const found = (names: string[]) => names.filter((n) => index.find(n, '7'));
+        expect([found(cheers), found(fine), [...index.cheers]], scope).toEqual([[], fine, cheers]);
+        if (scope !== 'personal') expect(index.all().map((e) => e.name)).toEqual(fine);
+      }
     }
   });
 });

@@ -25,11 +25,11 @@ const TICK_MS = 1000;
 const LEAVE_MS = 3000;
 const LOOK_MS = 100;
 
-/** The Bits a message cheers: every `prefixN` word with a known prefix (or the channel's login). */
-export function cheerBits(text: string, channel: string | null = null): number {
+/** The Bits a message cheers: every word that reads as a cheer. */
+export function cheerBits(text: string): number {
   let total = 0;
   for (const w of text.split(/\s+/)) {
-    const n = Number(cheerDigits(w, channel));
+    const n = Number(cheerDigits(w));
     if (Number.isSafeInteger(n) && n > 0) total += n;
   }
   return total;
@@ -376,9 +376,9 @@ export function chatBox(deps: BoxDeps = {}): Feature {
         text = flagged;
       }
     }
-    const bits = !approved && c.site.platform === 'twitch' ? cheerBits(text, channel) : 0;
+    const bits = !approved && c.site.platform === 'twitch' ? cheerBits(text) : 0;
     if (bits) {
-      const emote = text.split(/\s+/).find((w) => cheerBits(w, channel) && c.index.find(w));
+      const emote = text.split(/\s+/).find((w) => cheerBits(w) && c.index.cheers.has(w));
       if (emote || (b.cheerConfirm > 0 && bits >= b.cheerConfirm)) {
         e.preventDefault();
         e.stopImmediatePropagation();

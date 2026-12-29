@@ -1,5 +1,4 @@
 // What every emote provider hands the chat code, whatever its API looks like.
-import { cheerDigits } from '../cheers';
 
 export type ProviderId = 'cyextv' | '7tv' | 'bttv' | 'ffz';
 export type Platform = 'twitch' | 'kick';
@@ -74,10 +73,10 @@ export const str = (v: unknown): string | undefined => (typeof v === 'string' ? 
 export const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 export const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-/** An emote's name as a list gives it, when it is one plain word that can't be read as a chat command ("/x", ".x"; "..." is fine) or as a cheer. */
+/** An emote's name as a list gives it, when it is one plain word that can't be read as a chat command ("/x", ".x"; "..." is fine). */
 export function emoteName(v: unknown): string | undefined {
   const name = str(v);
-  return name && !/[\s\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069]|^\/|^\.\w/u.test(name) && cheerDigits(name) === null ? name : undefined;
+  return name && !/[\s\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069]|^\/|^\.\w/u.test(name) ? name : undefined;
 }
 
 /** `//cdn.example/x` or `http://…` as `https://…`. */

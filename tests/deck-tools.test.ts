@@ -709,9 +709,10 @@ describe('more mod tools', () => {
 
 describe('message box helpers', () => {
   it('sums cheers, counts toward the limit, turns flags, reads Twitch’s notices', () => {
-    expect(cheerBits('hi Cheer100 kappa50 cheer1x nope100 chan20', 'chan')).toBe(170);
-    // A login that ends in digits itself.
-    expect(cheerBits('nora99100 nora99', 'nora99')).toBe(100);
+    expect(cheerBits('hi Cheer100 kappa50 cheer1x nope100')).toBe(150);
+    // A channel's own cheers are its prefix, "Cheer" and the number; its name and a number are none.
+    expect(cheerBits('bobrossCheer1000 NORA99CHEER5')).toBe(1005);
+    expect(cheerBits('nora2024 was great, chan20')).toBe(0);
     expect(measure('a'.repeat(10))).toEqual({ used: 10, limit: 500 });
     expect(measure('/me 😀😀')).toEqual({ used: 2, limit: 491 });
     expect(measure('/ban x')).toBeNull();
@@ -752,7 +753,9 @@ describe('message box helpers', () => {
   it('asks before any cheer whose word is an emote’s name too, whatever the limit', () => {
     const emote = (name: string) => ({ provider: '7tv' as const, id: name, name, zeroWidth: false, animated: false, images: [{ scale: 1 as const, url: 'https://cdn.7tv.app/emote/1/1x.webp', width: 28, height: 28 }] });
     const index = new EmoteIndex([]);
-    index.setSets([{ provider: '7tv', scope: 'channel', emotes: ['chan20', 'Cheer5', 'gg100'].map(emote) }]);
+    index.setSets([{ provider: '7tv', scope: 'channel', emotes: ['chanCheer20', 'Cheer5', 'gg100', 'chan20'].map(emote) }]);
+    // Neither drawn nor offered, and still known here: another extension's menu can put it in the box.
+    expect([index.find('Cheer5'), index.all().map((e) => e.name)]).toEqual([undefined, ['gg100', 'chan20']]);
     for (const cheerConfirm of [1000, 0]) {
       document.body.innerHTML = PAGE('');
       running = chatBox({ storage: store() });
@@ -765,10 +768,10 @@ describe('message box helpers', () => {
         expect(!!document.querySelector('.cyextv-cheer-ask')).toBe(held);
         return held;
       };
-      expect(['hi chan20', 'Cheer5', 'Cheer50 chan20'].map(asked)).toEqual([true, true, true]);
-      expect(document.querySelector('.cyextv-cheer-ask')!.textContent).toContain('“chan20” is an emote’s name, but Twitch can read it as a cheer. This cheers 70 Bits.');
+      expect(['hi chanCheer20', 'Cheer5', 'Cheer50 chanCheer20'].map(asked)).toEqual([true, true, true]);
+      expect(document.querySelector('.cyextv-cheer-ask')!.textContent).toContain('“chanCheer20” is an emote’s name, but Twitch can read it as a cheer. This cheers 70 Bits.');
       // A cheer that is no emote, and an emote that is no cheer.
-      expect(['Cheer50', 'gg100 hi'].map(asked)).toEqual([false, false]);
+      expect(['Cheer50', 'gg100 hi', 'chan20'].map(asked)).toEqual([false, false, false]);
       running.stop!();
     }
     running = null;
