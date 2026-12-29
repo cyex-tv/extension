@@ -26,7 +26,7 @@ import { EMOTE_CLASS, STYLES, type RenderOptions, renderEmotes, textOf } from '.
 import { dropParts, followNode, isSiteText, restoreWords, siteWrote, unswap } from '../chat/text';
 import { changedWords } from '../features/looks/clean';
 import { PROVIDERS } from '../providers';
-import { EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, cyexChannel, chatterSets, eventSetsById } from '../providers/cyextv';
+import { API as CYEXTV_API, EVENT_PER_CHATTER_MAX, type EventSet, LOOKUP_MAX, cyexChannel, chatterSets, eventSetsById } from '../providers/cyextv';
 import type { EmoteSet, FetchJson, ProviderId } from '../providers/types';
 import { FEATURES } from '../features/index';
 import { EMOTE_CHANGES_EVENT, emoteChange } from '../features/emotes/changes';
@@ -42,8 +42,14 @@ const RETRY_MS = [5_000, 15_000, 60_000, 300_000];
 /** Chatters are looked up in batches: soon after the first new one, then on a slower beat so a busy chat fills each request. */
 const FIRST_BATCH_MS = 250;
 const NEXT_BATCH_MS = 1500;
-/** How long until a chatter whose personal set changed is asked about again: a random time between the two, as everyone who sees them hears of it at once. */
+/**
+ * How long until what a live event changed is read (a chatter's personal or event sets, an event
+ * set, the global set): a random time between the two, as everyone who sees it hears of it at once.
+ */
 export const ASK_AGAIN_MS = [2000, 6000] as const;
+const askAgainWait = () => ASK_AGAIN_MS[0] + Math.random() * (ASK_AGAIN_MS[1] - ASK_AGAIN_MS[0]);
+/** After a chatter lookup that failed the next one waits this long: a busy server asks for 5 s (`Retry-After`), and not everyone at once. */
+export const LOOKUP_HELD_MS = [5000, 7000] as const;
 /** Messages waiting for the next flush, at most (a hidden tab can go long without one). */
 export const PENDING_MAX = 500;
 /** A message that waited longer than this for the features (its channel was unknown) is no news any more. */
@@ -88,8 +94,6 @@ const BADGE_SOURCES: Partial<Record<BadgeProvider, (f: FetchJson) => Promise<Bad
 const PERSONAL_TTL_MS = 10 * 60_000;
 /** Event sets kept by ID (ADR 0044), at most; the oldest go. */
 const EVENT_CACHE_MAX = 200;
-/** Edits to several event sets in a row are fetched once, after this quiet time. */
-const EVENT_REFRESH_MS = 500;
 /** cyex.tv cosmetics: an answer stands this long. */
 const LOOKS_TTL_MS = 10 * 60_000;
 /** The catalog is revalidated (ETag) this often as well as on events. */
@@ -122,6 +126,9 @@ export type Known = {
   personal: Map<string, EmoteSet>;
   events: Map<string, string[]>;
   eventSets: Map<string, EventSet>;
+  /** A live event said these changed, and they weren't read yet. */
+  globalStale?: boolean;
+  eventsStale?: boolean;
   badges: Map<BadgeProvider, BadgeMap>;
   cyexLooks: CyexCosmetics | null;
   seventvLooks: SeventvCosmetics | null;
@@ -153,6 +160,8 @@ export type AppDeps = {
   features?: Feature[];
   /** Messages to the background (link previews, notifications); none in tests. */
   openUsercardSettings?: (key?: string) => void;
+  /** What the background keeps for this address is out of date: the next read asks the API. */
+  outdated?: (url: string) => void;
   send?: (message: unknown) => Promise<unknown>;
 };
 
@@ -184,6 +193,17 @@ export class App {
   /** Earned event sets by ID, with their versions. */
   private eventSets = new Map<string, EventSet>();
   private eventTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The global set was switched and isn't read yet. */
+  private globalTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Chatters whose event sets changed to some we don't hold yet: the newest news of each. */
+  private holderNews = new Map<string, { ids: string[] }>();
+  /** Those of them whose sets aren't asked for yet. */
+  private holderWaiting = new Set<string>();
+  private holderTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The signed-in chatter's ID, once a line of theirs was here: their own changes don't wait. */
+  private selfId: string | null = null;
+  /** No chatter lookup before this time (one just failed). */
+  private personalHeld = -Infinity;
   private observer: MutationObserver | null = null;
   private badges = new Map<BadgeProvider, BadgeMap>();
   private badgeTimer: ReturnType<typeof setInterval> | null = null;
@@ -243,6 +263,8 @@ export class App {
       personal: ofThose(this.chatterPersonal),
       events: ofThose(this.chatterEvents),
       eventSets: new Map(this.eventSets),
+      globalStale: this.globalTimer !== null,
+      eventsStale: this.eventTimer !== null,
       badges: new Map(this.badges),
       cyexLooks: this.cyexLooks,
       seventvLooks: this.seventvLooks,
@@ -265,6 +287,8 @@ export class App {
     if (this.seventvCosmeticsOn()) this.seventvLooks = k.seventvLooks;
     this.rebuild();
     for (const id of new Set([...k.personal.keys(), ...k.events.keys()])) this.applyChatter(id);
+    if (k.globalStale) this.globalChanged();
+    if (k.eventsStale) this.scheduleEventRefresh();
   }
 
   private allFeatures: Feature[];
@@ -1120,6 +1144,7 @@ export class App {
     if (fresh) for (const f of this.running) if (replay ? f.replay : f.message) guard(f, () => (replay ? f.replay!(message) : f.message!(message, info)));
     if (again) for (const f of this.running) if (f.rewritten) guard(f, () => f.rewritten!(message, info));
     if (sender) this.applyFont(message, sender);
+    if (sender && fresh && !this.selfId && info.login && info.login === this.deps.site.self(this.doc)) this.selfId = sender;
     if (sender && this.allowPersonal) this.wantPersonal(sender);
     if (sender && this.cyexLooks) this.wantLooks(sender);
   }
@@ -1129,7 +1154,20 @@ export class App {
     if (seen !== undefined && this.now() - seen < PERSONAL_TTL_MS) return;
     remember(this.personalSeen, userId, this.now());
     this.personalQueue.add(userId);
-    this.personalTimer ??= setTimeout(() => void this.flushPersonal(), this.batchWait(this.personalAt));
+    this.schedulePersonal();
+  }
+
+  private schedulePersonal() {
+    this.personalTimer ??= setTimeout(() => void this.flushPersonal(), Math.max(this.batchWait(this.personalAt), this.personalHeld - this.now()));
+  }
+
+  /** A lookup failed: the next one, a waiting one too, goes a few seconds from now. */
+  private holdPersonal() {
+    const [from, to] = LOOKUP_HELD_MS;
+    this.personalHeld = this.now() + from + Math.random() * (to - from);
+    if (this.personalTimer) clearTimeout(this.personalTimer);
+    this.personalTimer = null;
+    if (this.personalQueue.size) this.schedulePersonal();
   }
 
   /** Queues a chatter for cyex.tv's badge and paint lookup, unless asked about recently. */
@@ -1231,7 +1269,7 @@ export class App {
   private cyexEvent(type: string, data: unknown) {
     if (this.stopped) return;
     if (type === 'global.set_changed') {
-      void this.reloadCyexGlobal();
+      this.globalChanged();
     } else if (type.startsWith('set.')) {
       // On this socket only event sets' topics are followed; the sets are few, so ask for them all.
       this.scheduleEventRefresh();
@@ -1243,8 +1281,17 @@ export class App {
     }
   }
 
+  /** The global set was switched: read it after a random wait, and don't take the old one from the cache meanwhile. */
+  private globalChanged() {
+    this.deps.outdated?.(`${CYEXTV_API}/sets/global`);
+    this.globalTimer ??= setTimeout(() => void this.reloadCyexGlobal(), askAgainWait());
+  }
+
   /** The global set was switched (seasonal, ADR 0045): fetch the active one fresh. */
   private async reloadCyexGlobal() {
+    // This read covers a switch that was still waiting.
+    if (this.globalTimer) clearTimeout(this.globalTimer);
+    this.globalTimer = null;
     if (!this.enabled().includes('cyextv')) return;
     try {
       const set = await this.orRetry('switched', () => PROVIDERS.cyextv.global(this.deps.fetch, true));
@@ -1265,33 +1312,69 @@ export class App {
     // Without the IDs it is their personal set that changed.
     if (!Array.isArray(d.event_set_ids)) return this.askAgain(user);
     const ids = [...new Set(d.event_set_ids.filter((i): i is string => typeof i === 'string' && /^[0-9A-Za-z_-]{1,40}$/.test(i)))].slice(0, EVENT_PER_CHATTER_MAX);
+    // Newer than what was still waiting or on its way for them.
+    const news = { ids };
+    this.holderNews.set(user, news);
+    this.holderWaiting.delete(user);
+    // The sets we hold show (or go) at once: nothing is asked of the server for them.
+    this.showHeld(user, ids);
+    if (ids.every((i) => this.eventSets.has(i))) return void this.holderNews.delete(user);
+    // Your own new set comes at once: only you ask about it now.
+    if (user === this.selfId) return void this.fetchHolders([user]);
+    this.holderWaiting.add(user);
+    this.holderTimer ??= setTimeout(() => {
+      this.holderTimer = null;
+      const users = [...this.holderWaiting];
+      this.holderWaiting.clear();
+      void this.fetchHolders(users);
+    }, askAgainWait());
+  }
+
+  /** Fetches the event sets these chatters got that we don't hold, in one read, and shows them. */
+  private async fetchHolders(users: string[]) {
+    const asked = users.flatMap((user) => {
+      const news = this.holderNews.get(user);
+      return news ? [{ user, news }] : [];
+    });
     const ch = this.channel;
-    void (async () => {
-      const missing = ids.filter((i) => !this.eventSets.has(i));
-      if (missing.length) {
-        try {
-          for (const e of (await eventSetsById(this.deps.fetch, missing)).values()) this.keepEvent(e);
-        } catch {
-          // Their next lookup brings the sets.
+    const missing = [...new Set(asked.flatMap((a) => a.news.ids.filter((i) => !this.eventSets.has(i))))];
+    if (missing.length) {
+      try {
+        for (const e of (await eventSetsById(this.deps.fetch, missing)).values()) this.keepEvent(e);
+      } catch {
+        if (this.stopped || this.channel !== ch) return;
+        // Their next lookup brings the sets.
+        for (const { user, news } of asked) {
+          if (this.holderNews.get(user) !== news) continue;
+          this.holderNews.delete(user);
           this.personalSeen.delete(user);
-          return;
         }
+        this.holdPersonal();
+        return;
       }
-      if (this.stopped || this.channel !== ch || !this.allowPersonal) return;
-      const held = ids.filter((i) => this.eventSets.has(i));
-      if (held.length) this.chatterEvents.set(user, held);
-      else this.chatterEvents.delete(user);
-      this.applyChatter(user);
-      this.watchEventSets();
-      this.redrawChatters([user]);
-    })();
+    }
+    if (this.stopped || this.channel !== ch || !this.allowPersonal) return;
+    for (const { user, news } of asked) {
+      if (this.holderNews.get(user) !== news) continue;
+      this.holderNews.delete(user);
+      this.showHeld(user, news.ids);
+    }
+  }
+
+  /** A chatter holds these event sets now: the ones we have are theirs from here on. */
+  private showHeld(user: string, ids: string[]) {
+    const held = ids.filter((i) => this.eventSets.has(i));
+    if (held.length) this.chatterEvents.set(user, held);
+    else this.chatterEvents.delete(user);
+    this.applyChatter(user);
+    this.watchEventSets();
+    this.redrawChatters([user]);
   }
 
   /** Asks about a chatter's personal set again: soon while they have a line on screen, else with their next message. */
   private askAgain(user: string) {
     if (!this.linesFor([user]).length) return void this.personalSeen.delete(user);
     this.personalChanged.add(user);
-    const [from, to] = ASK_AGAIN_MS;
     this.changedTimer ??= setTimeout(() => {
       this.changedTimer = null;
       const users = [...this.personalChanged];
@@ -1300,13 +1383,17 @@ export class App {
         this.personalSeen.delete(id);
         if (this.linesFor([id]).length) this.wantPersonal(id);
       }
-    }, from + Math.random() * (to - from));
+    }, askAgainWait());
   }
 
   private forgetChanged() {
     if (this.changedTimer) clearTimeout(this.changedTimer);
     this.changedTimer = null;
     this.personalChanged.clear();
+    if (this.holderTimer) clearTimeout(this.holderTimer);
+    this.holderTimer = null;
+    this.holderWaiting.clear();
+    this.holderNews.clear();
   }
 
   /** Keeps an event set by ID, the newer version winning. */
@@ -1344,7 +1431,7 @@ export class App {
     this.eventTimer = setTimeout(() => {
       this.eventTimer = null;
       void this.refreshEventSets();
-    }, EVENT_REFRESH_MS);
+    }, askAgainWait());
   }
 
   /** Event sets were edited: fetch every one we hold again (by ID, with its new version) and redraw their holders. */
@@ -1391,9 +1478,12 @@ export class App {
         found = await chatterSets(this.deps.fetch, ch.platform, batch);
       } catch {
         if (this.stopped || generation !== this.personalGeneration || this.channel !== ch) return;
-        // Try these chatters again on their next message.
+        // Try these chatters again on their next message, and those not asked about yet with them;
+        // not at once, as the server may be busy.
         for (const id of batch) this.personalSeen.delete(id);
-        continue;
+        for (const id of ids.slice(i + LOOKUP_MAX)) this.personalQueue.add(id);
+        this.holdPersonal();
+        return;
       }
       if (this.stopped || this.channel !== ch || generation !== this.personalGeneration) return;
       for (const e of found.events.values()) this.keepEvent(e);
@@ -1658,6 +1748,7 @@ export class App {
     queueMicrotask(() => {
       this.selfQueued = false;
       if (this.stopped) return;
+      this.selfId = null;
       // A restart under way already started the features before this name came: run again after it.
       if (this.restarting) {
         this.selfAfterRestart = true;
@@ -1775,6 +1866,8 @@ export class App {
     this.personalQueue.clear();
     if (this.eventTimer) clearTimeout(this.eventTimer);
     this.eventTimer = null;
+    if (this.globalTimer) clearTimeout(this.globalTimer);
+    this.globalTimer = null;
     this.chatterPersonal.clear();
     this.chatterEvents.clear();
     this.eventSets.clear();

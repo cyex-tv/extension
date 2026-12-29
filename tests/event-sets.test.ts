@@ -4,7 +4,7 @@
 // cyex.tv's events socket.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tooltip } from '../src/chat/render';
-import { ASK_AGAIN_MS, App } from '../src/content/app';
+import { ASK_AGAIN_MS, App, LOOKUP_HELD_MS } from '../src/content/app';
 import type { SocketLike } from '../src/live/socket';
 import { CYEXTV_EVENTS } from '../src/live/sources';
 import { EVENT_PER_CHATTER_MAX, EVENT_SETS_MAX, chatterSets, eventSet, eventSetsById } from '../src/providers/cyextv';
@@ -282,8 +282,8 @@ describe('the app with event sets', () => {
     // A set we don't hold yet is fetched by ID.
     answers[`${API}/sets/lookup`] = { sets: [evSet('9100', 'Brand New', 1, 'fresh')] };
     ws.receive({ op: 'dispatch', d: { type: 'personal.updated', data: { topic: 'user:twitch:333', event_set_ids: ['9100', '9002'] } } });
-    await vi.advanceTimersByTimeAsync(10);
-    expect(calls.at(-1)).toMatchObject({ url: `${API}/sets/lookup`, body: { ids: ['9100'] } });
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]);
+    expect(calls.filter((c) => c.url === `${API}/sets/lookup`)).toMatchObject([{ body: { ids: ['9100'] } }]);
     expect(app.index.find('fresh', '333')?.event).toBe('Brand New');
     await vi.advanceTimersByTimeAsync(300);
     expect(ws.topics()).toContain('set:9100');
@@ -364,7 +364,7 @@ describe('the app with event sets', () => {
 
     answers[`${API}/sets/lookup`] = { sets: [evSet('9001', 'Winter Fest', 2, 'snowy', 'fluffy'), evSet('9002', 'Spooky', 1, 'boo')] };
     for (let i = 0; i < 3; i++) ws.receive({ op: 'dispatch', d: { type: 'set.emote_added', data: { set_id: '9001' } } });
-    await vi.advanceTimersByTimeAsync(600);
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]);
     expect(calls.filter((c) => c.url === `${API}/sets/lookup`)).toHaveLength(1);
     expect(app.index.find('fluffy', '222')?.event).toBe('Winter Fest');
     expect(document.querySelectorAll('[data-cyextv-uid="222"] .cyextv-emote')).toHaveLength(2);
@@ -372,7 +372,7 @@ describe('the app with event sets', () => {
     // The set was emptied: it is gone for its holders.
     answers[`${API}/sets/lookup`] = { sets: [] };
     ws.receive({ op: 'dispatch', d: { type: 'set.emote_removed', data: {} } });
-    await vi.advanceTimersByTimeAsync(600);
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]);
     expect(app.index.find('snowy', '222')).toBeUndefined();
 
     app.stop();
@@ -386,7 +386,8 @@ describe('the app with event sets', () => {
     const ws = chatSocket();
     delete answers[`${API}/sets/lookup`];
     ws.receive({ op: 'dispatch', d: { type: 'set.emote_added', data: {} } });
-    await vi.advanceTimersByTimeAsync(600);
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]);
+    expect(calls.some((c) => c.url === `${API}/sets/lookup`)).toBe(true);
     expect(app.index.find('snowy', '222')?.event).toBe('Winter Fest');
     app.stop();
   });
@@ -441,7 +442,7 @@ describe('the app with event sets', () => {
     const ws = chatSocket();
     answers[`${API}/sets/global`] = { emotes: [member('G2', 'winterGlobal')] };
     ws.receive({ op: 'dispatch', d: { type: 'global.set_changed', data: { set_id: 'G2', previous_set_id: 'G1' } } });
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]);
     const global = calls.filter((c) => c.url === `${API}/sets/global`);
     expect(global.at(-1)!.fresh).toBe(true);
     expect(app.index.find('globalOne')).toBeUndefined();
@@ -455,7 +456,7 @@ describe('the app with event sets', () => {
     // A failing refetch leaves the set on screen.
     delete answers[`${API}/sets/global`];
     ws.receive({ op: 'dispatch', d: { type: 'global.set_changed', data: {} } });
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]);
     expect(app.index.find('springGlobal')?.id).toBe('G3');
     app.stop();
   });
@@ -486,5 +487,217 @@ describe('the app with event sets', () => {
     await app.channelLoad;
     expect(app.index.find('snowy', '222')).toBeUndefined();
     app.stop();
+  });
+
+  describe('what everyone hears of at once is read after a random wait', () => {
+    const holder = (ws: FakeSocket, user: string, ids: string[]) =>
+      ws.receive({ op: 'dispatch', d: { type: 'personal.updated', data: { topic: `user:twitch:${user}`, event_set_ids: ids } } });
+    const to = (path: string) => calls.filter((c) => c.url === `${API}/${path}`);
+    const switched = (ws: FakeSocket) => ws.receive({ op: 'dispatch', d: { type: 'global.set_changed', data: {} } });
+    const edited = (ws: FakeSocket) => ws.receive({ op: 'dispatch', d: { type: 'set.emote_added', data: {} } });
+    const fresh = evSet('9100', 'Brand New', 1, 'fresh');
+    const newer = evSet('9101', 'Newer', 1, 'newest');
+
+    /** An App with these chatters' lines looked up and its live socket open. */
+    async function watching(users: string[], deps: Partial<ConstructorParameters<typeof App>[0]> = {}) {
+      const app = new App({ site, fetch, settings: DEFAULTS, sockets: factory, ...deps });
+      await app.loadGlobals();
+      await app.syncChannel();
+      await app.channelLoad;
+      app.start();
+      document.body.innerHTML = users.map((u) => line(u, 'hi')).join('');
+      document.querySelectorAll('[data-cyextv-uid]').forEach((l) => app.process(l));
+      await app.flushPersonal();
+      return { app, ws: chatSocket() };
+    }
+
+    it('the global set: not at once, one read for several events, marked out of date meanwhile', async () => {
+      const outdated = vi.fn();
+      const { app, ws } = await watching([], { outdated });
+      const before = to('sets/global').length;
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
+      for (let i = 0; i < 4; i++) {
+        switched(ws);
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      expect(outdated).toHaveBeenCalledWith(`${API}/sets/global`);
+      expect(to('sets/global')).toHaveLength(before);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(to('sets/global')).toHaveLength(before + 1);
+      expect(to('sets/global').at(-1)!.fresh).toBe(true);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(to('sets/global')).toHaveLength(before + 1);
+      vi.restoreAllMocks();
+      app.stop();
+    });
+
+    it('waits as long as the dice say, so two viewers don’t read in the same moment', async () => {
+      const { app, ws } = await watching(['222']);
+      const random = vi.spyOn(Math, 'random');
+      const wait = async (r: number, send: () => void, path: string) => {
+        random.mockReturnValue(r);
+        const [before, from] = [to(path).length, Date.now()];
+        send();
+        while (to(path).length === before) await vi.advanceTimersByTimeAsync(100);
+        return Date.now() - from;
+      };
+      answers[`${API}/sets/lookup`] = { sets: [winter, spooky] };
+      for (const [send, path] of [[() => switched(ws), 'sets/global'], [() => edited(ws), 'sets/lookup']] as const) {
+        const early = await wait(0.1, send, path);
+        expect(early).toBeGreaterThanOrEqual(ASK_AGAIN_MS[0]);
+        expect((await wait(0.9, send, path)) - early).toBeGreaterThan(3000);
+      }
+      random.mockRestore();
+      app.stop();
+    });
+
+    it('a resync reads the global set at once, and that covers a switch still waiting', async () => {
+      const { app, ws } = await watching([]);
+      const before = to('sets/global').length;
+      switched(ws);
+      ws.receive({ op: 'resync', d: {} });
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(to('sets/global')).toHaveLength(before + 1);
+      app.stop();
+    });
+
+    it('new event sets: several chatters and events are one read, a taken set goes at once', async () => {
+      const { app, ws } = await watching(['222', '333']);
+      expect(app.index.find('snowy', '222')).toBeDefined();
+      answers[`${API}/sets/lookup`] = { sets: [fresh, newer] };
+      holder(ws, '222', ['9100']);
+      holder(ws, '333', ['9100']);
+      holder(ws, '333', ['9101']);
+      // What 222 no longer holds is gone before anything is read.
+      expect(app.index.find('snowy', '222')).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[0] - 10);
+      expect(to('sets/lookup')).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]);
+      expect(to('sets/lookup')).toHaveLength(1);
+      expect((to('sets/lookup')[0]!.body as { ids: string[] }).ids.sort()).toEqual(['9100', '9101']);
+      expect(app.index.find('fresh', '222')?.event).toBe('Brand New');
+      expect(app.index.find('newest', '333')?.event).toBe('Newer');
+      expect(app.index.find('fresh', '333')).toBeUndefined();
+      app.stop();
+    });
+
+    it('newer news beats an older read still on its way', async () => {
+      let answer: (v: unknown) => void = () => {};
+      const slow = (url: string, init?: { fresh?: boolean; body?: unknown }) =>
+        url === `${API}/sets/lookup` ? new Promise<unknown>((r) => (answer = r)) : fetch(url, init);
+      const { app, ws } = await watching(['222'], { fetch: slow });
+      holder(ws, '222', ['9100']);
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]);
+      holder(ws, '222', ['9002']);
+      expect(app.index.find('boo', '222')).toBeDefined();
+      answer({ sets: [fresh] });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(app.index.find('boo', '222')).toBeDefined();
+      expect(app.index.find('fresh', '222')).toBeUndefined();
+      app.stop();
+    });
+
+    it('your own new set is read at once', async () => {
+      const { app, ws } = await watching(['222', '333'], { site: { ...site, self: () => 'u333' } });
+      answers[`${API}/sets/lookup`] = { sets: [fresh] };
+      holder(ws, '333', ['9100']);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(to('sets/lookup')).toHaveLength(1);
+      expect(app.index.find('fresh', '333')?.event).toBe('Brand New');
+      app.stop();
+    });
+
+    it('a channel change drops what waited for its chatters, not the global set or event sets', async () => {
+      const { app, ws } = await watching(['222']);
+      answers[`${API}/sets/lookup`] = { sets: [evSet('9001', 'Winter Fest', 2, 'snowy'), spooky] };
+      switched(ws);
+      edited(ws);
+      holder(ws, '222', ['9100']);
+      answers[`${API}/channels/twitch/6`] = { ...F.CYEX_CHANNEL, allow_personal_emotes: true };
+      const globals = to('sets/global').length;
+      const other = { ...site, channel: async () => ({ platform: 'twitch' as const, id: '6', login: 'third' }) };
+      (app as unknown as { deps: { site: unknown } }).deps.site = other;
+      await app.syncChannel();
+      await app.channelLoad;
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]);
+      expect(to('sets/global')).toHaveLength(globals + 1);
+      expect(to('sets/lookup').flatMap((c) => (c.body as { ids: string[] }).ids)).not.toContain('9100');
+      expect(to('sets/lookup')).toHaveLength(1);
+      expect(app.index.find('fresh', '222')).toBeUndefined();
+      app.stop();
+    });
+
+    it('a settings change inside the wait: the next App still reads both', async () => {
+      const { app, ws } = await watching(['222']);
+      answers[`${API}/sets/lookup`] = { sets: [evSet('9001', 'Winter Fest', 2, 'snowy', 'later'), spooky] };
+      answers[`${API}/sets/global`] = { emotes: [member('G2', 'winterGlobal')] };
+      switched(ws);
+      edited(ws);
+      const known = app.known(DEFAULTS)!;
+      const next = new App({ site, fetch, settings: DEFAULTS, sockets: factory, known });
+      app.stop({ keepDrawn: true });
+      next.start();
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]);
+      expect(next.index.find('winterGlobal')?.id).toBe('G2');
+      expect(next.index.find('later', '222')?.event).toBe('Winter Fest');
+      next.stop();
+    });
+
+    it('a stopped App reads nothing that was waiting', async () => {
+      const { app, ws } = await watching(['222']);
+      switched(ws);
+      edited(ws);
+      holder(ws, '222', ['9100']);
+      const before = calls.length;
+      app.stop();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(calls).toHaveLength(before);
+    });
+
+    it('a failed lookup is not asked again at once, and what was here stays', async () => {
+      let down = false;
+      const failing = async (url: string, init?: { fresh?: boolean; body?: unknown }) => {
+        const got = await fetch(url, init);
+        if (down && url === `${API}/personal-sets/lookup`) throw new Error('timeout');
+        return got;
+      };
+      const { app } = await watching(['111'], { fetch: failing });
+      const lookups = () => to('personal-sets/lookup').length;
+      down = true;
+      await vi.advanceTimersByTimeAsync(20 * 60_000);
+      const before = lookups();
+      app.process(document.querySelector('[data-cyextv-uid="111"]')!);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(lookups()).toBe(before + 1);
+      // They write again right away: nothing goes out for a few seconds.
+      app.process(document.querySelector('[data-cyextv-uid="111"]')!);
+      await vi.advanceTimersByTimeAsync(LOOKUP_HELD_MS[0] - 2000);
+      expect(lookups()).toBe(before + 1);
+      expect(app.index.find('mine', '111')?.id).toBe('P1');
+      down = false;
+      await vi.advanceTimersByTimeAsync(LOOKUP_HELD_MS[1]);
+      expect(lookups()).toBe(before + 2);
+      app.stop();
+    });
+
+    it('a failed read of new event sets brings them with the next lookup, not at once', async () => {
+      const { app, ws } = await watching(['222']);
+      const lookups = () => to('personal-sets/lookup').length;
+      // Not an answer: the read throws.
+      delete answers[`${API}/sets/lookup`];
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
+      holder(ws, '222', ['9001', '9100']);
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]);
+      vi.restoreAllMocks();
+      expect(app.index.find('snowy', '222')).toBeDefined();
+      const before = lookups();
+      app.process(document.querySelector('[data-cyextv-uid="222"]')!);
+      // The read failed at most 4 s ago (the wait was 2 to 6 s): nothing goes out yet.
+      await vi.advanceTimersByTimeAsync(LOOKUP_HELD_MS[0] - 4000);
+      expect(lookups()).toBe(before);
+      await vi.advanceTimersByTimeAsync(LOOKUP_HELD_MS[1]);
+      expect(lookups()).toBe(before + 1);
+      app.stop();
+    });
   });
 });

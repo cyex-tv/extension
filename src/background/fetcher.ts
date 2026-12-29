@@ -8,8 +8,11 @@ import { HISTORY_ORIGIN, LOGS_ORIGIN, TRANSLATE_ORIGIN } from '../permissions';
 import { readCapped } from './preview';
 import { SATORINO_ORIGIN, CHATSEN_ORIGIN, DANKCHAT_ORIGIN, FFZAP_ORIGIN, HOMIES_ORIGIN, HOMIES_TEAM_ORIGIN, IVR_ORIGIN, ROLES_ORIGIN } from '../permissions';
 
-/** `fresh`: ask the API again now (revalidating with the ETag) instead of using a fresh-enough answer. */
-export type Request = { url: string; method?: 'GET' | 'POST'; body?: unknown; fresh?: boolean };
+/**
+ * `fresh`: ask the API again now (revalidating with the ETag) instead of using a fresh-enough answer.
+ * `stale`: ask nothing now, but what is kept for the address is out of date from here on.
+ */
+export type Request = { url: string; method?: 'GET' | 'POST'; body?: unknown; fresh?: boolean; stale?: boolean };
 export type Answer = { ok: true; data: unknown } | { ok: false; status: number; error: string };
 
 type Cached = { at: number; etag: string | null; data: unknown };
@@ -98,6 +101,13 @@ export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number
     if (optional && !(granted && (await granted(optional).catch(() => false)))) return { ok: false, status: 0, error: 'no_permission' };
     if (req.method === 'POST') return read(req, undefined, () => false);
     const key = req.url;
+    if (req.stale) {
+      // The answer is kept (it stands in if the next read fails), and one under way is older news.
+      const kept = cache.get(key);
+      if (kept) kept.at = -Infinity;
+      pending.delete(key);
+      return { ok: true, data: null };
+    }
     // A live event can invalidate a read that hasn't finished yet. Let that refresh
     // supersede it, and only let the most recent request update the shared cache.
     const active = pending.get(key);

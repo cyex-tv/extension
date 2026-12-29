@@ -24,6 +24,7 @@ import { bellAlerts, bellRise } from '../src/features/notify/bell';
 import { liveAlerts } from '../src/features/notify/live';
 import { readNotifyRequest } from '../src/features/notify/rules';
 import { ago, readIvrUser, readRoleCounts, readRolePage, readSubAge, seventvProfile, subText } from '../src/features/people/card-data';
+import { usercardNotes } from '../src/features/people/notes-card';
 import { buttonText, cardFacts, fromLine, hexColor } from '../src/features/people/card-facts';
 import { BADGE_SETS_SECTION, BOX_SECTION, USERCARD_SECTIONS } from '../src/features/tools-schema';
 import { CARD_ITEMS, ivrNeeds, mergeAlerts, mergeBox, mergeCard, mergeModPlus, wantsLive } from '../src/features/tools-settings';
@@ -454,6 +455,63 @@ describe('the user card', () => {
     expect(buttonText({ label: 'SO', command: '/so {user}' }, { user: 'nora', channel: 'c', self: 'me' }, lists([{ name: 'so', body: '!so {1}' }]), 'twitch', false)).toBe('/so nora');
   });
 
+  it('gives a card whose login is only guessed no buttons of yours and no nickname or notes', async () => {
+    const stored = vi.fn(async () => {});
+    const notesFeature = usercardNotes({ get: () => null, set: stored } as never);
+    const settings = with_({ chat: { usercardNotes: true }, card: { buttons: [{ label: 'Out', command: '/ban {user}' }] } });
+    running = cardFacts({ lists: lists() });
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    const c = ctx(settings);
+    running.start!(c);
+    notesFeature.start!(c);
+    const out = () => [...document.querySelectorAll('[data-cyextv-cardfacts] button')].filter((b) => b.textContent === 'Out');
+    const section = () => document.querySelector('[data-cyextv-usercard-notes]');
+    const tool = () => document.querySelector('.cyextv-tools [aria-label="Nickname and notes"]');
+    // No name link: "nora" is only a name in what they wrote.
+    document.body.insertAdjacentHTML('beforeend', '<div class="viewer-card"><div class="viewer-card-header__banner"><div class="viewer-card-header__display-name"><h4></h4></div></div><p>hey @nora look</p></div>');
+    await tick();
+    expect(out()).toHaveLength(0);
+    expect(section()).toBeNull();
+    expect(tool()).toBeNull();
+    // Everything else stays.
+    expect(document.querySelector('[data-cyextv-cardfacts]')!.textContent).toContain('User ID701');
+    expect(document.querySelector('.cyextv-tools [aria-label="Recent messages"], .cyextv-tools [aria-label="Twitch profile"]')).not.toBeNull();
+
+    // The card's own name link arrives, for the same login.
+    const heading = document.querySelector('.viewer-card h4')!;
+    heading.insertAdjacentHTML('afterbegin', '<a href="/nora">Nora</a>');
+    await tick();
+    expect(out()).toHaveLength(1);
+    expect(tool()).not.toBeNull();
+    expect(section()!.getAttribute('data-cyextv-usercard-notes')).toBe('twitch:nora');
+
+    // And goes again: what was typed for the person it showed is saved, then all of it is gone.
+    const nick = section()!.querySelector('input')!;
+    nick.value = 'Nor';
+    nick.dispatchEvent(new Event('input'));
+    heading.querySelector('a')!.remove();
+    await tick();
+    expect(stored).toHaveBeenCalledWith('twitch', 'nora', expect.objectContaining({ nick: 'Nor' }));
+    expect(stored).toHaveBeenCalledTimes(1);
+    expect(section()).toBeNull();
+    expect(out()).toHaveLength(0);
+    expect(tool()).toBeNull();
+    notesFeature.stop!();
+  });
+
+  it('takes the notes off a card that loses its name link, with nothing else redrawing it', async () => {
+    const notesFeature = usercardNotes({ get: () => null, set: async () => {} } as never);
+    document.body.innerHTML = PAGE('');
+    notesFeature.start!(ctx(with_({ chat: { usercardNotes: true } })));
+    document.body.insertAdjacentHTML('beforeend', '<div class="viewer-card"><h4><a href="/nora">Nora</a></h4><p>hey @nora</p></div>');
+    await tick();
+    expect(document.querySelector('[data-cyextv-usercard-notes]')).not.toBeNull();
+    document.querySelector('.viewer-card h4 a')!.remove();
+    await tick();
+    expect(document.querySelector('[data-cyextv-usercard-notes]')).toBeNull();
+    notesFeature.stop!();
+  });
+
   it('runs your buttons only for the person the card’s own name link shows', async () => {
     const sent: string[] = [];
     running = cardFacts({ lists: lists(), sender: () => (t) => (sent.push(t), true) });
@@ -461,13 +519,15 @@ describe('the user card', () => {
     running.start!(ctx(with_({ card: { buttons: [{ label: 'Out', command: '/ban {user}' }] } })));
     const press = () => [...document.querySelectorAll<HTMLButtonElement>('[data-cyextv-cardfacts] button')].find((b) => b.textContent === 'Out')!.click();
     // No name link: "lena" is a name in what they wrote.
-    document.body.insertAdjacentHTML('beforeend', '<div data-a-target="viewer-card"><h4>nora</h4><p>hey @lena look</p></div>');
+    document.body.insertAdjacentHTML('beforeend', CARD('nora'));
     await tick();
+    // The link goes and nothing is drawn again (an attribute only): the button still asks first.
+    document.querySelector('[data-a-target="viewer-card"] a')!.removeAttribute('href');
+    document.querySelector('[data-a-target="viewer-card"]')!.setAttribute('title', '');
+    document.querySelector('[data-a-target="viewer-card"] a')!.textContent = '@nora';
     press();
     expect(sent).toEqual([]);
     expect(document.querySelector('#cyextv-not-sent')!.textContent).toBe('Not sent: Out');
-    document.querySelector('[data-a-target="viewer-card"]')!.outerHTML = CARD('nora');
-    await tick();
     document.querySelector('[data-a-target="viewer-card"] a')!.setAttribute('href', '/zed');
     press();
     expect(sent).toEqual([]);

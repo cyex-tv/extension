@@ -3,7 +3,8 @@
 // Chat starts without waiting for the providers (fail open).
 import { describe, expect, it, vi } from 'vitest';
 
-const apps: { stopped: boolean; started: boolean }[] = [];
+const apps: { stopped: boolean; started: boolean; deps: { outdated(url: string): void } }[] = [];
+const sent: unknown[] = [];
 const loads: (() => void)[] = [];
 let onChanged: () => void = () => {};
 
@@ -12,7 +13,7 @@ vi.mock('../src/content/app', () => ({
     updateAppearance() { return false; }
     stopped = false;
     started = false;
-    constructor() {
+    constructor(readonly deps: { outdated(url: string): void }) {
       apps.push(this);
     }
     loadGlobals() {
@@ -37,7 +38,7 @@ vi.mock('../src/content/app', () => ({
 vi.mock('../src/ext', () => ({
   ext: () => ({
     storage: { sync: {}, local: {}, onChanged: { addListener: (f: () => void) => void (onChanged = f) } },
-    runtime: { id: 'x', getManifest: () => ({ version: '0' }), onMessage: { addListener: () => {} } },
+    runtime: { id: 'x', getManifest: () => ({ version: '0' }), onMessage: { addListener: () => {} }, sendMessage: async (m: unknown) => (sent.push(m), { ok: true, data: null }) },
   }),
 }));
 const disabledChannels: string[] = [];
@@ -54,6 +55,10 @@ describe('content start', () => {
     expect(apps).toHaveLength(1);
     expect(apps[0]!.started).toBe(true);
     expect(loads).toHaveLength(1);
+    // An App can tell the background that an answer it keeps is out of date.
+    apps[0]!.deps.outdated('https://api.cyex.tv/v1/sets/global');
+    await tick();
+    expect(sent).toContainEqual({ type: 'fetch', request: { url: 'https://api.cyex.tv/v1/sets/global', stale: true } });
     // Two saves come in: the first is superseded while still reading settings, so it builds nothing.
     onChanged = (onChanged as unknown as (c: object, a: string) => void).bind(null, { k: 1 }, 'sync');
     onChanged();

@@ -508,3 +508,33 @@ describe('chat page', () => {
     f.stop!();
   });
 });
+
+describe('an answer marked out of date', () => {
+  const url = 'https://api.cyex.tv/v1/sets/global';
+
+  it('asks nothing by itself, is read anew next time and stands in when that fails', async () => {
+    let n = 0;
+    let down = false;
+    const h = createFetcher((async () => (down ? new Response('', { status: 503 }) : new Response(`{"v":${++n}}`))) as typeof fetch);
+    await h({ url });
+    expect(await h({ url, stale: true })).toEqual({ ok: true, data: null });
+    expect(n).toBe(1);
+    expect(await h({ url })).toEqual({ ok: true, data: { v: 2 } });
+    await h({ url, stale: true });
+    down = true;
+    expect(await h({ url })).toEqual({ ok: true, data: { v: 2 } });
+  });
+
+  it('a read under way then is older news: it doesn’t count as new', async () => {
+    const answers: ((r: Response) => void)[] = [];
+    const h = createFetcher((() => new Promise<Response>((r) => answers.push(r))) as typeof fetch);
+    const old = h({ url });
+    await h({ url, stale: true });
+    answers[0]!(new Response('{"v":"old"}'));
+    await old;
+    const next = h({ url });
+    expect(answers).toHaveLength(2);
+    answers[1]!(new Response('{"v":"new"}'));
+    expect(await next).toEqual({ ok: true, data: { v: 'new' } });
+  });
+});
