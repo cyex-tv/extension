@@ -5,7 +5,7 @@ import { textNodes, textOf } from '../../chat/render';
 import { swap, unswap } from '../../chat/text';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
 import { Alerts } from './alerts';
-import { type Matcher, type Rules, type Verdict, compileRules, ownNames, ranges } from './match';
+import { type LineTime, type Matcher, type Rules, type Verdict, compileRules, ownNames, ranges } from './match';
 import { WhenSense } from './when';
 
 const STYLE_ID = 'cyextv-highlights';
@@ -88,7 +88,7 @@ export function highlights(): Feature {
       if (v.wordsOnly && v.matcher) {
         const body = ctx.site.body(message);
         if (body) {
-          marks.push(...markWords(body, ctx.site.skip, v.matcher));
+          marks.push(...markWords(body, ctx.site.skip, v.matcher, who.time));
           // Drop the ones chat has scrolled away.
           if (marks.length > 500) marks = marks.filter((m) => m.isConnected);
         }
@@ -128,12 +128,12 @@ export function highlights(): Feature {
 }
 
 /** Wraps each match in `<mark class="cyextv-word">`, inside plain text nodes only. */
-function markWords(body: Element, skip: string, re: Matcher): HTMLElement[] {
+function markWords(body: Element, skip: string, re: Matcher, time?: LineTime): HTMLElement[] {
   const doc = body.ownerDocument;
   const done: HTMLElement[] = [];
   for (const node of textNodes(body, skip)) {
     const text = node.nodeValue ?? '';
-    const found = ranges(re, text);
+    const found = ranges(re, text, time);
     if (!found.length) continue;
     const parts: (ChildNode | string)[] = [];
     let at = 0;

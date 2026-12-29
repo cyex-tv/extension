@@ -6,6 +6,7 @@ import type { FetchJson, ProviderId } from '../providers/types';
 import type { Settings } from '../settings';
 import type { Channel, Site } from '../sites/index';
 import type { FeedPart } from '../sites/kick-feed';
+import type { LineTime } from './highlights/match';
 
 /** Another extension found on the page (the page script looks for them). */
 export type Other = Extract<ProviderId, '7tv' | 'bttv' | 'ffz'>;
@@ -57,6 +58,8 @@ export type MessageInfo = {
   parts?: FeedPart[];
   /** `heard`: a feature earlier in the list highlights it. */
   taken?: boolean;
+  /** What its regex rules have left of their time (highlights/match.ts). */
+  time?: LineTime;
 };
 
 /** A message heard of, whether or not its line is ever drawn. */

@@ -127,7 +127,7 @@ describe('regex rules on RE2', () => {
             const most = 50 * (Math.min(text.length, REGEX_TEXT_MAX) / 200);
             const time = (by: typeof m) => {
               const t = performance.now();
-              by.ranges(text);
+              by.ranges(text, { left: Infinity });
               return performance.now() - t;
             };
             let ms = time(m);
@@ -146,6 +146,31 @@ describe('regex rules on RE2', () => {
     // The everyday ones from the findings still run.
     for (const p of ['.*.*.*.*Z', String.raw`\s*\s*\s*$`, '^(?:a?){200}$', '(a+)+$', '(a|aa)+$']) expect(refusedNow).not.toContain(p);
     expect(refused).toBe(2 * refusedNow.length);
+  });
+
+  it('gives the regex rules of one line 50 ms together, ignores and highlights alike, then skips the rest of them for it', () => {
+    // They can match nothing, so each is searched again from every position: seconds on a line this long.
+    const slow = Array.from({ length: 10 }, (_, i) => ({ pattern: `(?:.*Z${i})?`, regex: true, hide: true }));
+    const late = [{ pattern: 'last', regex: true, color: '#111111' }, { pattern: 'word', color: '#222222' }];
+    const chat = (rules: object) => merge({ chat: rules } as never).chat;
+    const text = `${'a'.repeat(1980)} last word`;
+    const took = (run: () => void) => {
+      const t = performance.now();
+      run();
+      return performance.now() - t;
+    };
+    const rules = compileRules(chat({ highlights: [...slow, ...late] }), null);
+    let found: unknown;
+    expect(took(() => (found = rules.classify({ login: 'x', text }, false)))).toBeLessThan(1000);
+    // Plain words always count, and on a short line every rule does.
+    expect(found).toMatchObject({ color: '#222222' });
+    expect(rules.classify({ login: 'x', text: 'last word' }, false)).toMatchObject({ color: '#111111' });
+
+    const quick = compileRules(chat({ highlights: late }), null);
+    const line = { login: 'x', text };
+    expect(quick.classify({ ...line }, false)).toMatchObject({ color: '#111111' });
+    expect(took(() => compileIgnores(chat({ ignores: slow }), null).hides(line))).toBeLessThan(1000);
+    expect(quick.classify(line, false)).toMatchObject({ color: '#222222' });
   });
 
   it('keeps the findings’ three worst patterns cheap as a highlight and as an ignore', () => {

@@ -32,6 +32,7 @@ Highlight and ignore rules with Regex on are matched with [re2js](https://github
 - Size: see Build below (the build is minified); no network, no files of its own.
 - Browsers: plain ES2020 classes, no `eval`, `new Function` or WebAssembly, so it needs nothing in the MV3 content security policy and runs the same in Chrome, Edge and Firefox.
 - What changes for people: RE2 syntax. No backreferences (`\1`) or lookarounds (`(?=`, `(?!`, `(?<=`, `(?<!`), `[^]` isn't valid, and counted repeats stop at 1000 (nested ones multiply). RE2's cost per character grows with the compiled pattern, so a pattern over 1000 steps (big counted repeats such as `(?:a?){999}(?:b?){999}`) is turned down as too large; under that every 200 characters of a message take a few milliseconds even on a slow machine. The settings page says which of these a pattern uses, under its row. `\b`, `\d` and `\w` are ASCII as in RE2; `\p{L}` works for any script.
+- A pattern that can match nothing (`(?:.*Z)?`) is searched again from every position of a line, so its time grows with the square of the length. All regex rules together, ignores and highlights, have 50 ms for one line; then the rest of them are skipped for it. Plain words always count.
 - Plain-word rules (Regex off) still use the browser's engine: they are escaped literals, which can't backtrack badly.
 
 Rejected: a stricter shape check with a per-rule time breaker (switch a rule off after one slow match). It still lets one slow match through per rule and tab, and the checks were proven leaky three times.
