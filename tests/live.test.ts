@@ -93,6 +93,21 @@ describe('the providers’ live updates', () => {
     live.stop();
   });
 
+  it('says which provider’s set changed', () => {
+    const changed = vi.fn();
+    const live = new ChannelLive(factory);
+    live.watch({ platform: 'twitch', channelId: '1', cyextvSet: 'S1', seventvSet: '01SET', cyextv: true, seventv: true }, changed);
+    const [cyex, seven] = [CYEXTV_EVENTS, SEVENTV_EVENTS].map((url) => FakeSocket.all.find((s) => s.url === url)!);
+    cyex!.receive({ op: 'dispatch', d: {} });
+    vi.advanceTimersByTime(1000);
+    seven!.receive({ op: 0, d: { type: 'emote_set.update', body: { id: '01SET' } } });
+    vi.advanceTimersByTime(500);
+    cyex!.receive({ op: 'resync', d: {} });
+    vi.advanceTimersByTime(1000);
+    expect(changed.mock.calls).toEqual([[['cyextv']], [['7tv', 'cyextv']]]);
+    live.stop();
+  });
+
   it('follows the channel’s 7TV emote set and reconnects when 7TV asks', () => {
     const changed = vi.fn();
     const live = new ChannelLive(factory);
@@ -121,6 +136,54 @@ describe('the providers’ live updates', () => {
 });
 
 describe('the app with live updates', () => {
+  const answers = (): Record<string, unknown> => ({
+    'https://api.cyex.tv/v1/channels/twitch/141981764': F.CYEX_CHANNEL,
+    'https://api.cyex.tv/v1/sets/S1': F.CYEX_SET,
+    'https://7tv.io/v3/users/twitch/141981764': { emote_set: { ...F.SEVENTV_USER.emote_set, id: '01SET' } },
+  });
+  async function open(fetch: (url: string) => Promise<unknown>) {
+    const site = { ...twitch, channel: async () => ({ platform: 'twitch' as const, id: '141981764', login: 'lumen_fox' }) };
+    const app = new App({ site, fetch, settings: { ...DEFAULTS }, sockets: factory });
+    await app.syncChannel();
+    await app.channelLoad;
+    return app;
+  }
+  /** An event, and the second the app waits for more of them. */
+  const event = async (url: string, frame: unknown) => {
+    FakeSocket.all.find((s) => s.url === url)!.receive(frame);
+    await vi.advanceTimersByTimeAsync(1000);
+  };
+
+  it('an event reloads its own provider’s set, and asks the others nothing', async () => {
+    const known = answers();
+    let asked: string[] = [];
+    const app = await open(async (url) => (asked.push(new URL(url).hostname), url in known ? known[url] : null));
+    expect([...new Set(asked)].sort()).toEqual(['7tv.io', 'api.betterttv.net', 'api.cyex.tv', 'api.frankerfacez.com']);
+    asked = [];
+    await event(CYEXTV_EVENTS, { op: 'dispatch', d: { type: 'set.emote_added', data: {} } });
+    expect([...new Set(asked)]).toEqual(['api.cyex.tv']);
+    asked = [];
+    await event(SEVENTV_EVENTS, { op: 0, d: { type: 'emote_set.update', body: { id: '01SET' } } });
+    expect(asked).toEqual(['7tv.io']);
+    app.stop();
+  });
+
+  it('of two loads of one set the later one counts, whichever is answered last', async () => {
+    const known = answers();
+    const held: ((v: unknown) => void)[] = [];
+    let hold = false;
+    const app = await open(async (url) => (hold && url.endsWith('/sets/S1') ? new Promise((r) => held.push(r)) : url in known ? known[url] : null));
+    hold = true;
+    for (let i = 0; i < 2; i++) await event(CYEXTV_EVENTS, { op: 'dispatch', d: {} });
+    expect(held).toHaveLength(2);
+    held[1]!({ ...F.CYEX_SET, emotes: F.CYEX_SET.emotes.slice(1) });
+    await vi.advanceTimersByTimeAsync(10);
+    held[0]!(F.CYEX_SET);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(app.index.find('pogHop')).toBeUndefined();
+    app.stop();
+  });
+
   it('watches the channel after loading it, and reloads its sets fresh on a change', async () => {
     const answers: Record<string, unknown> = {
       'https://api.cyex.tv/v1/channels/twitch/141981764': F.CYEX_CHANNEL,

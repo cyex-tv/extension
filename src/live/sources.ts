@@ -1,5 +1,5 @@
 // Live updates from the providers that have them. Both only say "this channel's set changed";
-// the app then reloads that channel's sets, so the picture stays right whatever the change was.
+// the app then reloads that provider's set, so the picture stays right whatever the change was.
 //
 // - cyex.tv: `wss://api.cyex.tv/v1/events` (ADR 0005): `hello` gives the heartbeat interval;
 //   `subscribe` to `channel:<platform>:<id>` and `set:<id>`; `dispatch` and `resync` mean
@@ -8,7 +8,7 @@
 //   subscribe to `emote_set.update` for the channel's emote set, op 0 dispatch, op 2 heartbeat,
 //   op 4 reconnect, op 7 end of stream.
 import type { SeventvCosmetics } from '../cosmetics/seventv';
-import type { Platform } from '../providers/types';
+import type { Platform, ProviderId } from '../providers/types';
 import { type Handlers, LiveSocket, type SocketFactory } from './socket';
 import { API_ORIGIN } from '../env';
 
@@ -123,7 +123,7 @@ export function seventvHandlers(w: SeventvWatch, changed: () => void, reconnect:
   };
 }
 
-/** The sockets for one channel; `changed` is called (debounced) when its sets changed. */
+/** The sockets for one channel; `changed` is called (debounced) with the providers whose set changed. */
 export class ChannelLive {
   private sockets: LiveSocket[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -142,24 +142,28 @@ export class ChannelLive {
       session?: (id: string) => void;
       looks?: (userIds: string[]) => void;
     },
-    changed: () => void,
+    changed: (providers: ProviderId[]) => void,
   ) {
     this.stop();
     // Several changes in a row (an editor adding ten emotes) reload once.
-    const soon = () => {
+    const which = new Set<ProviderId>();
+    const soon = (id: ProviderId) => {
+      which.add(id);
       if (this.timer) clearTimeout(this.timer);
       this.timer = setTimeout(() => {
         this.timer = null;
-        changed();
+        const ids = [...which];
+        which.clear();
+        changed(ids);
       }, 1000);
     };
     if (opts.cyextv) {
-      this.sockets.push(new LiveSocket(CYEXTV_EVENTS, cyextvHandlers(opts.platform, opts.channelId, opts.cyextvSet, soon), this.factory));
+      this.sockets.push(new LiveSocket(CYEXTV_EVENTS, cyextvHandlers(opts.platform, opts.channelId, opts.cyextvSet, () => soon('cyextv')), this.factory));
     }
     const setId = opts.seventv ? opts.seventvSet : undefined;
     if (setId || opts.seventvCosmetics) {
       const w: SeventvWatch = { platform: opts.platform, channelId: opts.channelId, setId, cosmetics: opts.seventvCosmetics, session: opts.session, ...(opts.looks ? { looks: opts.looks } : {}) };
-      const s: LiveSocket = new LiveSocket(SEVENTV_EVENTS, seventvHandlers(w, soon, () => s.reconnect()), this.factory);
+      const s: LiveSocket = new LiveSocket(SEVENTV_EVENTS, seventvHandlers(w, () => soon('7tv'), () => s.reconnect()), this.factory);
       this.sockets.push(s);
     }
     this.sockets.forEach((s) => s.start());

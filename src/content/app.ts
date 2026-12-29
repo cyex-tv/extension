@@ -42,6 +42,8 @@ const RETRY_MS = [5_000, 15_000, 60_000, 300_000];
 /** Chatters are looked up in batches: soon after the first new one, then on a slower beat so a busy chat fills each request. */
 const FIRST_BATCH_MS = 250;
 const NEXT_BATCH_MS = 1500;
+/** How long until a chatter whose personal set changed is asked about again: a random time between the two, as everyone who sees them hears of it at once. */
+export const ASK_AGAIN_MS = [2000, 6000] as const;
 /** Messages waiting for the next flush, at most (a hidden tab can go long without one). */
 export const PENDING_MAX = 500;
 /** A message that waited longer than this for the features (its channel was unknown) is no news any more. */
@@ -170,6 +172,9 @@ export class App {
   private personalSeen = new Map<string, number>();
   private personalQueue = new Set<string>();
   private personalTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Chatters on screen whose personal set changed, until they are asked about again (see `ASK_AGAIN_MS`). */
+  private personalChanged = new Set<string>();
+  private changedTimer: ReturnType<typeof setTimeout> | null = null;
   /** When each kind of chatter lookup last went out. */
   private personalAt = -Infinity;
   private looksAt = -Infinity;
@@ -200,6 +205,8 @@ export class App {
   usage?: UsageCounter;
   private channelRequest = 0;
   private setRequest = 0;
+  /** Each provider's newest load of the channel's set. */
+  private setLoads = new Map<ProviderId, object>();
   private personalGeneration = 0;
   private looksTimer: ReturnType<typeof setTimeout> | null = null;
   private catalogTimer: ReturnType<typeof setInterval> | null = null;
@@ -559,6 +566,7 @@ export class App {
     this.personalGeneration++;
     if (this.personalTimer) clearTimeout(this.personalTimer);
     this.personalTimer = null;
+    this.forgetChanged();
     this.personalQueue.clear();
     this.personalSeen.clear();
     this.chatterPersonal.clear();
@@ -579,16 +587,20 @@ export class App {
     const current = () => request === this.setRequest && this.channel === ch && !this.stopped;
     await Promise.allSettled(
       (only ?? this.enabled()).map(async (id) => {
+        const load = {};
+        this.setLoads.set(id, load);
+        // Two changes in a row can be answered in the other order: the later load counts.
+        const newest = () => current() && this.setLoads.get(id) === load;
         const set = await this.orRetry(`channel:${id}`, () => id === 'cyextv'
           ? cyexChannel(this.deps.fetch, ch.platform, ch.id, fresh, (allow, mode) => {
-              if (!current() || (allow === this.allowPersonal && mode === this.modifierMode)) return;
+              if (!newest() || (allow === this.allowPersonal && mode === this.modifierMode)) return;
               if (!allow) this.clearPersonal();
               this.allowPersonal = allow;
               this.modifierMode = mode;
               if (fresh) this.setsArrived();
             })
-          : PROVIDERS[id].channel(this.deps.fetch, ch.platform, ch.id, fresh), current);
-        if (!current()) return;
+          : PROVIDERS[id].channel(this.deps.fetch, ch.platform, ch.id, fresh), newest);
+        if (!newest()) return;
         // A live reload: tell chat what changed (the emote changes feature draws a line).
         const before = this.channelSets.get(id);
         if (fresh && before) {
@@ -603,7 +615,7 @@ export class App {
     return current();
   }
 
-  /** Live updates for the channel's cyex.tv and 7TV sets: a change reloads them. */
+  /** Live updates for the channel's cyex.tv and 7TV sets: a change reloads the one that changed. */
   private watchLive(ch: Channel) {
     if (this.stopped || !this.live) return;
     const on = this.enabled();
@@ -631,9 +643,9 @@ export class App {
           this.capLooks();
         },
       },
-      () => {
+      (changed) => {
         if (this.channel !== ch || this.stopped) return;
-        void this.loadChannel(ch, true).then((same) => {
+        void this.loadChannel(ch, true, changed).then((same) => {
           if (same && !this.stopped && (setOf('7tv') !== seven || setOf('cyextv') !== cyex)) this.watchLive(ch);
         });
       },
@@ -1250,12 +1262,8 @@ export class App {
     const m = /^user:(twitch|kick):(\d{1,20})$/.exec(typeof d.topic === 'string' ? d.topic : '');
     if (!m || m[1] !== this.deps.site.platform || !this.allowPersonal) return;
     const user = m[2]!;
-    if (!Array.isArray(d.event_set_ids)) {
-      // Their personal set changed: ask again.
-      this.personalSeen.delete(user);
-      this.wantPersonal(user);
-      return;
-    }
+    // Without the IDs it is their personal set that changed.
+    if (!Array.isArray(d.event_set_ids)) return this.askAgain(user);
     const ids = [...new Set(d.event_set_ids.filter((i): i is string => typeof i === 'string' && /^[0-9A-Za-z_-]{1,40}$/.test(i)))].slice(0, EVENT_PER_CHATTER_MAX);
     const ch = this.channel;
     void (async () => {
@@ -1277,6 +1285,28 @@ export class App {
       this.watchEventSets();
       this.redrawChatters([user]);
     })();
+  }
+
+  /** Asks about a chatter's personal set again: soon while they have a line on screen, else with their next message. */
+  private askAgain(user: string) {
+    if (!this.linesFor([user]).length) return void this.personalSeen.delete(user);
+    this.personalChanged.add(user);
+    const [from, to] = ASK_AGAIN_MS;
+    this.changedTimer ??= setTimeout(() => {
+      this.changedTimer = null;
+      const users = [...this.personalChanged];
+      this.personalChanged.clear();
+      for (const id of users) {
+        this.personalSeen.delete(id);
+        if (this.linesFor([id]).length) this.wantPersonal(id);
+      }
+    }, from + Math.random() * (to - from));
+  }
+
+  private forgetChanged() {
+    if (this.changedTimer) clearTimeout(this.changedTimer);
+    this.changedTimer = null;
+    this.personalChanged.clear();
   }
 
   /** Keeps an event set by ID, the newer version winning. */
@@ -1737,6 +1767,7 @@ export class App {
     this.appearanceStyle = null;
     if (this.personalTimer) clearTimeout(this.personalTimer);
     this.personalTimer = null;
+    this.forgetChanged();
     this.personalQueue.clear();
     if (this.eventTimer) clearTimeout(this.eventTimer);
     this.eventTimer = null;

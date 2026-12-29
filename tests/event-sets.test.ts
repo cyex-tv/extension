@@ -4,7 +4,7 @@
 // cyex.tv's events socket.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tooltip } from '../src/chat/render';
-import { App } from '../src/content/app';
+import { ASK_AGAIN_MS, App } from '../src/content/app';
 import type { SocketLike } from '../src/live/socket';
 import { CYEXTV_EVENTS } from '../src/live/sources';
 import { EVENT_PER_CHATTER_MAX, EVENT_SETS_MAX, chatterSets, eventSet, eventSetsById } from '../src/providers/cyextv';
@@ -306,6 +306,51 @@ describe('the app with event sets', () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(calls.length).toBe(ok);
     expect(app.index.find('snowy', '333')).toBeUndefined();
+    app.stop();
+  });
+
+  it('asks about a changed personal set again after a random wait, once, and only for someone on screen', async () => {
+    const app = await start();
+    document.body.innerHTML = line('111', 'mine');
+    app.process(document.querySelector('[data-cyextv-uid]')!);
+    await app.flushPersonal();
+    const ws = chatSocket();
+    const lookups = () => calls.filter((c) => c.url === `${API}/personal-sets/lookup`).length;
+    const change = () => ws.receive({ op: 'dispatch', d: { type: 'personal.updated', data: { topic: 'user:twitch:111', set_id: '1', emote_id: '2', name: 'mine' } } });
+    expect(lookups()).toBe(1);
+    for (let i = 0; i < 10; i++) {
+      change();
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(lookups()).toBe(1);
+    answers[`${API}/personal-sets/lookup`] = { sets: [{ platform_user_id: '111', set: { emotes: [member('P3', 'newer')] } }] };
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1] + 1500);
+    expect(lookups()).toBe(2);
+    expect(app.index.find('newer', '111')?.id).toBe('P3');
+
+    // Two viewers don't ask in the same moment.
+    const random = vi.spyOn(Math, 'random');
+    const wait = async (r: number) => {
+      random.mockReturnValue(r);
+      const [before, from] = [lookups(), Date.now()];
+      change();
+      while (lookups() === before) await vi.advanceTimersByTimeAsync(100);
+      return Date.now() - from;
+    };
+    const early = await wait(0.1);
+    expect((await wait(0.9)) - early).toBeGreaterThan(3000);
+    random.mockRestore();
+
+    // Nobody of that name on screen: asked about when they write again.
+    const asked = lookups();
+    document.querySelector('[data-cyextv-uid]')!.remove();
+    change();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(lookups()).toBe(asked);
+    document.body.insertAdjacentHTML('beforeend', line('111', 'mine'));
+    app.process(document.querySelector('[data-cyextv-uid]')!);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(lookups()).toBe(asked + 1);
     app.stop();
   });
 
