@@ -138,6 +138,8 @@ export function createFetcher(fetchImpl: typeof fetch = fetch, now: () => number
         headers,
         body: method === 'POST' ? JSON.stringify(req.body ?? null) : undefined,
         credentials: 'omit',
+        // A read that is to be new isn't answered by the browser's own cache either.
+        ...(req.fresh && !hit?.etag ? { cache: 'no-cache' as const } : {}),
         signal,
       });
     } catch {

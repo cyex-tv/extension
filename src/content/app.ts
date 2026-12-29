@@ -1468,7 +1468,11 @@ export class App {
     this.doc.addEventListener('mouseover', this.hover, { passive: true });
     this.doc.addEventListener('mouseout', this.hover, { passive: true });
     this.doc.addEventListener('copy', this.copy);
-    if (this.badgeProviders().length) this.badgeTimer = setInterval(() => {
+    // BTTV and FFZ tell nobody of a change: the channel's sets there are read again now and then.
+    const quiet = () => this.enabled().filter((id) => id === 'bttv' || id === 'ffz');
+    if (this.badgeProviders().length || quiet().length) this.badgeTimer = setInterval(() => {
+      // First: FFZ's room badges come with its set, in the same answer.
+      if (this.channel && !this.disabledHere()) void this.loadChannel(this.channel, true, quiet());
       void this.loadBadges();
       void this.loadRoomBadges();
     }, BADGE_REFRESH_MS);

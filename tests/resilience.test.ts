@@ -176,6 +176,15 @@ describe('the background', () => {
     expect(await h({ url })).toEqual({ ok: true, data: { v: 1 } });
   });
 
+  it('a read that wants something newer isn’t answered by the browser’s own cache', async () => {
+    const asked: (string | undefined)[] = [];
+    const h = createFetcher((async (_u: string, init?: RequestInit) => (asked.push(init?.cache), new Response('{"v":1}'))) as typeof fetch);
+    const url = 'https://api.betterttv.net/3/cached/users/twitch/1';
+    await h({ url });
+    await h({ url, fresh: true });
+    expect(asked).toEqual([undefined, 'no-cache']);
+  });
+
   const browser = () => {
     let clicks: ((id: string) => void)[] = [];
     const kept: Data = {};

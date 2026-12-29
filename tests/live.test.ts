@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { App } from '../src/content/app';
+import { App, BADGE_REFRESH_MS } from '../src/content/app';
 import { CYEXTV_EVENTS, ChannelLive, SEVENTV_EVENTS } from '../src/live/sources';
 import { LiveSocket, MAX_DELAY, type SocketLike } from '../src/live/socket';
-import { DEFAULTS } from '../src/settings';
+import { DEFAULTS, merge } from '../src/settings';
 import { twitch } from '../src/sites/twitch';
 import * as F from './fixtures';
 
@@ -141,9 +141,9 @@ describe('the app with live updates', () => {
     'https://api.cyex.tv/v1/sets/S1': F.CYEX_SET,
     'https://7tv.io/v3/users/twitch/141981764': { emote_set: { ...F.SEVENTV_USER.emote_set, id: '01SET' } },
   });
-  async function open(fetch: (url: string) => Promise<unknown>) {
+  async function open(fetch: (url: string, init?: { fresh?: boolean }) => Promise<unknown>, settings = DEFAULTS) {
     const site = { ...twitch, channel: async () => ({ platform: 'twitch' as const, id: '141981764', login: 'lumen_fox' }) };
-    const app = new App({ site, fetch, settings: { ...DEFAULTS }, sockets: factory });
+    const app = new App({ site, fetch, settings: { ...settings }, sockets: factory });
     await app.syncChannel();
     await app.channelLoad;
     return app;
@@ -165,6 +165,22 @@ describe('the app with live updates', () => {
     asked = [];
     await event(SEVENTV_EVENTS, { op: 0, d: { type: 'emote_set.update', body: { id: '01SET' } } });
     expect(asked).toEqual(['7tv.io']);
+    app.stop();
+  });
+
+  it.each([['with', {}], ['without', { cosmetics: { cyextv: false, cyexdeck: false, '7tv': false, bttv: false, ffz: false } }]])('reads BTTV’s and FFZ’s sets again every half hour, as they tell nobody of a change (%s badges)', async (_name, settings) => {
+    const known = answers();
+    const [bttv, ffz] = ['https://api.betterttv.net/3/cached/users/twitch/141981764', 'https://api.frankerfacez.com/v1/room/id/141981764'];
+    known[bttv] = { channelEmotes: [{ id: 'b1', code: 'oldOne', imageType: 'png' }], sharedEmotes: [] };
+    const asked: [string, boolean][] = [];
+    const app = await open(async (url, init) => (asked.push([url, !!init?.fresh]), url in known ? known[url] : null), merge(settings));
+    app.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    asked.length = 0;
+    known[bttv] = { channelEmotes: [{ id: 'b2', code: 'newOne', imageType: 'png' }], sharedEmotes: [] };
+    await vi.advanceTimersByTimeAsync(BADGE_REFRESH_MS);
+    expect(asked.filter(([url, fresh]) => fresh && /\/users\/|\/room\/id\/|\/channels\/|\/sets\//.test(url)).map(([url]) => url).sort()).toEqual([bttv, ffz]);
+    expect([app.index.find('oldOne'), app.index.find('newOne')?.id]).toEqual([undefined, 'b2']);
     app.stop();
   });
 
