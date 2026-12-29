@@ -18,11 +18,14 @@ export function emoteLooksCss(fx: EmoteFxSettings): string {
   // The margin on either side of every emote: render.ts's, or yours.
   const gap = fx.spacing ? `${fx.spacing}px` : '.1em';
   if (fx.effects) {
+    // Turned first, then grown: how tall each is before that. By 45 degrees, from corner to corner.
+    const [turned, corners] = ['var(--cyextv-w,28px)', '(var(--cyextv-w,28px) + 28px) * .7071'];
+    const room = (tall: string) => `margin-block:calc(${EDGE} + ${turnRoom(`${tall} * var(--fx-gy,1)`)})`;
     out.push(
       `${E}[data-fx]{transform:scale(calc(var(--fx-fx,1) * var(--fx-wx,1)),calc(var(--fx-fy,1) * var(--fx-gy,1))) rotate(var(--fx-r,0deg));transform-origin:center}`,
       `${E}[data-fx~="h"]{--fx-fx:-1}${E}[data-fx~="v"]{--fx-fy:-1}${E}[data-fx~="w"]{--fx-wx:2;margin-inline:calc(${WIDTH} / 2)}`,
-      `${E}[data-fx~="grow"]{--fx-gy:1.5;--fx-wx:1.5;margin-inline:calc(${WIDTH} / 4)}${E}[data-fx~="r45"]{--fx-r:45deg}${E}[data-fx~="r90"]{--fx-r:90deg}`,
-      `${E}:is([data-fx~="r45"],[data-fx~="r90"]){margin-block:calc(${EDGE} + ${turnRoom('var(--cyextv-w,28px) * var(--fx-gy,1)')})}`,
+      `${E}[data-fx~="grow"]{--fx-gy:1.5;--fx-wx:1.5;margin-inline:calc(${WIDTH} / 4);${room('28px')}}${E}[data-fx~="r45"]{--fx-r:45deg}${E}[data-fx~="r90"]{--fx-r:90deg}`,
+      `${E}[data-fx~="r45"]{${room(corners)}}${E}[data-fx~="r90"]{${room(turned)}}`,
       // The space before it went into the emote (tokenize.ts): what is left is the margin of the one before.
       `${E}[data-fx~="z"]:not(${WIDENED}){margin-left:calc(${gap} * -1)}`,
     );

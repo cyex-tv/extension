@@ -132,10 +132,18 @@ export function seventvHandlers(w: SeventvWatch, changed: () => void, reconnect:
   };
 }
 
+/**
+ * How long after the last change of a channel's set it is read again: a random time between the
+ * two, as every viewer hears of it at once.
+ */
+export const RELOAD_MS = [1000, 5000] as const;
+
 /** The sockets for one channel; `changed` is called (debounced) with the providers whose set changed. */
 export class ChannelLive {
   private sockets: LiveSocket[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** Providers whose set changed and isn't read yet. */
+  private which = new Set<ProviderId>();
 
   constructor(private factory?: SocketFactory) {}
 
@@ -150,22 +158,26 @@ export class ChannelLive {
       seventvCosmetics?: SeventvCosmetics | undefined;
       session?: (id: string) => void;
       looks?: (userIds: string[]) => void;
+      /** Changes heard of before this watch that still have to be read. */
+      waiting?: ProviderId[];
     },
     changed: (providers: ProviderId[]) => void,
   ) {
     this.stop();
     // Several changes in a row (an editor adding ten emotes) reload once.
-    const which = new Set<ProviderId>();
+    let wait = 0;
     const soon = (id: ProviderId) => {
-      which.add(id);
+      this.which.add(id);
       if (this.timer) clearTimeout(this.timer);
+      else wait = RELOAD_MS[0] + Math.random() * (RELOAD_MS[1] - RELOAD_MS[0]);
       this.timer = setTimeout(() => {
         this.timer = null;
-        const ids = [...which];
-        which.clear();
+        const ids = [...this.which];
+        this.which.clear();
         changed(ids);
-      }, 1000);
+      }, wait);
     };
+    opts.waiting?.forEach(soon);
     if (opts.cyextv) {
       this.sockets.push(new LiveSocket(CYEXTV_EVENTS, cyextvHandlers(opts.platform, opts.channelId, opts.cyextvSet, () => soon('cyextv')), this.factory));
     }
@@ -182,9 +194,14 @@ export class ChannelLive {
     return this.sockets.length;
   }
 
+  get waiting(): ProviderId[] {
+    return [...this.which];
+  }
+
   stop() {
     this.sockets.forEach((s) => s.stop());
     this.sockets = [];
+    this.which.clear();
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }

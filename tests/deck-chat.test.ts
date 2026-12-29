@@ -37,6 +37,7 @@ import { shortcuts } from '../src/features/people/shortcuts';
 import { lineSelect } from '../src/features/scroll/select';
 import { timestamps } from '../src/features/looks/timestamps';
 import { kick } from '../src/sites/kick';
+import { KICK_LIVE, kickLiveList } from './site-fixtures';
 
 const LIST = '<div class="wrap"><div data-test-selector="chat-scrollable-area__message-container"></div></div>';
 const line = (text: string, login = 'nora') =>
@@ -964,6 +965,50 @@ describe('names typed without @', () => {
     expect(clicked).toHaveBeenCalledTimes(1);
     Reflect.deleteProperty(doc, 'caretRangeFromPoint');
     f.stop!();
+  });
+  it('a line the site uses again for someone else opens nobody’s card', () => {
+    document.body.innerHTML = kickLiveList([KICK_LIVE.plain, KICK_LIVE.plain]);
+    const [reused, m] = kick.messages(document) as [Element, Element];
+    const f = plainNameLinks();
+    f.start!({ ...fctx(), site: kick });
+    const name = kick.nameElement(reused)!;
+    const clicked = vi.fn();
+    name.addEventListener('click', clicked);
+    const tell = (row: Element, login: string, shown = login) => {
+      const el = kick.nameElement(row)!;
+      el.title = login;
+      el.textContent = shown;
+      f.message!(row, { sender: null, login, text: '', at: 0 });
+    };
+    tell(reused, 'lumen_fox', 'lumen');
+    kick.body(m)!.textContent = 'thanks lumen_fox and lumen';
+    tell(m, 'nora');
+    const text = kick.body(m)!.firstChild!;
+    const doc = document as Document & { caretRangeFromPoint?: unknown };
+    const click = (at: number) => {
+      doc.caretRangeFromPoint = () => {
+        const r = document.createRange();
+        r.setStart(text, at);
+        return r;
+      };
+      kick.body(m)!.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+    };
+    try {
+      click(9);
+      click(24);
+      expect(clicked).toHaveBeenCalledTimes(2);
+      name.title = 'viewer9';
+      click(9);
+      click(24);
+      expect(clicked).toHaveBeenCalledTimes(2);
+      // Dropped, not only passed over.
+      name.title = 'lumen_fox';
+      click(9);
+      expect(clicked).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(doc, 'caretRangeFromPoint');
+      f.stop!();
+    }
   });
   it.each(['timeout', 'ban', 'mention', 'reply', 'none'] as const)('opens the card when a click on a name is set to “%s” too', (action) => {
     document.body.innerHTML = `${LIST}<div data-a-target="chat-input" contenteditable="true"></div>`;

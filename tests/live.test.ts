@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { App, BADGE_REFRESH_MS } from '../src/content/app';
-import { CYEXTV_EVENTS, ChannelLive, SEVENTV_EVENTS } from '../src/live/sources';
+import { CYEXTV_EVENTS, ChannelLive, RELOAD_MS, SEVENTV_EVENTS } from '../src/live/sources';
 import { LiveSocket, MAX_DELAY, type SocketLike } from '../src/live/socket';
 import { DEFAULTS, merge } from '../src/settings';
 import { twitch } from '../src/sites/twitch';
@@ -88,12 +88,40 @@ describe('the providers’ live updates', () => {
     ws.receive({ op: 'dispatch', d: { id: '1', type: 'set.emote_added', data: {} } });
     ws.receive({ op: 'dispatch', d: { id: '2', type: 'set.emote_added', data: {} } });
     ws.receive({ op: 'resync', d: {} });
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(RELOAD_MS[1]);
     expect(changed).toHaveBeenCalledTimes(1);
     live.stop();
   });
 
+  it.each([
+    ['cyex.tv', CYEXTV_EVENTS, { op: 'dispatch', d: { type: 'set.emote_added', data: {} } }],
+    ['7TV', SEVENTV_EVENTS, { op: 0, d: { type: 'emote_set.update', body: { id: '01SET' } } }],
+  ])('two viewers don’t read an edited %s set in the same moment, and each reads a burst once', (_name, url, edit) => {
+    const random = vi.spyOn(Math, 'random');
+    onTestFinished(() => random.mockRestore());
+    const viewer = (r: number) => {
+      const seen: number[] = [];
+      const live = new ChannelLive(factory);
+      live.watch({ platform: 'twitch', channelId: '1', cyextvSet: 'S1', seventvSet: '01SET', cyextv: true, seventv: true }, () => seen.push(Date.now()));
+      const ws = FakeSocket.all.filter((s) => s.url === url).at(-1)!;
+      // The dice of this viewer; a second throw within the burst would show.
+      return { live, seen, edit: (first: boolean) => (random.mockReturnValue(first ? r : 1 - r), ws.receive(edit)) };
+    };
+    const [early, late] = [viewer(0.1), viewer(0.9)];
+    for (let i = 0; i < 5; i++) {
+      for (const v of [early, late]) v.edit(i === 0);
+      if (i < 4) vi.advanceTimersByTime(500);
+    }
+    const from = Date.now();
+    vi.advanceTimersByTime(20_000);
+    expect([early.seen, late.seen].map((s) => s.map((at) => at - from))).toEqual([[1400], [4600]]);
+    for (const v of [early, late]) v.live.stop();
+  });
+
   it('says which provider’s set changed', () => {
+    // The shortest wait.
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    onTestFinished(() => random.mockRestore());
     const changed = vi.fn();
     const live = new ChannelLive(factory);
     live.watch({ platform: 'twitch', channelId: '1', cyextvSet: 'S1', seventvSet: '01SET', cyextv: true, seventv: true }, changed);
@@ -191,7 +219,7 @@ describe('the providers’ live updates', () => {
     // Someone else's set (the cosmetics subscription brings those too) doesn't count.
     ws.receive({ op: 0, d: { type: 'emote_set.update', body: { id: '01OTHER' } } });
     ws.receive({ op: 0, d: { type: 'user.update', body: {} } });
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(RELOAD_MS[1]);
     expect(changed).toHaveBeenCalledTimes(1);
     ws.receive({ op: 4, d: {} });
     expect(ws.closed).toBe(4001);
@@ -218,10 +246,10 @@ describe('the app with live updates', () => {
     await app.channelLoad;
     return app;
   }
-  /** An event, and the second the app waits for more of them. */
+  /** An event, and the longest the app waits for more of them. */
   const event = async (url: string, frame: unknown) => {
     FakeSocket.all.find((s) => s.url === url)!.receive(frame);
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(RELOAD_MS[1]);
   };
 
   it('an event reloads its own provider’s set, and asks the others nothing', async () => {
@@ -252,6 +280,27 @@ describe('the app with live updates', () => {
     expect(asked.filter(([url, fresh]) => fresh && /\/users\/|\/room\/id\/|\/channels\/|\/sets\//.test(url)).map(([url]) => url).sort()).toEqual([bttv, ffz]);
     expect([app.index.find('oldOne'), app.index.find('newOne')?.id]).toEqual([undefined, 'b2']);
     app.stop();
+  });
+
+  it('a change not read yet is still read after a settings change', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(1);
+    onTestFinished(() => random.mockRestore());
+    const known = answers();
+    const fetch = async (url: string) => (url in known ? known[url] : null);
+    const app = await open(fetch);
+    app.start();
+    await vi.advanceTimersByTimeAsync(10);
+    const edit = () => FakeSocket.all.filter((s) => s.url === CYEXTV_EVENTS && s.readyState !== 3).forEach((s) => s.receive({ op: 'dispatch', d: { type: 'set.emote_removed', data: {} } }));
+    edit();
+    const next = new App({ site: { ...twitch, channel: async () => ({ platform: 'twitch' as const, id: '141981764', login: 'lumen_fox' }) }, fetch, settings: { ...DEFAULTS }, sockets: factory, known: app.known(DEFAULTS)! });
+    app.stop({ keepDrawn: true });
+    next.start();
+    await vi.advanceTimersByTimeAsync(10);
+    known['https://api.cyex.tv/v1/sets/S1'] = { ...F.CYEX_SET, emotes: F.CYEX_SET.emotes.slice(1) };
+    expect(next.index.find('pogHop')).toBeDefined();
+    await vi.advanceTimersByTimeAsync(RELOAD_MS[1]);
+    expect(next.index.find('pogHop')).toBeUndefined();
+    next.stop();
   });
 
   it('of two loads of one set the later one counts, whichever is answered last', async () => {
@@ -294,7 +343,7 @@ describe('the app with live updates', () => {
     cyex.open();
     cyex.receive({ op: 'dispatch', d: { id: '9', type: 'set.emote_removed', data: {} } });
     const before = calls.length;
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(RELOAD_MS[1]);
     expect(calls.slice(before).every((c) => c.fresh === true)).toBe(true);
     expect(app.index.find('pogHop')).toBeUndefined();
     app.stop();

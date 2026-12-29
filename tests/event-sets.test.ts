@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tooltip } from '../src/chat/render';
 import { ASK_AGAIN_MS, App, LOOKUP_HELD_MS } from '../src/content/app';
 import type { SocketLike } from '../src/live/socket';
-import { CYEXTV_EVENTS } from '../src/live/sources';
+import { CYEXTV_EVENTS, RELOAD_MS } from '../src/live/sources';
 import { EVENT_PER_CHATTER_MAX, EVENT_SETS_MAX, chatterSets, eventSet, eventSetsById } from '../src/providers/cyextv';
 import { DEFAULTS } from '../src/settings';
 import { twitch } from '../src/sites/twitch';
@@ -404,7 +404,7 @@ describe('the app with event sets', () => {
     const ws = cyex()[0]!;
     ws.open();
     ws.receive({ op: 'resync', d: {} });
-    await vi.advanceTimersByTimeAsync(1100);
+    await vi.advanceTimersByTimeAsync(RELOAD_MS[1] + 100);
     expect(app.index.find('mine', '111')).toBeUndefined();
     app.stop();
   });
@@ -428,7 +428,7 @@ describe('the app with event sets', () => {
     answers[`${API}/channels/twitch/141981764`] = { ...F.CYEX_CHANNEL, active_set_id: 'S2' };
     answers[`${API}/sets/S2`] = { ...F.CYEX_SET, id: 'S2' };
     ws.receive({ op: 'dispatch', d: {} });
-    await vi.advanceTimersByTimeAsync(1100);
+    await vi.advanceTimersByTimeAsync(RELOAD_MS[1] + 100);
     const next = cyex().at(-1)!;
     next.open();
     next.receive({ op: 'hello', d: { heartbeat_interval: 20000 } });
@@ -450,7 +450,7 @@ describe('the app with event sets', () => {
 
     answers[`${API}/sets/global`] = { emotes: [member('G3', 'springGlobal')] };
     ws.receive({ op: 'resync', d: {} });
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]);
     expect(app.index.find('springGlobal')?.id).toBe('G3');
 
     // A failing refetch leaves the set on screen.
@@ -551,13 +551,52 @@ describe('the app with event sets', () => {
       app.stop();
     });
 
-    it('a resync reads the global set at once, and that covers a switch still waiting', async () => {
-      const { app, ws } = await watching([]);
-      const before = to('sets/global').length;
+    it('a resync reads the global set and the catalog once each, not at once, and covers a switch still waiting', async () => {
+      const outdated = vi.fn();
+      const { app, ws } = await watching([], { outdated });
+      const paths = ['sets/global', 'cosmetics'];
+      const reads = () => paths.map((p) => to(p).length);
+      const [globals, catalogs] = reads() as [number, number];
       switched(ws);
-      ws.receive({ op: 'resync', d: {} });
+      for (let i = 0; i < 2; i++) ws.receive({ op: 'resync', d: {} });
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[0] - 10);
+      expect(reads()).toEqual([globals, catalogs]);
+      // An App that starts inside the wait doesn't take the old answers either.
+      for (const p of paths) expect(outdated).toHaveBeenCalledWith(`${API}/${p}`);
       await vi.advanceTimersByTimeAsync(20_000);
-      expect(to('sets/global')).toHaveLength(before + 1);
+      expect(reads()).toEqual([globals + 1, catalogs + 1]);
+      expect(paths.map((p) => to(p).at(-1)!.fresh)).toEqual([true, true]);
+      ws.receive({ op: 'resync', d: {} });
+      app.stop();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(reads()).toEqual([globals + 1, catalogs + 1]);
+    });
+
+    it('a failed read of edited event sets is tried again, spread out, by the next App too', async () => {
+      // Nothing else fails here, so the tries are this read's.
+      const settings = { ...DEFAULTS, emotes: { ...DEFAULTS.emotes, '7tv': false, bttv: false, ffz: false }, cosmetics: { ...DEFAULTS.cosmetics, cyextv: false, '7tv': false, bttv: false, ffz: false } };
+      const { app, ws } = await watching(['222'], { settings });
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+      // Not an answer: the read throws.
+      delete answers[`${API}/sets/lookup`];
+      edited(ws);
+      await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[0]);
+      expect(to('sets/lookup')).toHaveLength(1);
+      expect(app.known(DEFAULTS)!.eventsStale).toBe(true);
+      // The first try again comes after 5 s, give or take a fifth, by the dice.
+      await vi.advanceTimersByTimeAsync(3900);
+      expect(to('sets/lookup')).toHaveLength(1);
+      random.mockReturnValue(1);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(to('sets/lookup')).toHaveLength(2);
+      answers[`${API}/sets/lookup`] = { sets: [evSet('9001', 'Winter Fest', 2, 'snowy', 'later'), spooky] };
+      await vi.advanceTimersByTimeAsync(17_900);
+      expect(to('sets/lookup')).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(app.index.find('later', '222')?.event).toBe('Winter Fest');
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(to('sets/lookup')).toHaveLength(3);
+      random.mockRestore();
       app.stop();
     });
 

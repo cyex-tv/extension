@@ -3,7 +3,7 @@ import { createFetcher, FRESH_MS } from '../src/background/fetcher';
 import { EmoteIndex } from '../src/chat';
 import { emoteChange } from '../src/features/emotes/changes';
 import { LiveSocket, MAX_DELAY, type SocketLike } from '../src/live/socket';
-import { ChannelLive } from '../src/live/sources';
+import { ChannelLive, RELOAD_MS } from '../src/live/sources';
 import { CosmeticsLive } from '../src/live/cosmetics';
 import { allowsPersonal, channelModifiers, cyextv, eventSetsById, set } from '../src/providers/cyextv';
 import type { FetchJson } from '../src/providers/types';
@@ -138,7 +138,7 @@ it('honours the deployment delay, resyncs both connections and avoids duplicate 
   vi.advanceTimersByTime(1);
   expect(sockets).toHaveLength(4);
   sockets.slice(2).forEach(hello);
-  vi.advanceTimersByTime(1000);
+  vi.advanceTimersByTime(RELOAD_MS[1]);
   expect(changed).toHaveBeenCalledTimes(1);
   expect(resync).toHaveBeenCalledTimes(1);
   channel.stop();

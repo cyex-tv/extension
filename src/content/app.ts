@@ -13,7 +13,7 @@ import { ffzRoomBadges, roomBadgeCss } from '../cosmetics/ffz-room';
 import { satorinoBadges, chatsenBadges, dankchatBadges, ffzapBadges, homiesBadges } from '../cosmetics/extra-badges';
 import { printedEarlier } from '../features/looks/timestamps';
 import { BADGE_SETS } from '../features/tools-settings';
-import { CyexCosmetics, FONT_MESSAGE, type PaintCss, USERS_MAX, avifSupported, loadCatalog, lookupUsers, paintCss } from '../cosmetics/cyextv';
+import { COSMETICS_URL, CyexCosmetics, FONT_MESSAGE, type PaintCss, USERS_MAX, avifSupported, loadCatalog, lookupUsers, paintCss } from '../cosmetics/cyextv';
 import { NAME_FONT_CSS, NameFonts, clearFonts, fontFits, setFont } from '../cosmetics/name-fonts';
 import { notes } from '../features/people/notes';
 import { CosmeticsLive } from '../live/cosmetics';
@@ -129,6 +129,7 @@ export type Known = {
   /** A live event said these changed, and they weren't read yet. */
   globalStale?: boolean;
   eventsStale?: boolean;
+  channelStale?: ProviderId[];
   badges: Map<BadgeProvider, BadgeMap>;
   cyexLooks: CyexCosmetics | null;
   seventvLooks: SeventvCosmetics | null;
@@ -230,6 +231,8 @@ export class App {
   private personalGeneration = 0;
   private looksTimer: ReturnType<typeof setTimeout> | null = null;
   private catalogTimer: ReturnType<typeof setInterval> | null = null;
+  /** The catalog may have changed and isn't read yet. */
+  private catalogSoon: ReturnType<typeof setTimeout> | null = null;
   private doc: Document;
   /** Set by stop(): queued work (frames, timers, awaits) checks it and quits. */
   private stopped = false;
@@ -264,7 +267,8 @@ export class App {
       events: ofThose(this.chatterEvents),
       eventSets: new Map(this.eventSets),
       globalStale: this.globalTimer !== null,
-      eventsStale: this.eventTimer !== null,
+      eventsStale: this.eventTimer !== null || this.failed.has('events'),
+      channelStale: this.live?.waiting ?? [],
       badges: new Map(this.badges),
       cyexLooks: this.cyexLooks,
       seventvLooks: this.seventvLooks,
@@ -473,7 +477,8 @@ export class App {
 
   /**
    * Loads that failed, tried again until they answer: `global:<provider>`, `channel:<provider>`,
-   * `catalog` (badges and paints) and `switched` (the global set after a switch).
+   * `catalog` (badges and paints), `switched` (the global set after a switch) and `events` (event
+   * sets after an edit).
    */
   private failed = new Set<string>();
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -511,9 +516,9 @@ export class App {
     const on = this.enabled();
     const of = (kind: string) => on.filter((id) => this.failed.has(`${kind}:${id}`));
     const [globals, channels, ch] = [of('global'), of('channel'), this.channel];
-    const [catalog, switched] = [this.failed.has('catalog'), this.failed.has('switched')];
+    const [catalog, switched, events] = [this.failed.has('catalog'), this.failed.has('switched'), this.failed.has('events')];
     this.failed.clear();
-    const othersDone = Promise.all([this.loadGlobals(globals), catalog && this.loadCatalog(true), switched && this.reloadCyexGlobal()]);
+    const othersDone = Promise.all([this.loadGlobals(globals), catalog && this.loadCatalog(true), switched && this.reloadCyexGlobal(), events && this.refreshEventSets()]);
     const sets = () => `${this.channelSets.get('7tv')?.setId} ${this.channelSets.get('cyextv')?.setId}`;
     const before = sets();
     if (ch && channels.length && (await this.loadChannel(ch, false, channels)) && sets() !== before) this.watchLive(ch);
@@ -572,13 +577,14 @@ export class App {
     return true;
   }
 
-  private enterChannel(ch: Channel) {
+  /** `waiting`: sets a live event said changed, not read yet by the App before this one. */
+  private enterChannel(ch: Channel, waiting?: ProviderId[]) {
     void this.loadRoomBadges(ch);
     if (this.deps.local) this.usage?.watch(ch, this.deps.local,
       this.settings.shareEmoteCounts ? () => this.channel === ch && !this.stopped &&
         !!this.channelSets.get('cyextv')?.emotes.length && !!this.deps.site.chatRoots?.(this.doc).length &&
         !this.replayPage() : undefined);
-    this.channelLoad = this.afterChannel(ch);
+    this.channelLoad = this.afterChannel(ch, waiting);
   }
 
   /** A past broadcast or a clip: nothing there is live. */
@@ -599,9 +605,9 @@ export class App {
     this.cyexLive?.watchSets([]);
   }
 
-  private async afterChannel(ch: Channel) {
+  private async afterChannel(ch: Channel, waiting?: ProviderId[]) {
     if (!(await this.loadChannel(ch, false)) || this.stopped) return;
-    this.watchLive(ch);
+    this.watchLive(ch, waiting);
   }
 
   /** (Re)loads the current channel's sets, each provider as it answers; false when the channel changed meanwhile. */
@@ -640,7 +646,7 @@ export class App {
   }
 
   /** Live updates for the channel's cyex.tv and 7TV sets: a change reloads the one that changed. */
-  private watchLive(ch: Channel) {
+  private watchLive(ch: Channel, waiting = this.live?.waiting ?? []) {
     if (this.stopped || !this.live) return;
     const on = this.enabled();
     if (this.seventvLooks === null || !this.seventvCosmeticsOn()) this.seventvLooks = this.seventvCosmeticsOn() ? new SeventvCosmetics(ch.platform) : null;
@@ -660,6 +666,7 @@ export class App {
         seventvSet: seven,
         cyextv: on.includes('cyextv'),
         seventv: on.includes('7tv'),
+        waiting: waiting.filter((id) => on.includes(id)),
         session: id => { if (ch === this.channel) this.presence?.hello(id); },
         seventvCosmetics: this.seventvLooks ?? undefined,
         looks: (ids) => {
@@ -1248,8 +1255,8 @@ export class App {
           this.looksGeneration++;
           this.refreshLooks = true;
           this.personalSeen.clear();
-          void this.loadCatalog(true);
-          void this.reloadCyexGlobal();
+          if (looks) this.catalogChanged();
+          this.globalChanged();
           this.scheduleEventRefresh();
           for (const m of this.doc.querySelectorAll<HTMLElement>('[data-cyextv-uid]')) {
             const id = m.dataset.cyextvUid;
@@ -1281,7 +1288,16 @@ export class App {
     }
   }
 
-  /** The global set was switched: read it after a random wait, and don't take the old one from the cache meanwhile. */
+  /** The catalog may have changed: as for the global set below. */
+  private catalogChanged() {
+    this.deps.outdated?.(COSMETICS_URL);
+    this.catalogSoon ??= setTimeout(() => {
+      this.catalogSoon = null;
+      void this.loadCatalog(true);
+    }, askAgainWait());
+  }
+
+  /** The global set was switched, or may have been: read it after a random wait, and don't take the old one from the cache meanwhile. */
   private globalChanged() {
     this.deps.outdated?.(`${CYEXTV_API}/sets/global`);
     this.globalTimer ??= setTimeout(() => void this.reloadCyexGlobal(), askAgainWait());
@@ -1440,8 +1456,9 @@ export class App {
     if (this.stopped || ids.length === 0) return;
     let got: Map<string, EventSet>;
     try {
-      got = await eventSetsById(this.deps.fetch, ids);
+      got = await this.orRetry('events', () => eventSetsById(this.deps.fetch, ids));
     } catch {
+      // Tried again soon (`orRetry`).
       return;
     }
     if (this.stopped) return;
@@ -1682,7 +1699,7 @@ export class App {
       if (known) this.process(m);
       else add(m);
     });
-    if (known) this.enterChannel(known.channel);
+    if (known) this.enterChannel(known.channel, known.channelStale);
     scheduled = true;
     later(this.doc, flush);
   }
@@ -1877,6 +1894,8 @@ export class App {
     this.looksSeen.clear();
     if (this.catalogTimer) clearInterval(this.catalogTimer);
     this.catalogTimer = null;
+    if (this.catalogSoon) clearTimeout(this.catalogSoon);
+    this.catalogSoon = null;
     this.cyexLive?.stop();
     this.cyexLive = null;
     this.cyexLooks = null;

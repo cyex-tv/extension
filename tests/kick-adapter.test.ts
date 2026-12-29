@@ -136,6 +136,27 @@ describe('the usercard', () => {
     card.querySelector('a[title]')!.remove();
     expect(kick.userCard(document)).toBeNull();
   });
+  it('is only the person’s whose page the titled link goes to; another one is a guess', () => {
+    document.body.innerHTML = KICK_USERCARD;
+    const card = document.querySelector('#user-identity')!;
+    const name = card.querySelector<HTMLAnchorElement>('a[title]')!;
+    // A titled link of another kind before the name.
+    name.insertAdjacentHTML('beforebegin', '<a title="discord" href="https://discord.gg/viewer1">D</a><a title="other" href="https://kick.com/category/other">C</a>');
+    expect(kick.userCard(document)).toEqual({ card, login: 'viewer1' });
+    for (const href of ['/viewer1', 'https://www.kick.com/Viewer1/?a=b']) {
+      name.setAttribute('href', href);
+      expect(kick.userCard(document)).toEqual({ card, login: 'viewer1' });
+    }
+    name.title = 'Viewer_1';
+    name.setAttribute('href', '/viewer-1');
+    expect(kick.userCard(document)).toEqual({ card, login: 'viewer_1' });
+    name.previousElementSibling!.remove();
+    name.previousElementSibling!.remove();
+    for (const href of ['/someone', '/viewer-1/videos', 'https://example.com/viewer-1', '']) {
+      name.setAttribute('href', href);
+      expect(kick.userCard(document), href).toEqual({ card, login: 'viewer_1', guessed: true });
+    }
+  });
 });
 
 describe('the usercard on a phone-width page', () => {
@@ -149,6 +170,13 @@ describe('the usercard on a phone-width page', () => {
     expect(kick.userCard(document)).toEqual({ card, login: 'no_mac' });
     // Our sections go in the part that scrolls, with Kick's own.
     expect(cardBody(card)).toBe(card.querySelector('.p-4'));
+  });
+  it('is a guess when its titled link goes elsewhere, and another sheet is sure', () => {
+    document.body.innerHTML = sheet('<a title="terms" href="https://kick.com/terms-of-service">Terms</a>');
+    const other = document.querySelector('[data-vaul-drawer]')!;
+    expect(kick.userCard(document)).toEqual({ card: other, login: 'terms', guessed: true });
+    document.body.insertAdjacentHTML('beforeend', sheet('<a title="No_Mac" href="https://kick.com/no-mac">No_Mac</a>'));
+    expect(kick.userCard(document)).toEqual({ card: document.querySelectorAll('[data-vaul-drawer]')[1], login: 'no_mac' });
   });
   it('is left to Kick to size and drag', () => {
     document.body.innerHTML = sheet('<div class="relative aspect-[304/107]"><img></div><a title="No_Mac" href="https://kick.com/no-mac">No_Mac</a>');
