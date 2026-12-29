@@ -91,6 +91,9 @@ export function lineStyles(): Feature {
       style = c.doc.createElement('style');
       style.id = 'cyextv-lineStyles';
       style.textContent = lineCss(c.site.messageSelector, c.settings.chat, c.site.platform);
+      // For the room emote effects take: as much more as the pictures are bigger.
+      const size = c.settings.chat.emoteScale;
+      if (size > 100) style.textContent += `\n${c.site.messageSelector}{--cyextv-size:${size / 100}}`;
       c.doc.head.append(style);
     },
     message(message) {

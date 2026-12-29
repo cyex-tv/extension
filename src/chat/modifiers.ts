@@ -45,10 +45,14 @@ export function parseModifiers(word: string): { base: string; codes: ModifierCod
   return { base: parts[0], codes };
 }
 
-/** The codes `mode` lets through (moving ones are left off under "still"). */
+/**
+ * The codes `mode` lets through (moving ones are left off under "still"). One that spins isn't
+ * widened: it would sweep over other people's lines.
+ */
 export function allowed(codes: ModifierCode[], mode: ModifierMode): ModifierCode[] {
   if (mode === 'off') return [];
-  return mode === 'still' ? codes.filter((c) => !BY_CODE.get(c)!.moving) : codes;
+  const kept = mode === 'still' ? codes.filter((c) => !BY_CODE.get(c)!.moving) : codes;
+  return kept.includes('s') ? kept.filter((c) => c !== 'w') : kept;
 }
 
 /** The names of `codes` for a tooltip: "Wide, Flip". */

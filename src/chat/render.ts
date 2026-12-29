@@ -51,14 +51,26 @@ export const FFZ_EFFECTS: [number, string][] = [
 /** FFZ's "hidden" flag: the modifier's own picture isn't drawn. */
 export const FFZ_HIDDEN = 1;
 
-/** The effects an emote token gets: its typed ones and its FFZ modifiers'. */
+/**
+ * The effects an emote token gets: its typed ones and its FFZ modifiers'. None that widens, grows or
+ * turns it where a code of the emote, or of one on top of it, does so: the line has room for one of them.
+ */
 export function effectsOf(token: Extract<Token, { kind: 'emote' }>): string[] {
   const out = new Set(token.effects ?? []);
   for (const o of token.overlays) {
     const flags = o.modifierFlags ?? 0;
     for (const [bit, fx] of FFZ_EFFECTS) if (flags & bit) out.add(fx);
   }
+  const codes = [...(token.mods ?? []), ...Object.values(token.overlayMods ?? {}).flat()];
+  if (codes.some((c) => c === 'w' || c === 't' || c === 's')) for (const fx of ['w', 'grow', 'r45', 'r90']) out.delete(fx);
   return [...out];
+}
+
+/** Notes how wide the widest picture of a stack is drawn (28 px tall), for the room its effects take. */
+function noteWidth(wrap: HTMLElement, emote: Emote) {
+  const one = emote.images[0]!;
+  const width = Math.round((28 * one.width) / Math.max(1, one.height));
+  if (width > (parseInt(wrap.style.getPropertyValue('--cyextv-w'), 10) || 0)) wrap.style.setProperty('--cyextv-w', `${width}px`);
 }
 
 function srcset(images: EmoteImage[]): string {
@@ -181,9 +193,14 @@ function stackOn(body: Element, base: HTMLElement, t: Extract<Token, { kind: 'em
 
 function overlay(wrap: HTMLElement, o: Emote, codes: string[] | undefined, opts: RenderOptions) {
   const pic = picture(wrap.ownerDocument, o, opts, true);
+  noteWidth(wrap, o);
   if (codes) {
+    // What spins isn't widened, by its stack no more than by its own codes (modifiers.ts).
+    const stack = wrap.dataset.mod?.split(' ') ?? [];
+    codes = codes.filter((c) => !(c === 'w' && stack.includes('s')) && !(c === 's' && stack.includes('w')));
     pic.dataset.modOver = '';
     if (codes.length) pic.dataset.mod = codes.join(' ');
+    if (codes.includes('s')) wrap.dataset.spins = '';
   }
   // A modifier that only changes the emote under it shows nothing of its own.
   const flags = o.modifierFlags;
@@ -212,18 +229,14 @@ export function emoteElement(doc: Document, token: Stack, opts: RenderOptions): 
   if (opts.tooltips && used.length) wrap.title += `\n${namesOf(used)}`;
   if (token.mods?.length) {
     wrap.dataset.mod = token.mods.join(' ');
-    // The emote's drawn width (28 px tall), for the space a wide emote takes.
-    const one = token.emote.images[0]!;
-    wrap.style.setProperty('--cyextv-w', `${Math.round((28 * one.width) / Math.max(1, one.height))}px`);
+    noteWidth(wrap, token.emote);
   }
   if (used.length) wrap.dataset.modNames = namesOf(used);
   token.overlays.forEach((o, i) => overlay(wrap, o, token.overlayMods?.[i], opts));
   const fx = opts.effects ? effectsOf(token) : [];
   if (fx.length) {
     wrap.dataset.fx = fx.join(' ');
-    // The emote's drawn width (28 px tall), for the space a wide or zero-space emote takes.
-    const one = token.emote.images[0]!;
-    wrap.style.setProperty('--cyextv-w', `${Math.round((28 * one.width) / Math.max(1, one.height))}px`);
+    noteWidth(wrap, token.emote);
   }
   // The words as typed, for copying a message (the content script's copy handler reads it).
   wrap.dataset.text = token.text;
@@ -271,7 +284,10 @@ export function renderEmotes(body: Element, find: Find, skip: string, opts: Rend
   const mode = opts.modifiers ?? 'off';
   const budget = newBudget();
   for (const node of textNodes(body, skip)) {
-    const tokens = tokenize(node.nodeValue ?? '', find, { effects: opts.effects, ...(mode !== 'off' ? { modifiers: { mode, budget } } : {}) });
+    const text = node.nodeValue ?? '';
+    // Effect words at its start: an emote of the site's, or one drawn before, may stand right before them.
+    const beside = !!opts.effects && /^\s*[whvz]!\s/.test(text) && !!previousBase(node, body);
+    const tokens = tokenize(text, find, { effects: opts.effects, beside, ...(mode !== 'off' ? { modifiers: { mode, budget } } : {}) });
     if (!tokens.some((t) => t.kind !== 'text')) continue;
     const parts: (ChildNode | string)[] = [];
     const spaces = tokens[0]?.kind === 'text' && /^\s+$/.test(tokens[0].text) ? tokens[0].text : '';
@@ -298,20 +314,29 @@ export function renderEmotes(body: Element, find: Find, skip: string, opts: Rend
 }
 
 /**
+ * The room (px) above and below that a picture turned on its side takes: half of what it is wider
+ * than tall. `--cyextv-size` is the "Emote size" above 100% (lines.ts).
+ */
+export const turnRoom = (width: string, least = '0px') => `max(${least}, (${width} - 28px) / 2) * var(--cyextv-size, 1)`;
+
+/**
  * Modifier effects use the individual transform properties (scale, rotate, translate), so the
  * ones typed together stack and the moving ones can animate without undoing the still ones.
- * Wide and tall also widen or heighten the margin, so the line makes room. Moving ones are
+ * Wide, tall and spinning ones also widen or heighten the margin, so the line makes room: a picture
+ * over the name, the badges or another line would take their clicks. Moving ones are
  * only drawn when the visitor hasn't asked for less motion.
  */
 export const MODIFIER_STYLES = `
 .${EMOTE_CLASS}[data-mod], :is(.${EMOTE_CLASS},.cyextv-zw) > img[data-mod] { scale: calc(var(--mw, 1) * var(--mf, 1) * var(--msm, 1)) calc(var(--mt, 1) * var(--mfv, 1) * var(--msm, 1)); transform-origin: center; }
 [data-mod~="w"] { --mw: 2; } [data-mod~="t"] { --mt: 1.6; } [data-mod~="f"] { --mf: -1; } [data-mod~="fv"] { --mfv: -1; } [data-mod~="sm"] { --msm: 0.6; }
 [data-mod~="g"] { opacity: 0.5; }
-.${EMOTE_CLASS}[data-mod~="w"] { margin-inline: calc(var(--cyextv-w, 28px) / 2 + 0.1em); }
-.${EMOTE_CLASS}[data-mod~="t"] { margin-block: calc(-0.3em + 8.4px); }
+.${EMOTE_CLASS}[data-mod~="w"] { margin-inline: calc(var(--cyextv-w, 28px) * var(--cyextv-size, 1) / 2 + 0.1em); }
+.${EMOTE_CLASS}[data-mod~="t"] { --mroom: 8.4px; margin-block: calc(-0.3em + var(--mroom) * var(--cyextv-size, 1)); }
 .${EMOTE_CLASS} > img.cyextv-over[data-mod-over] { align-self: end; }
 @media (prefers-reduced-motion: no-preference) {
   [data-mod~="s"] { animation: cyextv-spin 2s linear infinite; }
+  .${EMOTE_CLASS}:is([data-mod~="s"], [data-spins]) { margin-block: calc(-0.3em + ${turnRoom('var(--cyextv-w, 28px)', 'var(--mroom, 0px)')}); }
+  .cyextv-zw[data-spins] { margin-block: calc(${turnRoom('var(--cyextv-w, 28px)')}); }
   [data-mod~="sh"] { animation: cyextv-shake 0.5s linear infinite; }
   [data-mod~="rb"] { animation: cyextv-rainbow 3s linear infinite; }
 }

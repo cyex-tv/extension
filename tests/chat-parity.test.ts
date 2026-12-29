@@ -5,7 +5,7 @@ import { inlineReply } from '../src/features/actions/reply';
 // emote suggestions), emote effects, unlisted emotes, aliases, and line looks.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmoteIndex } from '../src/chat/index';
-import { EMOTE_CLASS, effectsOf, renderEmotes } from '../src/chat/render';
+import { EMOTE_CLASS, effectsOf, renderEmotes, textOf } from '../src/chat/render';
 import { takeEffects, tokenize } from '../src/chat/tokenize';
 import {
   COMPOSER_DEFAULTS,
@@ -563,6 +563,34 @@ describe('emote effects', () => {
     expect(takeEffects([{ kind: 'text', text: 'x' }])).toEqual([{ kind: 'text', text: 'x' }]);
   });
 
+  it('“no space before” works only right after an emote, and takes that space along', () => {
+    const drawn = (text: string, beside = false) => tokenize(text, find, { effects: true, beside }).map((t) => (t.kind === 'emote' ? [t.text, t.effects ?? []] : t.text));
+    expect(drawn('KEKW z! KEKW')).toEqual([['KEKW', []], [' z! KEKW', ['z']]]);
+    expect(drawn('KEKW z! w! KEKW')).toEqual([['KEKW', []], [' z! w! KEKW', ['z', 'w']]]);
+    // First in the message, or after a word: nothing to move up to.
+    expect(drawn('z! w! KEKW')).toEqual([['z! w! KEKW', ['w']]]);
+    expect(drawn('hi z! KEKW')).toEqual(['hi ', ['z! KEKW', []]]);
+    expect(drawn(' z! KEKW', true)).toEqual([[' z! KEKW', ['z']]]);
+  });
+
+  it('“no space before” counts the site’s own emote as one, and the words can still be copied', () => {
+    const body = document.createElement('span');
+    body.innerHTML = '<span>hi </span><span data-a-target="emote-name"><img alt="Kappa"></span><span> z! KEKW</span>';
+    renderEmotes(body, find, '[data-a-target="emote-name"]', { animations: 'on', tooltips: false, effects: true });
+    expect(body.querySelector<HTMLElement>(`.${EMOTE_CLASS}`)!.dataset.fx).toBe('z');
+    expect(textOf(body)).toBe('hi Kappa z! KEKW');
+  });
+
+  it('an effect neither widens nor turns an emote that a code does it to', () => {
+    const token = { kind: 'emote' as const, emote: emote('KEKW'), text: 'KEKW', overlays: [emote('ffz90', { modifierFlags: 1 << 8 })], effects: ['w', 'h'] };
+    expect(effectsOf(token)).toEqual(['w', 'h', 'r90']);
+    expect(effectsOf({ ...token, mods: ['f'] })).toEqual(['w', 'h', 'r90']);
+    for (const code of ['w', 't', 's'] as const) {
+      expect(effectsOf({ ...token, mods: [code] }), code).toEqual(['h']);
+      expect(effectsOf({ ...token, overlayMods: { 0: [code] } }), code).toEqual(['h']);
+    }
+  });
+
   it('read FFZ modifier flags as effects and draw them as data, with the width', () => {
     const flip = emote('ffzX', { provider: 'ffz', zeroWidth: true, modifierFlags: 2 });
     expect(effectsOf({ kind: 'emote', emote: emote('KEKW'), text: 'KEKW ffzX', overlays: [flip] })).toEqual(['h']);
@@ -570,7 +598,7 @@ describe('emote effects', () => {
     body.textContent = 'z! KEKW ffzX';
     renderEmotes(body, (w) => (w === 'KEKW' ? emote('KEKW') : w === 'ffzX' ? flip : undefined), '', { animations: 'on', tooltips: false, effects: true });
     const wrap = body.querySelector<HTMLElement>(`.${EMOTE_CLASS}`)!;
-    expect(wrap.dataset.fx).toBe('z h');
+    expect(wrap.dataset.fx).toBe('h');
     expect(wrap.style.getPropertyValue('--cyextv-w')).toBe('56px');
     expect(wrap.querySelector<HTMLImageElement>('img.cyextv-over')!.hidden).toBe(true);
     expect(wrap.dataset.text).toBe('z! KEKW ffzX');
@@ -583,6 +611,18 @@ describe('emote effects', () => {
     expect(emoteLooksCss({ ...EMOTE_FX_DEFAULTS, unlisted: 'hide', effects: false })).toBe(`.${EMOTE_CLASS}[data-unlisted]{display:none!important}`);
     expect(emoteLooksCss({ unlisted: 'show', effects: false, modifiers: true, aliases: false, spacing: 4 })).toContain('margin-left:4px');
   });
+});
+
+it('an emote with an effect stays in the room its own line has for it', () => {
+  const css = emoteLooksCss(EMOTE_FX_DEFAULTS);
+  // Pulled back by the margin of the emote before it, never by a picture's width; a widened one keeps its room.
+  expect(css).toContain(`.${EMOTE_CLASS}[data-fx~="z"]:not([data-fx~="w"],[data-fx~="grow"],[data-mod~="w"]){margin-left:calc(.1em * -1)}`);
+  expect(css.match(/margin-left:[^}]*/g)).toEqual(['margin-left:calc(.1em * -1)']);
+  // Turned by 45 or 90 degrees: room above and below for half of what it is wider than tall.
+  expect(css).toContain(':is([data-fx~="r45"],[data-fx~="r90"]){margin-block:calc(-.3em + max(0px, (var(--cyextv-w,28px) * var(--fx-gy,1) - 28px) / 2)');
+  const spaced = emoteLooksCss({ ...EMOTE_FX_DEFAULTS, spacing: 4 });
+  expect(spaced).toContain(`.${EMOTE_CLASS}:not([data-fx~="z"],[data-fx~="w"],[data-fx~="grow"],[data-mod~="w"]){margin-left:4px;margin-right:4px}`);
+  expect(spaced).toContain('{margin-left:calc(4px * -1)}');
 });
 
 describe('unlisted 7TV emotes', () => {
