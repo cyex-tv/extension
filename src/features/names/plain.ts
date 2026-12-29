@@ -5,6 +5,7 @@
 // is the site's own, opened by a click on that person's latest name in chat.
 import { textNodes } from '../../chat/render';
 import type { Feature, FeatureContext } from '../types';
+import { openCard } from './clicks';
 
 const HIGHLIGHT = 'cyextv-plain-names';
 const STYLE_ID = 'cyextv-plain-names';
@@ -77,7 +78,7 @@ export function plainNameLinks(): Feature {
     }
     opening = true;
     try {
-      name.click();
+      openCard(name);
     } finally {
       opening = false;
     }

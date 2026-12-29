@@ -27,6 +27,7 @@ import { itemNode } from '../src/menu/items';
 import { type Item, findSection } from '../src/options/schema';
 import { SIMILAR_FLIP, flipSimilar, similarCss, similarMessages } from '../src/features/lines/similar';
 import { EMOTE_CHANGES_EVENT, LINES_KEPT, changeText, emoteChange, emoteChanges } from '../src/features/emotes/changes';
+import { nameClicks } from '../src/features/names/clicks';
 import { plainNameLinks, plainNames } from '../src/features/names/plain';
 import { userColors } from '../src/features/people/colors';
 import { NotesStore, readNotes } from '../src/features/people/notes';
@@ -963,6 +964,38 @@ describe('names typed without @', () => {
     expect(clicked).toHaveBeenCalledTimes(1);
     Reflect.deleteProperty(doc, 'caretRangeFromPoint');
     f.stop!();
+  });
+  it.each(['timeout', 'ban', 'mention', 'reply', 'none'] as const)('opens the card when a click on a name is set to “%s” too', (action) => {
+    document.body.innerHTML = `${LIST}<div data-a-target="chat-input" contenteditable="true"></div>`;
+    document.documentElement.dataset.cyextvRole = 'mod';
+    const settings = merge({ names: { click: { plain: action } } });
+    const links = plainNameLinks();
+    const clicks = nameClicks();
+    for (const f of [links, clicks]) f.start!(fctx(settings));
+    const first = say(links, 'hello', 'victim');
+    const opened = vi.fn();
+    first.querySelector('.chat-author__display-name')!.addEventListener('click', opened);
+    const m = say(links, 'thanks victim', 'nora');
+    const doc = document as Document & { caretRangeFromPoint?: unknown };
+    doc.caretRangeFromPoint = () => {
+      const r = document.createRange();
+      r.setStart(m.querySelector('.text-fragment')!.firstChild!, 9);
+      return r;
+    };
+    try {
+      m.querySelector('.text-fragment')!.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+      expect(opened).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('[data-a-target="chat-input"]')!.textContent).toBe('');
+      expect(document.querySelector('.cyextv-ban-ask')).toBeNull();
+      // Your own click on the name itself does what you set.
+      Reflect.deleteProperty(doc, 'caretRangeFromPoint');
+      first.querySelector('.chat-author__display-name')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+      expect(opened).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(doc, 'caretRangeFromPoint');
+      delete document.documentElement.dataset.cyextvRole;
+      for (const f of [links, clicks]) f.stop!();
+    }
   });
 });
 

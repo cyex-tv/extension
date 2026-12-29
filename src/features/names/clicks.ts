@@ -39,8 +39,16 @@ const BAN_CSS = `${askCss('.cyextv-ban-ask', '.cyextv-ban-yes', 'var(--cx-danger
 .cyextv-ban-ask{display:flex;flex-wrap:wrap;align-items:center}
 .cyextv-ban-ask div{display:flex;gap:6px}`;
 
-/** Events we send ourselves (opening the card for "logs"): our own handler lets them through. */
+/** Events we send ourselves (opening the card): our own handler lets them through. */
 const ours = new WeakSet<Event>();
+
+/** Opens the site's user card by a click of our own on a name in chat, whatever your clicks there are set to do. */
+export function openCard(name: HTMLElement): void {
+  const Ev = name.ownerDocument.defaultView?.MouseEvent ?? MouseEvent;
+  const click = new Ev('click', { bubbles: true, cancelable: true, button: 0 });
+  ours.add(click);
+  name.dispatchEvent(click);
+}
 
 export function nameClicks(): Feature {
   let ctx: FeatureContext | null = null;
@@ -108,11 +116,8 @@ export function nameClicks(): Feature {
         if (validLogin(site.platform, hit.login)) confirmBan(hit.login, hit.name);
         return;
       case 'logs': {
-        // The site's card first (a click of our own, which this handler lets through), then the logs.
-        const Ev = doc.defaultView?.MouseEvent ?? MouseEvent;
-        const open = new Ev('click', { bubbles: true, cancelable: true, button: 0 });
-        ours.add(open);
-        hit.name.dispatchEvent(open);
+        // The site's card first, then the logs.
+        openCard(hit.name);
         const login = hit.login;
         setTimeout(() => doc.dispatchEvent(new CustomEvent(LOGS_EVENT, { detail: { login } })), LOGS_DELAY_MS);
         return;
