@@ -689,6 +689,37 @@ describe('user card mod bar', () => {
       expect(document.querySelector('[data-cyextv-modbar]'), who).toBeNull();
     }
   });
+  it('names its person, and takes them only from the card’s own name link', async () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('victim', 'x', 1, 'moderator') + line('troll', 'hey @victim look', 2));
+    feed(start(settingsWith({ cardHighlight: true })));
+    // The name in the header has no link: what is left are names in what they wrote.
+    document.body.insertAdjacentHTML('beforeend', '<div data-a-target="viewer-card"><h4>troll</h4><button aria-label="Ban troll"></button><p>hey @victim look <a href="/victim">victim</a></p></div>');
+    await raf();
+    expect(document.querySelector('[data-cyextv-modbar]')).toBeNull();
+    expect(document.querySelector('.cyextv-protected-action')).toBeNull();
+    expect(document.querySelector('[data-cyextv-carded]')).toBeNull();
+    document.querySelector('[data-a-target="viewer-card"] h4')!.innerHTML = '<a href="/troll">Troll</a>';
+    await raf();
+    expect(document.querySelector('[data-cyextv-modbar="troll"] .cyextv-mb-who')!.textContent).toBe('troll');
+  });
+  it('sends nothing once the card shows someone else, and is theirs then', async () => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('nora', 'first', 1) + line('bob', 'x', 2));
+    feed(start());
+    document.body.insertAdjacentHTML('beforeend', card('nora'));
+    await raf();
+    const press = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('[data-cyextv-modbar] button')].find((b) => b.textContent === text)!.click();
+    // The site keeps the card's elements and only writes another name into them.
+    document.querySelector('[data-a-target="viewer-card"] a')!.setAttribute('href', '/bob');
+    for (const text of ['Ban', '10m', 'Delete last message']) press(text);
+    expect(sent).toEqual([]);
+    expect(document.querySelector('#cyextv-mod-toast')!.textContent).toMatch(/^Not sent: .*The card shows someone else now\.$/);
+    await raf();
+    expect(document.querySelector('.cyextv-mb-who')!.textContent).toBe('bob');
+    press('Ban');
+    expect(sent).toEqual(['/ban bob']);
+  });
   it('sits above our notes and messages sections', async () => {
     document.documentElement.dataset.cyextvRole = 'mod';
     document.body.innerHTML = PAGE('');

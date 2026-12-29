@@ -452,6 +452,28 @@ describe('the user card', () => {
     expect(buttonText({ label: 'x', command: '{user}' }, { user: '', channel: 'c', self: 'me' }, lists(), 'twitch')).toBeNull();
   });
 
+  it('runs your buttons only for the person the card’s own name link shows', async () => {
+    const sent: string[] = [];
+    running = cardFacts({ lists: lists(), sender: () => (t) => (sent.push(t), true) });
+    document.body.innerHTML = PAGE('');
+    running.start!(ctx(with_({ card: { buttons: [{ label: 'Out', command: '/ban {user}' }] } })));
+    const press = () => [...document.querySelectorAll<HTMLButtonElement>('[data-cyextv-cardfacts] button')].find((b) => b.textContent === 'Out')!.click();
+    // No name link: "victim" is a name in what they wrote.
+    document.body.insertAdjacentHTML('beforeend', '<div data-a-target="viewer-card"><h4>nora</h4><p>hey @victim look</p></div>');
+    await tick();
+    press();
+    expect(sent).toEqual([]);
+    expect(document.querySelector('#cyextv-not-sent')!.textContent).toBe('Not sent: Out');
+    document.querySelector('[data-a-target="viewer-card"]')!.outerHTML = CARD('nora');
+    await tick();
+    document.querySelector('[data-a-target="viewer-card"] a')!.setAttribute('href', '/zed');
+    press();
+    expect(sent).toEqual([]);
+    document.querySelector('[data-a-target="viewer-card"] a')!.setAttribute('href', '/nora');
+    press();
+    expect(sent).toEqual(['/ban nora']);
+  });
+
   it('runs on Kick and draws nothing without a card (Kick cards: tests/kick-card.test.ts)', () => {
     running = cardFacts();
     running.start!(ctx(DEFAULTS, {}, kick));

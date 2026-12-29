@@ -374,7 +374,7 @@ export const kick: Site = {
     for (const card of doc.querySelectorAll('[data-testid*="user-card"], [data-testid*="user-info"], [role="dialog"], [data-radix-popper-content-wrapper]')) {
       if (card.closest(LIST)) continue;
       const login = cardLogin(card, 'a[href^="/"]');
-      if (login) return { card, login };
+      if (login) return { card, login, guessed: true };
     }
     return null;
   },

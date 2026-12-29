@@ -75,6 +75,7 @@ ${flags}
 
 [data-cyextv-modbar]{display:grid;gap:6px;padding:8px 10px;border-top:1px solid ${HAIR};font-size:12px;text-align:left;color:inherit}
 [data-cyextv-modbar] .cyextv-mb-label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.65}
+[data-cyextv-modbar] .cyextv-mb-who{min-width:0;font-weight:600;overflow-wrap:anywhere}
 [data-cyextv-modbar] .cyextv-mb-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 [data-cyextv-modbar] button,.cyextv-mp button{all:unset;box-sizing:border-box;height:28px;padding:0 8px;display:inline-flex;align-items:center;border:1px solid ${HAIR};border-radius:var(--cx-r-c);cursor:pointer;font:600 13px/1 ${FONT};font-variant-numeric:tabular-nums;color:inherit;white-space:nowrap}
 [data-cyextv-modbar] button:hover{background:${HAIR}}

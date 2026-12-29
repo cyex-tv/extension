@@ -15,7 +15,7 @@ import { KICK_CSS, fillKickFacts, kickCardBadges, kickParts, kickShape, kickSlug
 import { type CardButton, type CardSettings, ivrNeeds } from '../tools-settings';
 import { expandBody, expandTyped } from '../composer/commands';
 import { type LocalLists, localLists } from '../composer/lists';
-import { type Sender, chatSender, sendOrSay } from '../moderation/send';
+import { type Sender, chatSender, sayNotSent, sendOrSay } from '../moderation/send';
 import type { Feature, FeatureContext } from '../types';
 import {
   type IvrUser,
@@ -521,6 +521,9 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
       now: c.now(),
       copy: (t, from) => void c.doc.defaultView?.navigator.clipboard?.writeText(t).then(() => from && copied(from), () => {}),
       run: (b) => {
+        // Only for the person the card's own name link shows now: the site can show someone else in the same card.
+        const now = c.site.userCard(c.doc);
+        if (now?.login !== f.login || now.guessed) return sayNotSent(c.doc, b.label);
         const text = buttonText(b, { user: f.login, channel: f.channel ?? '', self: c.site.self(c.doc) ?? '' }, lists, c.site.platform);
         if (text) sendOrSay(c.doc, text, b.label, deps.sender?.(c) ?? chatSender(c.doc, c.site));
       },
