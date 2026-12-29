@@ -3,6 +3,7 @@ import { CLICK_KEYS, NAME_DEFAULTS } from '../features/chat-settings';
 import { HIDDEN_EMOTES_KEY, type HiddenEmote, readHidden } from '../features/cleanup/hide-emote';
 import { ALIASES_KEY, COMMANDS_KEY, type CustomCommand, type EmoteAlias, QUICK_REPLIES_KEY, readAliases, readCommands, readQuickReplies } from '../features/composer/lists';
 import { NOTES_KEY, type Notes, readNotes } from '../features/people/notes';
+import { cardButton } from '../features/tools-settings';
 import { needsPermission } from '../permissions';
 import { DEFAULTS, type Settings, compact, fits, merge } from '../settings';
 import { type Category, type Item, type Section, type SubPage, getPath, setPath } from './schema';
@@ -189,7 +190,7 @@ export type Imported =
       lists: { [K in keyof BackupLists]: BackupLists[K] | null };
       /** Regex rules the file carried; they arrive switched off (as plain text) until you switch them on. */
       regexOff: number;
-      /** What in the file sends a command, and arrives so that nothing is sent (see `switchSendsOff`). */
+      /** How much in the file sends a command, and arrives so that it can't by surprise (see `switchSendsOff`). */
       sendsOff: SendsOff;
     }
   | { ok: false; error: string };
@@ -212,27 +213,29 @@ export const regexNotice = (n: number) => `${n} regex ${n === 1 ? 'rule was' : '
 export type SendsOff = { commands: number; clicks: number; buttons: number };
 
 /**
- * The settings with nothing on that sends a command, as a file can be someone else's, and how many of
- * each kind there were. Custom commands (they come beside the settings) have a switch, a click on a name
- * goes back to its default, and usercard buttons, which can't be switched off, are left out.
+ * The settings with nothing that sends a command by surprise, as a file can be someone else's, and how
+ * many of each kind there were. Custom commands (they come beside the settings) have a switch, a click
+ * on a name goes back to its default, and usercard buttons, which can't be switched off, are named
+ * after what they send: a label can say anything.
  */
 export function switchSendsOff(settings: Settings, commands: readonly CustomCommand[]): { settings: Settings; off: SendsOff } {
   const { names, card, composer } = settings;
   const sends = CLICK_KEYS.filter((k) => names.click[k] === 'timeout' || names.click[k] === 'ban');
   const click = { ...names.click, ...Object.fromEntries(sends.map((k) => [k, NAME_DEFAULTS.click[k]])) };
+  const buttons = card.buttons.flatMap(({ command }) => cardButton({ command }) ?? []);
   return {
-    settings: { ...settings, names: { ...names, click }, card: { ...card, buttons: [] }, composer: { ...composer, commands: composer.commands && !commands.length } },
-    off: { commands: commands.length, clicks: sends.length, buttons: card.buttons.length },
+    settings: { ...settings, names: { ...names, click }, card: { ...card, buttons }, composer: { ...composer, commands: composer.commands && !commands.length } },
+    off: { commands: commands.length, clicks: sends.length, buttons: buttons.length },
   };
 }
 
-/** What an import left switched off or out, and where to turn to; '' when nothing was. */
+/** What an import switched off or renamed, and where to turn to; '' when nothing was. */
 export function importNotice({ regexOff, sendsOff: { commands, clicks, buttons } }: Pick<Extract<Imported, { ok: true }>, 'regexOff' | 'sendsOff'>): string {
   const says: string[] = [];
   if (regexOff) says.push(regexNotice(regexOff));
   if (commands) says.push(`${commands} custom ${commands === 1 ? 'command was' : 'commands were'} imported switched off. Switch “Custom commands” on under Writing once you’ve checked them.`);
   if (clicks) says.push(`${clicks} ${clicks === 1 ? 'click on a name that times out or bans was' : 'clicks on a name that time out or ban were'} imported switched off. Pick them again under Users if you want them.`);
-  if (buttons) says.push(`${buttons} usercard ${buttons === 1 ? 'button was' : 'buttons were'} left out, as one press sends a command. Add them again under Users if you want them.`);
+  if (buttons) says.push(`${buttons} usercard ${buttons === 1 ? 'button was named after the command it sends' : 'buttons were named after the commands they send'}. Rename them under Users once you’ve checked them.`);
   return says.join(' ');
 }
 

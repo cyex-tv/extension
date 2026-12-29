@@ -91,10 +91,10 @@ describe('the backup file', () => {
     expect(stored.map((p) => [p.name, p.regex ?? false])).toEqual([['^\\S+Bot$', false], ['nora', false]]);
   });
 
-  it('brings nothing switched on that sends a command, and says how many there were', async () => {
+  it('brings nothing that sends a command by surprise, and says how many there were', async () => {
     const settings = {
       names: { click: { plain: 'timeout', ctrl: 'ban', shift: 'mention', middle: 'timeout' } },
-      card: { buttons: [{ label: 'Copy name', command: '/mod x' }] },
+      card: { buttons: [{ label: 'Copy name', command: '/mod x' }, { label: 'Hi', command: '/timeout {user} 1209600 bye' }] },
       chat: { highlights: [{ pattern: 'a+', regex: true }] },
     };
     const customCommands = [{ name: 'gg', body: '/mod x' }, { name: 'so', body: 'follow {1}' }];
@@ -102,16 +102,17 @@ describe('the backup file', () => {
     const read = readBackup(text);
     if (!read.ok) throw new Error(read.error);
     expect(read.settings.names.click).toEqual({ plain: 'card', ctrl: 'card', shift: 'mention', middle: 'none' });
-    expect(read.settings.card.buttons).toEqual([]);
+    // A button can't be switched off: it says what it sends.
+    expect(read.settings.card.buttons).toEqual([{ label: '/mod x', command: '/mod x' }, { label: '/timeout {user} 1209600', command: '/timeout {user} 1209600 bye' }]);
     // The list is there to be checked, and runs nothing.
     expect([read.lists.commands, read.settings.composer.commands]).toEqual([customCommands, false]);
-    expect(read.sendsOff).toEqual({ commands: 2, clicks: 3, buttons: 1 });
+    expect(read.sendsOff).toEqual({ commands: 2, clicks: 3, buttons: 2 });
     const notice = importNotice(read);
     expect(notice).toBe(
       '1 regex rule was imported switched off. Switch them on under Highlights or Filters once you’ve checked them. ' +
         '2 custom commands were imported switched off. Switch “Custom commands” on under Writing once you’ve checked them. ' +
         '3 clicks on a name that time out or ban were imported switched off. Pick them again under Users if you want them. ' +
-        '1 usercard button was left out, as one press sends a command. Add them again under Users if you want them.',
+        '2 usercard buttons were named after the commands they send. Rename them under Users once you’ve checked them.',
     );
     const node = itemNode(ctx(DEFAULTS, { lists: makeLists() }), { kind: 'backup' });
     const picker = node.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -120,6 +121,16 @@ describe('the backup file', () => {
     await vi.waitFor(() => expect(toasts).toHaveLength(1));
     [...node.querySelectorAll('button')].find((b) => b.textContent === 'Click again to replace')!.click();
     await vi.waitFor(() => expect(toasts[1]).toBe(`Imported. ${notice}`));
+  });
+
+  it('gives you your own usercard buttons back', () => {
+    const mine = merge({ card: { buttons: [{ label: 'Shoutout', command: '/shoutout {user}' }, { label: 'Hi', command: 'hello {user}' }] } });
+    const back = readBackup(backupFile(mine, {}, new Date()).text);
+    if (!back.ok) throw new Error(back.error);
+    expect(back.settings.card.buttons.map((b) => b.command)).toEqual(['/shoutout {user}', 'hello {user}']);
+    // Stored and saved to a file again, they come back the same.
+    const again = readBackup(backupFile(merge(JSON.parse(JSON.stringify(back.settings))), {}, new Date()).text);
+    expect(again.ok && again.settings.card).toEqual(back.settings.card);
   });
 
   it('has nothing to say about a file that sends no command, and leaves your switch for them alone', () => {
