@@ -641,11 +641,11 @@ describe('mod slider', () => {
 
 describe('user card mod bar', () => {
   const card = (login: string) => `<div data-a-target="viewer-card"><h4><a href="/${login}">${login}</a></h4></div>`;
-  it('protects a lead moderator even without a message in chat', async () => {
+  it.each([['', ''], ['<div role="tabpanel">', '</div>']])('protects a lead moderator even without a message in chat (%s)', async (before, after) => {
     document.documentElement.dataset.cyextvRole = 'mod';
     document.body.innerHTML = PAGE('');
     start();
-    document.body.insertAdjacentHTML('beforeend', card('lead').replace('</h4>', '</h4><img alt="Lead Moderator" src="https://static-cdn.jtvnw.net/badges/v1/a/2"><button aria-label="Ban lead"></button>'));
+    document.body.insertAdjacentHTML('beforeend', before + card('lead').replace('</h4>', '</h4><img alt="Lead Moderator" src="https://static-cdn.jtvnw.net/badges/v1/a/2"><button aria-label="Ban lead"></button>') + after);
     await raf();
     expect(document.querySelector('[data-cyextv-modbar]')).toBeNull();
     expect(document.querySelector('.cyextv-protected-action')).not.toBeNull();

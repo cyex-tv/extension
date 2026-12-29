@@ -1,6 +1,7 @@
 // The mod bar on the site's user card (timeouts, ban, warn, roles, delete last message), and what
 // the open card changes around it: that person's lines are marked, and the site's own mod buttons
 // go from the card of someone who can't be acted on.
+import { inPart } from '../../sites/index';
 import { arrangeCard, cardBody } from '../people/card-layout';
 import { watchCard } from '../people/card-watch';
 import { type ModAction, describeWhom, formatDuration, supports, validLogin } from './commands';
@@ -123,10 +124,10 @@ export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
     // Twitch's English labels can end in "badge".
     const protectedUser = protectedLogin(login) || link?.hasAttribute('data-cyextv-protected') ||
       [...card.querySelectorAll(TWITCH_BADGE)].some(img =>
-        !img.closest(NOT_THE_CARDS) &&
+        !inPart(card, img, NOT_THE_CARDS) &&
         /^(?:(?:head |lead )?moderator|broadcaster)(?: badge)?$/i.test((img.getAttribute('alt') || img.getAttribute('title') || '').trim()));
     for (const button of card.querySelectorAll('button,[role="button"]')) {
-      if (button.closest('[data-cyextv-modbar],[role="menu"],[role="tabpanel"]')) continue;
+      if (inPart(card, button, '[data-cyextv-modbar],[role="menu"],[role="tabpanel"]')) continue;
       const label = [button.getAttribute('aria-label'), button.getAttribute('title'), button.getAttribute('data-a-target'), button.getAttribute('data-test-selector'), button.parentElement?.getAttribute('data-a-target')].join(' ');
       if (/(?:^|[ -])(?:ban|timeout|time out|warn|unban)(?:$|[ -])/i.test(label))
         button.classList.toggle('cyextv-protected-action', !!protectedUser);

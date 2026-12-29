@@ -1,3 +1,4 @@
+import { inPart } from '../../sites/index';
 import { kickParts } from './kick-card';
 
 /** Where our sections go in a site's card: Kick's rounded panel inside `#user-identity`, the part of its phone sheet that scrolls, else the card. */
@@ -22,7 +23,7 @@ export function nativeTabs(card: Element): HTMLElement[] {
   // Some Twitch builds render text labels inside plain clickable divs.
   const labels = new Map<string, HTMLElement>();
   for (const node of card.querySelectorAll<HTMLElement>('div,span,p')) {
-    if (node.childElementCount || node.closest('[data-cyextv-usercard],[data-cyextv-cardfacts],[role="tabpanel"]')) continue;
+    if (node.childElementCount || inPart(card, node, '[data-cyextv-usercard],[data-cyextv-cardfacts],[role="tabpanel"]')) continue;
     const label = node.textContent?.trim().toLowerCase();
     if (label === 'messages' || label === 'mod actions' || label === 'mod comments') labels.set(label, node);
   }

@@ -242,10 +242,16 @@ export function cookie(doc: Document, name: string): string | null {
 
 const LOGIN = /^[a-z0-9_]{2,25}$/i;
 
+/** Whether `el` lies in a part of the card that `selector` names. One around the whole card doesn't count. */
+export function inPart(card: Element, el: Element, selector: string): boolean {
+  const part = el.closest(selector);
+  return !!part && part !== card && card.contains(part);
+}
+
 /** The login of the first of a user card's own links that is a profile link (`/name`); never one of ours, or of its message tabs. */
 export function linkedLogin(card: Element, linkSelector: string): string | null {
   for (const a of card.querySelectorAll<HTMLAnchorElement>(linkSelector)) {
-    if (a.closest('[data-cyextv],[role="tabpanel"]')) continue;
+    if (inPart(card, a, '[data-cyextv],[role="tabpanel"]')) continue;
     const href = a.getAttribute('href') ?? '';
     const path = href.startsWith('http') ? safePath(href) : href.split(/[?#]/)[0] ?? '';
     const parts = path.split('/').filter(Boolean);

@@ -86,6 +86,16 @@ describe('site user cards', () => {
     expect(guessed('<div role="dialog"><a href="/Lumen_Fox">Lumen</a></div>', kick)).toBe(true);
     expect(guessed('<div id="user-identity"><a title="nora" href="https://kick.com/nora">nora</a></div>', kick)).toBe(false);
   });
+  it('reads the card’s name also where the whole card is in a tab panel, or is one', () => {
+    const name = '<h4><a href="/nora">Nora</a></h4><div role="tabpanel"><h4><a href="/victim">v</a></h4></div>';
+    for (const html of [`<div role="tabpanel"><div class="viewer-card">${name}</div></div>`, `<div class="viewer-card" role="tabpanel">${name}</div>`]) {
+      document.body.innerHTML = html;
+      expect(twitch.userCard(document)).toEqual({ card: document.querySelector('.viewer-card'), login: 'nora' });
+      // Its message tabs still don't name it.
+      document.querySelector('.viewer-card > h4')!.remove();
+      expect(twitch.userCard(document)).toBeNull();
+    }
+  });
   it('finds a Kick popup with a profile link, but not inside chat', () => {
     document.body.innerHTML = '<div id="chatroom-messages"><div role="dialog"><a href="/other">o</a></div></div><div role="dialog"><a href="/Lumen_Fox">Lumen</a></div>';
     expect(kick.userCard(document)?.login).toBe('lumen_fox');
