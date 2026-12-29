@@ -9,6 +9,10 @@ import type { SeenLog } from './nuke';
 
 const BAR = 'data-cyextv-modbar';
 const CARDED = 'data-cyextv-carded';
+/** Twitch's own badge pictures. cyex deck keeps its own under the same path, so the host counts too. */
+const TWITCH_BADGE = 'img[src^="https://static-cdn.jtvnw.net/badges/v1/"]';
+/** Ours on the card: badges of any list, and the badges of old lines. */
+const NOT_THE_CARDS = '[data-cyextv],.cyextv-cf-badges,[data-cyextv-usercard],[role="tabpanel"]';
 
 /** `toastId`: our own note, which is no card. */
 export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
@@ -102,10 +106,12 @@ export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
   function protectCard(card: Element, login: string) {
     const link = card.querySelector('.viewer-card-header__display-name a[href]');
     link?.dispatchEvent(new Event('cyextv-public-card', { bubbles: true }));
+    // Kick's come with its lines (`protectedLogin`). A badge of another list can be named "Moderator" by its wearer.
+    // Twitch's English labels can end in "badge".
     const protectedUser = protectedLogin(login) || link?.hasAttribute('data-cyextv-protected') ||
-      [...card.querySelectorAll('img[alt],img[title]')].some(img =>
-        !img.closest('[data-cyextv-usercard],[role="tabpanel"]') &&
-        /^(?:head |lead )?moderator$|^broadcaster$/i.test((img.getAttribute('alt') || img.getAttribute('title') || '').trim()));
+      [...card.querySelectorAll(TWITCH_BADGE)].some(img =>
+        !img.closest(NOT_THE_CARDS) &&
+        /^(?:(?:head |lead )?moderator|broadcaster)(?: badge)?$/i.test((img.getAttribute('alt') || img.getAttribute('title') || '').trim()));
     for (const button of card.querySelectorAll('button,[role="button"]')) {
       if (button.closest('[data-cyextv-modbar],[role="menu"],[role="tabpanel"]')) continue;
       const label = [button.getAttribute('aria-label'), button.getAttribute('title'), button.getAttribute('data-a-target'), button.getAttribute('data-test-selector'), button.parentElement?.getAttribute('data-a-target')].join(' ');

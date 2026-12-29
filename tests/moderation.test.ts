@@ -645,7 +645,7 @@ describe('user card mod bar', () => {
     document.documentElement.dataset.cyextvRole = 'mod';
     document.body.innerHTML = PAGE('');
     start();
-    document.body.insertAdjacentHTML('beforeend', card('lead').replace('</h4>', '</h4><img alt="Lead Moderator"><button aria-label="Ban lead"></button>'));
+    document.body.insertAdjacentHTML('beforeend', card('lead').replace('</h4>', '</h4><img alt="Lead Moderator" src="https://static-cdn.jtvnw.net/badges/v1/a/2"><button aria-label="Ban lead"></button>'));
     await raf();
     expect(document.querySelector('[data-cyextv-modbar]')).toBeNull();
     expect(document.querySelector('.cyextv-protected-action')).not.toBeNull();

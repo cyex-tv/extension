@@ -556,6 +556,29 @@ describe('more mod tools', () => {
     expect([supports('kick', 'pin'), supports('twitch', 'pin'), supports('kick', 'commercial')]).toEqual([true, true, false]);
   });
 
+  it.each([
+    ['a badge list’s', readHomies({ badges: [{ userId: '701', tooltip: 'Moderator', image1: 'https://cdn.chatterinohomies.com/badges/a.png' }] }, null, null).get('701')![0]!],
+    ['cyex deck’s, under a path like Twitch’s', { title: 'Broadcaster', urls: ['https://api.cyex.app/badges/v1/img/x/1x.png'] }],
+  ])('keeps the mod bar and Twitch’s own buttons for someone whose badge only has a mod’s name: %s', async (_, badge) => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('troll', 'hi', 1)) + CARD('troll').replace('</h4>', '</h4><button aria-label="Ban troll"></button>');
+    document.querySelector('.chat-line__username')!.insertAdjacentHTML('beforebegin', `<span class="cyextv-badges"><img alt="${badge.title}" src="${badge.urls[0]}"></span>`);
+    const facts = cardFacts();
+    facts.start!(ctx(merge({})));
+    try {
+      feed(startMod(merge({})));
+      await tick(3);
+      // On the card twice: in our row, and as another extension would put it there.
+      expect(document.querySelector(`.cyextv-cf-badges img[alt="${badge.title}"]`)).not.toBeNull();
+      document.querySelector('[data-a-target="viewer-card"]')!.insertAdjacentHTML('beforeend', `<img alt="${badge.title}" src="${badge.urls[0]}">`);
+      await tick(3);
+      expect(document.querySelector('[data-cyextv-modbar="troll"]')).not.toBeNull();
+      expect(document.querySelector('.cyextv-protected-action')).toBeNull();
+    } finally {
+      facts.stop!();
+    }
+  });
+
   it('puts mod and VIP on the card for the broadcaster, not for a mod', async () => {
     document.body.innerHTML = PAGE(line('nora', 'hi', 1)) + CARD('nora');
     startMod(asBroadcaster());
