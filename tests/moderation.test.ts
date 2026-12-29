@@ -691,17 +691,17 @@ describe('user card mod bar', () => {
   });
   it('names its person, and takes them only from the card’s own name link', async () => {
     document.documentElement.dataset.cyextvRole = 'mod';
-    document.body.innerHTML = PAGE(line('victim', 'x', 1, 'moderator') + line('troll', 'hey @victim look', 2));
+    document.body.innerHTML = PAGE(line('lena', 'x', 1, 'moderator') + line('otto', 'hey @lena look', 2));
     feed(start(settingsWith({ cardHighlight: true })));
     // The name in the header has no link: what is left are names in what they wrote.
-    document.body.insertAdjacentHTML('beforeend', '<div data-a-target="viewer-card"><h4>troll</h4><button aria-label="Ban troll"></button><p>hey @victim look <a href="/victim">victim</a></p></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div data-a-target="viewer-card"><h4>otto</h4><button aria-label="Ban otto"></button><p>hey @lena look <a href="/lena">lena</a></p></div>');
     await raf();
     expect(document.querySelector('[data-cyextv-modbar]')).toBeNull();
     expect(document.querySelector('.cyextv-protected-action')).toBeNull();
     expect(document.querySelector('[data-cyextv-carded]')).toBeNull();
-    document.querySelector('[data-a-target="viewer-card"] h4')!.innerHTML = '<a href="/troll">Troll</a>';
+    document.querySelector('[data-a-target="viewer-card"] h4')!.innerHTML = '<a href="/otto">Otto</a>';
     await raf();
-    expect(document.querySelector('[data-cyextv-modbar="troll"] .cyextv-mb-who')!.textContent).toBe('troll');
+    expect(document.querySelector('[data-cyextv-modbar="otto"] .cyextv-mb-who')!.textContent).toBe('otto');
   });
   it('sends nothing once the card shows someone else, and is theirs then', async () => {
     document.documentElement.dataset.cyextvRole = 'mod';

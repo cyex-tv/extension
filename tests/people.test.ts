@@ -76,18 +76,18 @@ describe('site user cards', () => {
   });
   it('say when the login is a guess, not from the card’s own name link', () => {
     const guessed = (html: string, site = twitch) => ((document.body.innerHTML = html), site.userCard(document)?.guessed ?? false);
-    expect(guessed('<div data-a-target="viewer-card"><p>@victim</p><h4><a href="/nora">Nora</a></h4></div>')).toBe(false);
-    expect(guessed('<div class="viewer-card"><a href="/victim">v</a><div class="viewer-card-header__display-name"><a href="/nora">Nora</a></div></div>')).toBe(false);
+    expect(guessed('<div data-a-target="viewer-card"><p>@lena</p><h4><a href="/nora">Nora</a></h4></div>')).toBe(false);
+    expect(guessed('<div class="viewer-card"><a href="/lena">l</a><div class="viewer-card-header__display-name"><a href="/nora">Nora</a></div></div>')).toBe(false);
     expect(twitch.userCard(document)?.login).toBe('nora');
     // Our own links in the header, and names in the message tabs, aren't the card's name.
-    expect(guessed('<div class="viewer-card"><h4><span data-cyextv><a href="https://www.twitch.tv/nora">T</a></span></h4><div role="tabpanel"><h4><a href="/victim">v</a></h4></div><a href="/other">o</a></div>')).toBe(true);
+    expect(guessed('<div class="viewer-card"><h4><span data-cyextv><a href="https://www.twitch.tv/nora">T</a></span></h4><div role="tabpanel"><h4><a href="/lena">l</a></h4></div><a href="/other">o</a></div>')).toBe(true);
     expect(twitch.userCard(document)?.login).toBe('other');
-    expect(guessed('<div class="viewer-card"><p>hey @victim look</p></div>')).toBe(true);
+    expect(guessed('<div class="viewer-card"><p>hey @lena look</p></div>')).toBe(true);
     expect(guessed('<div role="dialog"><a href="/Lumen_Fox">Lumen</a></div>', kick)).toBe(true);
     expect(guessed('<div id="user-identity"><a title="nora" href="https://kick.com/nora">nora</a></div>', kick)).toBe(false);
   });
   it('reads the card’s name also where the whole card is in a tab panel, or is one', () => {
-    const name = '<h4><a href="/nora">Nora</a></h4><div role="tabpanel"><h4><a href="/victim">v</a></h4></div>';
+    const name = '<h4><a href="/nora">Nora</a></h4><div role="tabpanel"><h4><a href="/lena">l</a></h4></div>';
     for (const html of [`<div role="tabpanel"><div class="viewer-card">${name}</div></div>`, `<div class="viewer-card" role="tabpanel">${name}</div>`]) {
       document.body.innerHTML = html;
       expect(twitch.userCard(document)).toEqual({ card: document.querySelector('.viewer-card'), login: 'nora' });

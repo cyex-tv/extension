@@ -460,8 +460,8 @@ describe('the user card', () => {
     document.body.innerHTML = PAGE('');
     running.start!(ctx(with_({ card: { buttons: [{ label: 'Out', command: '/ban {user}' }] } })));
     const press = () => [...document.querySelectorAll<HTMLButtonElement>('[data-cyextv-cardfacts] button')].find((b) => b.textContent === 'Out')!.click();
-    // No name link: "victim" is a name in what they wrote.
-    document.body.insertAdjacentHTML('beforeend', '<div data-a-target="viewer-card"><h4>nora</h4><p>hey @victim look</p></div>');
+    // No name link: "lena" is a name in what they wrote.
+    document.body.insertAdjacentHTML('beforeend', '<div data-a-target="viewer-card"><h4>nora</h4><p>hey @lena look</p></div>');
     await tick();
     press();
     expect(sent).toEqual([]);
@@ -585,7 +585,7 @@ describe('more mod tools', () => {
     ['cyex deck’s, under a path like Twitch’s', { title: 'Broadcaster', urls: ['https://api.cyex.app/badges/v1/img/x/1x.png'] }],
   ])('keeps the mod bar and Twitch’s own buttons for someone whose badge only has a mod’s name: %s', async (_, badge) => {
     document.documentElement.dataset.cyextvRole = 'mod';
-    document.body.innerHTML = PAGE(line('troll', 'hi', 1)) + CARD('troll').replace('</h4>', '</h4><button aria-label="Ban troll"></button>');
+    document.body.innerHTML = PAGE(line('otto', 'hi', 1)) + CARD('otto').replace('</h4>', '</h4><button aria-label="Ban otto"></button>');
     document.querySelector('.chat-line__username')!.insertAdjacentHTML('beforebegin', `<span class="cyextv-badges"><img alt="${badge.title}" src="${badge.urls[0]}"></span>`);
     const facts = cardFacts();
     facts.start!(ctx(merge({})));
@@ -596,7 +596,7 @@ describe('more mod tools', () => {
       expect(document.querySelector(`.cyextv-cf-badges img[alt="${badge.title}"]`)).not.toBeNull();
       document.querySelector('[data-a-target="viewer-card"]')!.insertAdjacentHTML('beforeend', `<img alt="${badge.title}" src="${badge.urls[0]}">`);
       await tick(3);
-      expect(document.querySelector('[data-cyextv-modbar="troll"]')).not.toBeNull();
+      expect(document.querySelector('[data-cyextv-modbar="otto"]')).not.toBeNull();
       expect(document.querySelector('.cyextv-protected-action')).toBeNull();
     } finally {
       facts.stop!();

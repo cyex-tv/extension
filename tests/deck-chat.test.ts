@@ -972,10 +972,10 @@ describe('names typed without @', () => {
     const links = plainNameLinks();
     const clicks = nameClicks();
     for (const f of [links, clicks]) f.start!(fctx(settings));
-    const first = say(links, 'hello', 'victim');
+    const first = say(links, 'hello', 'lena');
     const opened = vi.fn();
     first.querySelector('.chat-author__display-name')!.addEventListener('click', opened);
-    const m = say(links, 'thanks victim', 'nora');
+    const m = say(links, 'thanks lena', 'nora');
     const doc = document as Document & { caretRangeFromPoint?: unknown };
     doc.caretRangeFromPoint = () => {
       const r = document.createRange();
