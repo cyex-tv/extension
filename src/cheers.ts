@@ -7,9 +7,13 @@ const PREFIXES = [
   'pjsalt', 'mrdestructoid', 'bday', 'ripcheer', 'shamrock', 'bitboss', 'streamlabs', 'muxy', 'holidaycheer', 'goal', 'anon', 'charity',
 ];
 
-/** The digits of a word that reads as a cheer (with one of Twitch's prefixes, or `channel`'s login), else null. */
+/** The digits of a word that reads as a cheer (one of Twitch's prefixes, or `channel`'s login, before them), else null. */
 export function cheerDigits(word: string, channel: string | null = null): string | null {
-  const m = /^([a-z0-9]+?)(\d+)$/i.exec(word);
-  const prefix = m?.[1]!.toLowerCase();
-  return prefix && (PREFIXES.includes(prefix) || prefix === channel?.toLowerCase()) ? m![2]! : null;
+  const w = word.toLowerCase();
+  // A login can end in digits itself, so each prefix is taken off whole.
+  for (const p of channel ? [channel.toLowerCase(), ...PREFIXES] : PREFIXES) {
+    const digits = w.startsWith(p) ? w.slice(p.length) : '';
+    if (/^\d+$/.test(digits)) return digits;
+  }
+  return null;
 }

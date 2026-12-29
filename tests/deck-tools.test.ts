@@ -710,6 +710,8 @@ describe('more mod tools', () => {
 describe('message box helpers', () => {
   it('sums cheers, counts toward the limit, turns flags, reads Twitch’s notices', () => {
     expect(cheerBits('hi Cheer100 kappa50 cheer1x nope100 chan20', 'chan')).toBe(170);
+    // A login that ends in digits itself.
+    expect(cheerBits('nora99100 nora99', 'nora99')).toBe(100);
     expect(measure('a'.repeat(10))).toEqual({ used: 10, limit: 500 });
     expect(measure('/me 😀😀')).toEqual({ used: 2, limit: 491 });
     expect(measure('/ban x')).toBeNull();
