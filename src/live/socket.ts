@@ -16,6 +16,8 @@ export type SocketFactory = (url: string) => SocketLike;
 export type Handlers = {
   /** Called on every (re)connect, before any frame. */
   open(send: (frame: unknown) => void): void;
+  /** Called when a connection is gone, or given up by `stop`. */
+  closed?(): void;
   /** Each JSON frame. Return a number to (re)set the silence limit in ms. */
   frame(data: unknown, send: (frame: unknown) => void): number | { reconnectIn: number } | void;
 };
@@ -112,6 +114,7 @@ export class LiveSocket {
       // An overloaded endpoint may accept an upgrade and immediately drop it.
       if (opened !== undefined && Date.now() - opened >= 30_000) this.attempt = 0;
       this.ws = null;
+      this.handlers.closed?.();
       this.schedule(retryAfter);
     };
     ws.onerror = () => ws.close();
@@ -154,5 +157,6 @@ export class LiveSocket {
     const ws = this.ws;
     this.ws = null;
     ws?.close(1000);
+    this.handlers.closed?.();
   }
 }

@@ -2,13 +2,15 @@
 // the app then reloads that provider's set, so the picture stays right whatever the change was.
 //
 // - cyex.tv: `wss://api.cyex.tv/v1/events` (ADR 0005): `hello` gives the heartbeat interval;
-//   `subscribe` to `channel:<platform>:<id>` and `set:<id>`; `dispatch` and `resync` mean
-//   reload; the client answers the server's heartbeat.
+//   `subscribe` to `channel:<platform>:<id>` and `set:<id>`, answered by an `ack` that can turn
+//   topics away (busy.ts); `dispatch` and `resync` mean reload; the client answers the server's
+//   heartbeat.
 // - 7TV: `wss://events.7tv.io/v3` (EventAPI v3): op 1 hello (heartbeat_interval), op 35
 //   subscribe to `emote_set.update` for the channel's emote set, op 0 dispatch, op 2 heartbeat,
 //   op 4 reconnect, op 7 end of stream.
 import type { SeventvCosmetics } from '../cosmetics/seventv';
 import type { Platform, ProviderId } from '../providers/types';
+import { BusyTopics } from './busy';
 import { type Handlers, LiveSocket, type SocketFactory } from './socket';
 import { API_ORIGIN } from '../env';
 
@@ -45,19 +47,26 @@ export function mayHaveMissed(): () => boolean {
 
 export function cyextvHandlers(platform: Platform, channelId: string, setId: string | undefined, changed: () => void): Handlers {
   const missed = mayHaveMissed();
+  const topics = [`channel:${platform}:${channelId}`, ...(setId ? [`set:${setId}`] : [])];
+  let say: ((frame: unknown) => void) | null = null;
+  const busy = new BusyTopics(() => topics, (again) => say?.({ op: 'subscribe', d: { topics: again } }), changed);
   return {
     open() {},
+    closed: () => busy.clear(),
     frame(data, send) {
       if (!isFrame(data)) return;
       const d = isFrame(data.d) ? data.d : {};
       switch (data.op) {
         case 'hello': {
-          const topics = [`channel:${platform}:${channelId}`, ...(setId ? [`set:${setId}`] : [])];
+          say = send;
           send({ op: 'subscribe', d: { topics } });
           // A new subscription does not replay changes from the previous connection.
           if (missed()) changed();
           return typeof d.heartbeat_interval === 'number' ? silenceFor(d.heartbeat_interval) : undefined;
         }
+        case 'ack':
+          busy.ack(d);
+          return;
         case 'reconnect':
           return reconnectHint(d.retry_in_ms);
         case 'heartbeat':

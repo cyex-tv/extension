@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { App, BADGE_REFRESH_MS } from '../src/content/app';
 import { CYEXTV_EVENTS, ChannelLive, SEVENTV_EVENTS } from '../src/live/sources';
 import { LiveSocket, MAX_DELAY, type SocketLike } from '../src/live/socket';
@@ -106,6 +106,76 @@ describe('the providers’ live updates', () => {
     vi.advanceTimersByTime(1000);
     expect(changed.mock.calls).toEqual([[['cyextv']], [['7tv', 'cyextv']]]);
     live.stop();
+  });
+
+  describe('topics cyex.tv’s service has no room for', () => {
+    const TOPICS = ['channel:twitch:1', 'set:S1'];
+    const ack = (topics: string[], errors: Record<string, string> = {}) => ({ op: 'ack', d: { op: 'subscribe', topics, errors } });
+    const BUSY = ack([], { 'channel:twitch:1': 'busy', 'set:S1': 'busy' });
+    const start = () => {
+      // The shortest waits.
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+      onTestFinished(() => random.mockRestore());
+      const changed = vi.fn();
+      const live = new ChannelLive(factory);
+      live.watch({ platform: 'twitch', channelId: '1', cyextvSet: 'S1', cyextv: true, seventv: false }, changed);
+      const ws = FakeSocket.all[0]!;
+      ws.open();
+      ws.receive({ op: 'hello', d: { heartbeat_interval: 1_000_000 } });
+      expect(ws.sent.splice(0)).toEqual([{ op: 'subscribe', d: { topics: TOPICS } }]);
+      return { live, ws, changed };
+    };
+
+    it('are asked for again after longer and longer waits, and the set is read again once they are in', () => {
+      const { live, ws, changed } = start();
+      const askedAfter = (ms: number) => {
+        vi.advanceTimersByTime(ms - 1);
+        expect(ws.sent, `before ${ms} ms`).toEqual([]);
+        vi.advanceTimersByTime(1);
+        return ws.sent.splice(0);
+      };
+      ws.receive(BUSY);
+      for (const wait of [20_000, 40_000, 80_000, 150_000, 150_000]) {
+        expect(askedAfter(wait)).toEqual([{ op: 'subscribe', d: { topics: TOPICS } }]);
+        ws.receive(BUSY);
+      }
+      expect(changed).not.toHaveBeenCalled();
+      askedAfter(150_000);
+      ws.receive(ack(['channel:twitch:1'], { 'set:S1': 'busy' }));
+      expect(askedAfter(150_000)).toEqual([{ op: 'subscribe', d: { topics: ['set:S1'] } }]);
+      expect(changed).toHaveBeenCalledTimes(1);
+      ws.receive(ack(['set:S1']));
+      vi.advanceTimersByTime(600_000);
+      expect([ws.sent, changed.mock.calls]).toEqual([[], [[['cyextv']], [['cyextv']]]]);
+      live.stop();
+    });
+
+    it('aren’t asked for again on a connection that is gone, or when another channel is watched', () => {
+      const { live, ws } = start();
+      ws.receive(BUSY);
+      ws.close();
+      vi.advanceTimersByTime(1000);
+      const next = FakeSocket.all[1]!;
+      next.open();
+      next.receive({ op: 'hello', d: { heartbeat_interval: 1_000_000 } });
+      vi.advanceTimersByTime(600_000);
+      expect([ws.sent, next.sent]).toEqual([[], [{ op: 'subscribe', d: { topics: TOPICS } }]]);
+      next.receive(BUSY);
+      live.watch({ platform: 'twitch', channelId: '2', cyextv: true, seventv: false }, () => {});
+      vi.advanceTimersByTime(600_000);
+      expect(next.sent).toHaveLength(1);
+      live.stop();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('stay out when they are refused for another reason', () => {
+      const { live, ws, changed } = start();
+      ws.receive(ack(['channel:twitch:1'], { 'set:S1': 'invalid_topic' }));
+      vi.advanceTimersByTime(600_000);
+      expect(ws.sent).toEqual([]);
+      expect(changed).not.toHaveBeenCalled();
+      live.stop();
+    });
   });
 
   it('follows the channel’s 7TV emote set and reconnects when 7TV asks', () => {
