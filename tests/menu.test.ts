@@ -591,6 +591,27 @@ describe('the dialog', () => {
     expect(sendMessage).toHaveBeenCalledWith({ type: 'open-page', page: 'onboarding.html' });
   });
 
+  it('has the settings file saved from our own page, so the site never sees it', async () => {
+    const { sendMessage } = stubChrome();
+    const made = vi.fn(() => 'blob:x');
+    const URLs = URL as unknown as { createObjectURL?: unknown };
+    const before = URLs.createObjectURL;
+    URLs.createObjectURL = made;
+    onTestFinished(() => void (URLs.createObjectURL = before));
+    const links: Node[] = [];
+    const seen = new MutationObserver((records) => links.push(...records.flatMap((r) => [...r.addedNodes])));
+    await openMenu({ opener });
+    seen.observe(document, { childList: true, subtree: true });
+    shadow().querySelector<HTMLButtonElement>('[data-fk="nav:extension"]')!.click();
+    const row = [...shadow().querySelectorAll('#page .row')].find((r) => r.querySelector('.name')?.textContent === 'Export')!;
+    row.querySelector('button')!.click();
+    await flush();
+    expect(sendMessage).toHaveBeenCalledWith({ type: 'open-page', page: 'options.html#extension/backup' });
+    expect(made).not.toHaveBeenCalled();
+    expect(links).toEqual([]);
+    seen.disconnect();
+  });
+
   it('search filters every setting, grouped by category', async () => {
     stubChrome();
     await openMenu({ opener });

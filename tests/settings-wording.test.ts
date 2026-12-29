@@ -110,6 +110,33 @@ describe('the backup file', () => {
     expect(readBackup('x'.repeat(2 * 1024 * 1024 + 1))).toMatchObject({ ok: false, error: expect.stringContaining('too big') });
   });
 
+  it('is saved by our own page, whose address for it lasts no longer than that', () => {
+    vi.useFakeTimers();
+    const URLs = URL as unknown as { createObjectURL?: unknown; revokeObjectURL?: unknown };
+    const { createObjectURL, revokeObjectURL } = URLs;
+    const revoked = vi.fn();
+    Object.assign(URLs, { createObjectURL: () => 'blob:file', revokeObjectURL: revoked });
+    const saved: string[][] = [];
+    const onClick = (e: Event) => {
+      if (!(e.target instanceof HTMLAnchorElement)) return;
+      e.preventDefault();
+      saved.push([e.target.href, e.target.download]);
+    };
+    document.addEventListener('click', onClick, true);
+    try {
+      const node = itemNode(ctx(DEFAULTS), { kind: 'backup' });
+      [...node.querySelectorAll('button')].find((b) => b.textContent === 'Export')!.click();
+      expect(saved).toEqual([['blob:file', expect.stringMatching(/^cyextv-settings-.*\.json$/)]]);
+      expect(document.querySelector('a[download]')).toBeNull();
+      vi.advanceTimersByTime(1000);
+      expect(revoked).toHaveBeenCalledWith('blob:file');
+    } finally {
+      document.removeEventListener('click', onClick, true);
+      Object.assign(URLs, { createObjectURL, revokeObjectURL });
+      vi.useRealTimers();
+    }
+  });
+
   it('import replaces the lists, undo puts them back, and a bad file disarms the one before', async () => {
     const own = makeLists();
     await own.quickReplies.set(['mine']);
