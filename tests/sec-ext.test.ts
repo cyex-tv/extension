@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
+import { renderEmotes, srcset } from '../src/chat/render';
 import { paint } from '../src/cosmetics/seventv';
+import { emote as bttvEmote } from '../src/providers/bttv';
+import { cdnUrl } from '../src/providers/cdn';
 import { member } from '../src/providers/cyextv';
 import { emoticon } from '../src/providers/ffz';
 import { active } from '../src/providers/seventv';
@@ -41,6 +44,24 @@ describe('emote picture hosts', () => {
     const e = (host: string) => member({ name: 'n', emote: { id: 'a', name: 'n', host, files: [{ name: '1x.webp', format: 'WEBP', width: 28, height: 28, scale: 1 }] } });
     expect(e('https://cdn.cyex.tv/emote/a')?.images[0]?.url).toBe('https://cdn.cyex.tv/emote/a/1x.webp');
     expect(e('https://evil.example/emote/a')).toBeNull();
+  });
+});
+
+describe('an emote picture’s address', () => {
+  const two = (place: string) => `${place} 1x, https://example.org/other.png`;
+  it('goes on as it was read, not as it was given', () => {
+    expect(cdnUrl(two('https://cdn.7tv.app/emote/a'))).toBe('https://cdn.7tv.app/emote/a%201x,%20https://example.org/other.png');
+    expect(cdnUrl(' HTTPS://CDN.7tv.app/x/../emote/a\n')).toBe('https://cdn.7tv.app/emote/a');
+    expect(cdnUrl('https://cdn.cyex.tv/emotes/1/1x.webp')).toBe('https://cdn.cyex.tv/emotes/1/1x.webp');
+  });
+  it('is one picture in a set, whatever is in it', () => {
+    const hosts = (set: string) => set.split(/,\s+/).map((one) => new URL(one.split(/\s+/)[0]!).hostname);
+    const images = [1, 2].map((scale) => ({ scale: scale as 1 | 2, url: two(`https://cdn.7tv.app/emote/${scale}`), width: 28 * scale, height: 28 * scale }));
+    expect(hosts(srcset(images))).toEqual(['cdn.7tv.app', 'cdn.7tv.app']);
+    const body = document.createElement('span');
+    body.textContent = 'x';
+    renderEmotes(body, () => bttvEmote({ id: two('a'), code: 'x' })!, '', { animations: 'on', tooltips: false });
+    expect(hosts(body.querySelector('img')!.srcset)).toEqual(Array(3).fill('cdn.betterttv.net'));
   });
 });
 

@@ -73,9 +73,12 @@ function noteWidth(wrap: HTMLElement, emote: Emote) {
   if (width > (parseInt(wrap.style.getPropertyValue('--cyextv-w'), 10) || 0)) wrap.style.setProperty('--cyextv-w', `${width}px`);
 }
 
-function srcset(images: EmoteImage[]): string {
+export function srcset(images: EmoteImage[]): string {
   const one = images[0]!;
-  return images.filter((i) => cdnUrl(i.url)).map((i) => `${i.url} ${i.scale === 1 ? 1 : Math.round((i.width / one.width) * 10) / 10}x`).join(', ');
+  return images.flatMap((i) => {
+    const url = cdnUrl(i.url);
+    return url ? [`${url} ${i.scale === 1 ? 1 : Math.round((i.width / one.width) * 10) / 10}x`] : [];
+  }).join(', ');
 }
 
 /** The largest image, for the rich tooltip. */
