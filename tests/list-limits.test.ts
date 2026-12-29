@@ -67,17 +67,24 @@ describe('emote names', () => {
     for (const n of good) expect(emoteName(n)).toBe(n);
   });
 
+  const file = { name: '1x.webp', format: 'WEBP', width: 28, height: 28, scale: 1 };
+  const make = [
+    (name: string) => emote({ id: '1', code: name }),
+    (name: string) => emoticon({ id: 1, name, urls: { 1: 'https://cdn.frankerfacez.com/emote/1/1' } }),
+    (name: string) => active({ id: '1', name, data: { host: { url: '//cdn.7tv.app/emote/1', files: [file] } } }),
+    (name: string) => member({ name, emote: { id: '1', host: 'https://cdn.cyex.tv/emotes/1', files: [file] } }),
+  ];
   it('every provider checks them', () => {
-    const file = { name: '1x.webp', format: 'WEBP', width: 28, height: 28, scale: 1 };
-    const make = [
-      (name: string) => emote({ id: '1', code: name }),
-      (name: string) => emoticon({ id: 1, name, urls: { 1: 'https://cdn.frankerfacez.com/emote/1/1' } }),
-      (name: string) => active({ id: '1', name, data: { host: { url: '//cdn.7tv.app/emote/1', files: [file] } } }),
-      (name: string) => member({ name, emote: { id: '1', host: 'https://cdn.cyex.tv/emotes/1', files: [file] } }),
-    ];
     for (const m of make) {
       expect(m('catJAM')?.name).toBe('catJAM');
       for (const n of bad) expect(m(n), JSON.stringify(n)).toBeNull();
+    }
+  });
+
+  it('are never one of Twitch’s cheer codes, from any provider', () => {
+    for (const m of make) {
+      for (const n of ['Cheer500', 'cheer1', 'KAPPA50', '4Head100', 'uni5']) expect(m(n), n).toBeNull();
+      for (const n of ['Kappa', 'cheer', 'Cheer500x', 'xCheer500', 'cheer-5', 'catJAM2', '500']) expect(m(n)?.name).toBe(n);
     }
   });
 });

@@ -745,6 +745,31 @@ describe('message box helpers', () => {
     expect(enter(box).defaultPrevented).toBe(false);
   });
 
+  it('asks before any cheer whose word is an emote’s name too, whatever the limit', () => {
+    const emote = (name: string) => ({ provider: '7tv' as const, id: name, name, zeroWidth: false, animated: false, images: [{ scale: 1 as const, url: 'https://cdn.7tv.app/emote/1/1x.webp', width: 28, height: 28 }] });
+    const index = new EmoteIndex([]);
+    index.setSets([{ provider: '7tv', scope: 'channel', emotes: ['chan20', 'Cheer5', 'gg100'].map(emote) }]);
+    for (const cheerConfirm of [1000, 0]) {
+      document.body.innerHTML = PAGE('');
+      running = chatBox({ storage: store() });
+      running.start!(ctx(with_({ box: { cheerConfirm } }), { index }));
+      const box = document.querySelector<HTMLElement>('[data-a-target="chat-input"]')!;
+      const asked = (text: string) => {
+        document.querySelector('.cyextv-cheer-ask')?.remove();
+        box.textContent = text;
+        const held = enter(box).defaultPrevented;
+        expect(!!document.querySelector('.cyextv-cheer-ask')).toBe(held);
+        return held;
+      };
+      expect(['hi chan20', 'Cheer5', 'Cheer50 chan20'].map(asked)).toEqual([true, true, true]);
+      expect(document.querySelector('.cyextv-cheer-ask')!.textContent).toContain('“chan20” is an emote’s name, but Twitch can read it as a cheer. This cheers 70 Bits.');
+      // A cheer that is no emote, and an emote that is no cheer.
+      expect(['Cheer50', 'gg100 hi'].map(asked)).toEqual([false, false]);
+      running.stop!();
+    }
+    running = null;
+  });
+
   it('turns flag shortcodes into flags as the message goes', () => {
     document.body.innerHTML = PAGE('');
     running = chatBox({ storage: store() });

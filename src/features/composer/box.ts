@@ -1,8 +1,10 @@
-// Message box helpers (cyex deck's chat box): asks before a message that cheers many Bits goes
-// out, counts characters near Twitch's limit (500, /me 491), counts down slow mode and timeouts
-// when Twitch says so in chat, keeps what you were writing per channel (this tab only) and turns
-// `:flag_ch:` into the flag. Text goes through the site's own box (moderation/send.ts). One small
-// chip above the box's corner shows the count and the countdown; the cheer question is a card.
+// Message box helpers (cyex deck's chat box): asks before a message goes out that cheers many Bits,
+// or cheers with a word that is an emote's name too, counts characters near Twitch's limit (500, /me
+// 491), counts down slow mode and timeouts when Twitch says so in chat, keeps what you were writing
+// per channel (this tab only) and turns `:flag_ch:` into the flag. Text goes through the site's own
+// box (moderation/send.ts). One small chip above the box's corner shows the count and the countdown;
+// the cheer question is a card.
+import { cheerDigits } from '../../cheers';
 import { ownNames } from '../highlights/match';
 import { formatDuration } from '../moderation/commands';
 import { count } from '../people/card-data';
@@ -23,22 +25,11 @@ const TICK_MS = 1000;
 const LEAVE_MS = 3000;
 const LOOK_MS = 100;
 
-/** Twitch's own cheer words; a channel's own cheermotes start with its login. */
-export const CHEER_PREFIXES = [
-  'cheer', 'doodlecheer', 'biblethump', 'cheerwhal', 'corgo', 'scoops', 'uni', 'showlove', 'party', 'seemsgood', 'pride', 'kappa',
-  'frankerz', 'heyguys', 'dansgame', 'elegiggle', 'trihard', 'kreygasm', '4head', 'swiftrage', 'notlikethis', 'failfish', 'vohiyo',
-  'pjsalt', 'mrdestructoid', 'bday', 'ripcheer', 'shamrock', 'bitboss', 'streamlabs', 'muxy', 'holidaycheer', 'goal', 'anon', 'charity',
-];
-
 /** The Bits a message cheers: every `prefixN` word with a known prefix (or the channel's login). */
 export function cheerBits(text: string, channel: string | null = null): number {
   let total = 0;
   for (const w of text.split(/\s+/)) {
-    const m = /^([a-z0-9]+?)(\d+)$/i.exec(w);
-    if (!m) continue;
-    const prefix = m[1]!.toLowerCase();
-    if (!CHEER_PREFIXES.includes(prefix) && prefix !== channel?.toLowerCase()) continue;
-    const n = Number(m[2]);
+    const n = Number(cheerDigits(w, channel));
     if (Number.isSafeInteger(n) && n > 0) total += n;
   }
   return total;
@@ -265,7 +256,8 @@ export function chatBox(deps: BoxDeps = {}): Feature {
   /** While a message goes out whose Bits were just agreed to. */
   let approved = false;
 
-  function askCheer(box: HTMLElement, bits: number) {
+  /** `emote`: the word that cheers, when it is an emote's name too. */
+  function askCheer(box: HTMLElement, bits: number, emote?: string) {
     const c = ctx!;
     const text = boxText(box);
     const path = c.doc.location?.pathname;
@@ -277,7 +269,7 @@ export function chatBox(deps: BoxDeps = {}): Feature {
     card.setAttribute('role', 'alertdialog');
     card.setAttribute('aria-label', `Send ${count(bits)} Bits?`);
     const q = c.doc.createElement('span');
-    q.textContent = `This cheers ${count(bits)} Bits. Send it?`;
+    q.textContent = `${emote ? `“${emote}” is an emote’s name, but Twitch can read it as a cheer. ` : ''}This cheers ${count(bits)} Bits. Send it?`;
     const row = c.doc.createElement('div');
     const mk = (text: string, fn: () => void, cls = '') => {
       const b = c.doc.createElement('button');
@@ -384,12 +376,13 @@ export function chatBox(deps: BoxDeps = {}): Feature {
         text = flagged;
       }
     }
-    if (b.cheerConfirm > 0 && !approved && c.site.platform === 'twitch') {
-      const bits = cheerBits(text, channel);
-      if (bits >= b.cheerConfirm) {
+    const bits = !approved && c.site.platform === 'twitch' ? cheerBits(text, channel) : 0;
+    if (bits) {
+      const emote = text.split(/\s+/).find((w) => cheerBits(w, channel) && c.index.find(w));
+      if (emote || (b.cheerConfirm > 0 && bits >= b.cheerConfirm)) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (!(e as KeyboardEvent).repeat) askCheer(box, bits);
+        if (!(e as KeyboardEvent).repeat) askCheer(box, bits, emote);
         return;
       }
     }
