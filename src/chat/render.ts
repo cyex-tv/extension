@@ -326,6 +326,9 @@ export function renderEmotes(body: Element, find: Find, skip: string, opts: Rend
   return placed;
 }
 
+/** An emote's margin above and below: it is taller than the line. Room for an effect is counted from it. */
+export const EDGE = 'var(--cyextv-edge, -0.3em)';
+
 /**
  * The room (px) above and below that a picture turned on its side takes: half of what it is wider
  * than tall. `--cyextv-size` is the "Emote size" above 100% (lines.ts).
@@ -347,13 +350,13 @@ export const MODIFIER_STYLES = `
 [data-mod~="w"] { --mw: 2; } [data-mod~="t"] { --mt: 1.6; } [data-mod~="f"] { --mf: -1; } [data-mod~="fv"] { --mfv: -1; } [data-mod~="sm"] { --msm: 0.6; }
 [data-mod~="g"] { opacity: 0.5; }
 :is(.${EMOTE_CLASS}, .cyextv-zw):is([data-mod~="w"], [data-mod-on~="w"]) { margin-inline: calc(var(--cyextv-w, 28px) * var(--cyextv-size, 1) / 2 + 0.1em); }
-.${EMOTE_CLASS}:is([data-mod~="t"], [data-mod-on~="t"]) { --mroom: 8.4px; margin-block: calc(-0.3em + var(--mroom) * var(--cyextv-size, 1)); }
+.${EMOTE_CLASS}:is([data-mod~="t"], [data-mod-on~="t"]) { --mroom: 8.4px; margin-block: calc(${EDGE} + var(--mroom) * var(--cyextv-size, 1)); }
 .${EMOTE_CLASS} > img.cyextv-over[data-mod-over] { align-self: end; }
 @media (prefers-reduced-motion: no-preference) {
   [data-mod~="s"] { animation: cyextv-spin 2s linear infinite; }
   [data-mod~="s"], [data-mod~="s"] > [data-mod~="w"] { --mw: 1; }
   .${EMOTE_CLASS}[data-mod~="s"] { margin-inline: 0.1em; }
-  .${EMOTE_CLASS}:is([data-mod~="s"], [data-mod-on~="s"]) { margin-block: calc(-0.3em + ${turnRoom('var(--cyextv-w, 28px)', 'var(--mroom, 0px)')}); }
+  .${EMOTE_CLASS}:is([data-mod~="s"], [data-mod-on~="s"]) { margin-block: calc(${EDGE} + ${turnRoom('var(--cyextv-w, 28px)', 'var(--mroom, 0px)')}); }
   .cyextv-zw[data-mod-on~="s"] { margin-block: calc(${turnRoom('var(--cyextv-w, 28px)')}); }
   [data-mod~="sh"] { animation: cyextv-shake 0.5s linear infinite; }
   [data-mod~="rb"] { animation: cyextv-rainbow 3s linear infinite; }
@@ -371,7 +374,7 @@ export const STYLES = `
 .cyextv-zw.cyextv-external { display:inline-block; width:0; height:0; pointer-events:none; }
 .cyextv-external > img { position:absolute; left:var(--zw-x,-14px); top:var(--zw-y,0); translate:-50% -50%; max-width:none; }
 .${EMOTE_CLASS} { display: inline-grid; vertical-align: middle; margin: -0.3em 0.1em; line-height: 0; }
-[aria-hidden="true"] > div > span > span .${EMOTE_CLASS} { margin-top: 0; margin-bottom: 0; }
+:where([aria-hidden="true"] > div > span > span) .${EMOTE_CLASS} { --cyextv-edge: 0px; margin-top: 0; margin-bottom: 0; }
 .${EMOTE_CLASS} > img { grid-area: 1 / 1; max-height: 28px; width: auto; height: auto; place-self: center; }
 .${EMOTE_CLASS} > img.cyextv-over { pointer-events: none; }
 .cyextv-badges { display: inline; }

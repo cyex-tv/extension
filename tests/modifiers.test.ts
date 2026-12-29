@@ -137,7 +137,7 @@ describe('drawing', () => {
     };
     expect(['Wide+s', 'KEKW+w Wide+o', 'KEKW Wide+o+s', '😀 Wide+o+w', 'Wide KEKW+o+s'].map(width)).toEqual(['112px', '112px', '112px', '112px', '28px']);
     expect(STILL).toContain(`:is(.${EMOTE_CLASS}, .cyextv-zw):is([data-mod~="w"], [data-mod-on~="w"]) { margin-inline: calc(var(--cyextv-w, 28px)`);
-    expect(MOVING).toContain(`.${EMOTE_CLASS}:is([data-mod~="s"], [data-mod-on~="s"]) { margin-block: calc(-0.3em + max(var(--mroom, 0px), (var(--cyextv-w, 28px) - 28px) / 2)`);
+    expect(MOVING).toContain(`.${EMOTE_CLASS}:is([data-mod~="s"], [data-mod-on~="s"]) { margin-block: calc(var(--cyextv-edge, -0.3em) + max(var(--mroom, 0px), (var(--cyextv-w, 28px) - 28px) / 2)`);
     expect(MOVING).toContain('.cyextv-zw[data-mod-on~="s"] { margin-block: calc(max(0px, (var(--cyextv-w, 28px) - 28px) / 2)');
   });
   it('shows plain text when modifiers are off', () => {

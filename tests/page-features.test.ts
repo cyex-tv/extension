@@ -511,6 +511,9 @@ describe('chat replay', () => {
     };
     expect(margin(document.querySelector('[aria-hidden] > div')!)).toBe('0px');
     expect(margin(document.querySelector('.chat-line__message')!)).toBe('-0.3em');
+    // No more weight than the plain margin, so that a wide emote that spins has its room there too, counted from the line's edge.
+    expect(STYLES).toContain(':where([aria-hidden="true"] > div > span > span) .cyextv-emote { --cyextv-edge: 0px; ');
+    expect(STYLES).not.toContain('margin-block: calc(-0.3em');
   });
 
   it('knows a clip’s page, where nothing is live', () => {

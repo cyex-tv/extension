@@ -2,7 +2,7 @@
 // on hover or focus), hidden or shown; emote effects drawn with CSS transforms from the
 // `data-fx` the renderer put on them (wide, flipped, rotated, grown, no space before); and extra
 // space around emotes. Nothing is redrawn: a settings change swaps the style sheet.
-import { EMOTE_CLASS, turnRoom } from '../../chat/render';
+import { EDGE, EMOTE_CLASS, turnRoom } from '../../chat/render';
 import type { EmoteFxSettings } from '../chat-settings';
 import type { Feature } from '../types';
 
@@ -22,7 +22,7 @@ export function emoteLooksCss(fx: EmoteFxSettings): string {
       `${E}[data-fx]{transform:scale(calc(var(--fx-fx,1) * var(--fx-wx,1)),calc(var(--fx-fy,1) * var(--fx-gy,1))) rotate(var(--fx-r,0deg));transform-origin:center}`,
       `${E}[data-fx~="h"]{--fx-fx:-1}${E}[data-fx~="v"]{--fx-fy:-1}${E}[data-fx~="w"]{--fx-wx:2;margin-inline:calc(${WIDTH} / 2)}`,
       `${E}[data-fx~="grow"]{--fx-gy:1.5;--fx-wx:1.5;margin-inline:calc(${WIDTH} / 4)}${E}[data-fx~="r45"]{--fx-r:45deg}${E}[data-fx~="r90"]{--fx-r:90deg}`,
-      `${E}:is([data-fx~="r45"],[data-fx~="r90"]){margin-block:calc(-.3em + ${turnRoom('var(--cyextv-w,28px) * var(--fx-gy,1)')})}`,
+      `${E}:is([data-fx~="r45"],[data-fx~="r90"]){margin-block:calc(${EDGE} + ${turnRoom('var(--cyextv-w,28px) * var(--fx-gy,1)')})}`,
       // The space before it went into the emote (tokenize.ts): what is left is the margin of the one before.
       `${E}[data-fx~="z"]:not(${WIDENED}){margin-left:calc(${gap} * -1)}`,
     );
