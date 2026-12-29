@@ -27,6 +27,8 @@ export type Verdict = {
 export type Who = {
   login: string | null;
   text: string;
+  /** The text without the site's own emotes, asked for when it has your name in it: their names are no mention. */
+  said?: () => string;
   /** The login the line replies to (built-in "Replies to you"). */
   replyTo?: string | null;
   /** Highlighted with channel points (built-in "Highlighted with points"). */
@@ -221,7 +223,7 @@ export function compileRules(chat: ChatSettings, self: string | null, highlight?
       if (login && never.has(login)) return null;
       const isOwn = !!login && mine.has(login);
       const here = { ...env, first: isFirst };
-      if (mention && !isOwn && mention.test(who.text)) return verdict('mention', '', chat.mentionSound, { show: true });
+      if (mention && !isOwn && mention.test(who.text) && (!who.said || mention.test(who.said()))) return verdict('mention', '', chat.mentionSound, { show: true });
       // Replies to one of your messages (deck: always in the mentions list while on).
       const reply = b?.replies;
       if (reply?.on && !isOwn && who.replyTo && mine.has(who.replyTo.toLowerCase())) return verdict('reply', reply.color, reply.sound, { show: true, notify: reply.notify });

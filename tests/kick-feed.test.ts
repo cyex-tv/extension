@@ -290,15 +290,15 @@ describe('in the app', () => {
     const chat = { ...ALERTS.chat, usercardMessages: true, highlights: [{ pattern: 'KEKW' }], ignores: [{ pattern: 'free followers', hide: true }] };
     await open({ ...ALERTS, chat }, ignores, highlights, usercardMessages);
     clock += 60_000;
-    const all = (['hey me', 'free followers', 'KEKW'] as const).map((name) => [msg(`[emote:37:${name}]`), kickEmote('37', name)] as const);
+    const all = [['', 'hey me', ''], ['', 'me', ''], ['m', '-', 'e'], ['', 'free followers', ''], ['', 'KEKW', '']].map(([a, name, b]) => [msg(`${a}[emote:37:${name}]${b}`), `${a}${kickEmote('37', name!)}${b}`] as const);
     say(...all.map(([e]) => e), msg('me too'));
     await vi.waitFor(() => expect(sends).toHaveLength(1));
     expect(sends[0]).toMatchObject({ request: { text: 'me too' } });
     const rows = all.map(([e, picture]) => draw({ ...e, data: { ...e.data, content: picture } }));
     for (const row of rows) await seen(row);
-    expect(rows.map((r) => [r.dataset.cyextvHl, r.hasAttribute('data-cyextv-hidden')])).toEqual([[undefined, false], [undefined, false], ['word', false]]);
+    expect(rows.map((r) => [r.dataset.cyextvHl, r.hasAttribute('data-cyextv-hidden')])).toEqual([[undefined, false], [undefined, false], [undefined, false], [undefined, false], ['word', false]]);
     expect(sends).toHaveLength(1);
-    await vi.waitFor(() => expect(document.querySelectorAll('.cyextv-uc-row .cyextv-uc-text img')).toHaveLength(3));
+    await vi.waitFor(() => expect(document.querySelectorAll('.cyextv-uc-row .cyextv-uc-text img')).toHaveLength(5));
   });
 
   it('counts by the drawn rows, as before, when Kick’s list has another shape', async () => {

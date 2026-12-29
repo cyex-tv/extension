@@ -35,6 +35,13 @@ export function highlights(): Feature {
   let sense: WhenSense | null = null;
   let mine = new Set<string>();
 
+  /** The words somebody wrote, with a gap for each of the site's own emotes: on Kick the sender can give one any name, and nobody reads it. */
+  const said = (info: MessageInfo, message?: Element) => () => {
+    if (info.parts) return info.parts.map((p) => (p.emote ? ' ' : p.text)).join('');
+    const body = message && ctx?.site.body(message);
+    return body ? textOf(body, () => ' ') : info.text;
+  };
+
   const alert = (v: Verdict, info: MessageInfo, key: Element | string) =>
     alerts?.raise(v, info, key, (n, channel) => {
       if (v.kind === 'mention') n.notify('mention', channel, info, info.login === ctx!.site.self(ctx!.doc));
@@ -65,7 +72,7 @@ export function highlights(): Feature {
       if (info.login && mine.has(info.login)) sense.sawOwn(ctx.site.badges(message));
       const first = ctx.site.isFirst(message);
       const b = ctx.settings.highlight.builtins;
-      const who = { ...info, replyTo: (b.replies.on && mine.size && ctx.site.replyTo?.(message)) || null, redeemed: (b.redeemed.on && ctx.site.isRedeemed?.(message)) || false };
+      const who = { ...info, said: said(info, message), replyTo: (b.replies.on && mine.size && ctx.site.replyTo?.(message)) || null, redeemed: (b.redeemed.on && ctx.site.isRedeemed?.(message)) || false };
       const v = rules.classify(who, first, sense.env(channel?.login ?? null, first));
       if (!v) return;
       const el = message as HTMLElement;
@@ -92,7 +99,7 @@ export function highlights(): Feature {
     heard(info) {
       if (!ctx || !rules || !sense) return;
       if (info.login && mine.has(info.login)) sense.sawOwn(info.badges);
-      const v = rules.classify(info, false, sense.env(ctx.channel()?.login ?? null, false));
+      const v = rules.classify({ ...info, said: said(info) }, false, sense.env(ctx.channel()?.login ?? null, false));
       if (!v) return;
       info.taken = true;
       alert(v, info, info.id);
