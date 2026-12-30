@@ -3,6 +3,7 @@
 // (instead of Twitch's badge panel) and every other provider's.
 import { PROVIDER_NAME } from '../../chat/render';
 import { roomBadgeOn } from '../../cosmetics/ffz-room';
+import { onPressOutside } from '../../ui/outside';
 import { slimScroll } from '../../ui/scrollbar';
 import { beside, CSS as tipCss } from '../cleanup/rich-tooltips';
 import { svg } from '../moderation/style';
@@ -85,10 +86,13 @@ export function badgeCard(): Feature {
   let anchor: HTMLElement | null = null;
   let returnTo: HTMLElement | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
+  let unwatch: (() => void) | null = null;
 
   function close() {
     if (timer) clearInterval(timer);
     timer = null;
+    unwatch?.();
+    unwatch = null;
     const active = card?.ownerDocument.activeElement;
     const ours = !!card && (!active || active === card.ownerDocument.body || card.contains(active));
     card?.remove();
@@ -190,6 +194,8 @@ export function badgeCard(): Feature {
     beside(panel, img);
     const opened = doc.location?.pathname;
     timer = setInterval(() => { if (doc.location?.pathname !== opened) close(); }, CHANNEL_CHECK_MS);
+    // A press on a badge is left to the click, which closes this card or opens the next.
+    unwatch = onPressOutside(doc, (n) => panel.contains(n) || !!at(n), close);
     dismiss.focus({ preventScroll: true });
   }
 

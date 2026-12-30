@@ -2,6 +2,7 @@
 // default), or for any word of three letters ("always"), a short list of matching emotes from
 // every provider and the site's own, your aliases for them, and emoji when asked. Up and Down choose, Tab or Enter
 // put it in, Esc closes; the pointer works too. The message box keeps the focus throughout.
+// While it is open the site's own list stays out of sight, so there is only ever one.
 // Matching is "starts with" (default) or "includes"; names that start with it come first.
 import type { Emote } from '../../providers/types';
 import { cdnUrl } from '../../providers/cdn';
@@ -15,8 +16,20 @@ import { type EmoteAlias, type LocalLists, localLists } from './lists';
 import { type OwnEmote, insertOwn, ownEmotes, ownPicture } from './own-emotes';
 import { type Popover, openPopover, place } from './popover';
 
-export const SUGGEST_MAX = 8;
+export const SUGGEST_MAX = 5;
 const HOST_ID = 'cyextv-suggest';
+/** On the page while an emote is being typed after ":" ("typing"), and while our list shows ("open"). */
+const STATE = 'cyextvSuggest';
+/** Twitch's own list, for commands and names too. */
+const SITE_LIST = '.autocomplete-match-list';
+/**
+ * Twitch's list hides while ours is open, with the frame it sits in unless that holds more (a reply).
+ * When only Twitch knows a match, its list keeps to about five rows and scrolls.
+ */
+export const CSS = `
+html[data-cyextv-suggest="open"] div:has(> ${SITE_LIST}),
+html[data-cyextv-suggest="open"] .chat-input-tray__open:has(${SITE_LIST}):not(:has(button:not(${SITE_LIST} *))){display:none!important}
+html[data-cyextv-suggest="typing"] :is(${SITE_LIST},${SITE_LIST} .scrollable-area){max-height:200px!important}`;
 
 export type Suggestion = { label: string; insert: string; emote?: Emote; own?: OwnEmote; glyph?: string; note: string };
 
@@ -84,11 +97,21 @@ export function emoteSuggest(lists: LocalLists = localLists): Feature {
   let shown: Suggestion[] = [];
   let pickIndex = 0;
   let typed = '';
+  let style: HTMLStyleElement | null = null;
+  let recheck: ReturnType<typeof setTimeout> | undefined;
+
+  const mark = (state: 'open' | 'typing' | null) => {
+    const data = ctx?.doc.documentElement.dataset;
+    if (!data) return;
+    if (state) data[STATE] = state;
+    else delete data[STATE];
+  };
 
   const close = () => {
     pop?.close();
     pop = null;
     shown = [];
+    mark(null);
   };
 
   const apply = (s: Suggestion) => {
@@ -157,10 +180,32 @@ export function emoteSuggest(lists: LocalLists = localLists): Feature {
     const q = mods ? null : queryOf(word, c.colon);
     if (!q && !mods) return close();
     shown = mods ?? suggestions(q!.query, { emotes: ctx.index.all(), own: ownEmotes(ctx), aliases: ctx.settings.emoteFx.aliases ? lists.aliases.list() : [], emoji: c.emoji, match: c.match, colon: q!.colon });
-    if (!shown.length) return close();
+    if (!shown.length) {
+      close();
+      if (q?.colon) mark('typing');
+      return;
+    }
     typed = word;
     pickIndex = 0;
     draw(box);
+    mark('open');
+  };
+
+  /** The open list, once the word it is for has changed or the caret has left it. */
+  const refresh = () => {
+    if (!pop || !ctx) return;
+    const box = ctx.site.chatInput(ctx.doc);
+    const caret = box ? caretOf(ctx.doc, box) : null;
+    if (caret?.before.split(SPACE).pop() !== typed) update();
+  };
+
+  // Twitch's editor takes many edits itself (deleting, a first letter in an empty box) and cancels
+  // the browser's, so no `input` follows: look again once it has made them.
+  const onBefore = (e: Event) => {
+    const box = ctx?.site.chatInput(ctx.doc);
+    if (!box || !(e.target instanceof Node) || !box.contains(e.target) || (e as InputEvent).isComposing) return;
+    clearTimeout(recheck);
+    recheck = setTimeout(() => (pop ? refresh() : update()));
   };
 
   const onInput = (e: Event) => {
@@ -181,6 +226,8 @@ export function emoteSuggest(lists: LocalLists = localLists): Feature {
     if (!box || !(e.target instanceof Node) || !box.contains(e.target)) return;
     if (e.key === 'Escape') {
       close();
+      // The site's list, hidden until now, closes on the same press.
+      if (ctx.doc.querySelector(SITE_LIST)) return;
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       pickIndex = (pickIndex + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
       draw(box);
@@ -202,13 +249,24 @@ export function emoteSuggest(lists: LocalLists = localLists): Feature {
     enabled: (s) => s.composer.colon !== 'off',
     start(c) {
       ctx = c;
+      style = c.doc.createElement('style');
+      style.id = 'cyextv-emoteSuggest';
+      style.textContent = CSS;
+      (c.doc.head ?? c.doc.documentElement).append(style);
+      c.doc.addEventListener('beforeinput', onBefore, true);
       c.doc.addEventListener('input', onInput, true);
+      c.doc.addEventListener('selectionchange', refresh);
       c.doc.addEventListener('focusout', onBlur, true);
       c.doc.defaultView?.addEventListener('keydown', onKey, true);
     },
     stop() {
       close();
+      clearTimeout(recheck);
+      style?.remove();
+      style = null;
+      ctx?.doc.removeEventListener('beforeinput', onBefore, true);
       ctx?.doc.removeEventListener('input', onInput, true);
+      ctx?.doc.removeEventListener('selectionchange', refresh);
       ctx?.doc.removeEventListener('focusout', onBlur, true);
       ctx?.doc.defaultView?.removeEventListener('keydown', onKey, true);
       ctx = null;

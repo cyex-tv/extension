@@ -5,6 +5,15 @@ export type ChangelogEntry = { version: string; date: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.6',
+    date: '2026/12/30',
+    items: [
+      'Typing “:” shows one short list of emotes, five at most. Twitch’s own long list no longer opens over it.',
+      'The list keeps up when you delete letters, and goes away when the message box is empty.',
+      'Emote and badge cards close as soon as you press anywhere outside them, on the video too.',
+    ],
+  },
+  {
     version: '0.1.5',
     date: '2026/12/30',
     items: [

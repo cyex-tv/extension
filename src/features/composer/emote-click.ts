@@ -10,6 +10,7 @@ import { insertAtCaret } from './editor';
 import { svg } from '../moderation/style';
 import { orToast } from '../../ui/not-saved';
 import { closeToast, siteToast } from '../../ui/site-toast';
+import { onPressOutside } from '../../ui/outside';
 import { slimScroll } from '../../ui/scrollbar';
 import { askEmote } from './insert-event';
 
@@ -50,11 +51,15 @@ export function emoteClick(): Feature {
   let pressedFrom: { from: HTMLElement; target: Node } | null = null;
   /** While a card is open: the check that closes it once the channel changes. */
   let channelTimer: ReturnType<typeof setInterval> | null = null;
+  /** While a card is open: the watch for a press outside it. */
+  let unwatch: (() => void) | null = null;
   /** The page a card opened on (its path names the channel). Kick changes channel without restarting features. */
   const where = (c: FeatureContext) => c.doc.location?.pathname ?? '';
   function close() {
     if (channelTimer) clearInterval(channelTimer);
     channelTimer = null;
+    unwatch?.();
+    unwatch = null;
     // Only when focus is still ours: a click elsewhere has put it where it belongs already.
     const active = card?.ownerDocument.activeElement;
     const ours = !!card && (!active || active === card.ownerDocument.body || card.contains(active));
@@ -180,6 +185,8 @@ export function emoteClick(): Feature {
       returnTo = active instanceof HTMLElement && active !== doc.body ? active : null;
     }
     card = panel;
+    // A press on its emote is left to the click, which closes it too.
+    unwatch ??= onPressOutside(doc, (n) => !!card?.contains(n) || !!anchor?.contains(n), close);
     const position = () => { if (panel === card && target.isConnected) beside(panel, target); };
     panel.addEventListener('load', position, true);
     if (site.platform === 'kick') doc.documentElement.dataset[OPEN] = '';
