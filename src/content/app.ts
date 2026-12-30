@@ -96,6 +96,8 @@ const PERSONAL_TTL_MS = 10 * 60_000;
 const EVENT_CACHE_MAX = 200;
 /** cyex.tv cosmetics: an answer stands this long. */
 const LOOKS_TTL_MS = 10 * 60_000;
+/** One the socket had to let go (a very busy chat) is asked about again sooner: nobody tells us of their changes. */
+const LOOKS_LET_GO_MS = 2 * 60_000;
 /** The catalog is revalidated (ETag) this often as well as on events. */
 export const CATALOG_REFRESH_MS = 30 * 60_000;
 /** How often the app checks that it still watches the chat list the site shows. */
@@ -221,7 +223,10 @@ export class App {
   private looksSeen = new Map<string, number>();
   private looksQueue = new Set<string>();
   private looksGeneration = 0;
-  private refreshLooks = false;
+  /** Whose look the socket brought since the lookups under way were sent: newer than what those find. */
+  private looksHeard = new Map<string, number>();
+  /** No look lookup before this time (one just failed). */
+  private looksHeld = -Infinity;
   private appearanceStyle: HTMLStyleElement | null = null;
   usage?: UsageCounter;
   private channelRequest = 0;
@@ -1181,10 +1186,13 @@ export class App {
   private wantLooks(userId: string) {
     if (!/^\d{1,20}$/.test(userId)) return;
     const seen = this.looksSeen.get(userId);
-    if (seen !== undefined && this.now() - seen < LOOKS_TTL_MS) return;
+    const letGo = this.cyexLive !== null && !this.cyexLive.follows(userId);
+    // Followed before they are looked up, so that no change falls in between.
+    this.cyexLive?.watchUsers([userId]);
+    if (seen !== undefined && this.now() - seen < (letGo ? LOOKS_LET_GO_MS : LOOKS_TTL_MS)) return;
     remember(this.looksSeen, userId, this.now());
     this.looksQueue.add(userId);
-    this.looksTimer ??= setTimeout(() => void this.flushLooks(), this.batchWait(this.looksAt));
+    this.looksTimer ??= setTimeout(() => void this.flushLooks(), Math.max(this.batchWait(this.looksAt), this.looksHeld - this.now()));
   }
 
   private batchWait(last: number): number {
@@ -1200,22 +1208,23 @@ export class App {
     const ids = [...this.looksQueue];
     if (!ids.length) return;
     const generation = this.looksGeneration;
-    const fresh = this.refreshLooks;
-    this.refreshLooks = false;
     this.looksQueue.clear();
     for (let i = 0; i < ids.length; i += USERS_MAX) {
       const batch = ids.slice(i, i + USERS_MAX);
+      for (const id of batch) this.looksHeard.delete(id);
       try {
-        const found = await lookupUsers(this.deps.fetch, looks.platform, batch, fresh);
+        // Always from the API: a kept answer can be older than the chatter's last change.
+        const found = await lookupUsers(this.deps.fetch, looks.platform, batch, true);
         if (this.stopped || this.cyexLooks !== looks || generation !== this.looksGeneration) return;
-        const changed = looks.setUsers(batch, found);
-        this.cyexLive?.watchUsers(batch);
-        this.relook(changed);
+        this.relook(looks.setUsers(batch.filter((id) => !this.looksHeard.has(id)), found));
         this.capLooks();
       } catch {
-        // Try these chatters again on their next message.
+        // Try these chatters, and the ones not asked about yet, again on their next message.
         if (generation !== this.looksGeneration || this.stopped) return;
-        for (const id of batch) this.looksSeen.delete(id);
+        const [from, to] = LOOKUP_HELD_MS;
+        this.looksHeld = this.now() + from + Math.random() * (to - from);
+        for (const id of ids.slice(i)) this.looksSeen.delete(id);
+        return;
       }
     }
   }
@@ -1253,7 +1262,6 @@ export class App {
           // Events may have been missed: ask for the catalog, the sets and every chatter again.
           this.looksSeen.clear();
           this.looksGeneration++;
-          this.refreshLooks = true;
           this.personalSeen.clear();
           if (looks) this.catalogChanged();
           this.globalChanged();
@@ -1283,6 +1291,10 @@ export class App {
     } else if (type === 'personal.updated') {
       this.holderChanged(data);
     } else if (this.cyexLooks) {
+      if (type === 'user.cosmetics_updated') {
+        const id = /:(\d{1,20})$/.exec(String((data as { topic?: unknown } | null)?.topic))?.[1];
+        if (id) remember(this.looksHeard, id, this.now());
+      }
       this.relook(this.cyexLooks.handle(type, data));
       this.capLooks();
     }
@@ -1490,6 +1502,8 @@ export class App {
     // The API takes 100 chatters a request; a busy chat queues more than that in one batch.
     for (let i = 0; i < ids.length; i += LOOKUP_MAX) {
       const batch = ids.slice(i, i + LOOKUP_MAX);
+      // Their `user:` topics tell us when they earn (or lose) an event set, from before we ask on.
+      this.cyexLive?.watchUsers(batch);
       let found: Awaited<ReturnType<typeof chatterSets>>;
       try {
         found = await chatterSets(this.deps.fetch, ch.platform, batch);
@@ -1515,8 +1529,6 @@ export class App {
       }
       this.capChatters();
       this.watchEventSets();
-      // Their `user:` topics tell us when they earn (or lose) an event set.
-      this.cyexLive?.watchUsers(batch);
       // Messages already shown from these chatters get their emotes too.
       this.redrawChatters(batch.filter((id) => found.personal.has(id) || found.holders.has(id)));
     }

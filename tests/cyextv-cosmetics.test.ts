@@ -354,20 +354,65 @@ describe('the cosmetics socket', () => {
     live.stop();
   });
 
-  it('lets the oldest chatters go past the topic limit', () => {
+  it('lets go of who talked longest ago past the topic limit', () => {
     vi.useFakeTimers();
     const { all, factory } = sockets();
     const live = new CosmeticsLive('twitch', { event() {}, resync() {} }, factory);
     live.start();
-    all[0]!.open();
-    all[0]!.receive({ op: 'hello', d: {} });
-    live.watchUsers(Array.from({ length: MAX_USER_TOPICS + 1 }, (_, i) => String(i + 1)));
-    const unsub = all[0]!.sent.find((f) => f.op === 'unsubscribe');
-    expect(unsub.d.topics).toEqual(['user:twitch:1']);
+    const ws = all[0]!;
+    ws.open();
+    ws.receive({ op: 'hello', d: {} });
+    live.watchUsers(Array.from({ length: MAX_USER_TOPICS }, (_, i) => String(i + 1)));
+    vi.advanceTimersByTime(1000);
+    // The first one is still talking.
+    live.watchUsers(['1']);
+    live.watchUsers(['9001']);
     vi.advanceTimersByTime(250);
-    const topics = all[0]!.sent.filter((f) => f.op === 'subscribe').flatMap((f) => f.d.topics as string[]);
-    expect(topics).not.toContain('user:twitch:1');
-    expect(topics).toContain(`user:twitch:${MAX_USER_TOPICS + 1}`);
+    expect(ws.sent.filter((f) => f.op === 'unsubscribe').map((f) => f.d.topics)).toEqual([['user:twitch:2']]);
+    expect(ws.sent.at(-1)).toEqual({ op: 'subscribe', d: { topics: ['user:twitch:9001'] } });
+    expect([live.follows('1'), live.follows('2')]).toEqual([true, false]);
+    live.stop();
+  });
+
+  it('a flood of new names sends few frames, and none for those it never asked for', () => {
+    vi.useFakeTimers();
+    const { all, factory } = sockets();
+    const live = new CosmeticsLive('twitch', { event() {}, resync() {} }, factory);
+    live.start();
+    const ws = all[0]!;
+    ws.open();
+    ws.receive({ op: 'hello', d: {} });
+    ws.sent.length = 0;
+    for (let i = 1; i <= 20_000; i++) live.watchUsers([String(i)]);
+    vi.advanceTimersByTime(250);
+    expect(ws.sent.map((f) => [f.op, (f.d.topics as string[]).length])).toEqual(Array.from({ length: MAX_USER_TOPICS / 100 }, () => ['subscribe', 100]));
+    live.stop();
+  });
+
+  it('stays within 10 frames a second in a chat where somebody new talks all the time', () => {
+    vi.useFakeTimers();
+    const { all, factory } = sockets();
+    const live = new CosmeticsLive('twitch', { event() {}, resync() {} }, factory);
+    live.start();
+    const ws = all[0]!;
+    ws.open();
+    ws.receive({ op: 'hello', d: {} });
+    let id = 0;
+    let most = 0;
+    let topics = 0;
+    for (let second = 0; second < 30; second++) {
+      ws.sent.length = 0;
+      // 50 new people a second, each by themselves.
+      for (let n = 0; n < 50; n++) {
+        live.watchUsers([String(++id)]);
+        vi.advanceTimersByTime(20);
+      }
+      most = Math.max(most, ws.sent.length);
+      for (const f of ws.sent) if (f.op !== 'heartbeat') topics += (f.op === 'subscribe' ? 1 : -1) * (f.d.topics as string[]).length;
+      expect(topics).toBeLessThanOrEqual(500);
+    }
+    expect(most).toBeLessThan(10);
+    expect(live.follows(String(id))).toBe(true);
     live.stop();
   });
 });
@@ -571,4 +616,61 @@ it('keeps what chatters show bounded: nobody on screen loses it, and who is forg
   expect(name().dataset.cyextvPaint).toBe('cyextv:P1');
   expect(inside.looksSeen.has('2')).toBe(false);
   app.stop();
+});
+
+describe('a change while chatters are looked up', () => {
+  const quiet = merge({ emotes: { '7tv': false, bttv: false, ffz: false, cyextv: false }, cosmetics: { '7tv': false, bttv: false, ffz: false, cyexdeck: false } } as never);
+  const LINE = `<div data-test-selector="chat-scrollable-area__message-container"><div data-a-target="chat-line-message" data-cyextv-uid="1"><span class="chat-line__username"><span class="chat-author__display-name">Nora</span></span><span data-a-target="chat-line-message-body"></span></div></div>`;
+  type Inside = { looksSeen: Map<string, number>; wantLooks(id: string): void; flushLooks(): Promise<void> };
+
+  function start(users: (url: string) => unknown) {
+    document.body.innerHTML = LINE;
+    const { all, factory } = sockets();
+    const fetch = async (url: string, init?: { fresh?: boolean }) => {
+      if (url.endsWith('/v1/cosmetics')) return { badges: [], paints: [RAW_PAINT] };
+      if (!url.includes('/cosmetics/users?')) return null;
+      expect(init?.fresh).toBe(true);
+      return users(url);
+    };
+    const app = new App({ site: { ...twitch, channel: async () => ({ platform: 'twitch' as const, id: '5', login: 'x' }) }, fetch, settings: quiet, sockets: factory });
+    app.start();
+    return { app, inside: app as unknown as Inside, socket: () => all.find((s) => s.url === CYEXTV_EVENTS)! };
+  }
+  const painted = () => document.querySelector<HTMLElement>('.chat-author__display-name')!.dataset.cyextvPaint;
+
+  it('follows a chatter before asking, and the news wins over an older answer', async () => {
+    let followed: boolean | null = null;
+    let answer!: (v: unknown) => void;
+    const t = start(() => {
+      followed = t.socket().sent.some((f) => f.op === 'subscribe' && (f.d.topics as string[]).includes('user:twitch:1'));
+      return new Promise((done) => (answer = done));
+    });
+    t.socket().open();
+    t.socket().receive({ op: 'hello', d: { heartbeat_interval: 20000 } });
+    await vi.waitFor(() => expect(followed).toBe(true));
+    // They take their paint off while the answer, read before that, is on its way.
+    t.socket().receive({ op: 'dispatch', d: { type: 'user.cosmetics_updated', data: { topic: 'user:twitch:1', badge_id: null, paint_id: null } } });
+    answer({ users: [{ platform_user_id: '1', paint_id: 'P1' }] });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(painted()).toBeUndefined();
+    t.app.stop();
+  });
+
+  it('a busy server is left alone for a while, however many talk', async () => {
+    let asked = 0;
+    const t = start(() => {
+      asked++;
+      throw new Error('503');
+    });
+    await vi.waitFor(() => expect(asked).toBe(1));
+    vi.useFakeTimers();
+    for (let i = 0; i < 40; i++) {
+      for (let n = 0; n < 300; n++) t.inside.wantLooks(String(1000 + i * 300 + n));
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(asked).toBe(1);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(asked).toBe(2);
+    t.app.stop();
+  });
 });
