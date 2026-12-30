@@ -603,8 +603,10 @@ export function usercardMessages(): Feature {
   /** A message with an ID: one entry, whether it is heard, drawn or deleted first. Only the site's own words count. */
   function put(info: MessageInfo, more: Partial<Entry>): void {
     const what = { ...more, ...(info.deleted ? { deleted: true } : {}) };
-    if (!info.login || !info.id || log.fill(info.login, info.id, what) || !info.text) return;
-    log.add(info.login, info.text, info.sent ?? info.at, { ...what, id: info.id, ...(info.parts?.some((p) => p.emote) && !more.parts ? { parts: info.parts } : {}) });
+    // An emote alone is a message too, also when its name doesn't count as words.
+    const parts = more.parts ?? (info.parts?.some((p) => p.emote) ? info.parts : undefined);
+    if (!info.login || !info.id || log.fill(info.login, info.id, what) || !(info.text || parts)) return;
+    log.add(info.login, info.text, info.sent ?? info.at, { ...what, id: info.id, ...(parts ? { parts } : {}) });
   }
   function heard(info: HeardInfo): void {
     if (!ctx || !info.login) return;

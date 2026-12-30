@@ -1,11 +1,14 @@
 // Which emote a word means in a channel. Personal emotes win for their owner's own messages,
 // then the channel's emotes, then the global ones; within each, the provider order decides.
+import { cheerDigits } from '../cheers';
 import type { Emote, EmoteSet, ProviderId } from '../providers/types';
 
 export class EmoteIndex {
   private channel = new Map<string, Emote>();
   private global = new Map<string, Emote>();
   private personal = new Map<string, Map<string, Emote>>();
+  /** Names in the lists that read as a cheer: never drawn or offered, as sending one spends Bits. */
+  readonly cheers = new Set<string>();
 
   constructor(private order: ProviderId[]) {}
 
@@ -18,7 +21,10 @@ export class EmoteIndex {
     target.clear();
     const sorted = [...sets].sort((a, b) => this.rank(a.provider) - this.rank(b.provider));
     for (const set of sorted) {
-      for (const e of set.emotes) if (!target.has(e.name)) target.set(e.name, e);
+      for (const e of set.emotes) {
+        if (cheerDigits(e.name) !== null) this.cheers.add(e.name);
+        else if (!target.has(e.name)) target.set(e.name, e);
+      }
     }
   }
 

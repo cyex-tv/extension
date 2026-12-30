@@ -5,6 +5,7 @@
 // is the site's own, opened by a click on that person's latest name in chat.
 import { textNodes } from '../../chat/render';
 import type { Feature, FeatureContext } from '../types';
+import { openCard } from './clicks';
 
 const HIGHLIGHT = 'cyextv-plain-names';
 const STYLE_ID = 'cyextv-plain-names';
@@ -51,8 +52,8 @@ type HighlightRegistry = { set(name: string, h: unknown): void; delete(name: str
 export function plainNameLinks(): Feature {
   let ctx: FeatureContext | null = null;
   let style: HTMLStyleElement | null = null;
-  /** Login (and lower-case display name) → that person's latest line. */
-  const people = new Map<string, WeakRef<Element> | Element>();
+  /** Login (and lower-case display name) → that person's login and latest line. */
+  const people = new Map<string, { login: string; line: WeakRef<Element> | Element }>();
   /** Where names sit in each text node we looked at. */
   let found = new WeakMap<Node, [number, number, string][]>();
   let ranges: Range[] = [];
@@ -60,24 +61,26 @@ export function plainNameLinks(): Feature {
   let highlight: InstanceType<HighlightCtor> | null = null;
 
   const deref = (r: WeakRef<Element> | Element | undefined) => (r && 'deref' in r ? r.deref() : r);
-  const remember = (key: string, line: Element) => {
+  const remember = (key: string, login: string, line: Element) => {
     people.delete(key);
-    people.set(key, typeof WeakRef === 'function' ? new WeakRef(line) : line);
+    people.set(key, { login, line: typeof WeakRef === 'function' ? new WeakRef(line) : line });
     if (people.size > PEOPLE_MAX) people.delete(people.keys().next().value as string);
   };
 
-  /** Opens the site's card for `login` from their latest line still on screen; false when there is none. */
-  const open = (login: string): boolean => {
+  /** Opens the site's card for the person known as `key` from their latest line still on screen; false when there is none. */
+  const open = (key: string): boolean => {
     if (!ctx) return false;
-    const line = deref(people.get(login));
-    const name = line?.isConnected ? ctx.site.nameElement(line) : null;
+    const person = people.get(key);
+    const line = deref(person?.line);
+    // The site can use a line again for someone else's message.
+    const name = line?.isConnected && ctx.site.login(line)?.toLowerCase() === person?.login ? ctx.site.nameElement(line) : null;
     if (!name) {
-      people.delete(login);
+      people.delete(key);
       return false;
     }
     opening = true;
     try {
-      name.click();
+      openCard(name);
     } finally {
       opening = false;
     }
@@ -123,9 +126,9 @@ export function plainNameLinks(): Feature {
       if (!ctx) return;
       const login = info.login?.toLowerCase() ?? null;
       if (login) {
-        remember(login, message);
+        remember(login, login, message);
         const display = ctx.site.nameElement(message)?.textContent?.trim().toLowerCase();
-        if (display && display !== login && /^[a-z0-9_]{3,25}$/.test(display)) remember(display, message);
+        if (display && display !== login && /^[a-z0-9_]{3,25}$/.test(display)) remember(display, login, message);
       }
       const body = ctx.site.body(message);
       if (!body || people.size < 2) return;

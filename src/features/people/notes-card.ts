@@ -26,6 +26,9 @@ const CSS = `
 [${ATTR}] .cyextv-nc-clear{min-height:24px;padding:2px 6px;border:1px solid ${BORDER};border-radius:var(--cx-r-c);background:transparent;color:inherit;font:inherit;cursor:pointer}
 `;
 
+/** Saves what was typed into a section and not saved yet, before it is taken off the card. */
+const unsaved = new WeakMap<Element, () => void>();
+
 export function buildNotes(doc: Document, platform: NotePlatform, login: string, store: NotesStore): HTMLElement {
   const entry = store.get(platform, login) ?? { nick: '', note: '' };
   const wrap = doc.createElement('details');
@@ -120,6 +123,9 @@ export function buildNotes(doc: Document, platform: NotePlatform, login: string,
   fields.className = 'cyextv-nc-fields';
   fields.append(field('Nickname', nick), field('Note', note), fieldFor('Name color', colorRow), hint);
   wrap.append(head, fields);
+  unsaved.set(wrap, () => {
+    if (typed) save();
+  });
   return wrap;
 }
 
@@ -135,8 +141,11 @@ export function usercardNotes(store: NotesStore = notes): Feature {
     const found = ctx.site.userCard(ctx.doc);
     if (!found) return;
     const existing = found.card.querySelector(`[${ATTR}]`);
-    if (existing?.getAttribute(ATTR) === `${ctx.site.platform}:${found.login}`) return;
+    // A login that was only guessed could be anyone's: nothing is shown or saved under it.
+    if (!found.guessed && existing?.getAttribute(ATTR) === `${ctx.site.platform}:${found.login}`) return;
+    if (existing) unsaved.get(existing)?.();
     existing?.remove();
+    if (found.guessed) return;
     // Above the messages section when there is one (that one is redrawn at the end).
     const el = buildNotes(ctx.doc, ctx.site.platform, found.login, store);
     const messages = found.card.querySelector('[data-cyextv-usercard]');
@@ -163,7 +172,8 @@ export function usercardNotes(store: NotesStore = notes): Feature {
       unwatch = watchCard(c, (records, list) => {
         for (const r of records) {
           if (list && list.contains(r.target)) continue;
-          for (const n of r.addedNodes) if (n instanceof Element && !n.hasAttribute(ATTR)) return schedule();
+          // Taken out too: a card that loses its name link is only guessed from then on.
+          for (const n of [...r.addedNodes, ...r.removedNodes]) if (n instanceof Element && !n.hasAttribute(ATTR)) return schedule();
         }
       });
       schedule();

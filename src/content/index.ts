@@ -123,7 +123,8 @@ function applySettings(settings: Settings) {
   streamer.configure(settings.streamer);
   useSevenMirror(settings.sevenMirror);
   const known = app?.known(settings) ?? null;
-  const next = new App({ known, openUsercardSettings: (key = 'card.ivr') => openMenu(document.activeElement as HTMLElement ?? document.body, key), site, fetch: fetchJson, settings, local, send });
+  const outdated = (url: string) => void send({ type: 'fetch', request: { url, stale: true } satisfies Request }).catch(() => {});
+  const next = new App({ known, outdated, openUsercardSettings: (key = 'card.ivr') => openMenu(document.activeElement as HTMLElement ?? document.body, key), site, fetch: fetchJson, settings, local, send });
   app?.stop({ restoreText: true, keepDrawn: !!known?.keepDrawn });
   app = next;
   // Fail open: hidden people, ignores and highlights work at once; emotes and badges are drawn

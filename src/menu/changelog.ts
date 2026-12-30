@@ -5,6 +5,19 @@ export type ChangelogEntry = { version: string; date: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.5',
+    date: '2026/12/30',
+    items: [
+      'Clicking a name inside a message always opens that person’s usercard.',
+      'The mod buttons on a usercard show whose card it is, and only the site’s own badges count as a mod or the streamer.',
+      'Emote effects stay inside their own message.',
+      'A cheer that is also the name of an emote always asks before it’s sent.',
+      'Regex rules read the whole message, not just its start.',
+      'Imported settings keep buttons that send commands switched off until you turn them on.',
+      'Changed emotes, badges and paints load with fewer requests.',
+    ],
+  },
+  {
     version: '0.1.4',
     date: '2026/12/26',
     items: [

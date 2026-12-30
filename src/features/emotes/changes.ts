@@ -1,7 +1,7 @@
 // Emote changes (cyex deck's "Show emote changes"): a line in chat when a channel adds, removes or
-// renames an emote. The live sockets (cyex.tv, 7TV) make the app reload the channel's sets; the
-// app compares each provider's set before and after and sends what changed here. BTTV and FFZ
-// have no socket of ours, so their changes show when such a reload happens. The line is our own
+// renames an emote. The live sockets (cyex.tv, 7TV) make the app reload the channel's set there; the
+// app compares it before and after and sends what changed here. BTTV and FFZ have no socket of
+// ours: their sets are read again every half hour, and what changed is told then. The line is our own
 // node after the site's last line; the site never draws or trims it, so the oldest few go.
 import { PROVIDER_NAME } from '../../chat/render';
 import type { EmoteSet, ProviderId } from '../../providers/types';

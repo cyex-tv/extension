@@ -73,6 +73,15 @@ describe.each(SITES)('%s check', (_name, site, fixtures, keys, chat) => {
   });
 });
 
+it('a usercard counts only with its own name link, without which the mod bar and your buttons stop', () => {
+  const found = (html: string) => {
+    document.body.innerHTML = `<div data-a-target="viewer-card">${html}</div>`;
+    return checkHooks(twitch, document).find((h) => h.key === 'userCard')!.found;
+  };
+  expect(found('<h4><a href="/nora">Nora</a></h4>')).toBe(true);
+  expect(found('<div class="renamed-header"><a href="/nora">Nora</a></div>')).toBe(false);
+});
+
 describe('Kick has no claim button', () => {
   it('marks them as not used rather than missing', () => {
     const hooks = Object.fromEntries(checkHooks(kick, document).map((h) => [h.key, h]));

@@ -339,6 +339,36 @@ describe('Kick card header and facts', () => {
   });
 });
 
+describe('Kick card with a guessed login', () => {
+  it('has no buttons of yours and no nickname or notes; the card with its name link has both', async () => {
+    const settings = merge({ chat: { usercardNotes: true }, card: { buttons: [{ label: 'Out', command: '/ban {user}' }] } });
+    const facts = cardFacts({ kickFetch: async () => respond(ANSWER) });
+    const notes = usercardNotes({ get: () => null, set: async () => {} } as never);
+    running.push(facts, notes);
+    const c = ctx(settings);
+    facts.start!(c);
+    notes.start!(c);
+    const out = () => [...document.querySelectorAll('button')].filter((b) => b.textContent === 'Out');
+    const section = () => document.querySelector('[data-cyextv-usercard-notes]');
+    // A popup with only a profile link: whose card it is can't be told for sure.
+    document.body.insertAdjacentHTML('beforeend', '<div role="dialog" id="pop"><a href="/viewer_1">Viewer_1</a></div>');
+    expect(kick.userCard(document)).toMatchObject({ login: 'viewer_1', guessed: true });
+    // Kick's card watch only follows its own card: start over, as a page that has the popup already.
+    facts.stop!();
+    notes.stop!();
+    facts.start!(c);
+    notes.start!(c);
+    await tick(4);
+    expect(out()).toHaveLength(0);
+    expect(section()).toBeNull();
+    document.getElementById('pop')!.remove();
+    document.body.insertAdjacentHTML('beforeend', CARD());
+    await tick(4);
+    expect(out()).toHaveLength(1);
+    expect(section()).not.toBeNull();
+  });
+});
+
 describe('Kick card messages and notes', () => {
   it("captures Kick's line badges (pictures and SVGs) and our providers'", () => {
     document.body.innerHTML = CHAT(row('viewer1', 'hi', 0));

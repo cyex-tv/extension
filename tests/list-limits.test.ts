@@ -2,6 +2,7 @@
 // What the lists we read may bring: how much, from where, which pictures and which names.
 import { describe, expect, it, vi } from 'vitest';
 import { ANSWER_MAX_BYTES, createFetcher } from '../src/background/fetcher';
+import { EmoteIndex } from '../src/chat/index';
 import { bttvBadges, cyexDeck, ffzBadges } from '../src/cosmetics/badges';
 import { openPopover } from '../src/features/composer/popover';
 import { shadowHost } from '../src/features/page/ui';
@@ -67,17 +68,33 @@ describe('emote names', () => {
     for (const n of good) expect(emoteName(n)).toBe(n);
   });
 
+  const file = { name: '1x.webp', format: 'WEBP', width: 28, height: 28, scale: 1 };
+  const make = [
+    (name: string) => emote({ id: '1', code: name }),
+    (name: string) => emoticon({ id: 1, name, urls: { 1: 'https://cdn.frankerfacez.com/emote/1/1' } }),
+    (name: string) => active({ id: '1', name, data: { host: { url: '//cdn.7tv.app/emote/1', files: [file] } } }),
+    (name: string) => member({ name, emote: { id: '1', host: 'https://cdn.cyex.tv/emotes/1', files: [file] } }),
+  ];
   it('every provider checks them', () => {
-    const file = { name: '1x.webp', format: 'WEBP', width: 28, height: 28, scale: 1 };
-    const make = [
-      (name: string) => emote({ id: '1', code: name }),
-      (name: string) => emoticon({ id: 1, name, urls: { 1: 'https://cdn.frankerfacez.com/emote/1/1' } }),
-      (name: string) => active({ id: '1', name, data: { host: { url: '//cdn.7tv.app/emote/1', files: [file] } } }),
-      (name: string) => member({ name, emote: { id: '1', host: 'https://cdn.cyex.tv/emotes/1', files: [file] } }),
-    ];
     for (const m of make) {
       expect(m('catJAM')?.name).toBe('catJAM');
       for (const n of bad) expect(m(n), JSON.stringify(n)).toBeNull();
+    }
+  });
+
+  it('are drawn and offered unless Twitch reads them as a cheer, whoever provides them', () => {
+    const cheers = ['Cheer500', 'cheer1', 'KAPPA50', '4Head100', 'uni5', 'bobrossCheer5000', 'xCHEER1'];
+    const fine = ['Kappa', 'cheer', 'Cheer500x', 'cheer-5', 'catJAM2', '500', 'bobross5000', 'xKappa50'];
+    for (const m of make) {
+      const emotes = [...cheers, ...fine].map((n) => m(n)!);
+      for (const scope of ['channel', 'global', 'personal'] as const) {
+        const index = new EmoteIndex([]);
+        if (scope === 'personal') index.setPersonal('7', [{ provider: '7tv', scope, emotes }]);
+        else index.setSets([{ provider: '7tv', scope, emotes }]);
+        const found = (names: string[]) => names.filter((n) => index.find(n, '7'));
+        expect([found(cheers), found(fine), [...index.cheers]], scope).toEqual([[], fine, cheers]);
+        if (scope !== 'personal') expect(index.all().map((e) => e.name)).toEqual(fine);
+      }
     }
   });
 });

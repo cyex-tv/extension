@@ -7,7 +7,7 @@ import { regexProblem } from '../features/highlights/match';
 import { COMMAND_BODY_MAX, COMMANDS_MAX, type LocalLists, QUICK_LENGTH, QUICK_MAX, readCommands } from '../features/composer/lists';
 import { NICK_MAX, NOTE_MAX, type NotesStore, splitNoteKey } from '../features/people/notes';
 import { entryChange } from '../features/stored';
-import { type Imported, backupFile, readBackup, regexNotice } from '../options/model';
+import { type Imported, backupFile, importNotice, readBackup } from '../options/model';
 import { type Item, type RuleField, getPath, pageOf, setPath, unmet } from '../options/schema';
 import { ext } from '../ext';
 import type { PermissionAnswer } from '../permissions';
@@ -55,7 +55,7 @@ export type ItemCtx = {
   notePermission(n: PermissionNote): void;
   /** Other emote extensions on the page the menu is over; absent on the options page. */
   others?: () => import('../features/types').Other[];
-  /** Where a download link is put for a moment (the page's body). */
+  /** Where a download link is put for a moment (the body of our own page). */
   doc: Document;
 };
 
@@ -588,6 +588,9 @@ function shortcutsItem(item: Extract<Item, { kind: 'shortcuts' }>): HTMLElement 
   return dl;
 }
 
+/** The settings page at Backup, which saves the file for the menu over a site too. */
+const BACKUP_PAGE = 'options.html#extension/backup';
+
 const BACKED_UP = 'your settings, nicknames, notes, hidden emotes, quick replies, custom commands and names for emotes';
 
 function backupItem(ctx: ItemCtx): HTMLElement {
@@ -640,7 +643,7 @@ function backupItem(ctx: ItemCtx): HTMLElement {
       void applyAndGiveBack(ctx, () => before);
     };
     const done = allSaved ? 'Imported.' : 'Settings imported, but some notes or lists couldn’t be saved.';
-    const said = result.regexOff ? `${done} ${regexNotice(result.regexOff)}` : done;
+    const said = `${done} ${importNotice(result)}`.trim();
     ctx.toast(said, undo);
     await giveBack(ctx);
     if (await lacksAccess(ctx)) ctx.toast(`${said} Some of it needs browser access: search for “browser access” to allow it.`, undo);
@@ -686,7 +689,11 @@ function backupItem(ctx: ItemCtx): HTMLElement {
   return el(
     'div',
     { className: 'panel' },
-    field('Export', 'Downloads a .json file.', exportButton),
+    // The browser tells a page of every download in it, one from our closed menu too, and a file made
+    // there is the page's to read: over a site our own page makes it.
+    ctx.openPage
+      ? field('Export', 'Saved from the settings page, so this site never sees the file.', pageLink(ctx, BACKUP_PAGE, 'Open settings page'))
+      : field('Export', 'Downloads a .json file.', exportButton),
     field('Import', `Replaces ${BACKED_UP}.`, el('span', {}, importButton, picker)),
     field('Reset everything', 'Back to the defaults. Nicknames, notes and lists stay.', reset),
   );

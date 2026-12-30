@@ -44,7 +44,7 @@ export function ignores(): Feature {
       let changed = false;
       for (const node of textNodes(body, ctx.site.skip)) {
         const text = node.nodeValue ?? '';
-        const swapped = rules.swap(text, env);
+        const swapped = rules.swap(text, env, info.time);
         if (swapped !== text) {
           rewrite(node, swapped);
           changed = true;
@@ -57,7 +57,7 @@ export function ignores(): Feature {
     },
     words(text, info) {
       if (!ctx || !rules?.swaps || !sense || rules.isOwn(info.login)) return text;
-      return rules.swap(text, sense.env(ctx.channel()?.login ?? null, false));
+      return rules.swap(text, sense.env(ctx.channel()?.login ?? null, false), info.time);
     },
     stop() {
       if (ctx) leaveWords(ctx);

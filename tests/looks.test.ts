@@ -221,6 +221,16 @@ describe('lineStyles', () => {
     expect(css).toContain('border-bottom:1px solid color-mix(in srgb,currentColor 12%');
     expect(css).toContain('[data-cyextv-odd]');
   });
+  it('says how much bigger emotes are, for the room their effects take', () => {
+    const size = (emoteScale: number) => {
+      const f = lineStyles();
+      f.start!(ctxFor(twitch, { emoteScale }));
+      const css = document.getElementById('cyextv-lineStyles')!.textContent!;
+      f.stop!();
+      return /--cyextv-size:([\d.]+)/.exec(css)?.[1];
+    };
+    expect([size(200), size(100), size(50)]).toEqual(['2', undefined, undefined]);
+  });
   it('never stripes over a line tinted for another reason', () => {
     document.head.innerHTML = '';
     const css = lineCss('.m', { alternate: true, separators: false, fontSize: 0 });

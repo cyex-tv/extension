@@ -4,7 +4,7 @@
 // With the site's emotes in it, the site's own emote button can be hidden.
 import { slimScroll } from '../../ui/scrollbar';
 import { iconButtonCss } from '../../ui/site-tokens';
-import { PROVIDER_NAME } from '../../chat/render';
+import { PROVIDER_NAME, srcset } from '../../chat/render';
 import type { Emote, EmoteImage, ProviderId } from '../../providers/types';
 import { cdnUrl } from '../../providers/cdn';
 import { PROVIDER_LABEL } from '../../popup/model';
@@ -136,11 +136,6 @@ export function panelBox(box: { left: number; right: number; top: number } | nul
   const height = Math.min(HEIGHT, above >= MIN_HEIGHT ? above : view.height - 16);
   const inside = (n: number, size: number, full: number) => Math.max(8, Math.min(n, full - size - 8));
   return { left: inside(at.right - width, width, view.width), top: inside(at.top - 6 - height, height, view.height), width, height };
-}
-
-function srcset(images: EmoteImage[]): string {
-  const one = images[0]!;
-  return images.filter((i) => cdnUrl(i.url)).map((i) => `${i.url} ${i.scale === 1 ? 1 : Math.round((i.width / one.width) * 10) / 10}x`).join(', ');
 }
 
 export function emoteMenu(): Feature {

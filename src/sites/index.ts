@@ -57,8 +57,12 @@ export interface Site {
   hide: Readonly<Record<string, HideSelectors>>;
   /** The channel points "claim bonus" button, when shown. */
   claimButton(doc: Document): HTMLElement | null;
-  /** The site's user card, when open, and the login it shows. */
-  userCard(doc: Document): { card: Element; login: string } | null;
+  /**
+   * The site's user card, when open, and the login it shows. `guessed`: the card's own name link wasn't
+   * found, so this is the first name anywhere in it, which can be one from their messages: fine for
+   * looks, never to act on.
+   */
+  userCard(doc: Document): { card: Element; login: string; guessed?: true } | null;
   /**
    * Followed channels the site's side bar shows as live, with their category; null while the
    * list isn't on the page (signed out, still loading). Twitch only.
@@ -128,6 +132,8 @@ export interface Site {
   userCardSelector?: string;
   /** The site's own emote under `el` (its id, name and image), for emote cards. */
   nativeEmote?(el: Element): { id: string; name: string; url: string } | null;
+  /** The words a picture in a message counts as, where that isn't simply its `alt`. */
+  pictureWords?(img: HTMLImageElement): string;
 }
 
 /** Site notice rows the built-in highlights know. */
@@ -236,9 +242,16 @@ export function cookie(doc: Document, name: string): string | null {
 
 const LOGIN = /^[a-z0-9_]{2,25}$/i;
 
-/** The login a user card shows: a profile link inside it (`/name`), else an "@name" text. */
-export function cardLogin(card: Element, linkSelector: string): string | null {
+/** Whether `el` lies in a part of the card that `selector` names. One around the whole card doesn't count. */
+export function inPart(card: Element, el: Element, selector: string): boolean {
+  const part = el.closest(selector);
+  return !!part && part !== card && card.contains(part);
+}
+
+/** The login of the first of a user card's own links that is a profile link (`/name`); never one of ours, or of its message tabs. */
+export function linkedLogin(card: Element, linkSelector: string): string | null {
   for (const a of card.querySelectorAll<HTMLAnchorElement>(linkSelector)) {
+    if (inPart(card, a, '[data-cyextv],[role="tabpanel"]')) continue;
     const href = a.getAttribute('href') ?? '';
     const path = href.startsWith('http') ? safePath(href) : href.split(/[?#]/)[0] ?? '';
     const parts = path.split('/').filter(Boolean);
@@ -246,6 +259,13 @@ export function cardLogin(card: Element, linkSelector: string): string | null {
     const login = parts.length === 1 ? loginFromPath(`/${parts[0]}`) : null;
     if (login && LOGIN.test(login)) return login;
   }
+  return null;
+}
+
+/** A guess at the login a user card shows: any profile link inside it, else an "@name" text. */
+export function cardLogin(card: Element, linkSelector: string): string | null {
+  const linked = linkedLogin(card, linkSelector);
+  if (linked) return linked;
   const at = /(?:^|\s)@([a-z0-9_]{2,25})(?:\s|$)/i.exec(card.textContent ?? '');
   return at?.[1] ? at[1].toLowerCase() : null;
 }

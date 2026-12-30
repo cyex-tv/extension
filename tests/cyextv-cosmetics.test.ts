@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { App } from '../src/content/app';
 import {
   CyexCosmetics, SHOWN_MAX,
@@ -370,6 +370,48 @@ describe('the cosmetics socket', () => {
     expect(topics).toContain(`user:twitch:${MAX_USER_TOPICS + 1}`);
     live.stop();
   });
+});
+
+it('topics the service had no room for are asked for again, only those still wanted, and what was missed is read once', () => {
+  vi.useFakeTimers();
+  // The shortest waits.
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+  onTestFinished(() => random.mockRestore());
+  const { all, factory } = sockets();
+  const resync = vi.fn();
+  const live = new CosmeticsLive('twitch', { event() {}, resync }, factory, true);
+  live.start();
+  const ws = all[0]!;
+  ws.open();
+  ws.receive({ op: 'hello', d: { heartbeat_interval: 1_000_000 } });
+  const users = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
+  /** The topics of each subscribe since the last look. */
+  const asked = () => ws.sent.splice(0).filter((f) => f.op === 'subscribe').map((f) => f.d.topics as string[]);
+  const answer = (topics: string[], errors: string[] = []) => ws.receive({ op: 'ack', d: { op: 'subscribe', topics, errors: Object.fromEntries(errors.map((t) => [t, 'busy'])) } });
+
+  live.watchSets(['S1', 'S2']);
+  live.watchUsers(users(1, 150));
+  vi.advanceTimersByTime(250);
+  for (const topics of asked()) answer([], topics);
+  // Let go meanwhile: a set, and the 20 oldest chatters. The new ones find room.
+  live.watchSets(['S2']);
+  live.watchUsers(users(151, MAX_USER_TOPICS + 20));
+  vi.advanceTimersByTime(250);
+  for (const topics of asked()) answer(topics);
+  expect(resync).not.toHaveBeenCalled();
+
+  vi.advanceTimersByTime(20_000);
+  const [first, second, ...more] = asked();
+  expect([first!.length, second!.length, more]).toEqual([100, 33, []]);
+  expect([...first!, ...second!].sort()).toEqual(['cosmetics', 'global', 'set:S2', ...users(21, 150).map((id) => `user:twitch:${id}`)].sort());
+  answer(first!);
+  expect(resync).not.toHaveBeenCalled();
+  answer([], second!);
+  expect(resync).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(40_000);
+  expect(asked()).toEqual([second]);
+  live.stop();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 describe('the app', () => {

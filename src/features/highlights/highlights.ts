@@ -5,7 +5,7 @@ import { textNodes, textOf } from '../../chat/render';
 import { swap, unswap } from '../../chat/text';
 import type { Feature, FeatureContext, MessageInfo } from '../types';
 import { Alerts } from './alerts';
-import { type Matcher, type Rules, type Verdict, compileRules, ownNames, ranges } from './match';
+import { type LineTime, type Matcher, type Rules, type Verdict, compileRules, ownNames, ranges } from './match';
 import { WhenSense } from './when';
 
 const STYLE_ID = 'cyextv-highlights';
@@ -34,6 +34,13 @@ export function highlights(): Feature {
   let alerts: Alerts | null = null;
   let sense: WhenSense | null = null;
   let mine = new Set<string>();
+
+  /** The words somebody wrote, with a gap for each of the site's own emotes: on Kick the sender can give one any name, and nobody reads it. */
+  const said = (info: MessageInfo, message?: Element) => () => {
+    if (info.parts) return info.parts.map((p) => (p.emote ? ' ' : p.text)).join('');
+    const body = message && ctx?.site.body(message);
+    return body ? textOf(body, () => ' ') : info.text;
+  };
 
   const alert = (v: Verdict, info: MessageInfo, key: Element | string) =>
     alerts?.raise(v, info, key, (n, channel) => {
@@ -65,7 +72,7 @@ export function highlights(): Feature {
       if (info.login && mine.has(info.login)) sense.sawOwn(ctx.site.badges(message));
       const first = ctx.site.isFirst(message);
       const b = ctx.settings.highlight.builtins;
-      const who = { ...info, replyTo: (b.replies.on && mine.size && ctx.site.replyTo?.(message)) || null, redeemed: (b.redeemed.on && ctx.site.isRedeemed?.(message)) || false };
+      const who = { ...info, said: said(info, message), replyTo: (b.replies.on && mine.size && ctx.site.replyTo?.(message)) || null, redeemed: (b.redeemed.on && ctx.site.isRedeemed?.(message)) || false };
       const v = rules.classify(who, first, sense.env(channel?.login ?? null, first));
       if (!v) return;
       const el = message as HTMLElement;
@@ -81,7 +88,7 @@ export function highlights(): Feature {
       if (v.wordsOnly && v.matcher) {
         const body = ctx.site.body(message);
         if (body) {
-          marks.push(...markWords(body, ctx.site.skip, v.matcher));
+          marks.push(...markWords(body, ctx.site.skip, v.matcher, who.time));
           // Drop the ones chat has scrolled away.
           if (marks.length > 500) marks = marks.filter((m) => m.isConnected);
         }
@@ -92,7 +99,7 @@ export function highlights(): Feature {
     heard(info) {
       if (!ctx || !rules || !sense) return;
       if (info.login && mine.has(info.login)) sense.sawOwn(info.badges);
-      const v = rules.classify(info, false, sense.env(ctx.channel()?.login ?? null, false));
+      const v = rules.classify({ ...info, said: said(info) }, false, sense.env(ctx.channel()?.login ?? null, false));
       if (!v) return;
       info.taken = true;
       alert(v, info, info.id);
@@ -121,12 +128,12 @@ export function highlights(): Feature {
 }
 
 /** Wraps each match in `<mark class="cyextv-word">`, inside plain text nodes only. */
-function markWords(body: Element, skip: string, re: Matcher): HTMLElement[] {
+function markWords(body: Element, skip: string, re: Matcher, time?: LineTime): HTMLElement[] {
   const doc = body.ownerDocument;
   const done: HTMLElement[] = [];
   for (const node of textNodes(body, skip)) {
     const text = node.nodeValue ?? '';
-    const found = ranges(re, text);
+    const found = ranges(re, text, time);
     if (!found.length) continue;
     const parts: (ChildNode | string)[] = [];
     let at = 0;

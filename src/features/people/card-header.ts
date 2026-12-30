@@ -300,6 +300,7 @@ export class CardHeader {
   }
   private fallback: Awaited<ReturnType<typeof equipped>>;
   private selector: HTMLButtonElement;
+  private notesTool: HTMLElement | undefined;
   private pictures = new Map<string, HTMLImageElement>();
   private chosen = '';
   private loadedId = '';
@@ -359,7 +360,7 @@ export class CardHeader {
     this.copy = tool('Copy name','copy',(e) => hooks.copy(f.login, e.currentTarget as HTMLElement));
     this.copy.className = 'cyextv-name-copy';
     this.copy.setAttribute('data-cyextv', '');
-    if (ctx.settings.chat.usercardNotes) tool('Nickname and notes','edit',() => {
+    if (ctx.settings.chat.usercardNotes) this.notesTool = tool('Nickname and notes','edit',() => {
       const notes = card?.querySelector<HTMLDetailsElement>('[data-cyextv-usercard-notes]');
       if (!notes) return;
       notes.open = !notes.open;
@@ -434,6 +435,9 @@ export class CardHeader {
     const { settings: s, fetch, cardPaint } = this.ctx;
     const f = this.f;
     if (!this.banner.contains(this.bar)) this.banner.append(this.bar);
+    // A guessed card has no nickname or notes section to open.
+    if (f.guessed) this.notesTool?.remove();
+    else if (this.notesTool && this.notesTool.parentElement !== this.bar) this.bar.prepend(this.notesTool);
     if (f.seventv.state === 'ok' && f.seventv.value !== this.profile) {
       this.profile = f.seventv.value;
       const a = this.ctx.doc.createElement('a');

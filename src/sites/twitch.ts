@@ -6,7 +6,7 @@ import type { HideSelectors, TwitchHide } from '../hide';
 import { clipLines, isClipLine } from './clip-lines';
 import { noticeFromMarkup, TWITCH_NOTICE as NOTICE } from './twitch-notices';
 import { TWITCH_OFFLINE_PICTURE } from './twitch-offline';
-import { allOf, barSlot, childOf, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, loginFromPath, MESSAGE_UUID, type PagePart, type Site, scrollerOf, shownOf, taggedBadges, taggedFlags, taggedNotice } from './index';
+import { allOf, barSlot, childOf, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, linkedLogin, loginFromPath, MESSAGE_UUID, type PagePart, type Site, scrollerOf, shownOf, taggedBadges, taggedFlags, taggedNotice } from './index';
 
 // What "Hide on Twitch" hides. Several selectors per part, most stable first (data attributes,
 // then aria labels, then class names; `[class*=]` for Twitch's hashed CSS-module names). Hiding is
@@ -162,6 +162,9 @@ const TOP_RIGHT = [
   '[data-a-target="signup-button"]',
 ];
 
+/** The person's name in the user card's header, most stable first. */
+const CARD_NAME = ['.viewer-card-header__display-name a[href]', '[data-a-target="viewer-card-header"] a[href]', 'h4 a[href]'];
+
 /** When each message box was first seen without buttons in it, and how long they are waited for. */
 const boxSeen = new WeakMap<Element, number>();
 const BOX_BUTTONS_MS = 6000;
@@ -284,9 +287,12 @@ export const twitch: Site = {
     // Twitch has renamed the card's parts before: try the target, then the label, then the class.
     const card = doc.querySelector('[data-a-target="viewer-card"], [data-test-selector="viewer-card"], .viewer-card');
     if (!card) return null;
-    const header = '.viewer-card-header__display-name a[href], [data-a-target="viewer-card-header"] a[href], h4 a[href], a[href^="/"], a[href*="twitch.tv/"]';
-    const login = cardLogin(card, header);
-    return login ? { card, login } : null;
+    for (const name of CARD_NAME) {
+      const login = linkedLogin(card, name);
+      if (login) return { card, login };
+    }
+    const login = cardLogin(card, 'a[href^="/"], a[href*="twitch.tv/"]');
+    return login ? { card, login, guessed: true } : null;
   },
   bellCount(doc) {
     // The top bar's bell; its unread count is a pill in it, or said in its label. Needs a live check.

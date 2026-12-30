@@ -24,6 +24,7 @@ import { bellAlerts, bellRise } from '../src/features/notify/bell';
 import { liveAlerts } from '../src/features/notify/live';
 import { readNotifyRequest } from '../src/features/notify/rules';
 import { ago, readIvrUser, readRoleCounts, readRolePage, readSubAge, seventvProfile, subText } from '../src/features/people/card-data';
+import { usercardNotes } from '../src/features/people/notes-card';
 import { buttonText, cardFacts, fromLine, hexColor } from '../src/features/people/card-facts';
 import { BADGE_SETS_SECTION, BOX_SECTION, USERCARD_SECTIONS } from '../src/features/tools-schema';
 import { CARD_ITEMS, ivrNeeds, mergeAlerts, mergeBox, mergeCard, mergeModPlus, wantsLive } from '../src/features/tools-settings';
@@ -450,6 +451,89 @@ describe('the user card', () => {
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-cyextv-cardfacts] .cyextv-cf-buttons button')) b.click();
     expect(sent).toEqual(['!so nora in chan', 'hello nora']);
     expect(buttonText({ label: 'x', command: '{user}' }, { user: '', channel: 'c', self: 'me' }, lists(), 'twitch')).toBeNull();
+    // With custom commands switched off, one is only words.
+    expect(buttonText({ label: 'SO', command: '/so {user}' }, { user: 'nora', channel: 'c', self: 'me' }, lists([{ name: 'so', body: '!so {1}' }]), 'twitch', false)).toBe('/so nora');
+  });
+
+  it('gives a card whose login is only guessed no buttons of yours and no nickname or notes', async () => {
+    const stored = vi.fn(async () => {});
+    const notesFeature = usercardNotes({ get: () => null, set: stored } as never);
+    const settings = with_({ chat: { usercardNotes: true }, card: { buttons: [{ label: 'Out', command: '/ban {user}' }] } });
+    running = cardFacts({ lists: lists() });
+    document.body.innerHTML = PAGE(line('nora', 'hi', 1));
+    const c = ctx(settings);
+    running.start!(c);
+    notesFeature.start!(c);
+    const out = () => [...document.querySelectorAll('[data-cyextv-cardfacts] button')].filter((b) => b.textContent === 'Out');
+    const section = () => document.querySelector('[data-cyextv-usercard-notes]');
+    const tool = () => document.querySelector('.cyextv-tools [aria-label="Nickname and notes"]');
+    // No name link: "nora" is only a name in what they wrote.
+    document.body.insertAdjacentHTML('beforeend', '<div class="viewer-card"><div class="viewer-card-header__banner"><div class="viewer-card-header__display-name"><h4></h4></div></div><p>hey @nora look</p></div>');
+    await tick();
+    expect(out()).toHaveLength(0);
+    expect(section()).toBeNull();
+    expect(tool()).toBeNull();
+    // Everything else stays.
+    expect(document.querySelector('[data-cyextv-cardfacts]')!.textContent).toContain('User ID701');
+    expect(document.querySelector('.cyextv-tools [aria-label="Recent messages"], .cyextv-tools [aria-label="Twitch profile"]')).not.toBeNull();
+
+    // The card's own name link arrives, for the same login.
+    const heading = document.querySelector('.viewer-card h4')!;
+    heading.insertAdjacentHTML('afterbegin', '<a href="/nora">Nora</a>');
+    await tick();
+    expect(out()).toHaveLength(1);
+    expect(tool()).not.toBeNull();
+    expect(section()!.getAttribute('data-cyextv-usercard-notes')).toBe('twitch:nora');
+
+    // And goes again: what was typed for the person it showed is saved, then all of it is gone.
+    const nick = section()!.querySelector('input')!;
+    nick.value = 'Nor';
+    nick.dispatchEvent(new Event('input'));
+    heading.querySelector('a')!.remove();
+    await tick();
+    expect(stored).toHaveBeenCalledWith('twitch', 'nora', expect.objectContaining({ nick: 'Nor' }));
+    expect(stored).toHaveBeenCalledTimes(1);
+    expect(section()).toBeNull();
+    expect(out()).toHaveLength(0);
+    expect(tool()).toBeNull();
+    notesFeature.stop!();
+  });
+
+  it('takes the notes off a card that loses its name link, with nothing else redrawing it', async () => {
+    const notesFeature = usercardNotes({ get: () => null, set: async () => {} } as never);
+    document.body.innerHTML = PAGE('');
+    notesFeature.start!(ctx(with_({ chat: { usercardNotes: true } })));
+    document.body.insertAdjacentHTML('beforeend', '<div class="viewer-card"><h4><a href="/nora">Nora</a></h4><p>hey @nora</p></div>');
+    await tick();
+    expect(document.querySelector('[data-cyextv-usercard-notes]')).not.toBeNull();
+    document.querySelector('.viewer-card h4 a')!.remove();
+    await tick();
+    expect(document.querySelector('[data-cyextv-usercard-notes]')).toBeNull();
+    notesFeature.stop!();
+  });
+
+  it('runs your buttons only for the person the card’s own name link shows', async () => {
+    const sent: string[] = [];
+    running = cardFacts({ lists: lists(), sender: () => (t) => (sent.push(t), true) });
+    document.body.innerHTML = PAGE('');
+    running.start!(ctx(with_({ card: { buttons: [{ label: 'Out', command: '/ban {user}' }] } })));
+    const press = () => [...document.querySelectorAll<HTMLButtonElement>('[data-cyextv-cardfacts] button')].find((b) => b.textContent === 'Out')!.click();
+    // No name link: "lena" is a name in what they wrote.
+    document.body.insertAdjacentHTML('beforeend', CARD('nora'));
+    await tick();
+    // The link goes and nothing is drawn again (an attribute only): the button still asks first.
+    document.querySelector('[data-a-target="viewer-card"] a')!.removeAttribute('href');
+    document.querySelector('[data-a-target="viewer-card"]')!.setAttribute('title', '');
+    document.querySelector('[data-a-target="viewer-card"] a')!.textContent = '@nora';
+    press();
+    expect(sent).toEqual([]);
+    expect(document.querySelector('#cyextv-not-sent')!.textContent).toBe('Not sent: Out');
+    document.querySelector('[data-a-target="viewer-card"] a')!.setAttribute('href', '/zed');
+    press();
+    expect(sent).toEqual([]);
+    document.querySelector('[data-a-target="viewer-card"] a')!.setAttribute('href', '/nora');
+    press();
+    expect(sent).toEqual(['/ban nora']);
   });
 
   it('runs on Kick and draws nothing without a card (Kick cards: tests/kick-card.test.ts)', () => {
@@ -554,6 +638,29 @@ describe('more mod tools', () => {
     expect(command('twitch', { kind: 'commercial', seconds: 45 })).toBeNull();
     expect(command('kick', { kind: 'mod', login: 'nora' })).toBeNull();
     expect([supports('kick', 'pin'), supports('twitch', 'pin'), supports('kick', 'commercial')]).toEqual([true, true, false]);
+  });
+
+  it.each([
+    ['a badge list’s', readHomies({ badges: [{ userId: '701', tooltip: 'Moderator', image1: 'https://cdn.chatterinohomies.com/badges/a.png' }] }, null, null).get('701')![0]!],
+    ['cyex deck’s, under a path like Twitch’s', { title: 'Broadcaster', urls: ['https://api.cyex.app/badges/v1/img/x/1x.png'] }],
+  ])('keeps the mod bar and Twitch’s own buttons for someone whose badge only has a mod’s name: %s', async (_, badge) => {
+    document.documentElement.dataset.cyextvRole = 'mod';
+    document.body.innerHTML = PAGE(line('otto', 'hi', 1)) + CARD('otto').replace('</h4>', '</h4><button aria-label="Ban otto"></button>');
+    document.querySelector('.chat-line__username')!.insertAdjacentHTML('beforebegin', `<span class="cyextv-badges"><img alt="${badge.title}" src="${badge.urls[0]}"></span>`);
+    const facts = cardFacts();
+    facts.start!(ctx(merge({})));
+    try {
+      feed(startMod(merge({})));
+      await tick(3);
+      // On the card twice: in our row, and as another extension would put it there.
+      expect(document.querySelector(`.cyextv-cf-badges img[alt="${badge.title}"]`)).not.toBeNull();
+      document.querySelector('[data-a-target="viewer-card"]')!.insertAdjacentHTML('beforeend', `<img alt="${badge.title}" src="${badge.urls[0]}">`);
+      await tick(3);
+      expect(document.querySelector('[data-cyextv-modbar="otto"]')).not.toBeNull();
+      expect(document.querySelector('.cyextv-protected-action')).toBeNull();
+    } finally {
+      facts.stop!();
+    }
   });
 
   it('puts mod and VIP on the card for the broadcaster, not for a mod', async () => {
@@ -662,7 +769,10 @@ describe('more mod tools', () => {
 
 describe('message box helpers', () => {
   it('sums cheers, counts toward the limit, turns flags, reads Twitch’s notices', () => {
-    expect(cheerBits('hi Cheer100 kappa50 cheer1x nope100 chan20', 'chan')).toBe(170);
+    expect(cheerBits('hi Cheer100 kappa50 cheer1x nope100')).toBe(150);
+    // A channel's own cheers are its prefix, "Cheer" and the number; its name and a number are none.
+    expect(cheerBits('bobrossCheer1000 NORA99CHEER5')).toBe(1005);
+    expect(cheerBits('nora2024 was great, chan20')).toBe(0);
     expect(measure('a'.repeat(10))).toEqual({ used: 10, limit: 500 });
     expect(measure('/me 😀😀')).toEqual({ used: 2, limit: 491 });
     expect(measure('/ban x')).toBeNull();
@@ -698,6 +808,33 @@ describe('message box helpers', () => {
     expect(clicked).toHaveBeenCalledTimes(1);
     box.textContent = 'gg Cheer100';
     expect(enter(box).defaultPrevented).toBe(false);
+  });
+
+  it('asks before any cheer whose word is an emote’s name too, whatever the limit', () => {
+    const emote = (name: string) => ({ provider: '7tv' as const, id: name, name, zeroWidth: false, animated: false, images: [{ scale: 1 as const, url: 'https://cdn.7tv.app/emote/1/1x.webp', width: 28, height: 28 }] });
+    const index = new EmoteIndex([]);
+    index.setSets([{ provider: '7tv', scope: 'channel', emotes: ['chanCheer20', 'Cheer5', 'gg100', 'chan20'].map(emote) }]);
+    // Neither drawn nor offered, and still known here: another extension's menu can put it in the box.
+    expect([index.find('Cheer5'), index.all().map((e) => e.name)]).toEqual([undefined, ['gg100', 'chan20']]);
+    for (const cheerConfirm of [1000, 0]) {
+      document.body.innerHTML = PAGE('');
+      running = chatBox({ storage: store() });
+      running.start!(ctx(with_({ box: { cheerConfirm } }), { index }));
+      const box = document.querySelector<HTMLElement>('[data-a-target="chat-input"]')!;
+      const asked = (text: string) => {
+        document.querySelector('.cyextv-cheer-ask')?.remove();
+        box.textContent = text;
+        const held = enter(box).defaultPrevented;
+        expect(!!document.querySelector('.cyextv-cheer-ask')).toBe(held);
+        return held;
+      };
+      expect(['hi chanCheer20', 'Cheer5', 'Cheer50 chanCheer20'].map(asked)).toEqual([true, true, true]);
+      expect(document.querySelector('.cyextv-cheer-ask')!.textContent).toContain('“chanCheer20” is an emote’s name, but Twitch can read it as a cheer. This cheers 70 Bits.');
+      // A cheer that is no emote, and an emote that is no cheer.
+      expect(['Cheer50', 'gg100 hi', 'chan20'].map(asked)).toEqual([false, false, false]);
+      running.stop!();
+    }
+    running = null;
   });
 
   it('turns flag shortcodes into flags as the message goes', () => {

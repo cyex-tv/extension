@@ -17,7 +17,7 @@ import { NotesStore } from '../src/features/people/notes';
 import { chatLayout } from '../src/features/scroll/chat-layout';
 import { CosmeticsLive } from '../src/live/cosmetics';
 import { LiveSocket, MAX_DELAY, ONLINE_MS, type SocketLike } from '../src/live/socket';
-import { CYEXTV_EVENTS, ChannelLive } from '../src/live/sources';
+import { CYEXTV_EVENTS, ChannelLive, RELOAD_MS } from '../src/live/sources';
 import { BUTTON_ID, startMenuButton } from '../src/menu/button';
 import { Menu } from '../src/menu/view';
 import { BACKUP_APP, readBackup } from '../src/options/model';
@@ -70,12 +70,12 @@ describe('live connections', () => {
     const live = new ChannelLive(factory);
     live.watch({ platform: 'twitch', channelId: '1', seventvSet: 'X', cyextv: false, seventv: true }, changed);
     last().up(HELLO_7TV);
-    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(RELOAD_MS[1]);
     expect(changed).not.toHaveBeenCalled();
     last().close();
     vi.advanceTimersByTime(1500);
     last().up(HELLO_7TV);
-    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(RELOAD_MS[1]);
     expect(changed).toHaveBeenCalledTimes(1);
     live.stop();
   });
@@ -86,7 +86,7 @@ describe('live connections', () => {
     live.watch({ platform: 'twitch', channelId: '1', cyextvSet: 'S', cyextv: true, seventv: false }, changed);
     refuseFor(120_000);
     last().up(HELLO);
-    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(RELOAD_MS[1]);
     expect(changed).toHaveBeenCalledTimes(1);
     live.stop();
     const resync = vi.fn();
@@ -174,6 +174,15 @@ describe('the background', () => {
     status = 503;
     expect(await h({ url, fresh: true })).toMatchObject({ ok: false, status: 503 });
     expect(await h({ url })).toEqual({ ok: true, data: { v: 1 } });
+  });
+
+  it('a read that wants something newer isn’t answered by the browser’s own cache', async () => {
+    const asked: (string | undefined)[] = [];
+    const h = createFetcher((async (_u: string, init?: RequestInit) => (asked.push(init?.cache), new Response('{"v":1}'))) as typeof fetch);
+    const url = 'https://api.betterttv.net/3/cached/users/twitch/1';
+    await h({ url });
+    await h({ url, fresh: true });
+    expect(asked).toEqual([undefined, 'no-cache']);
   });
 
   const browser = () => {
@@ -497,5 +506,35 @@ describe('chat page', () => {
     await Promise.resolve();
     expect(wrap.hasAttribute('data-cx-scroll-wrap')).toBe(false);
     f.stop!();
+  });
+});
+
+describe('an answer marked out of date', () => {
+  const url = 'https://api.cyex.tv/v1/sets/global';
+
+  it('asks nothing by itself, is read anew next time and stands in when that fails', async () => {
+    let n = 0;
+    let down = false;
+    const h = createFetcher((async () => (down ? new Response('', { status: 503 }) : new Response(`{"v":${++n}}`))) as typeof fetch);
+    await h({ url });
+    expect(await h({ url, stale: true })).toEqual({ ok: true, data: null });
+    expect(n).toBe(1);
+    expect(await h({ url })).toEqual({ ok: true, data: { v: 2 } });
+    await h({ url, stale: true });
+    down = true;
+    expect(await h({ url })).toEqual({ ok: true, data: { v: 2 } });
+  });
+
+  it('a read under way then is older news: it doesn’t count as new', async () => {
+    const answers: ((r: Response) => void)[] = [];
+    const h = createFetcher((() => new Promise<Response>((r) => answers.push(r))) as typeof fetch);
+    const old = h({ url });
+    await h({ url, stale: true });
+    answers[0]!(new Response('{"v":"old"}'));
+    await old;
+    const next = h({ url });
+    expect(answers).toHaveLength(2);
+    answers[1]!(new Response('{"v":"new"}'));
+    expect(await next).toEqual({ ok: true, data: { v: 'new' } });
   });
 });

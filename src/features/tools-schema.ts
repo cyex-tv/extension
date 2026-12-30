@@ -50,7 +50,7 @@ export const USERCARD_SECTIONS: Section[] = [
   },
   {
     title: 'Your buttons',
-    hint: 'Sends a command from your message box. {user} is the person, {channel} this chat. Your custom commands work too.',
+    hint: 'Sends a command from your message box. {user} is the person, {channel} this chat. Your custom commands work too, while they’re on.',
     items: [
       {
         kind: 'rules',
@@ -81,7 +81,7 @@ export const BADGE_SETS_SECTION: Section = {
 export const BOX_SECTION: Section = {
   title: 'While you write',
   items: [
-    { kind: 'number', key: 'box.cheerConfirm', label: 'Ask before cheering', hint: 'Asks for your OK from this many Bits. Twitch only.', min: 0, max: 1_000_000, unit: 'Bits', zero: 'Never asks' },
+    { kind: 'number', key: 'box.cheerConfirm', label: 'Ask before cheering', hint: 'Asks for your OK from this many Bits, and always when the word is an emote’s name too. Twitch only.', min: 0, max: 1_000_000, unit: 'Bits', zero: 'No limit' },
     { kind: 'toggle', key: 'box.counter', label: 'Character count', hint: 'Shows when you get close to the limit.' },
     { kind: 'toggle', key: 'box.countdown', label: 'Slow mode and timeout countdown', hint: 'How long until you can write again.' },
     { kind: 'toggle', key: 'box.drafts', label: 'Keep drafts per channel', hint: 'Unsent text is still there when you come back to a chat. This tab only.' },

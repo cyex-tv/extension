@@ -1,4 +1,5 @@
-// The short note at the bottom of the extension's pages (cyex-app toast), with an optional undo.
+// The short note at the bottom of the extension's pages (cyex-app toast), with an optional undo. A
+// longer text (what an import left switched off) stays longer.
 // The page needs `<div id="toast" class="toast" role="status" aria-live="polite"></div>`; the
 // settings menu passes its own box (it may live in a shadow root, out of `document`'s reach).
 import { el } from './dom';
@@ -21,6 +22,6 @@ export function toast(text: string, undo?: () => void, box: HTMLElement | null =
   if (before) clearTimeout(before);
   timers.set(
     box,
-    setTimeout(() => box.replaceChildren(), 6000),
+    setTimeout(() => box.replaceChildren(), Math.max(6000, text.length * 50)),
   );
 }

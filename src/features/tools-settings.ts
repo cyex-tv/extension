@@ -147,7 +147,7 @@ export function mergeModPlus(v: unknown): ModPlusSettings {
 
 export const CHEER_MAX = 1_000_000;
 export type BoxSettings = {
-  /** Ask before sending a message that cheers more than this many Bits; 0 never asks. */
+  /** Ask before sending a message that cheers this many Bits or more; 0: no limit. A cheer that is an emote's name too always asks. */
   cheerConfirm: number;
   /** A character count by the box near the limit (500, /me 491). */
   counter: boolean;

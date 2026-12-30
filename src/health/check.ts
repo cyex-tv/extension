@@ -78,7 +78,15 @@ const HOOKS: HookDef[] = [
   { key: 'sendButton', label: 'Send button', hint: 'The mod tools send their commands through the message box; this is the fallback.', run: (s, d) => ({ count: one(s.sendButton(d)) }) },
   { key: 'deletedNotice', label: 'Deleted message notice', hint: 'Only on a message a mod removed.', run: (s, d, m) => perMessage((x) => s.deletedNotice(x))(s, d, m) },
   { key: 'claimButton', label: 'Bonus points claim button', hint: 'Only while a bonus is ready to claim.', run: (s, d) => (s.platform === 'kick' ? { count: 0, unused: true } : { count: one(s.claimButton(d)) }) },
-  { key: 'userCard', label: 'Usercard', hint: 'Only while a chatter’s card is open.', run: (s, d) => ({ count: one(s.userCard(d)) }) },
+  {
+    key: 'userCard',
+    label: 'Usercard',
+    hint: 'Only while a chatter’s card is open. Counts with the name link in its header, which the mod bar and your own buttons go by.',
+    run: (s, d) => {
+      const card = s.userCard(d);
+      return { count: one(card && !card.guessed) };
+    },
+  },
 ];
 
 /** The page features' parts (player, side bar, drops, streamer mode, chat replay): label and why it can be missing. */

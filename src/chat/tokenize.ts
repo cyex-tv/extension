@@ -26,8 +26,10 @@ const EFFECT_WORDS = /(^|\s)((?:[whvz]!\s+)+)$/;
 /**
  * Takes effect words ("w! h! KEKW") into the emote after them: they leave the text and become
  * the emote's effects, and stay in its typed text (for copying). Only right before an emote.
+ * "No space before" (z!) counts only right after another emote, and takes the space between the
+ * two along. `beside`: an emote stands right before the first of these tokens.
  */
-export function takeEffects(tokens: Token[]): Token[] {
+export function takeEffects(tokens: Token[], beside = false): Token[] {
   for (let i = 1; i < tokens.length; i++) {
     const t = tokens[i];
     const before = tokens[i - 1];
@@ -35,9 +37,14 @@ export function takeEffects(tokens: Token[]): Token[] {
     const m = EFFECT_WORDS.exec(before.text);
     if (!m) continue;
     const words = m[2]!;
-    t.effects = [...new Set(words.trim().split(/\s+/).map((w) => w[0]!))];
-    t.text = words + t.text;
-    before.text = before.text.slice(0, before.text.length - words.length);
+    const rest = before.text.slice(0, before.text.length - words.length);
+    const effects = new Set(words.trim().split(/\s+/).map((w) => w[0]!));
+    // Text never follows text here: with nothing but space left of it, an emote comes before.
+    const joined = effects.has('z') && !rest.trim() && (i > 1 || beside);
+    if (!joined) effects.delete('z');
+    if (effects.size) t.effects = [...effects];
+    t.text = (joined ? rest : '') + words + t.text;
+    before.text = joined ? '' : rest;
   }
   return tokens.filter((t) => t.kind !== 'text' || t.text);
 }
@@ -59,7 +66,7 @@ function pushText(out: Token[], text: string) {
 }
 
 /** `text` as tokens. `find` says which emote a word is, if any. */
-export function tokenize(text: string, find: Find, opts: { effects?: boolean; modifiers?: { mode: ModifierMode; budget: Budget } } = {}): Token[] {
+export function tokenize(text: string, find: Find, opts: { effects?: boolean; /** See `takeEffects`. */ beside?: boolean; modifiers?: { mode: ModifierMode; budget: Budget } } = {}): Token[] {
   const out: Token[] = [];
   // Split into code spans and the rest; code spans stay text.
   const parts = text.split(/(`[^`\n]+`)/);
@@ -119,5 +126,5 @@ export function tokenize(text: string, find: Find, opts: { effects?: boolean; mo
       out.push({ kind: 'emote', emote, text: piece, overlays: [], ...(mods.length ? { mods } : {}) });
     }
   }
-  return opts.effects ? takeEffects(out) : out;
+  return opts.effects ? takeEffects(out, opts.beside) : out;
 }

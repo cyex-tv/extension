@@ -15,7 +15,7 @@ import { KICK_CSS, fillKickFacts, kickCardBadges, kickParts, kickShape, kickSlug
 import { type CardButton, type CardSettings, ivrNeeds } from '../tools-settings';
 import { expandBody, expandTyped } from '../composer/commands';
 import { type LocalLists, localLists } from '../composer/lists';
-import { type Sender, chatSender, sendOrSay } from '../moderation/send';
+import { type Sender, chatSender, sayNotSent, sendOrSay } from '../moderation/send';
 import type { Feature, FeatureContext } from '../types';
 import {
   type IvrUser,
@@ -91,6 +91,8 @@ export type Facts = {
   earned?: string[];
   toolbar?: boolean;
   login: string;
+  /** The login was only guessed (see `Site.userCard`): no buttons of your own, no nickname or notes. */
+  guessed?: boolean;
   channel: string | null;
   self: boolean;
   id: string | null;
@@ -414,11 +416,11 @@ async function ask<T>(p: () => Promise<T | null>): Promise<Ask<T>> {
   }
 }
 
-/** The text a card button sends: {user} is the card's person, {channel} this chat; your own commands expanded. */
-export function buttonText(b: CardButton, vars: { user: string; channel: string; self: string }, lists: LocalLists, platform: 'twitch' | 'kick'): string | null {
+/** The text a card button sends: {user} is the card's person, {channel} this chat; your own commands expanded, unless they are switched off (`own`). */
+export function buttonText(b: CardButton, vars: { user: string; channel: string; self: string }, lists: LocalLists, platform: 'twitch' | 'kick', own = true): string | null {
   const text = expandBody(b.command, { user: vars.user, channel: vars.channel, args: [] });
   if (!text) return null;
-  const custom = expandTyped(text, platform, lists.commands.list(), { user: vars.self, channel: vars.channel });
+  const custom = own ? expandTyped(text, platform, lists.commands.list(), { user: vars.self, channel: vars.channel }) : null;
   return (custom ?? text) || null;
 }
 
@@ -453,8 +455,10 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     extras?.remove();
     extras = null;
     const kick = c.site.platform === 'kick' ? kickParts(cardOf(el)) : null;
-    if (kick) fillKickFacts(el, f, c.settings.card, hooks(c, f), kickCardBadges(kick));
-    else fillFacts(el, f, c.settings.card, hooks(c, f));
+    // Your buttons name the person: none where we only guess who that is.
+    const card = f.guessed ? { ...c.settings.card, buttons: [] } : c.settings.card;
+    if (kick) fillKickFacts(el, f, card, hooks(c, f), kickCardBadges(kick));
+    else fillFacts(el, f, card, hooks(c, f));
     if (!header) return;
     header.setRoles(el.querySelector<HTMLElement>('.cyextv-cf-chips'));
     el.hidden = !el.childElementCount;
@@ -475,7 +479,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
 
   const cardOf = (el: Element) => el.closest('#user-identity,[data-vaul-drawer]') ?? el.parentElement ?? el;
 
-  const signature = (f: Facts) => JSON.stringify([f.id, f.waiting, f.native, f.color, f.badges, f.earned, f.localRoles, f.toolbar, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state, f.kick?.state, f.nativeCells]);
+  const signature = (f: Facts) => JSON.stringify([f.id, f.guessed, f.waiting, f.native, f.color, f.badges, f.earned, f.localRoles, f.toolbar, f.paint, f.followMissing, f.seventv.state, f.ivr.state, f.sub.state, f.roles.state, f.rolesOpen?.role, f.rolesOpen?.page.state, f.kick?.state, f.nativeCells]);
 
   /** Kick: our header layer on its card, its parts marked, its own cells given ages. */
   function decorateKick(c: FeatureContext, card: Element, f: Facts) {
@@ -521,7 +525,10 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
       now: c.now(),
       copy: (t, from) => void c.doc.defaultView?.navigator.clipboard?.writeText(t).then(() => from && copied(from), () => {}),
       run: (b) => {
-        const text = buttonText(b, { user: f.login, channel: f.channel ?? '', self: c.site.self(c.doc) ?? '' }, lists, c.site.platform);
+        // Only for the person the card's own name link shows now: the site can show someone else in the same card.
+        const now = c.site.userCard(c.doc);
+        if (now?.login !== f.login || now.guessed) return sayNotSent(c.doc, b.label);
+        const text = buttonText(b, { user: f.login, channel: f.channel ?? '', self: c.site.self(c.doc) ?? '' }, lists, c.site.platform, c.settings.composer.commands);
         if (text) sendOrSay(c.doc, text, b.label, deps.sender?.(c) ?? chatSender(c.doc, c.site));
       },
       openRole: (role) => {
@@ -698,6 +705,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     if (shown && shown.key === key && el && shown.el === el) {
       // Their line may have arrived since: id, colour, badges.
       const f = shown.facts;
+      f.guessed = !!found.guessed;
       if (refreshLine || !f.id) {
         refreshLine = false;
         const l = fromLine(c, found.login);
@@ -732,6 +740,7 @@ export function cardFacts(deps: CardFactsDeps = {}): Feature {
     const reuse = shown?.key === key ? shown.facts : null;
     shown = { el, key, facts: reuse ?? ({} as Facts), sig: '' };
     if (!reuse) shown.facts = begin(c, found.login, found.card);
+    shown.facts.guessed = !!found.guessed;
     badgesChanged = true;
     decorate(c, found.card, shown.facts);
     shown.sig = signature(shown.facts);

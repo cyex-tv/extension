@@ -27,6 +27,10 @@ export type Verdict = {
 export type Who = {
   login: string | null;
   text: string;
+  /** The text without the site's own emotes, asked for when it has your name in it: their names are no mention. */
+  said?: () => string;
+  /** What the line's regex rules have left of `LINE_MS`; highlights and ignores use up the same. */
+  time?: LineTime;
   /** The login the line replies to (built-in "Replies to you"). */
   replyTo?: string | null;
   /** Highlighted with channel points (built-in "Highlighted with points"). */
@@ -46,14 +50,24 @@ export const COLORS: Record<Kind, string> = {
 /** Where a rule is judged when no page is around (tests, the settings page): conditions with a channel or role don't hold. */
 const NO_ENV: WhenEnv = { channel: null, role: null, live: null, first: false };
 
-/** Text handed to a regex rule is cut to this many characters, so even a large pattern stays cheap. */
-export const REGEX_TEXT_MAX = 200;
+/** A regex rule sees this many characters of a text: any whole message, and even a large pattern stays cheap. */
+export const REGEX_TEXT_MAX = 2000;
 
-/** A compiled rule. `ranges`: every non-empty match in a text, as [start, end) in UTF-16 units. */
+/**
+ * How long a line's regex rules may take, all of them together (ms); then the rest are skipped for it.
+ * One search is linear in the line, but a pattern that can match nothing (`(?:.*Z)?`) is searched again
+ * from every position.
+ */
+export const LINE_MS = 50;
+export type LineTime = { left: number };
+const lineTime = (): LineTime => ({ left: LINE_MS });
+
+/** A compiled rule. `time`: the line's; a regex finds nothing more once it is used up. */
 export type Matcher = {
-  ranges(text: string): [number, number][];
+  /** Every non-empty match in a text, as [start, end) in UTF-16 units. */
+  ranges(text: string, time?: LineTime): [number, number][];
   /** Whether there is one: stops at the first, which a big pattern on a line full of matches needs. */
-  has(text: string): boolean;
+  has(text: string, time?: LineTime): boolean;
 };
 
 /**
@@ -82,7 +96,7 @@ export function regexProblem(pattern: string): string | null {
 
 /**
  * RE2's cost per character grows with the compiled program, so very large patterns (thousands of
- * steps, from big counted repeats) are refused: under this, a 200-character line takes a few ms.
+ * steps, from big counted repeats) are refused: under this, every 200 characters take a few ms.
  */
 export const REGEX_PROGRAM_MAX = 1000;
 
@@ -100,21 +114,29 @@ function compileRe2(pattern: string, flags: number): RE2JS | string {
 function re2Matcher(pattern: string, matchCase: boolean): Matcher | null {
   const re = compileRe2(pattern, matchCase ? 0 : RE2JS.CASE_INSENSITIVE);
   if (typeof re === 'string') return null;
-  const matcher = (text: string) => re.matcher(text.length > REGEX_TEXT_MAX ? text.slice(0, REGEX_TEXT_MAX) : text);
+  /** Hands over the non-empty matches until `done` says so, or the time is used up. */
+  const search = (text: string, time: LineTime, done: (from: number, to: number) => boolean) => {
+    if (time.left <= 0) return;
+    const start = performance.now();
+    const m = re.matcher(text.length > REGEX_TEXT_MAX ? text.slice(0, REGEX_TEXT_MAX) : text);
+    while (m.find()) {
+      if (m.end() > m.start() && done(m.start(), m.end())) break;
+      if (performance.now() - start >= time.left) break;
+    }
+    time.left -= performance.now() - start;
+  };
   return {
-    has(text) {
-      const m = matcher(text);
-      while (m.find()) if (m.end() > m.start()) return true;
-      return false;
+    has(text, time = lineTime()) {
+      let found = false;
+      search(text, time, () => (found = true));
+      return found;
     },
-    ranges(text) {
+    ranges(text, time = lineTime()) {
       const out: [number, number][] = [];
-      const m = matcher(text);
-      while (m.find()) {
-        const a = m.start();
-        const b = m.end();
-        if (b > a) out.push([a, b]);
-      }
+      search(text, time, (a, b) => {
+        out.push([a, b]);
+        return false;
+      });
       return out;
     },
   };
@@ -166,8 +188,8 @@ export function compilePattern(pattern: string, opts: { regex: boolean; wholeWor
 }
 
 /** Every non-empty match of `m` in `text`, as [start, end). */
-export function ranges(m: Matcher, text: string): [number, number][] {
-  return m.ranges(text);
+export function ranges(m: Matcher, text: string, time?: LineTime): [number, number][] {
+  return m.ranges(text, time);
 }
 
 /** Logins that count as the viewer: their own and the extra names. */
@@ -221,19 +243,20 @@ export function compileRules(chat: ChatSettings, self: string | null, highlight?
       if (login && never.has(login)) return null;
       const isOwn = !!login && mine.has(login);
       const here = { ...env, first: isFirst };
-      if (mention && !isOwn && mention.test(who.text)) return verdict('mention', '', chat.mentionSound, { show: true });
+      const time = (who.time ??= lineTime());
+      if (mention && !isOwn && mention.test(who.text) && (!who.said || mention.test(who.said()))) return verdict('mention', '', chat.mentionSound, { show: true });
       // Replies to one of your messages (deck: always in the mentions list while on).
       const reply = b?.replies;
       if (reply?.on && !isOwn && who.replyTo && mine.has(who.replyTo.toLowerCase())) return verdict('reply', reply.color, reply.sound, { show: true, notify: reply.notify });
       const person = login ? (people.get(login) ?? []).find((p) => holds(p.when, here)) : undefined;
       if (person) return verdict('person', person.color, person.sound, alert(person));
       if (login) {
-        const hit = peopleRe.find(({ re, rule }) => re.has(login) && holds(rule.when, here));
+        const hit = peopleRe.find(({ re, rule }) => re.has(login, time) && holds(rule.when, here));
         if (hit) return verdict('person', hit.rule.color, hit.rule.sound, alert(hit.rule));
       }
       for (const { rule, re } of words) {
         if (!holds(rule.when, here)) continue;
-        if (re.has(who.text)) return verdict('word', rule.color, rule.sound, { wordsOnly: rule.wordsOnly, matcher: re, ...alert(rule) });
+        if (re.has(who.text, time)) return verdict('word', rule.color, rule.sound, { wordsOnly: rule.wordsOnly, matcher: re, ...alert(rule) });
       }
       const points = b?.redeemed;
       if (points?.on && who.redeemed) return verdict('redeemed', points.color, points.sound, { show: points.show, notify: points.notify });
@@ -247,8 +270,8 @@ export function compileRules(chat: ChatSettings, self: string | null, highlight?
 export type IgnoreRules = {
   /** Whether the whole message should be hidden (a hidden person, or a "hide" word rule). `env`: where it is. */
   hides(who: Who, env?: WhenEnv): boolean;
-  /** `text` with the "swap" rules' matches replaced; the same string when nothing matched. */
-  swap(text: string, env?: WhenEnv): string;
+  /** `text` with the "swap" rules' matches replaced; the same string when nothing matched. `time`: its line's. */
+  swap(text: string, env?: WhenEnv, time?: LineTime): string;
   /** Whether any swap rule exists. */
   swaps: boolean;
   /** Whether this login is you (never ignored). */
@@ -275,13 +298,14 @@ export function compileIgnores(chat: ChatSettings, self: string | null, opts: { 
       const login = who.login?.toLowerCase();
       if (login && hidden.has(login)) return true;
       if (login && env.channel && hiddenIn.has(`${env.channel} ${login}`)) return true;
-      return hide.some(({ rule, re }) => holds(rule.when, env) && re.has(who.text));
+      const time = (who.time ??= lineTime());
+      return hide.some(({ rule, re }) => holds(rule.when, env) && re.has(who.text, time));
     },
-    swap(text, env = NO_ENV) {
+    swap(text, env = NO_ENV, time = lineTime()) {
       let out = text;
       for (const { rule, re } of swap) {
         if (!holds(rule.when, env)) continue;
-        const found = ranges(re, out);
+        const found = ranges(re, out, time);
         if (!found.length) continue;
         let next = '';
         let at = 0;

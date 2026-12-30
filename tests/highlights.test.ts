@@ -72,6 +72,9 @@ describe('classify', () => {
     expect(r.classify(who('x', 'hi zoë!'), false)?.kind).toBe('mention');
     expect(r.classify(who('x', '@дарья'), false)?.kind).toBe('mention');
     expect(r.classify(who('x', 'zoëlle'), false)).toBeNull();
+    // In the name of an emote of the site's alone it is none.
+    expect(r.classify({ ...who('x', 'hi zoë'), said: () => 'hi  ' }, false)).toBeNull();
+    expect(r.classify({ ...who('x', 'zoë zoë'), said: () => '  zoë' }, false)?.kind).toBe('mention');
   });
   it('regex characters in a name are literal', () => {
     const r = compileRules(chat({ myNames: ['a.b'] }), null);

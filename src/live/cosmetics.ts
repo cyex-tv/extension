@@ -3,6 +3,7 @@
 // about (`user.cosmetics_updated`). The socket is separate from the channel's set socket so a
 // channel without cyex.tv emotes still gets cosmetics.
 import type { Platform } from '../providers/types';
+import { BusyTopics } from './busy';
 import { type Handlers, LiveSocket, type SocketFactory } from './socket';
 import { CYEXTV_EVENTS, mayHaveMissed, reconnectHint } from './sources';
 
@@ -20,7 +21,7 @@ const isFrame = (v: unknown): v is Frame => typeof v === 'object' && v !== null 
 export type CosmeticsLiveHooks = {
   /** A dispatch of a cosmetics event: its `type` and `data`. */
   event(type: string, data: unknown): void;
-  /** After a reconnect, a late first connection or a `resync`: what we hold may be stale. */
+  /** After a reconnect, a late first connection, a `resync`, or topics that were taken late: what we hold may be stale. */
   resync(): void;
 };
 
@@ -34,6 +35,7 @@ export class CosmeticsLive {
   private connected = false;
   /** Event sets' `set:` topics (ADR 0044), kept across reconnects. */
   private sets = new Set<string>();
+  private busy = new BusyTopics(() => [...this.always(), ...this.followed()], (topics) => this.subscribe(topics), () => this.hooks.resync());
 
   constructor(
     private platform: Platform,
@@ -47,6 +49,14 @@ export class CosmeticsLive {
     return `user:${this.platform}:${id}`;
   }
 
+  private always(): string[] {
+    return this.chat ? ['cosmetics', 'global'] : ['cosmetics'];
+  }
+
+  private followed(): string[] {
+    return [...[...this.sets].map((id) => `set:${id}`), ...[...this.users].map((id) => this.topic(id))];
+  }
+
   private handlers(): Handlers {
     const missed = mayHaveMissed();
     return {
@@ -54,6 +64,7 @@ export class CosmeticsLive {
         this.send = null;
         this.connected = false;
       },
+      closed: () => this.busy.clear(),
       frame: (data, send) => {
         if (!isFrame(data)) return;
         const d = isFrame(data.d) ? data.d : {};
@@ -63,11 +74,14 @@ export class CosmeticsLive {
             this.connected = true;
             // The full subscription below includes users queued before hello.
             this.pending = [];
-            send({ op: 'subscribe', d: { topics: this.chat ? ['cosmetics', 'global'] : ['cosmetics'] } });
-            this.subscribe([...[...this.sets].map((id) => `set:${id}`), ...[...this.users].map((id) => this.topic(id))]);
+            send({ op: 'subscribe', d: { topics: this.always() } });
+            this.subscribe(this.followed());
             if (missed()) this.hooks.resync();
             return typeof d.heartbeat_interval === 'number' ? d.heartbeat_interval * 3 + 5000 : undefined;
           }
+          case 'ack':
+            this.busy.ack(d);
+            return;
           case 'reconnect':
             return reconnectHint(d.retry_in_ms);
           case 'heartbeat':

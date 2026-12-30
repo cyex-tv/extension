@@ -1,14 +1,19 @@
 // The mod bar on the site's user card (timeouts, ban, warn, roles, delete last message), and what
 // the open card changes around it: that person's lines are marked, and the site's own mod buttons
 // go from the card of someone who can't be acted on.
+import { inPart } from '../../sites/index';
 import { arrangeCard, cardBody } from '../people/card-layout';
 import { watchCard } from '../people/card-watch';
-import { formatDuration, supports, validLogin } from './commands';
+import { type ModAction, describeWhom, formatDuration, supports, validLogin } from './commands';
 import type { Mod } from './mod';
 import type { SeenLog } from './nuke';
 
 const BAR = 'data-cyextv-modbar';
 const CARDED = 'data-cyextv-carded';
+/** Twitch's own badge pictures. cyex deck keeps its own under the same path, so the host counts too. */
+const TWITCH_BADGE = 'img[src^="https://static-cdn.jtvnw.net/badges/v1/"]';
+/** Ours on the card: badges of any list, and the badges of old lines. */
+const NOT_THE_CARDS = '[data-cyextv],.cyextv-cf-badges,[data-cyextv-usercard],[role="tabpanel"]';
 
 /** `toastId`: our own note, which is no card. */
 export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
@@ -33,12 +38,25 @@ export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
     if (list) for (const msg of ctx.site.messages(list)) if (ctx.site.login(msg) === want) msg.setAttribute(CARDED, '');
   }
 
+  /** The open card and whose it is, as its own name link says; null without one. */
+  const whose = () => {
+    const found = ctx.site.userCard(ctx.doc);
+    return found?.guessed ? null : found;
+  };
+
   function buildBar(login: string): HTMLElement {
     const d = ctx.doc;
     const bar = d.createElement('div');
     bar.setAttribute(BAR, login);
     bar.setAttribute('data-cyextv', '');
-    const label = div('cyextv-mb-label', 'Moderation');
+    const head = div('cyextv-mb-row');
+    head.append(div('cyextv-mb-label', 'Moderation'), div('cyextv-mb-who', login));
+    /** The site can show someone else in the same card: nothing happens to anyone but the person named here. */
+    const act = (action: ModAction) => {
+      if (whose()?.login === login) return void run(action);
+      toast(`Not sent: ${describeWhom(action)}. The card shows someone else now.`);
+      schedule();
+    };
     const reason = d.createElement('input');
     reason.type = 'text';
     reason.maxLength = 200;
@@ -48,10 +66,10 @@ export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
     const why = () => reason.value.trim() || undefined;
 
     const presets = div('cyextv-mb-row');
-    for (const s of m.timeouts) presets.append(button(formatDuration(s), () => run({ kind: 'timeout', login, seconds: s, reason: why() }), '', `Time out ${formatDuration(s)}`));
+    for (const s of m.timeouts) presets.append(button(formatDuration(s), () => act({ kind: 'timeout', login, seconds: s, reason: why() }), '', `Time out ${formatDuration(s)}`));
     presets.append(
-      button('Ban', () => run({ kind: 'ban', login, reason: why() }), 'cyextv-mb-danger', `Ban ${login}`),
-      button('Unban', () => run({ kind: 'unban', login }), '', `Unban ${login} (also ends a timeout)`),
+      button('Ban', () => act({ kind: 'ban', login, reason: why() }), 'cyextv-mb-danger', `Ban ${login}`),
+      button('Unban', () => act({ kind: 'unban', login }), '', `Unban ${login} (also ends a timeout)`),
     );
 
     const row = div('cyextv-mb-row');
@@ -64,26 +82,26 @@ export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
             reason.focus();
             return toast('A warning needs a reason.');
           }
-          run({ kind: 'warn', login, reason: r });
+          act({ kind: 'warn', login, reason: r });
         }, '', `Warn ${login}`),
       );
-    bar.append(label, presets, row);
+    bar.append(head, presets, row);
     // Mod and VIP: the broadcaster and lead mods (Twitch refuses what their role can't do).
     const r = mod.role();
     if (ctx.settings.modPlus.roleButtons && (r === 'broadcaster' || r === 'lead') && supports(platform, 'mod')) {
       const roles = div('cyextv-mb-row');
       roles.append(
-        button('Mod', () => run({ kind: 'mod', login }), '', `Make ${login} a mod`),
-        button('Unmod', () => run({ kind: 'unmod', login }), '', `Take ${login}’s mod away`),
-        button('VIP', () => run({ kind: 'vip', login }), '', `Make ${login} a VIP`),
-        button('Un-VIP', () => run({ kind: 'unvip', login }), '', `Take ${login}’s VIP away`),
+        button('Mod', () => act({ kind: 'mod', login }), '', `Make ${login} a mod`),
+        button('Unmod', () => act({ kind: 'unmod', login }), '', `Take ${login}’s mod away`),
+        button('VIP', () => act({ kind: 'vip', login }), '', `Make ${login} a VIP`),
+        button('Un-VIP', () => act({ kind: 'unvip', login }), '', `Take ${login}’s VIP away`),
       );
       bar.append(roles);
     }
     if (supports(platform, 'delete')) {
       let last = seen.lastOf(login);
       const del = button('Delete last message', () => {
-        if (last?.id) run({ kind: 'delete', id: last.id });
+        if (last?.id) act({ kind: 'delete', id: last.id });
       });
       aimDelete = () => {
         last = seen.lastOf(login);
@@ -102,12 +120,14 @@ export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
   function protectCard(card: Element, login: string) {
     const link = card.querySelector('.viewer-card-header__display-name a[href]');
     link?.dispatchEvent(new Event('cyextv-public-card', { bubbles: true }));
+    // Kick's come with its lines (`protectedLogin`). A badge of another list can be named "Moderator" by its wearer.
+    // Twitch's English labels can end in "badge".
     const protectedUser = protectedLogin(login) || link?.hasAttribute('data-cyextv-protected') ||
-      [...card.querySelectorAll('img[alt],img[title]')].some(img =>
-        !img.closest('[data-cyextv-usercard],[role="tabpanel"]') &&
-        /^(?:head |lead )?moderator$|^broadcaster$/i.test((img.getAttribute('alt') || img.getAttribute('title') || '').trim()));
+      [...card.querySelectorAll(TWITCH_BADGE)].some(img =>
+        !inPart(card, img, NOT_THE_CARDS) &&
+        /^(?:(?:head |lead )?moderator|broadcaster)(?: badge)?$/i.test((img.getAttribute('alt') || img.getAttribute('title') || '').trim()));
     for (const button of card.querySelectorAll('button,[role="button"]')) {
-      if (button.closest('[data-cyextv-modbar],[role="menu"],[role="tabpanel"]')) continue;
+      if (inPart(card, button, '[data-cyextv-modbar],[role="menu"],[role="tabpanel"]')) continue;
       const label = [button.getAttribute('aria-label'), button.getAttribute('title'), button.getAttribute('data-a-target'), button.getAttribute('data-test-selector'), button.parentElement?.getAttribute('data-a-target')].join(' ');
       if (/(?:^|[ -])(?:ban|timeout|time out|warn|unban)(?:$|[ -])/i.test(label))
         button.classList.toggle('cyextv-protected-action', !!protectedUser);
@@ -118,7 +138,7 @@ export function cardBar(mod: Mod, seen: SeenLog, toastId: string) {
   function syncCard() {
     frame = 0;
     const on = mod.active();
-    const found = on && m.usercardBar ? ctx.site.userCard(ctx.doc) : null;
+    const found = on && m.usercardBar ? whose() : null;
     shown = found?.login ?? null;
     const existing = ctx.doc.querySelector<HTMLElement>(`[${BAR}]`);
     if (!found || protectCard(found.card, found.login) || !validLogin(platform, found.login)) {

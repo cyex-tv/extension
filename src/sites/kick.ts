@@ -4,7 +4,7 @@
 // the broadcaster's user ID.
 import type { HideSelectors, KickHide } from '../hide';
 import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, firstOf, loginFromPath, type Site, scrollerOf, shown, shownOf, taggedBadges } from './index';
-import { TAG_EVENT } from './kick-feed';
+import { TAG_EVENT, emoteWords } from './kick-feed';
 
 // Every Kick selector the extension uses is in this file.
 
@@ -48,6 +48,30 @@ const loginOf = (v: string | null | undefined): string | null => {
   const login = v?.trim().replace(/^@/, '').toLowerCase();
   return login && LOGIN.test(login) ? login : null;
 };
+
+/** A name as Kick writes it in an address. */
+const slug = (login: string) => login.toLowerCase().replaceAll('_', '-');
+/** The `name` of a link to `kick.com/name`. */
+function kickPage(link: Element): string | null {
+  try {
+    const url = new URL(link.getAttribute('href') ?? '', 'https://kick.com');
+    return /^(?:www\.)?kick\.com$/.test(url.hostname) ? (/^\/([^/]+)\/?$/.exec(url.pathname)?.[1] ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whose card these titled links are in: the link to the page of the name it shows (`No_Mac`, `/no-mac`), else a guess. */
+function named(links: Element[]): { login: string; guessed?: true } | null {
+  let guess: string | null = null;
+  for (const link of links) {
+    const login = loginOf(link.getAttribute('title'));
+    if (!login) continue;
+    if (slug(kickPage(link) ?? '') === slug(login)) return { login };
+    guess ??= login;
+  }
+  return guess ? { login: guess, guessed: true } : null;
+}
 
 const TIME = /^\s*\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]m)?\s*$/i;
 const ours = (el: Element) => !!el.closest('[data-cyextv]') || [...el.classList].some((c) => c.startsWith('cyextv'));
@@ -301,6 +325,7 @@ export const kick: Site = {
     const name = emote?.getAttribute('data-emote-name')?.trim().slice(0, 100);
     return name && EMOTE_ID.test(id) ? { id, name, url: `https://files.kick.com/emotes/${id}/fullsize` } : null;
   },
+  pictureWords: (img) => (img.closest('[data-emote-id]') ? emoteWords(img.alt) : img.alt),
   // Lighter chat: only Kick's chat list is watched.
   chatRoots(doc) {
     const list = liveList(doc);
@@ -360,21 +385,22 @@ export const kick: Site = {
     if (identity) {
       // Kick's name link, never one of ours (our toolbar sits in the banner, before the name).
       // (Our paint class on Kick's link doesn't make it ours: only an element inside `[data-cyextv]` is.)
-      const link = [...identity.querySelectorAll('a[title]')].find((a) => !a.closest('[data-cyextv]'));
-      const login = loginOf(link?.getAttribute('title'));
-      return login ? { card: identity, login } : null;
+      const who = named([...identity.querySelectorAll('a[title]')].filter((a) => !a.closest('[data-cyextv]')));
+      return who ? { card: identity, ...who } : null;
     }
     // On a phone-width page the card is a sheet from the bottom, one of several Kick opens: this one has
     // a person's name as a titled link.
+    let unsure: ReturnType<Site['userCard']> = null;
     for (const card of doc.querySelectorAll(SHEET)) {
-      const link = [...card.querySelectorAll('a[title][href*="kick.com/"]')].find((a) => !a.closest(`[data-cyextv], ${LIST}`));
-      const login = loginOf(link?.getAttribute('title'));
-      if (login) return { card, login };
+      const who = named([...card.querySelectorAll('a[title][href*="kick.com/"]')].filter((a) => !a.closest(`[data-cyextv], ${LIST}`)));
+      if (who && !who.guessed) return { card, ...who };
+      if (who) unsure ??= { card, ...who };
     }
+    if (unsure) return unsure;
     for (const card of doc.querySelectorAll('[data-testid*="user-card"], [data-testid*="user-info"], [role="dialog"], [data-radix-popper-content-wrapper]')) {
       if (card.closest(LIST)) continue;
       const login = cardLogin(card, 'a[href^="/"]');
-      if (login) return { card, login };
+      if (login) return { card, login, guessed: true };
     }
     return null;
   },
