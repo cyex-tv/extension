@@ -33,6 +33,7 @@ export class CosmeticsLive {
   private send: ((frame: unknown) => void) | null = null;
   /** Chatters' topics, oldest first. */
   private users = new Set<string>();
+  private self: string | null = null;
   /** The chatters the server has been asked to follow, on this connection. */
   private asked = new Set<string>();
   /** No frame about chatters before this time. */
@@ -118,6 +119,12 @@ export class CosmeticsLive {
     this.socket.start();
   }
 
+  /** The viewer: followed for as long as the chat is open, whoever talks. */
+  watchSelf(id: string) {
+    this.self = id;
+    this.watchUsers([id]);
+  }
+
   follows(id: string): boolean {
     return this.users.has(id);
   }
@@ -132,7 +139,7 @@ export class CosmeticsLive {
     }
     for (const id of this.users) {
       if (this.users.size <= MAX_USER_TOPICS) break;
-      this.users.delete(id);
+      if (id !== this.self) this.users.delete(id);
     }
     // Before the socket is up they're subscribed on `hello` with the rest.
     if (changed && this.connected) this.timer ??= setTimeout(() => this.tell(), Math.max(SUBSCRIBE_DELAY_MS, this.paced - Date.now()));

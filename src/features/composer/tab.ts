@@ -73,8 +73,8 @@ export function tabComplete(): Feature {
     }
     // "Name+" with Name an emote: the modifier codes after it.
     if (!mention && ctx.settings.emoteFx.modifiers && query.includes('+')) {
-      const known = completions(query, (n) => !!ctx!.index.find(n));
-      const emote = ctx.index.find(query.split('+')[0]!);
+      const known = completions(query, (n) => !!ctx!.index.mine(n));
+      const emote = ctx.index.mine(query.split('+')[0]!);
       if (known.length && emote) return known.map((c) => ({ name: c.word, kind: 'emote' as const, provider: emote.provider, emote }));
     }
     const items: Item[] = [];

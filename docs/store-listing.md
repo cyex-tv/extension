@@ -45,7 +45,7 @@ Your choices:
 
 Privacy:
 - No sign-in. You can opt in to help estimate channel emote use. Only the platform, channel ID, emote IDs and totals are shared for this feature, without chat text or viewer names.
-- To load the right emotes and badges, it asks the providers' public APIs (api.cyex.tv, 7tv.io, api.betterttv.net, api.frankerfacez.com, and api.cyex.app for cyex deck badges) for the open channel's lists, and api.cyex.tv for the badges, paints and personal emotes of the people chatting, without cookies. Optional Satorino badges use satorino.satos.cc. You can switch 7TV images to cdn.lilb.dev. If you enable 7TV presence, 7TV receives your account and channel IDs, to load your cosmetics on join and show them to others when you chat.
+- To load the right emotes and badges, it asks the providers' public APIs (api.cyex.tv, 7tv.io, api.betterttv.net, api.frankerfacez.com, and api.cyex.app for cyex deck badges) for the open channel's lists, and api.cyex.tv for the badges, paints and personal emotes of the people chatting and your own, without cookies. Optional Satorino badges use satorino.satos.cc. You can switch 7TV images to cdn.lilb.dev. If you enable 7TV presence, 7TV receives your account and channel IDs, to load your cosmetics on join and show them to others when you chat.
 - Recent chat history is on by default, but nothing is asked of its service until you allow browser access (in setup, in chat or in the settings). Optional access can be given and taken back in the settings.
 - Privacy policy: https://cyex.tv/privacy
 - Your settings stay in your browser's own storage.
