@@ -749,14 +749,14 @@ describe('line looks', () => {
       const button = `${site.messageSelector} button[data-cyextv-reply-action]`;
       const [pointer, touch] = sheet.split('@media(hover:none){') as [string, string];
       // The pin button's size and corners: a circle, or a rounded square with Sharp.
-      expect(pointer).toContain(`${button}{all:unset;box-sizing:border-box;position:absolute;display:inline-grid;place-items:center;width:24px;height:24px;color:inherit;cursor:pointer;border-radius:var(--cx-r-i)}`);
+      expect(pointer).toContain(`${button}{all:unset;--cyextv-under:${site === kick ? 'rgb(22,23,27)' : 'rgb(61,61,64)'};box-sizing:border-box;position:absolute;display:inline-grid;place-items:center;width:24px;height:24px;color:inherit;cursor:pointer;border-radius:var(--cx-r-i)}`);
       expect(sheet).not.toMatch(/reply-action\][^{}]*\{[^}]*position:(static|relative)/);
       expect(pointer).toContain(`${button} > svg{display:block;width:14px;height:14px`);
       // Opaque where it covers text; only the arrow is dimmed.
-      expect(pointer).toContain(`${button}[data-corner]{background:rgb(`);
-      const text = site === kick ? ' > div:not(.cyextv-context)' : '';
+      expect(pointer).toContain(`${button}[data-corner]{background:var(--cyextv-under)}`);
+      const text = site === kick ? ' > div:not(.cyextv-context) > div' : '';
       expect(touch).toContain(`${site.messageSelector}[data-cyextv-answerable]${text}{padding-inline-end:32px}`);
-      expect(touch).toContain(`${site.messageSelector}[data-cyextv-pinnable][data-cyextv-answerable]${text}{padding-inline-end:58px}`);
+      expect(touch).toContain(`${site.messageSelector}[data-cyextv-pinnable][data-cyextv-answerable]${text}{padding-inline-end:${site === kick ? 58 : 62}px}`);
       f.stop!();
     }
   });
@@ -776,9 +776,11 @@ describe('line looks', () => {
     f.start!(ctx(twitch));
     const sheet = document.head.querySelector('style')!.textContent!;
     expect(sheet).toContain(`@layer base{:where(${twitch.messageSelector}[data-cyextv-answerable]){position:relative}}`);
-    expect(sheet).toContain('background:rgb(52,52,60)');
-    expect(sheet).toContain(`.tw-root--theme-light ${twitch.messageSelector} button[data-cyextv-reply-action][data-corner]{background:rgb(228,228,229)}`);
-    expect(sheet).toContain('button[data-cyextv-reply-action]:hover{background:color-mix(in srgb,currentColor 14%,rgb(52,52,60))}');
+    expect(sheet).toContain('--cyextv-under:rgb(61,61,64)');
+    // A tinted row's hover is a shade lighter.
+    expect(sheet).toContain(`${twitch.messageSelector}[data-cyextv-odd] button[data-cyextv-reply-action]{--cyextv-under:rgb(68,68,71)}`);
+    expect(sheet).toContain(`.tw-root--theme-light ${twitch.messageSelector} button[data-cyextv-reply-action]{--cyextv-under:rgb(228,228,229)}`);
+    expect(sheet).toContain('button[data-cyextv-reply-action]:hover{background:color-mix(in srgb,currentColor 14%,var(--cyextv-under))}');
     f.stop!();
   });
 

@@ -66,8 +66,11 @@ const CSS = `
 [${ATTR}] .cyextv-cf-val{min-width:0;overflow-wrap:anywhere;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 [${ATTR}] .cyextv-cf-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;border:1px solid ${BORDER};vertical-align:middle}
 [${ATTR}] .cyextv-cf-note{opacity:.6}
-[${ATTR}] .cyextv-cf-btn{font:inherit;color:inherit;background:transparent;border:1px solid ${BORDER};border-radius:var(--cx-r-c);padding:2px 8px;cursor:pointer;text-decoration:none;display:inline-block}
+[${ATTR}] .cyextv-cf-btn{font:inherit;color:inherit;background:transparent;border:1px solid ${BORDER};border-radius:var(--cx-r-c);padding:3px 8px;cursor:pointer;text-decoration:none;display:inline-block}
 [${ATTR}] .cyextv-cf-btn:hover{background:color-mix(in srgb, currentColor 12%,transparent)}
+/* Small to look at, 24px to press: the rows are that far apart. */
+[${ATTR}] .cyextv-cf-mini{position:relative}
+[${ATTR}] .cyextv-cf-mini::after{content:"";position:absolute;inset:-5px 0}
 [${ATTR}] .cyextv-cf-btn:active{opacity:.6;transition:none}
 [${ATTR}] .cyextv-cf-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 [${ATTR}] .cyextv-cf-mini{border:0;padding:0 2px;text-decoration:underline;opacity:.75}

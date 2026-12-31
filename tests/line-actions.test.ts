@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { lastRow, REPLY_SIZE, replySpot, type Box } from '../src/features/actions/reply-place';
 import { modCss } from '../src/features/moderation/style';
+import { lineCss } from '../src/features/looks/lines';
 import { DEFAULTS, type ModButton } from '../src/settings';
 
 /** Like the browser's DOMRect: the numbers are getters of its class, not fields that can be spread. */
@@ -109,5 +110,28 @@ describe('one button per action', () => {
     document.head.innerHTML = `<style>${css}</style>`;
     document.body.innerHTML = '<div data-a-target="chat-line-message" data-cyextv-pinnable><div class="chat-line__pin-icon"><button aria-label="Pin this message"></button></div></div>';
     expect(getComputedStyle(document.querySelector('.chat-line__pin-icon')!).visibility).toBe('hidden');
+  });
+
+  it('keeps the pin inside the box the site colours on hover', () => {
+    const css = modCss({ ...DEFAULTS.mod, buttons: ['pin'] });
+    document.head.innerHTML = `<style>${css}</style>`;
+    document.body.innerHTML = '<div id="chatroom-messages"><div data-index="0" data-cyextv-pinnable><div class="cyextv-context"><div></div></div><div id="row"><div id="box"></div></div></div></div>';
+    const end = (id: string) => getComputedStyle(document.getElementById(id)!).getPropertyValue('padding-inline-end');
+    // Kick: the room for it is in the coloured box, not beside it.
+    expect([end('row'), end('box')]).toEqual(['', '26px']);
+    // Twitch: the line keeps 30px, its box goes on 24px into them, and the pin starts 6px from the edge.
+    expect(css).toContain('[data-cyextv-pinnable]{padding-inline-end:30px}');
+    expect(css).toContain('.chat-line__message-highlight{inset-inline-end:-24px!important}');
+    expect(css).toContain('min(calc(50% - 12px),3px);inset-inline-end:6px}');
+  });
+
+  it('makes a message inside a Twitch notice a block, so nothing is drawn under it, and leaves it untinted', () => {
+    document.head.innerHTML = `<style>.chat-line--inline{display:inline}${modCss({ ...DEFAULTS.mod, buttons: ['pin'] })}</style>`;
+    const line = '<div class="chat-line--inline" data-a-target="chat-line-message" data-cyextv-pinnable data-cyextv-odd></div>';
+    document.body.innerHTML = `<div data-cyextv-notice="">${line}</div>${line}`;
+    const [inside, outside] = [...document.querySelectorAll('.chat-line--inline')] as [Element, Element];
+    expect([getComputedStyle(inside).display, getComputedStyle(outside).display]).toEqual(['block', 'inline']);
+    const sel = /([^{}]*\[data-cyextv-odd\][^{}]*)\{/.exec(lineCss('[data-a-target="chat-line-message"]', DEFAULTS.chat))![1]!;
+    expect([inside.matches(sel), outside.matches(sel)]).toEqual([false, true]);
   });
 });

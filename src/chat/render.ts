@@ -374,6 +374,8 @@ export const STYLES = `
 .cyextv-zw.cyextv-external { display:inline-block; width:0; height:0; pointer-events:none; }
 .cyextv-external > img { position:absolute; left:var(--zw-x,-14px); top:var(--zw-y,0); translate:-50% -50%; max-width:none; }
 .${EMOTE_CLASS} { display: inline-grid; vertical-align: middle; margin: -0.3em 0.1em; line-height: 0; }
+/* Kick's letters sit higher in a row than Twitch's: without this an emote touches the row's lower edge. */
+:where(html[data-cyextv-site="kick"]) .${EMOTE_CLASS} { margin-block: calc(${EDGE} - 1.2px) calc(${EDGE} + 1.2px); }
 :where([aria-hidden="true"] > div > span > span) .${EMOTE_CLASS} { --cyextv-edge: 0px; margin-top: 0; margin-bottom: 0; }
 .${EMOTE_CLASS} > img { grid-area: 1 / 1; max-height: 28px; width: auto; height: auto; place-self: center; }
 .${EMOTE_CLASS} > img.cyextv-over { pointer-events: none; }

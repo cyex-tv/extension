@@ -75,15 +75,20 @@ export function modCss(m: ModSettings): string {
 .cyextv-mod-btn:hover{opacity:1;background:${HAIR}}
 .cyextv-mod-btn[data-cyextv-mod-act="ban"]:hover{color:${DANGER}}
 @layer cyextv-anchor { :where([data-a-target="chat-line-message"][data-cyextv-pinnable]) { position:relative } }
-[data-a-target="chat-line-message"][data-cyextv-pinnable]{padding-inline-end:26px}
-[data-a-target="chat-line-message"] > button[data-cyextv-pin]{position:absolute;inset-block-start:min(calc(50% - 12px),3px);inset-inline-end:2px}
+[data-a-target="chat-line-message"][data-cyextv-pinnable]{padding-inline-end:30px}
+/* Twitch's hover box ends short of that padding; it goes on under the pin, as far from the edge as at the start. */
+[data-a-target="chat-line-message"][data-cyextv-pinnable] .chat-line__message-highlight{inset-inline-end:-24px!important}
+/* A message inside a notice is inline there: blank space under it, and no corner for the buttons. */
+[data-cyextv-notice] [data-a-target="chat-line-message"][data-cyextv-pinnable]{display:block}
+[data-a-target="chat-line-message"] > button[data-cyextv-pin]{position:absolute;inset-block-start:min(calc(50% - 12px),3px);inset-inline-end:6px}
 @media (hover:hover){
   [data-a-target="chat-line-message"]:not(:hover,:focus-within) > button[data-cyextv-pin]{opacity:0;pointer-events:none}
 }
 [data-a-target="chat-line-message"][data-cyextv-pinnable] :is(button[data-a-target="chat-pin-button"],button[data-test-selector="chat-pin-button"],button[aria-label="Pin message" i]):not([data-cyextv]){display:none!important}
 /* Twitch's own pin with the bubble round it; hidden, not gone, as its "unable to pin" note is placed by it. */
 [data-a-target="chat-line-message"][data-cyextv-pinnable] .chat-line__pin-icon{visibility:hidden!important}
-${KICK_LINE}[data-cyextv-pinnable] > div:not(.cyextv-context){padding-inline-end:26px}
+/* Inside the box Kick colours on hover, so the pin is in it too. */
+${KICK_LINE}[data-cyextv-pinnable] > div:not(.cyextv-context) > div{padding-inline-end:26px}
 ${KICK_LINE} > button[data-cyextv-pin]{position:absolute;inset-block-start:min(calc(50% - 12px),2px);inset-inline-end:8px;color:#fff}
 @media (hover:hover){
   ${KICK_LINE}:not(:hover,:focus-within) > button[data-cyextv-pin]{opacity:0;pointer-events:none}

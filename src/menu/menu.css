@@ -136,7 +136,7 @@
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chips:empty { display: none; }
 .chip { display: inline-flex; align-items: center; gap: 2px; height: var(--chip-h); padding-left: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: .8rem; overflow-wrap: anywhere; }
-.chip .icon { width: 22px; height: 22px; }
+.chip .icon { width: 24px; height: 24px; }
 .rules { display: grid; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-surface); overflow: clip; }
 .rule { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .rule:last-child { border-bottom: 0; }
@@ -166,7 +166,7 @@
 .btn[data-wide] { flex-direction: column; justify-content: center; }
 .btn[data-wide]::after { content: attr(data-wide); height: 0; overflow: hidden; visibility: hidden; }
 .btn.danger { color: var(--red); }
-.link { height: 22px; padding: 0 6px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; font-size: .75rem; font-weight: 600; cursor: pointer; }
+.link { height: 24px; padding: 0 6px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; font-size: .75rem; font-weight: 600; cursor: pointer; }
 .link:hover { background: var(--surface-hover); color: var(--text); }
 .link:active { opacity: .6; transition: none; }
 .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

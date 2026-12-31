@@ -9,41 +9,40 @@ const BUTTON = 'button[data-cyextv-reply-action]';
 /** On a line that has our button: a plain attribute, since `:has()` is worked out again for every new row. */
 const ANSWERABLE = 'data-cyextv-answerable';
 
-// The row's hover colour under the button in the corner, opaque so text doesn't show through: Kick's, and
-// Twitch's translucent hover over its dark and light chat.
-const UNDER = { kick: 'rgb(35,39,43)', twitchDark: 'rgb(52,52,60)', twitchLight: 'rgb(228,228,229)' };
+// The row's hover colour under the button in the corner, opaque so text doesn't show through: as measured on
+// Kick's chat and on Twitch's dark and light one. `odd`: a tinted row ("Alternate line backgrounds").
+const UNDER = { kick: 'rgb(22,23,27)', kickOdd: 'rgb(30,32,36)', twitchDark: 'rgb(61,61,64)', twitchOdd: 'rgb(68,68,71)', twitchLight: 'rgb(228,228,229)' };
 
 /** Twitch's own bubble round its reply button: hidden with it, or an empty circle stays behind ours. */
 const BUBBLE = '.chat-line__reply-icon';
-/** The pin button's distance from the line's top right corner (src/features/moderation/style.ts). */
-const EDGE = { twitch: { x: 2, y: 3 }, kick: { x: 8, y: 2 } };
+/** The corner's distance from the line's top right one where there is no pin: inside the site's hover box. */
+const EDGE = { twitch: { x: 10, y: 3 }, kick: { x: 8, y: 2 } };
 
 function css(line: string, twitch: boolean): string {
-  const under = twitch ? UNDER.twitchDark : UNDER.kick;
   const b = `${line} ${BUTTON}`;
   // Out of the text's flow, so it never wraps onto a line of its own; reply-place.ts puts it after
   // the last word, or beside the pin (`data-corner`), where it covers text and so is opaque.
   // Its size and corners are the pin button's.
   const look = `
-${b}{all:unset;box-sizing:border-box;position:absolute;display:inline-grid;place-items:center;width:24px;height:24px;color:inherit;cursor:pointer;border-radius:var(--cx-r-i)}
-${b}[data-corner]{background:${under}}
+${b}{all:unset;--cyextv-under:${twitch ? UNDER.twitchDark : UNDER.kick};box-sizing:border-box;position:absolute;display:inline-grid;place-items:center;width:24px;height:24px;color:inherit;cursor:pointer;border-radius:var(--cx-r-i)}
+${line}[data-cyextv-odd] ${BUTTON}{--cyextv-under:${twitch ? UNDER.twitchOdd : UNDER.kickOdd}}
+${b}[data-corner]{background:var(--cyextv-under)}
 ${b} > svg{display:block;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;opacity:.8}
-${b}:hover{background:color-mix(in srgb,currentColor 14%,${under})}
+${b}:hover{background:color-mix(in srgb,currentColor 14%,var(--cyextv-under))}
 ${b}:hover > svg{opacity:1}
 ${b}:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 `;
   // Touch always shows it and nothing is pointed at, so it stands where the text ends by itself, and
   // the text stops short of it and the pin.
-  const text = twitch ? '' : ' > div:not(.cyextv-context)';
+  const text = twitch ? '' : ' > div:not(.cyextv-context) > div';
   const touch = `${b}{margin:-2px 0 0 4px}
 ${line}[${ANSWERABLE}]${text}{padding-inline-end:32px}
-${line}[data-cyextv-pinnable][${ANSWERABLE}]${text}{padding-inline-end:58px}`;
+${line}[data-cyextv-pinnable][${ANSWERABLE}]${text}{padding-inline-end:${twitch ? 62 : 58}px}`;
   if (twitch) {
     const can = `:has(${NATIVE}:enabled:not([aria-disabled="true"]))`;
     // Layered, so a position the site gives its line wins.
     return `${look}@layer base{:where(${line}[${ANSWERABLE}]){position:relative}}
-.tw-root--theme-light ${b}[data-corner]{background:${UNDER.twitchLight}}
-.tw-root--theme-light ${b}:hover{background:color-mix(in srgb,currentColor 14%,${UNDER.twitchLight})}
+.tw-root--theme-light ${b}{--cyextv-under:${UNDER.twitchLight}}
 ${line}[${ANSWERABLE}] ${NATIVE}{display:none!important}
 ${line}[${ANSWERABLE}] ${BUBBLE}{visibility:hidden!important}
 ${b}{visibility:hidden}
