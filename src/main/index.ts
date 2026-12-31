@@ -16,6 +16,7 @@
 // - Twitch's offline picture: `data-cyextv-offline` (its channel, `login:id`), for offline screens;
 // - chat replay lines (past broadcasts, clips): `data-cyextv-uid`, and on <html> the video owner's
 //   `data-cyextv-channel` and `data-cyextv-channel-login`;
+// - <html> `data-cyextv-self-id`: the signed-in viewer's own ID, on both sites;
 // - Kick: <html> `data-cyextv-self` (the signed-in name, from Kick's own user endpoint), on rows
 //   `data-cyextv-sent` (when, and the message's ID), `data-cyextv-replay` (a past broadcast's or
 //   clip's chat) and `data-cyextv-removed` (deleted), and while the content script asks, every
@@ -170,8 +171,9 @@ function meta() {
     const channel = container ? twitchChannelId(container) : null;
     if (channel && html.dataset.cyextvChannel !== channel) html.dataset.cyextvChannel = channel;
     const role = container ? twitchViewerRole(container) : null;
+    const viewer = container ? twitchViewerId(container) : null;
+    if (viewer && html.dataset.cyextvSelfId !== viewer) html.dataset.cyextvSelfId = viewer;
     if (html.dataset.cyextvPresence === 'on') {
-      const viewer = container ? twitchViewerId(container) : null;
       if (viewer && html.dataset.cyextvViewer !== viewer) html.dataset.cyextvViewer = viewer;
       else if (!viewer) delete html.dataset.cyextvViewer;
     }

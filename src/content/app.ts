@@ -92,6 +92,7 @@ const BADGE_SOURCES: Partial<Record<BadgeProvider, (f: FetchJson) => Promise<Bad
   satorino: satorinoBadges,
 };
 const PERSONAL_TTL_MS = 10 * 60_000;
+const OWN_AGAIN_MS = 60_000;
 /** Event sets kept by ID (ADR 0044), at most; the oldest go. */
 const EVENT_CACHE_MAX = 200;
 /** cyex.tv cosmetics: an answer stands this long. */
@@ -261,6 +262,7 @@ export class App {
     // The mirror is part of every 7TV picture's address.
     if (this.stopped || !this.observer || !this.channel || next.sevenMirror !== this.settings.sevenMirror) return null;
     const here = new Set(this.onScreen().map((m) => m.dataset.cyextvUid!));
+    if (this.selfId) here.add(this.selfId);
     const ofThose = <T>(all: Map<string, T>) => new Map([...all].filter(([id]) => here.has(id)));
     return {
       channel: this.channel,
@@ -632,6 +634,7 @@ export class App {
               if (!allow) this.clearPersonal();
               this.allowPersonal = allow;
               this.modifierMode = mode;
+              this.wantOwn();
               if (fresh) this.setsArrived();
             })
           : PROVIDERS[id].channel(this.deps.fetch, ch.platform, ch.id, fresh), newest);
@@ -1156,9 +1159,37 @@ export class App {
     if (fresh) for (const f of this.running) if (replay ? f.replay : f.message) guard(f, () => (replay ? f.replay!(message) : f.message!(message, info)));
     if (again) for (const f of this.running) if (f.rewritten) guard(f, () => f.rewritten!(message, info));
     if (sender) this.applyFont(message, sender);
-    if (sender && fresh && !this.selfId && info.login && info.login === this.deps.site.self(this.doc)) this.selfId = sender;
+    if (sender && fresh && !this.selfId && info.login && info.login === this.deps.site.self(this.doc)) this.knowSelf(sender);
     if (sender && this.allowPersonal) this.wantPersonal(sender);
     if (sender && this.cyexLooks) this.wantLooks(sender);
+  }
+
+  /** Takes the viewer's own ID from the page, when it names one and someone is signed in. */
+  private readSelf() {
+    const id = this.doc.documentElement.dataset.cyextvSelfId;
+    if (id && /^\d{1,20}$/.test(id) && this.deps.site.self(this.doc)) this.knowSelf(id);
+  }
+
+  /** The viewer's own ID: their personal emotes are looked up before they say anything, to be offered as they type. */
+  private knowSelf(id: string) {
+    this.selfId = id;
+    this.index.setSelf(id);
+    this.wantOwn();
+  }
+
+  private wantOwn() {
+    if (this.stopped || !this.selfId || !this.allowPersonal) return;
+    this.cyexLive?.watchSelf(this.selfId);
+    this.wantPersonal(this.selfId);
+  }
+
+  private ownTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The viewer's own lookup failed. They may not write for a while, so it is asked again by itself, not often. */
+  private wantOwnLater() {
+    this.ownTimer ??= setTimeout(() => {
+      this.ownTimer = null;
+      this.wantOwn();
+    }, OWN_AGAIN_MS + Math.random() * OWN_AGAIN_MS);
   }
 
   private wantPersonal(userId: string) {
@@ -1272,6 +1303,7 @@ export class App {
             if (looks) this.wantLooks(id);
             if (this.allowPersonal) this.wantPersonal(id);
           }
+          this.wantOwn();
         },
       },
       this.deps.sockets,
@@ -1378,6 +1410,7 @@ export class App {
           this.personalSeen.delete(user);
         }
         this.holdPersonal();
+        if (this.selfId && users.includes(this.selfId)) this.wantOwnLater();
         return;
       }
     }
@@ -1401,7 +1434,7 @@ export class App {
 
   /** Asks about a chatter's personal set again: soon while they have a line on screen, else with their next message. */
   private askAgain(user: string) {
-    if (!this.linesFor([user]).length) return void this.personalSeen.delete(user);
+    if (user !== this.selfId && !this.linesFor([user]).length) return void this.personalSeen.delete(user);
     this.personalChanged.add(user);
     this.changedTimer ??= setTimeout(() => {
       this.changedTimer = null;
@@ -1409,7 +1442,7 @@ export class App {
       this.personalChanged.clear();
       for (const id of users) {
         this.personalSeen.delete(id);
-        if (this.linesFor([id]).length) this.wantPersonal(id);
+        if (id === this.selfId || this.linesFor([id]).length) this.wantPersonal(id);
       }
     }, askAgainWait());
   }
@@ -1514,6 +1547,7 @@ export class App {
         for (const id of batch) this.personalSeen.delete(id);
         for (const id of ids.slice(i + LOOKUP_MAX)) this.personalQueue.add(id);
         this.holdPersonal();
+        if (this.selfId && ids.includes(this.selfId)) this.wantOwnLater();
         return;
       }
       if (this.stopped || this.channel !== ch || generation !== this.personalGeneration) return;
@@ -1546,8 +1580,11 @@ export class App {
     for (const m of [this.chatterPersonal, this.chatterEvents] as Map<string, unknown>[]) {
       while (m.size > SEEN_MAX) {
         const id = m.keys().next().value as string;
+        const kept = m.get(id);
         m.delete(id);
-        this.applyChatter(id);
+        // The viewer's own stay: they are offered while typing. Last in the queue again.
+        if (id === this.selfId) m.set(id, kept);
+        else this.applyChatter(id);
       }
     }
   }
@@ -1584,6 +1621,7 @@ export class App {
     this.watchFocus();
     this.startFonts();
     this.startCyexLooks();
+    this.readSelf();
     this.doc.addEventListener('mouseover', this.hover, { passive: true });
     this.doc.addEventListener('mouseout', this.hover, { passive: true });
     this.doc.addEventListener('copy', this.copy);
@@ -1658,6 +1696,7 @@ export class App {
           if (r.target instanceof Element && r.attributeName === 'data-cyextv-uid') add(r.target);
           if (r.attributeName === 'data-cyextv-channel' || r.attributeName === 'data-cyextv-others') this.restart();
           if (r.attributeName === 'data-cyextv-self') this.selfChanged();
+          if (r.attributeName === 'data-cyextv-self-id') this.readSelf();
           continue;
         }
         // Only new rows count: a node added inside a row already seen (Kick re-rendering a tooltip,
@@ -1744,7 +1783,7 @@ export class App {
     this.roots = roots;
     this.listSince = this.now();
     this.broad = roots.length === 0;
-    const meta = ['data-cyextv-channel', 'data-cyextv-others', 'data-cyextv-self'];
+    const meta = ['data-cyextv-channel', 'data-cyextv-others', 'data-cyextv-self', 'data-cyextv-self-id'];
     if (this.broad) {
       obs.observe(this.doc.documentElement, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeFilter: ['data-cyextv-uid', ...meta] });
       return true;
@@ -1778,6 +1817,8 @@ export class App {
       this.selfQueued = false;
       if (this.stopped) return;
       this.selfId = null;
+      this.index.setSelf(null);
+      this.readSelf();
       // A restart under way already started the features before this name came: run again after it.
       if (this.restarting) {
         this.selfAfterRestart = true;

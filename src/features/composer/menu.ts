@@ -430,7 +430,7 @@ export function emoteMenu(): Feature {
   /** Where an emote comes from: its set and its provider. */
   function fromText(it: Item): string {
     if (it.emote) {
-      const set = it.emote.event ? `Event: ${it.emote.event}` : ctx!.index.isChannel(it.emote) ? 'Channel' : 'Global';
+      const set = it.emote.event ? `Event: ${it.emote.event}` : ctx!.index.isOwn(it.emote) ? 'Personal' : ctx!.index.isChannel(it.emote) ? 'Channel' : 'Global';
       return `${set} · ${PROVIDER_LABEL[it.emote.provider]}`;
     }
     const set = siteSets.find((s) => s.emotes.some((e) => e.id === it.site));
@@ -581,8 +581,10 @@ export function emoteMenu(): Feature {
     } else {
       const mine = all.filter((i) => i.emote?.provider === tab);
       section('Favorites', favs.filter((i) => i.emote?.provider === tab));
-      section('Channel', mine.filter((i) => ctx!.index.isChannel(i.emote!)));
-      section('Global', mine.filter((i) => !ctx!.index.isChannel(i.emote!)));
+      const { index } = ctx;
+      section('Personal', mine.filter((i) => index.isOwn(i.emote!)));
+      section('Channel', mine.filter((i) => index.isChannel(i.emote!)));
+      section('Global', mine.filter((i) => !index.isOwn(i.emote!) && !index.isChannel(i.emote!)));
     }
     if (viewed && !keys.has(viewed)) preview(null);
     if (rest.length) {

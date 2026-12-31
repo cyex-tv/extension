@@ -7,6 +7,8 @@ export class EmoteIndex {
   private channel = new Map<string, Emote>();
   private global = new Map<string, Emote>();
   private personal = new Map<string, Map<string, Emote>>();
+  /** The viewer's own platform user ID, once known: their personal emotes are offered to them. */
+  private self: string | null = null;
   /** Names in the lists that read as a cheer: never drawn or offered, as sending one spends Bits. */
   readonly cheers = new Set<string>();
 
@@ -56,6 +58,16 @@ export class EmoteIndex {
     this.personal.clear();
   }
 
+  /** Who is watching: `all` and `mine` count their personal emotes in from here on. */
+  setSelf(userId: string | null) {
+    this.self = userId;
+  }
+
+  /** The emote `word` means in a message of the viewer's own. */
+  mine(word: string): Emote | undefined {
+    return this.find(word, this.self ?? undefined);
+  }
+
   /** The emote `word` means in a message from `userId` (when known). */
   find(word: string, userId?: string): Emote | undefined {
     return (userId ? this.personal.get(userId)?.get(word) : undefined) ?? this.channel.get(word) ?? this.global.get(word);
@@ -66,11 +78,18 @@ export class EmoteIndex {
     return new Set([...this.channel.keys(), ...this.global.keys()]).size;
   }
 
-  /** Every emote in the index, the channel's first, then the global ones it doesn't hide. Read-only. */
+  /** Every emote the viewer can use, one per name: their personal ones, the channel's, then the global ones. Read-only. */
   all(): Emote[] {
-    const out = [...this.channel.values()];
-    for (const [name, e] of this.global) if (!this.channel.has(name)) out.push(e);
+    const own = this.self ? this.personal.get(this.self) : undefined;
+    const out = own ? [...own.values()] : [];
+    for (const [name, e] of this.channel) if (!own?.has(name)) out.push(e);
+    for (const [name, e] of this.global) if (!own?.has(name) && !this.channel.has(name)) out.push(e);
     return out;
+  }
+
+  /** Whether `emote` is one of the viewer's personal ones. */
+  isOwn(emote: Emote): boolean {
+    return !!this.self && this.personal.get(this.self)?.get(emote.name) === emote;
   }
 
   /** Whether `emote` came from the channel's sets (else it is a global one). */

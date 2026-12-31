@@ -176,7 +176,7 @@ export function emoteSuggest(lists: LocalLists = localLists): Feature {
     if (!box || !caret) return close();
     const word = caret.before.split(SPACE).pop() ?? '';
     const c = ctx.settings.composer;
-    const mods = ctx.settings.emoteFx.modifiers ? modifierSuggestions(word, (n) => ctx!.index.find(n)) : null;
+    const mods = ctx.settings.emoteFx.modifiers ? modifierSuggestions(word, (n) => ctx!.index.mine(n)) : null;
     const q = mods ? null : queryOf(word, c.colon);
     if (!q && !mods) return close();
     shown = mods ?? suggestions(q!.query, { emotes: ctx.index.all(), own: ownEmotes(ctx), aliases: ctx.settings.emoteFx.aliases ? lists.aliases.list() : [], emoji: c.emoji, match: c.match, colon: q!.colon });

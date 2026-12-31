@@ -150,14 +150,17 @@ export function tagKickLine(el: Element): boolean {
 }
 
 /**
- * Asks Kick once who is signed in (same origin, 401 when signed out) and writes the name on
+ * Asks Kick once who is signed in (same origin, 401 when signed out) and writes the name and ID on
  * `<html>` for the content script, which can't tell otherwise.
  */
 export async function kickSelf(html: HTMLElement, get: typeof fetch = fetch): Promise<void> {
   try {
     const res = await get('/api/v1/user', { credentials: 'include', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
     if (!res.ok) return;
-    const { username } = (await res.json()) as { username?: unknown };
+    const { id, username } = (await res.json()) as { id?: unknown; username?: unknown };
+    // The ID first: the name is what the content script watches for.
+    const own = idText(id);
+    if (own && /^\d{1,20}$/.test(own)) html.dataset.cyextvSelfId = own;
     if (typeof username === 'string' && /^[a-z0-9_]{1,25}$/i.test(username)) html.dataset.cyextvSelf = username.toLowerCase();
   } catch {
     // Offline or a changed answer: the name stays unknown.
