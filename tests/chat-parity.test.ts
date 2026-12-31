@@ -748,15 +748,27 @@ describe('line looks', () => {
       const sheet = document.head.querySelector('style')!.textContent!;
       const button = `${site.messageSelector} button[data-cyextv-reply-action]`;
       const [pointer, touch] = sheet.split('@media(hover:none){') as [string, string];
-      expect(pointer).toContain(`${button}{position:absolute;inset-inline-end:12px`);
-      expect(touch).not.toContain('position:static');
-      // Opaque over the text it covers; only the arrow is dimmed.
-      expect(pointer).not.toContain('opacity:.8;pointer-events:auto');
-      expect(pointer).toContain(`${button} > svg{opacity:.8}`);
-      const text = site === kick ? ' > div:not(.cyextv-context)' : '';
-      expect(touch).toContain(`${site.messageSelector}[data-cyextv-answerable]${text}{padding-inline-end:40px}`);
+      // The pin button's size and corners: a circle, or a rounded square with Sharp.
+      expect(pointer).toContain(`${button}{all:unset;--cyextv-under:${site === kick ? 'rgb(22,23,27)' : 'rgb(61,61,64)'};box-sizing:border-box;position:absolute;display:inline-grid;place-items:center;width:24px;height:24px;color:inherit;cursor:pointer;border-radius:var(--cx-r-i)}`);
+      expect(sheet).not.toMatch(/reply-action\][^{}]*\{[^}]*position:(static|relative)/);
+      expect(pointer).toContain(`${button} > svg{display:block;width:14px;height:14px`);
+      // Opaque where it covers text; only the arrow is dimmed.
+      expect(pointer).toContain(`${button}[data-corner]{background:var(--cyextv-under)}`);
+      const text = site === kick ? ' > div:not(.cyextv-context) > div' : '';
+      expect(touch).toContain(`${site.messageSelector}[data-cyextv-answerable]${text}{padding-inline-end:32px}`);
+      expect(touch).toContain(`${site.messageSelector}[data-cyextv-pinnable][data-cyextv-answerable]${text}{padding-inline-end:${site === kick ? 58 : 62}px}`);
       f.stop!();
     }
+  });
+
+  it('hides Twitch’s reply bubble with its button, so no second circle stays behind ours', () => {
+    const f = inlineReply();
+    f.start!(ctx(twitch));
+    const m = say(f, 'hello');
+    m.insertAdjacentHTML('beforeend', '<div class="chat-line__reply-icon"><button aria-label="Click to reply to @nora"></button></div>');
+    expect(getComputedStyle(m.querySelector('.chat-line__reply-icon')!).visibility).toBe('hidden');
+    f.stop!();
+    expect(getComputedStyle(m.querySelector('.chat-line__reply-icon')!).visibility).not.toBe('hidden');
   });
 
   it('positions the Twitch line only when the site has not, on an opaque ground for each theme', () => {
@@ -764,9 +776,11 @@ describe('line looks', () => {
     f.start!(ctx(twitch));
     const sheet = document.head.querySelector('style')!.textContent!;
     expect(sheet).toContain(`@layer base{:where(${twitch.messageSelector}[data-cyextv-answerable]){position:relative}}`);
-    expect(sheet).toContain('background:rgb(52,52,60)');
-    expect(sheet).toContain(`.tw-root--theme-light ${twitch.messageSelector} button[data-cyextv-reply-action]{background:rgb(228,228,229)}`);
-    expect(sheet).toContain('button[data-cyextv-reply-action]:hover{background:color-mix(in srgb,currentColor 14%,rgb(52,52,60))}');
+    expect(sheet).toContain('--cyextv-under:rgb(61,61,64)');
+    // A tinted row's hover is a shade lighter.
+    expect(sheet).toContain(`${twitch.messageSelector}[data-cyextv-odd] button[data-cyextv-reply-action]{--cyextv-under:rgb(68,68,71)}`);
+    expect(sheet).toContain(`.tw-root--theme-light ${twitch.messageSelector} button[data-cyextv-reply-action]{--cyextv-under:rgb(228,228,229)}`);
+    expect(sheet).toContain('button[data-cyextv-reply-action]:hover{background:color-mix(in srgb,currentColor 14%,var(--cyextv-under))}');
     f.stop!();
   });
 

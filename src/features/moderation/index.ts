@@ -22,7 +22,7 @@ import { type Panels, floatingPanels } from './panels';
 import { CommandQueue } from './queue';
 import { RoleWatch, type Role, isProtected } from './roles';
 import { chatSender, sayNotSent, sendClicked } from './send';
-import { modCss } from './style';
+import { modCss, MODDED } from './style';
 
 export { keepOnClear } from './keep';
 
@@ -129,7 +129,7 @@ export function moderation(deps: ModerationDeps = {}): Feature {
     const d = ctx?.doc;
     if (!d) return;
     d.querySelectorAll(`[${MOD}], [data-cyextv-pin], .cyextv-mod-flag, .${NOTE}`).forEach((n) => n.remove());
-    for (const a of ['data-cyextv-pinnable', HEAD, FLAG]) d.querySelectorAll(`[${a}]`).forEach((n) => n.removeAttribute(a));
+    for (const a of ['data-cyextv-pinnable', MODDED, HEAD, FLAG]) d.querySelectorAll(`[${a}]`).forEach((n) => n.removeAttribute(a));
     slider.clear();
     card.clear();
     if (!(moderates() && offHere())) modes.remove();

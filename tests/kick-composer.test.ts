@@ -338,22 +338,11 @@ describe('inline reply on Kick', () => {
     expect(divider.querySelector('[data-cyextv-reply-action]')).toBeNull();
     const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
     expect(css).toContain('#chatroom-messages [data-index]:is(:hover,:focus-within) button[data-cyextv-reply-action]');
-    // Over the line's corner, out of the text: a nearly full line never wraps it onto a blank line of its own.
+    // Out of the text's flow: a nearly full line never wraps it onto a blank line of its own.
     expect(css).toMatch(/\[data-index\] button\[data-cyextv-reply-action\]\{[^}]*position:absolute/);
-    // Beside a moderator's Pin button (top right), not on it.
-    expect(css).toContain('[data-cyextv-pinnable] button[data-cyextv-reply-action]{inset-inline-end:40px}');
     f.stop!();
     running.pop();
     expect(ours()).toBeNull();
-  });
-
-  it('sits in the middle of a one-line message and a fixed step from the bottom of a longer one', () => {
-    page('');
-    start(inlineReply());
-    const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
-    expect(css).toContain('bottom:min(calc(50% - 10px),7px);width:20px;height:20px');
-    // The larger one on touch screens as well.
-    expect(css).toContain('bottom:min(calc(50% - 12px),5px);width:24px;height:24px');
   });
 
   it('uses Kick’s own reply button, never ours with the same label', () => {

@@ -1,5 +1,6 @@
 import { insertAtCaret, restoreCaret } from '../composer/editor';
 import type { Feature, FeatureContext } from '../types';
+import { placeReply } from './reply-place';
 
 // Twitch can mount the native control after hover. Keep the slot stable, including
 // across wrapped lines, and let Twitch decide which messages can receive replies.
@@ -8,59 +9,56 @@ const BUTTON = 'button[data-cyextv-reply-action]';
 /** On a line that has our button: a plain attribute, since `:has()` is worked out again for every new row. */
 const ANSWERABLE = 'data-cyextv-answerable';
 
-// The row's hover colour under the button, opaque so text doesn't show through: Kick's, and
-// Twitch's translucent hover over its dark and light chat.
-const UNDER = { kick: 'rgb(35,39,43)', twitchDark: 'rgb(52,52,60)', twitchLight: 'rgb(228,228,229)' };
+// The row's hover colour under the button in the corner, opaque so text doesn't show through: as measured on
+// Kick's chat and on Twitch's dark and light one. `odd`: a tinted row ("Alternate line backgrounds").
+const UNDER = { kick: 'rgb(22,23,27)', kickOdd: 'rgb(30,32,36)', twitchDark: 'rgb(61,61,64)', twitchOdd: 'rgb(68,68,71)', twitchLight: 'rgb(228,228,229)' };
+
+/** Twitch's own bubble round its reply button: hidden with it, or an empty circle stays behind ours. */
+const BUBBLE = '.chat-line__reply-icon';
+/** The corner's distance from the line's top right one where there is no pin: inside the site's hover box. */
+const EDGE = { twitch: { x: 10, y: 3 }, kick: { x: 8, y: 2 } };
 
 function css(line: string, twitch: boolean): string {
+  const b = `${line} ${BUTTON}`;
+  // Out of the text's flow, so it never wraps onto a line of its own; reply-place.ts puts it after
+  // the last word, or beside the pin (`data-corner`), where it covers text and so is opaque.
+  // Its size and corners are the pin button's.
   const look = `
-${line} ${BUTTON}{all:unset;box-sizing:border-box;display:inline-grid;place-items:center;vertical-align:middle;width:16px;height:16px;visibility:hidden;color:inherit;cursor:pointer;border-radius:50%}
-${line} ${BUTTON} svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-${line} ${BUTTON}:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
-${line} ${BUTTON}:focus-visible{outline:2px solid currentColor}
+${b}{all:unset;--cyextv-under:${twitch ? UNDER.twitchDark : UNDER.kick};box-sizing:border-box;position:absolute;display:inline-grid;place-items:center;width:24px;height:24px;color:inherit;cursor:pointer;border-radius:var(--cx-r-i)}
+${line}[data-cyextv-odd] ${BUTTON}{--cyextv-under:${twitch ? UNDER.twitchOdd : UNDER.kickOdd}}
+${b}[data-corner]{background:var(--cyextv-under)}
+${b} > svg{display:block;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;opacity:.8}
+${b}:hover{background:color-mix(in srgb,currentColor 14%,var(--cyextv-under))}
+${b}:hover > svg{opacity:1}
+${b}:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 `;
-  // It sits over the line's bottom right corner rather than after the text, so a line that nearly
-  // fills the width doesn't wrap the button (hidden or not) onto a line of its own. Touch always
-  // shows it, so there the line's text stops short of the corner instead.
-  const under = twitch ? UNDER.twitchDark : UNDER.kick;
-  // In the middle of a one-line message; on a longer one a fixed step up from the bottom, level with its
-  // last line. Percentages of the line's height, so nothing is measured.
-  // The pin button has the top right corner; on touch the text stops short of both.
-  const pinned = `${line}[data-cyextv-pinnable]`;
-  // Twitch pads the line itself; on Kick the row is the virtualiser's, so its block is padded.
-  const text = twitch ? '' : ' > div:not(.cyextv-context)';
-  // The button itself is opaque, so the text it sits over never shows through; only the arrow is dimmed.
-  const corner = `${line} ${BUTTON}{position:absolute;inset-inline-end:12px;bottom:min(calc(50% - 10px),7px);width:20px;height:20px;border-radius:var(--cx-r-c);background:${under}}
-${pinned} ${BUTTON}{inset-inline-end:40px}
-${line} ${BUTTON}:hover{background:color-mix(in srgb,currentColor 14%,${under})}
-${line} ${BUTTON} > svg{opacity:.8}
-${line} ${BUTTON}:hover > svg{opacity:1}
-`;
-  const touch = `${line} ${BUTTON}{background:none;opacity:1;bottom:min(calc(50% - 12px),5px);width:24px;height:24px}
-${line}[${ANSWERABLE}]${text}{padding-inline-end:40px}
-${pinned}[${ANSWERABLE}]${text}{padding-inline-end:68px}`;
+  // Touch always shows it and nothing is pointed at, so it stands where the text ends by itself, and
+  // the text stops short of it and the pin.
+  const text = twitch ? '' : ' > div:not(.cyextv-context) > div';
+  const touch = `${b}{margin:-2px 0 0 4px}
+${line}[${ANSWERABLE}]${text}{padding-inline-end:32px}
+${line}[data-cyextv-pinnable][${ANSWERABLE}]${text}{padding-inline-end:${twitch ? 62 : 58}px}`;
   if (twitch) {
     const can = `:has(${NATIVE}:enabled:not([aria-disabled="true"]))`;
     // Layered, so a position the site gives its line wins.
     return `${look}@layer base{:where(${line}[${ANSWERABLE}]){position:relative}}
-${corner}.tw-root--theme-light ${line} ${BUTTON}{background:${UNDER.twitchLight}}
-.tw-root--theme-light ${line} ${BUTTON}:hover{background:color-mix(in srgb,currentColor 14%,${UNDER.twitchLight})}
+.tw-root--theme-light ${b}{--cyextv-under:${UNDER.twitchLight}}
 ${line}[${ANSWERABLE}] ${NATIVE}{display:none!important}
+${line}[${ANSWERABLE}] ${BUBBLE}{visibility:hidden!important}
+${b}{visibility:hidden}
 ${line}${can} ${BUTTON}{visibility:visible;opacity:0;pointer-events:none}
 ${line}:is(:hover,:focus-within)${can} ${BUTTON}{opacity:1;pointer-events:auto}
 @media(hover:none){${touch}
-.tw-root--theme-light ${line} ${BUTTON}{background:none}
 ${line}${can} ${BUTTON}{opacity:1;pointer-events:auto}}
 `;
   }
   // Elsewhere every message can be answered (by name at least), and the site's own button may
   // only exist while the line is hovered.
-  return `${look}${corner}${line} ${BUTTON}{visibility:visible;opacity:0;pointer-events:none}
+  return `${look}${b}{opacity:0;pointer-events:none}
 ${line}:is(:hover,:focus-within) ${BUTTON}{opacity:1;pointer-events:auto}
-${line} ${BUTTON}:hover{opacity:1}
 ${line}[${ANSWERABLE}] button:is([aria-label="Reply" i],[title="Reply" i]):not([data-cyextv],[data-prevent-expand]){display:none!important}
 @media(hover:none){${touch}
-${line} ${BUTTON}{pointer-events:auto}}
+${b}{opacity:1;pointer-events:auto}}
 `;
 }
 
@@ -100,6 +98,16 @@ export function inlineReply(): Feature {
       control.click();
     }
   };
+
+  /** The line pointed at or focused gets its button in place before it is drawn. */
+  const place = (event: Event) => {
+    if (!ctx || !(event.target instanceof Element)) return;
+    const line = event.target.closest(ctx.site.messageSelector);
+    const button = line?.querySelector<HTMLElement>(BUTTON);
+    const body = line && button && ctx.site.body(line);
+    if (!body || ctx.doc.defaultView?.matchMedia?.('(hover:none)').matches) return;
+    placeReply(line, body, button, ctx.site.platform === 'twitch' ? EDGE.twitch : EDGE.kick);
+  };
   return {
     id: 'inlineReply',
     enabled: (s) => !s.chat.hide.replyButton,
@@ -122,6 +130,7 @@ export function inlineReply(): Feature {
       svg.append(path);
       template.append(svg);
       c.doc.addEventListener('click', click, true);
+      for (const type of ['pointerover', 'focusin']) c.doc.addEventListener(type, place, { capture: true, passive: true });
     },
     message(line) {
       if (!template || !ctx || !line.matches(ctx.site.messageSelector) || line.querySelector(BUTTON)) return;
@@ -134,6 +143,7 @@ export function inlineReply(): Feature {
     },
     stop() {
       ctx?.doc.removeEventListener('click', click, true);
+      for (const type of ['pointerover', 'focusin']) ctx?.doc.removeEventListener(type, place, true);
       ctx?.doc.querySelectorAll(BUTTON).forEach((b) => b.remove());
       ctx?.doc.querySelectorAll(`[${ANSWERABLE}]`).forEach((l) => l.removeAttribute(ANSWERABLE));
       style?.remove();

@@ -3,7 +3,7 @@ import type { ModButton } from '../../settings';
 import { formatDuration, supports, validLogin } from './commands';
 import type { Mod } from './mod';
 import { pinFromMenu } from './pin';
-import { ICONS, svg } from './style';
+import { ICONS, MODDED, svg } from './style';
 
 export const MOD = 'data-cyextv-mod';
 export const HEAD = 'data-cyextv-modhead';
@@ -75,6 +75,7 @@ export function lineButtons(mod: Mod, pinLine?: (doc: Document, msg: Element) =>
     // Ahead of our own timestamp, when there is one.
     const before = slot.previousElementSibling?.classList.contains('cyextv-time') ? slot.previousElementSibling : slot;
     before.before(template.cloneNode(true));
+    msg.setAttribute(MODDED, '');
     if (platform === 'kick' && before.parentElement !== msg) before.parentElement?.setAttribute(HEAD, '');
   }
 

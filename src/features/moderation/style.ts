@@ -2,10 +2,12 @@
 // state (a slider's fill, a selected preset), red only for a ban. Buttons inside chat lines take
 // the site's text colour, so they read on Twitch's and Kick's light and dark themes alike. Sizes are
 // px: Twitch's root font is 10px, Kick's 16px, so a rem is not the same text on both.
-import { MOD_FLAGS, type ModSettings } from '../../settings';
+import { MOD_FLAGS, type ModButton, type ModSettings } from '../../settings';
 import { slimScroll } from '../../ui/scrollbar';
 import { askCss, filledCss, iconButtonCss } from '../../ui/site-tokens';
 
+/** On a line that has our buttons at its start. */
+export const MODDED = 'data-cyextv-modded';
 export const DANGER = 'var(--cx-danger)';
 const SURFACE = 'var(--cx-raised)';
 const STRONG = 'var(--cx-border)';
@@ -27,6 +29,41 @@ const KICK_LINE = '#chatroom-messages [data-index]';
  */
 export const KICK_PIN = ':is(button[aria-label="Pin message" i],button[aria-label="Pin" i],button[title="Pin message" i],button[title="Pin" i]):not([data-prevent-expand])';
 
+/**
+ * The site's own mod buttons in a line, by what they do. Twitch (its `ModerationIcons`) draws up to four in
+ * a fixed order, labelled "Ban name", "Timeout name", "Warn name" and "Delete message" in English.
+ */
+const TWITCH_OWN: Partial<Record<ModButton, { label: string; place?: number }>> = {
+  ban: { label: '^="Ban "', place: 1 },
+  timeout: { label: '^="Timeout "', place: 2 },
+  warn: { label: '^="Warn "', place: 3 },
+  delete: { label: '="Delete message"', place: 4 },
+  unban: { label: '^="Unban "' },
+};
+/** Kick's, by the whole label (not captured yet), and never the name button. */
+const KICK_OWN: Partial<Record<ModButton, readonly string[]>> = { ban: ['Ban', 'Ban user'], timeout: ['Timeout', 'Time out', 'Timeout user'], unban: ['Unban', 'Unban user'] };
+
+/** On lines with our buttons, the site's own button for the same action goes; the ones we don't show stay. */
+function ownButtonsCss(buttons: readonly ModButton[]): string {
+  const out: string[] = [];
+  const line = `[data-a-target="chat-line-message"][${MODDED}]`;
+  // Each button is alone in its tooltip's one or two wrappers.
+  const inside = (nth: string) => [`${nth} > :only-child > button.mod-icon`, `${nth} > :only-child > :only-child > button.mod-icon`];
+  for (const b of buttons) {
+    const own = TWITCH_OWN[b];
+    if (own) {
+      out.push(`${line} button.mod-icon[aria-label${own.label}]`);
+      // In other languages only the order tells. All four there: a line neither deleted nor banned, so the first is Ban.
+      // Three: the message is deleted, and the first may be Unban, so it stays.
+      const other = `html:not([lang|="en"]) ${line}`;
+      if (own.place) out.push(...inside(`${other} :nth-child(${own.place}):nth-last-child(${5 - own.place})`));
+      if (own.place === 2 || own.place === 3) out.push(...inside(`${other} :nth-child(${own.place}):nth-last-child(${4 - own.place})`));
+    }
+    for (const label of KICK_OWN[b] ?? []) out.push(`${KICK_LINE}[${MODDED}] button:is([aria-label="${label}" i],[title="${label}" i]):not([data-prevent-expand],.cyextv-mod-btn)`);
+  }
+  return out.length ? `${out.join(',\n')}{display:none!important}` : '';
+}
+
 export function modCss(m: ModSettings): string {
   const flags = MOD_FLAGS.map((f) => {
     const c = m.flagColors[f];
@@ -38,18 +75,29 @@ export function modCss(m: ModSettings): string {
 .cyextv-mod-btn:hover{opacity:1;background:${HAIR}}
 .cyextv-mod-btn[data-cyextv-mod-act="ban"]:hover{color:${DANGER}}
 @layer cyextv-anchor { :where([data-a-target="chat-line-message"][data-cyextv-pinnable]) { position:relative } }
-[data-a-target="chat-line-message"][data-cyextv-pinnable]{padding-inline-end:26px}
-[data-a-target="chat-line-message"] > button[data-cyextv-pin]{position:absolute;inset-block-start:0;inset-inline-end:2px;width:24px;height:24px}
+[data-a-target="chat-line-message"][data-cyextv-pinnable]{padding-inline-end:30px}
+/* Twitch's hover box ends short of that padding; it goes on under the pin, as far from the edge as at the start. */
+[data-a-target="chat-line-message"][data-cyextv-pinnable] .chat-line__message-highlight{inset-inline-end:-24px!important}
+/* A message inside a notice is inline there: blank space under it, and no corner for the buttons. */
+[data-cyextv-notice] [data-a-target="chat-line-message"][data-cyextv-pinnable]{display:block}
+[data-a-target="chat-line-message"] > button[data-cyextv-pin]{position:absolute;inset-block-start:min(calc(50% - 12px),3px);inset-inline-end:6px}
 @media (hover:hover){
   [data-a-target="chat-line-message"]:not(:hover,:focus-within) > button[data-cyextv-pin]{opacity:0;pointer-events:none}
 }
 [data-a-target="chat-line-message"][data-cyextv-pinnable] :is(button[data-a-target="chat-pin-button"],button[data-test-selector="chat-pin-button"],button[aria-label="Pin message" i]):not([data-cyextv]){display:none!important}
-${KICK_LINE}[data-cyextv-pinnable] > div:not(.cyextv-context){padding-inline-end:26px}
-${KICK_LINE} > button[data-cyextv-pin]{position:absolute;inset-block-start:2px;inset-inline-end:8px;width:24px;height:24px;color:#fff}
+/* Twitch's own pin with the bubble round it; hidden, not gone, as its "unable to pin" note is placed by it. */
+[data-a-target="chat-line-message"][data-cyextv-pinnable] .chat-line__pin-icon{visibility:hidden!important}
+/* Inside the box Kick colours on hover, so the pin is in it too. */
+${KICK_LINE}[data-cyextv-pinnable] > div:not(.cyextv-context) > div{padding-inline-end:26px}
+${KICK_LINE} > button[data-cyextv-pin]{position:absolute;inset-block-start:min(calc(50% - 12px),2px);inset-inline-end:8px;color:#fff}
 @media (hover:hover){
   ${KICK_LINE}:not(:hover,:focus-within) > button[data-cyextv-pin]{opacity:0;pointer-events:none}
 }
 ${KICK_LINE}[data-cyextv-pinnable] :is(${KICK_PIN}):not([data-cyextv]){display:none!important}
+/* The reply button's look (src/features/actions/reply.ts): the two stand side by side. */
+.cyextv-mod-btn[data-cyextv-pin]{margin:0;border-radius:var(--cx-r-i);opacity:.8}
+.cyextv-mod-btn[data-cyextv-pin]:hover{opacity:1;background:color-mix(in srgb,currentColor 14%,transparent)}
+${ownButtonsCss(m.buttons)}
 .cyextv-mod-btn:active{opacity:.6;transition:none}
 .cyextv-mod-face{display:inline-flex;align-items:center;justify-content:center;width:100%;height:100%}
 .cyextv-mod-btn:focus-visible,.cyextv-mod-grip:focus-visible{outline:2px solid currentColor;outline-offset:-2px;opacity:1}
