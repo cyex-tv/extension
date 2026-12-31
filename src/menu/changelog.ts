@@ -10,6 +10,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       'Your personal cyex.tv emotes are in the emote menu, and Tab and “:” suggest them too, from the moment you open a chat.',
       'When someone changes their badge, paint or name font, you see it in chat right away.',
+      'The reply button stands right after the message, or beside the pin button when the line is full. The two have the same shape and never overlap.',
+      'With line buttons on, Twitch’s and Kick’s own buttons for the same actions are hidden, so none shows twice.',
     ],
   },
   {
