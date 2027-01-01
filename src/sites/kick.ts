@@ -5,6 +5,7 @@
 import type { HideSelectors, KickHide } from '../hide';
 import { allOf, barSlot, cardLogin, type Channel, CHANNEL_ID, firstOf, loginFromPath, type Site, scrollerOf, shown, shownOf, taggedBadges } from './index';
 import { TAG_EVENT, emoteWords } from './kick-feed';
+import { isKickPin, kickPinName, kickPins, kickPinText } from './pins';
 
 // Every Kick selector the extension uses is in this file.
 
@@ -93,7 +94,8 @@ export const KICK_HIDE_SELECTORS: Record<KickHide, HideSelectors> = {
     '#sidebar-wrapper :is(section, div):has(> [data-testid^="sidebar-recommended-channel"]):not(:has([data-testid*="following"]))',
     '#sidebar-wrapper section:has([data-testid^="sidebar-recommended-channel"]):not(:has([data-testid*="following"]))',
   ],
-  pinned: ['[data-testid="pinned-message"]', '[data-testid*="pinned-message"]'],
+  // The button that opens it, and what it opens: Kick's way back to the chat's own header stays.
+  pinned: ['button[data-activity="pinned_message"]', '[aria-labelledby="island-detail-title-pinned_message"]', '[data-testid="pinned-message"]', '[data-testid*="pinned-message"]'],
   predictions: ['[data-testid*="prediction"]', '[data-testid*="poll"]'],
   giftBanners: ['[data-testid*="gift-banner"]', '[data-testid*="sub-gift"]'],
   // Only inside the chat: the home page has a "Featured Leaderboards" section of its own.
@@ -222,7 +224,10 @@ export const kick: Site = {
     const live = doc ? liveList(doc) : null;
     return live ? all.filter((m) => !m.isConnected || m.closest(LIST) === live) : all;
   },
+  pins: kickPins,
+  isPin: isKickPin,
   body(message) {
+    if (isKickPin(message)) return kickPinText(message);
     // The ": " after the username closes the name block; the text is what follows it, either
     // right after it or after the block it ends (both seen on kick.com).
     const separator = separatorIn(message);
@@ -282,6 +287,7 @@ export const kick: Site = {
     return false;
   },
   nameElement(message) {
+    if (isKickPin(message)) return kickPinName(message);
     return nameIn(message);
   },
   // Written by the page script (src/main), which asks Kick who is signed in.

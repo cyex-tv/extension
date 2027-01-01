@@ -13,6 +13,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       'The reply button stands right after the message, or beside the pin button when the line is full. The two have the same shape and never overlap.',
       'The pin button is inside the hovered line’s box, and emotes on Kick no longer touch the line below.',
       'With line buttons on, Twitch’s and Kick’s own buttons for the same actions are hidden, so none shows twice.',
+      'The pinned message over chat shows emotes, the sender’s personal ones too, and their paint and name font.',
+      'Hiding Kick’s pinned message works with Kick’s new chat header.',
     ],
   },
   {

@@ -34,6 +34,7 @@ import { cameSince, type Feature, type FeatureContext, type MessageInfo, type Ot
 import type { Settings } from '../settings';
 import { twitchChatCss, twitchLayoutCss } from '../sites/twitch-appearance';
 import { kickCss } from '../sites/kick-appearance';
+import { PIN_EVENT } from '../sites/pins';
 import { siteLook } from '../ui/site-tokens';
 import { type Channel, type Site, loginFromPath } from '../sites/index';
 
@@ -466,7 +467,7 @@ export class App {
     later(this.doc, () => {
       this.redrawQueued = false;
       if (this.stopped) return;
-      this.draw(this.deps.site.messages(this.doc));
+      this.draw([...this.deps.site.messages(this.doc), ...this.pins]);
     });
   }
 
@@ -735,7 +736,8 @@ export class App {
   /** Tagged lines in the chat parts watched (the whole page only while none is known). */
   private onScreen(): HTMLElement[] {
     const scopes: ParentNode[] = this.broad || !this.roots.length ? [this.doc] : this.roots;
-    return scopes.flatMap((r) => [...r.querySelectorAll<HTMLElement>('[data-cyextv-uid]')]);
+    const pins = scopes.includes(this.doc) ? [] : this.pins.filter((p): p is HTMLElement => p.hasAttribute('data-cyextv-uid'));
+    return [...scopes.flatMap((r) => [...r.querySelectorAll<HTMLElement>('[data-cyextv-uid]')]), ...pins];
   }
 
   /** The channel's own FFZ mod and VIP badges, over Twitch's. FFZ's own extension draws them itself. */
@@ -787,13 +789,15 @@ export class App {
   }
 
   /** The colour a painted name had before, to give back. */
-  private readonly ownColor = new WeakMap<HTMLElement, { shown: string; readable?: string }>();
+  private readonly ownColor = new WeakMap<HTMLElement, { shown: string; painted: string; readable?: string }>();
 
   private clearPaint(name: HTMLElement) {
     if (name.dataset.cyextvPaint === undefined) return;
-    for (const p of PAINT_PROPS) name.style.removeProperty(p);
     const own = this.ownColor.get(name);
-    name.style.color = own?.shown ?? '';
+    // A name the site reused for someone else (a pinned message replaced in place) has their colour.
+    const color = own && name.style.color !== own.painted ? name.style.color : (own?.shown ?? '');
+    for (const p of PAINT_PROPS) name.style.removeProperty(p);
+    name.style.color = color;
     if (own?.readable !== undefined) name.dataset.cyextvReadable = own.readable;
     delete name.dataset.cyextvPaint;
     delete name.dataset.cyextvPaintName;
@@ -807,7 +811,8 @@ export class App {
     if ((name.dataset.cyextvPaint ?? '') === (paint?.id ?? '')) return;
     this.clearPaint(name);
     if (!paint) return;
-    this.ownColor.set(name, { shown: name.style.color, readable: name.dataset.cyextvReadable });
+    const own = { shown: name.style.color, painted: '', readable: name.dataset.cyextvReadable };
+    this.ownColor.set(name, own);
     // The paint owns the colour now; the readable-colours feature must not put an old one back.
     delete name.dataset.cyextvReadable;
     name.dataset.cyextvPaint = paint.id;
@@ -829,6 +834,7 @@ export class App {
       } else name.style.color = 'transparent';
     } else if (css.color) name.style.color = css.color;
     if (css.filter) name.style.filter = css.filter;
+    own.painted = name.style.color;
   }
 
   /** The family of a chatter's name font once it is here, or null. */
@@ -969,7 +975,8 @@ export class App {
     if (!id) return;
     if (this.settings.page?.replay === false && this.deps.site.replay?.(m)) return;
     const drawn = m.querySelector('.cyextv-badges');
-    if (!drawn || drawnBadges.get(drawn) !== this.badgeKey(id)) {
+    // A pinned message keeps the site's own badges only.
+    if (!this.deps.site.isPin?.(m) && (!drawn || drawnBadges.get(drawn) !== this.badgeKey(id))) {
       drawn?.remove();
       this.placeBadges(m, id);
     }
@@ -1096,6 +1103,7 @@ export class App {
   /** Rewrites one message's emotes and adds its sender's badges; queues the sender for a personal-set lookup. */
   process(message: Element) {
     if (this.stopped || this.disabledHere()) return;
+    if (this.deps.site.isPin?.(message)) return this.processPin(message);
     // Handled before the page script got to it (a list that just appeared): without its ID it would
     // alert and count by itself, and again when its message is heard.
     if (this.deps.site.sent && !this.seen.has(message) && !this.deps.site.sent(message)) this.deps.site.tagNow?.(message);
@@ -1162,6 +1170,70 @@ export class App {
     if (sender && fresh && !this.selfId && info.login && info.login === this.deps.site.self(this.doc)) this.knowSelf(sender);
     if (sender && this.allowPersonal) this.wantPersonal(sender);
     if (sender && this.cyexLooks) this.wantLooks(sender);
+  }
+
+  /** The messages pinned over chat, and whose emotes and look each was drawn with. */
+  private pins: Element[] = [];
+  private readonly pinSender = new WeakMap<Element, string | undefined>();
+  private pinObserver: MutationObserver | null = null;
+
+  /** A pinned message: its text and its sender's name as in chat, but no badges of ours and none of the chat features. */
+  private processPin(pin: Element) {
+    const { site } = this.deps;
+    const sender = site.sender(pin) ?? undefined;
+    const before = this.pinSender.get(pin);
+    this.pinSender.set(pin, sender);
+    this.indexLine(pin, sender);
+    const body = site.body(pin);
+    if (before && before !== sender) {
+      // Someone else's message in the same card: nothing of the last one's stays.
+      body?.querySelectorAll<HTMLElement>(`.${EMOTE_CLASS}[data-text], .cyextv-zw[data-text]`).forEach((el) => unswap(el, el.dataset.text!));
+      const name = site.nameElement(pin);
+      if (name) {
+        this.clearPaint(name);
+        setFont(name, null);
+      }
+    }
+    if (body) renderEmotes(body, (w) => this.index.find(w, sender), site.skip, this.renderOptions());
+    if (!sender) return;
+    this.applyPaint(pin, sender);
+    this.applyFont(pin, sender);
+    if (this.allowPersonal) this.wantPersonal(sender);
+    if (this.cyexLooks) this.wantLooks(sender);
+  }
+
+  /** Follows the pinned messages there are now: they come, go and are replaced outside the chat list. */
+  private syncPins = () => {
+    const pins = this.stopped ? [] : (this.deps.site.pins?.(this.doc) ?? []);
+    if (pins.length === this.pins.length && pins.every((p, i) => p === this.pins[i])) return;
+    const fresh = pins.filter((p) => !this.pins.includes(p));
+    // Nothing waiting in the old observation is lost.
+    if (this.pinObserver) this.pinsChanged(this.pinObserver.takeRecords());
+    this.pinObserver?.disconnect();
+    this.pins = pins;
+    for (const p of pins) this.pinObserver?.observe(p, { childList: true, subtree: true, characterData: true, characterDataOldValue: true, attributes: true, attributeFilter: ['data-cyextv-uid'] });
+    // As for the lines: the channel first.
+    if (fresh.length) void this.syncChannel().then(() => !this.stopped && this.draw(fresh));
+  };
+
+  /** The site (or the page script) changed a pinned message: it was opened or folded, edited, or is another one. */
+  private pinsChanged(records: MutationRecord[]) {
+    const changed = new Set<Element>();
+    for (const r of records) {
+      const pin = this.pins.find((p) => p.contains(r.target));
+      let site = r.type === 'attributes';
+      if (r.type === 'characterData') {
+        site = siteWrote(r.target as Text, r.oldValue);
+        if (site) dropParts(r.target);
+      }
+      for (const n of r.removedNodes) {
+        if (n.isConnected) site = followNode(n) || site;
+        else if (isSiteText(n)) site = dropParts(n) || site;
+      }
+      for (const n of r.addedNodes) site ||= n instanceof Element ? !n.matches(`.${EMOTE_CLASS}, .cyextv-zw`) : isSiteText(n);
+      if (pin && site) changed.add(pin);
+    }
+    this.draw(changed);
   }
 
   /** Takes the viewer's own ID from the page, when it names one and someone is signed in. */
@@ -1634,6 +1706,9 @@ export class App {
       void this.loadRoomBadges();
     }, BADGE_REFRESH_MS);
 
+    this.pinObserver = new MutationObserver((records) => this.pinsChanged(records));
+    this.doc.addEventListener(PIN_EVENT, this.syncPins);
+
     let pending = new Set<Element>();
     let scheduled = false;
     const flush = () => {
@@ -1685,6 +1760,8 @@ export class App {
         if (r.type === 'characterData') {
           // Words from the site itself: ours for the old ones go, and the new ones are drawn.
           const node = r.target as Text;
+          // A pinned message's own observer takes those (this one sees them while it watches the whole page).
+          if (this.pins.some((p) => p.contains(node))) continue;
           if (!siteWrote(node, r.oldValue)) continue;
           dropParts(node);
           const line = node.data && node.parentElement?.closest(lineSelector);
@@ -1737,6 +1814,7 @@ export class App {
     this.rootTimer = setInterval(() => {
       if (this.stopped) return;
       this.presence?.refresh();
+      this.syncPins();
       if (this.attach((m) => add(m), handle)) schedule();
     }, ROOT_CHECK_MS);
     this.deps.site.messages(this.doc).forEach((m) => {
@@ -1750,6 +1828,8 @@ export class App {
       if (known) this.process(m);
       else add(m);
     });
+    this.syncPins();
+    if (known) for (const p of this.pins) this.process(p);
     if (known) this.enterChannel(known.channel, known.channelStale);
     scheduled = true;
     later(this.doc, flush);
@@ -1837,7 +1917,7 @@ export class App {
       // They were counted for emote use when they came; judging them again isn't a new use.
       this.rejudged.add(m);
     }
-    this.draw(lines);
+    this.draw([...lines, ...this.pins]);
   }
   private selfAfterRestart = false;
   /** Lines judged again: not counted for emote use a second time. */
@@ -1980,6 +2060,10 @@ export class App {
     this.live?.stop();
     this.observer?.disconnect();
     this.observer = null;
+    this.doc.removeEventListener(PIN_EVENT, this.syncPins);
+    this.pinObserver?.disconnect();
+    this.pinObserver = null;
+    this.pins = [];
     if (this.rootTimer) clearInterval(this.rootTimer);
     this.rootTimer = null;
     if (this.retryTimer) clearTimeout(this.retryTimer);
