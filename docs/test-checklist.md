@@ -39,6 +39,7 @@ Automated tests cover parsing, settings and most edge cases. This list is for wh
 - [ ] A real slow-mode or timeout notice starts the countdown (a test channel only).
 - [ ] As a moderator: Pin on a line and the mod actions on the card.
 - [ ] Sharp or Rounded and the accent color reach Kick's chat and buttons.
+- [ ] On Twitch and Kick, a channel with a pinned message: its emotes are drawn, the sender's own too, the name has their paint and font, and no cyex.tv badge is added. Open and fold it, and change channel.
 
 ## 4. Permissions (4 min)
 

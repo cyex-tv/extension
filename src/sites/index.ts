@@ -21,6 +21,10 @@ export interface Site {
   login(message: Element): string | null;
   /** The channel being shown, or null while unknown. */
   channel(): Promise<Channel | null>;
+  /** The messages pinned over chat now. `body`, `nameElement` and `sender` read them as they do lines; nothing else applies. */
+  pins?(doc: Document): Element[];
+  /** Whether `message` is one of those. */
+  isPin?(message: Element): boolean;
   /** Parts of a message that must never be rewritten (native emotes, mentions, links). */
   skip: string;
   /**

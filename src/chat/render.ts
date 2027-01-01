@@ -376,6 +376,10 @@ export const STYLES = `
 .${EMOTE_CLASS} { display: inline-grid; vertical-align: middle; margin: -0.3em 0.1em; line-height: 0; }
 /* Kick's letters sit higher in a row than Twitch's: without this an emote touches the row's lower edge. */
 :where(html[data-cyextv-site="kick"]) .${EMOTE_CLASS} { margin-block: calc(${EDGE} - 1.2px) calc(${EDGE} + 1.2px); }
+/* Twitch's folded pinned message is one line that cuts off what sticks out: 1px lower it would. */
+:where(.pinned-chat__message) .${EMOTE_CLASS} { margin-block: calc(${EDGE} - 1px) calc(${EDGE} + 1px); }
+/* Kick's pinned message scrolls once it is 1px taller than its words. */
+:where([data-testid="pinned-message-content"]) .${EMOTE_CLASS} { margin-block: calc(${EDGE} - 2.5px) calc(${EDGE} + 0.5px); }
 :where([aria-hidden="true"] > div > span > span) .${EMOTE_CLASS} { --cyextv-edge: 0px; margin-top: 0; margin-bottom: 0; }
 .${EMOTE_CLASS} > img { grid-area: 1 / 1; max-height: 28px; width: auto; height: auto; place-self: center; }
 .${EMOTE_CLASS} > img.cyextv-over { pointer-events: none; }

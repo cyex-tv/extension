@@ -5,6 +5,7 @@
 import type { HideSelectors, TwitchHide } from '../hide';
 import { clipLines, isClipLine } from './clip-lines';
 import { noticeFromMarkup, TWITCH_NOTICE as NOTICE } from './twitch-notices';
+import { isTwitchPin, twitchPinName, twitchPins, twitchPinText } from './pins';
 import { TWITCH_OFFLINE_PICTURE } from './twitch-offline';
 import { allOf, barSlot, childOf, cardLogin, type Channel, CHANNEL_ID, cookie, firstOf, linkedLogin, loginFromPath, MESSAGE_UUID, type PagePart, type Site, scrollerOf, shownOf, taggedBadges, taggedFlags, taggedNotice } from './index';
 
@@ -183,7 +184,10 @@ export const twitch: Site = {
     out.push(...root.querySelectorAll(both));
     return out.length ? out : clipLines(root);
   },
+  pins: twitchPins,
+  isPin: isTwitchPin,
   body(message) {
+    if (isTwitchPin(message)) return twitchPinText(message);
     if (isClipLine(message)) return message.firstElementChild!.lastElementChild;
     if (isReplay(message)) {
       const body = firstOf(message, REPLAY_BODY);
@@ -226,6 +230,7 @@ export const twitch: Site = {
     return message.querySelector('.chat-line__username');
   },
   nameElement(message) {
+    if (isTwitchPin(message)) return twitchPinName(message);
     if (isReplay(message)) return message.querySelector<HTMLElement>(REPLAY_NAME);
     return message.querySelector<HTMLElement>('.chat-author__display-name');
   },

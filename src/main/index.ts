@@ -14,6 +14,7 @@
 // - <html>: `data-cyextv-channel` (Twitch's channel ID), `data-cyextv-others` (other emote
 //   extensions found: 7tv, bttv, ffz), `data-cyextv-role` (Twitch: broadcaster, mod or none in this chat);
 // - Twitch's offline picture: `data-cyextv-offline` (its channel, `login:id`), for offline screens;
+// - the message pinned over chat, on both sites: `data-cyextv-uid` (./pins.ts);
 // - chat replay lines (past broadcasts, clips): `data-cyextv-uid`, and on <html> the video owner's
 //   `data-cyextv-channel` and `data-cyextv-channel-login`;
 // - <html> `data-cyextv-self-id`: the signed-in viewer's own ID, on both sites;
@@ -49,6 +50,7 @@ import {
   twitchViewerId,
 } from './react';
 import { listenKickFeed } from './kick-feed';
+import { watchPins } from './pins';
 import { listenProfiles } from './card-profile';
 import { listen } from './modlogs';
 import { listenInsert, listenKickInsert } from './insert';
@@ -159,6 +161,9 @@ function tagOffline(chat: Element | null) {
   if (offlineTries-- > 0) setTimeout(soonMeta, 500);
 }
 
+/** The message pinned over chat, looked for with each batch of the page's changes. */
+const pins = watchPins(document, kick);
+
 /** The channel, your role and a replay's owner, read from the page's props above the lists. */
 function meta() {
   for (const el of [...retry]) {
@@ -256,6 +261,7 @@ function flush() {
       const replay = !kick && !n.matches(TWITCH_MESSAGE) && !!(n.closest(TWITCH_REPLAY_LIST) || n.querySelector(TWITCH_REPLAY_LIST));
       tagIn(n, replay);
     }
+    pins.look();
     soonMeta();
   });
 }
@@ -281,6 +287,8 @@ if (kick) {
     for (const n of nodes) added.add(n);
     flush();
   });
+  // The pinned message opens outside the list.
+  setInterval(pins.look, 500);
   void kickSelf(html);
   listenKickFeed(document);
 } else watchTwitch();

@@ -1,5 +1,6 @@
 // Reading Twitch's and Kick's React props. The one place that knows their internals, so a site
 // change is a fix here. Every read is defensive: a shape that doesn't match gives `null`.
+import { kickPinName, twitchPinText } from '../sites/pins';
 
 export type Fiber = { memoizedProps?: unknown; return?: Fiber | null; alternate?: Fiber | null };
 
@@ -44,6 +45,68 @@ export function twitchSender(el: Element): string | null {
 /** The Twitch channel the chat belongs to: `props.channelID` above the message list. */
 export function twitchChannelId(el: Element): string | null {
   return climb(el, 40, (p) => idText(p.channelID));
+}
+
+/** The values React keeps for a function component: its state, refs, memos and what its effects depend on. */
+function* kept(fiber: Fiber): Generator<unknown> {
+  let hook = (fiber as { memoizedState?: unknown }).memoizedState;
+  for (let i = 0; i < 80 && isProps(hook) && 'next' in hook; i++, hook = hook.next) {
+    const v = hook.memoizedState;
+    if (Array.isArray(v)) yield v[0];
+    if (!isProps(v)) continue;
+    yield v;
+    yield v.current;
+    if (Array.isArray(v.deps)) yield* v.deps.slice(0, 10);
+  }
+}
+
+/** Words as they were typed, ours and the site's pictures included, without spaces. */
+function typed(el: Node): string {
+  if (el instanceof HTMLElement && el.dataset.text !== undefined) return el.dataset.text.replace(/\s+/g, '');
+  if (el instanceof HTMLImageElement) return el.alt.replace(/\s+/g, '');
+  return el.nodeType === 3 ? (el.nodeValue ?? '').replace(/\s+/g, '') : [...el.childNodes].map(typed).join('');
+}
+
+/**
+ * The sender of Twitch's pinned message. The card's `props.event.eventID` is the message's ID, and
+ * the message itself (`{ id, content, sender }`) is only among what that component keeps. React has
+ * two versions of a component: when they are of different messages, the words on the card decide.
+ */
+export function twitchPinSender(pin: Element): string | null {
+  const text = twitchPinText(pin);
+  if (!text) return null;
+  const found = climb(text, 45, (_, fiber) => {
+    const senders = new Map<string, unknown>();
+    for (const f of [fiber, fiber.alternate]) {
+      const event = f && isProps(f.memoizedProps) ? f.memoizedProps.event : null;
+      if (!f || !isProps(event) || typeof event.eventID !== 'string') continue;
+      for (const m of kept(f)) {
+        if (!isProps(m) || m.id !== event.eventID || !isProps(m.sender)) continue;
+        const id = idText(m.sender.id);
+        if (id) senders.set(id, isProps(m.content) ? m.content.text : null);
+      }
+    }
+    return senders.size ? senders : null;
+  });
+  if (!found) return null;
+  if (found.size === 1) return [...found.keys()][0]!;
+  const shown = typed(text);
+  const same = [...found].filter(([, words]) => typeof words === 'string' && words.replace(/\s+/g, '') === shown);
+  return same.length === 1 ? same[0]![0] : null;
+}
+
+/** The sender of Kick's pinned message: `props.sender` around the name, and only when it is the name shown. */
+export function kickPinSender(pin: Element): string | null {
+  const name = kickPinName(pin);
+  const shown = name?.textContent?.trim().toLowerCase();
+  if (!name || !shown) return null;
+  return climb(name, 8, (_, fiber) => {
+    for (const f of [fiber, fiber.alternate]) {
+      const sender = f && isProps(f.memoizedProps) ? f.memoizedProps.sender : null;
+      if (isProps(sender) && typeof sender.username === 'string' && sender.username.toLowerCase() === shown) return idText(sender.id);
+    }
+    return null;
+  });
 }
 
 type KickNotes = { replay: boolean; deleted: boolean };
