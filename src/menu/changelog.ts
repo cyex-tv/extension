@@ -6,7 +6,7 @@ export type ChangelogEntry = { version: string; date: string; items: string[] };
 export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '0.1.7',
-    date: '2026/12/31',
+    date: '2027/01/01',
     items: [
       'Your personal cyex.tv emotes are in the emote menu, and Tab and “:” suggest them too, from the moment you open a chat.',
       'When someone changes their badge, paint or name font, you see it in chat right away.',
