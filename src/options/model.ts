@@ -22,6 +22,7 @@ export function itemKeys(item: Item): string[] {
     case 'shortcuts':
     case 'backup':
     case 'compat':
+    case 'sync':
       return [];
     default:
       return [item.key];

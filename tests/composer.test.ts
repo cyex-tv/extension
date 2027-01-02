@@ -682,6 +682,81 @@ describe('emote menu', () => {
     await vi.waitFor(() => expect(data.emoteFavorites).toEqual([]));
   });
 
+  const line = () => document.querySelector<HTMLElement>('.cyextv-em-sync');
+  const synced = (phase: string) => vi.fn(async (_message: unknown): Promise<unknown> => ({ phase }));
+
+  it('offers sync in the Favorites tab until it is dismissed for good', async () => {
+    const { area, data } = fakeArea();
+    const send = synced('off');
+    f.start!(context(twitch, { local: area, send }));
+    await flush();
+    toggle();
+    tabEls()[0]!.click();
+    await vi.waitFor(() => expect(line()).not.toBeNull());
+    expect(send).toHaveBeenCalledWith({ type: 'favorites-sync', action: 'refresh' });
+    tabEls()[1]!.click();
+    expect(line()).toBeNull();
+    tabEls()[0]!.click();
+    line()!.querySelector('button')!.click();
+    expect(send).toHaveBeenCalledWith({ type: 'open-page', page: 'options.html#writing/emote-menu' });
+    toggle();
+    tabEls()[0]!.click();
+    line()!.querySelectorAll('button')[1]!.click();
+    expect(line()).toBeNull();
+    expect(data.favoritesSyncHint).toBe(false);
+    f.stop!();
+    f = emoteMenu();
+    f.start!(context(twitch, { local: area, send }));
+    await flush();
+    toggle();
+    tabEls()[0]!.click();
+    await flush();
+    expect(line()).toBeNull();
+  });
+
+  it('says nothing about sync once connected', async () => {
+    f.start!(context(twitch, { local: fakeArea().area, send: synced('connected') }));
+    await flush();
+    toggle();
+    tabEls()[0]!.click();
+    await flush();
+    expect(line()).toBeNull();
+  });
+
+  it('redraws tiles a sync changed, without moving any under the pointer', async () => {
+    vi.useFakeTimers();
+    try {
+      const { area } = fakeArea();
+      f.start!(context(twitch, { local: area }));
+      toggle();
+      tabEls()[0]!.click();
+      const pulled = (keys: string[]) => storeFor(area).changed({ emoteFavorites: { newValue: keys } });
+      pulled(['7tv:7tv-catJAM']);
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(cellNames()).toEqual(['catJAM']);
+      panel()!.dispatchEvent(new MouseEvent('mouseenter'));
+      pulled(['bttv:bttv-monkaS']);
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(cellNames()).toEqual(['catJAM']);
+      expect(cell('catJAM').classList.contains('cyextv-em-fav')).toBe(false);
+      panel()!.dispatchEvent(new MouseEvent('mouseleave'));
+      expect(cellNames()).toEqual(['monkaS']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sets the opposite of what the tile showed', () => {
+    const { area } = fakeArea();
+    f.start!(context(twitch, { local: area }));
+    toggle();
+    tabEls()[1]!.click();
+    // A sync made it a favorite after the tile was drawn without the star.
+    storeFor(area).changed({ emoteFavorites: { newValue: ['7tv:7tv-peepoHappy'] } });
+    cell('peepoHappy').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(storeFor(area).isFavorite('7tv:7tv-peepoHappy')).toBe(true);
+  });
+
   it('opens on emotes while nothing is used yet, and explains the empty Favorites tab', () => {
     f.start!(context(twitch));
     toggle();

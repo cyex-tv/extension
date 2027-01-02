@@ -244,6 +244,38 @@ export async function releaseUnused(s: Settings): Promise<void> {
   await api.remove(give).catch(() => false);
 }
 
+/**
+ * Firefox's optional data categories for syncing favorite emotes (scripts/manifest.mjs declares
+ * them): the sign-in to your cyex.tv account, and what you save as a favorite. Chrome has nothing
+ * to ask, and sync needs no host or API permission.
+ */
+export const SYNC_DATA = ['authenticationInfo', 'websiteActivity'];
+
+/**
+ * Asks for the data consent sync needs. Call it straight from the connect click, before any
+ * `await`. Resolves false when refused, or on Firefox where this page can't ask.
+ */
+export function askForSync(): Promise<boolean> {
+  if (!firefox()) return Promise.resolve(true);
+  const api = ext().permissions;
+  if (!api) return Promise.resolve(false);
+  return api.request({ data_collection: [...SYNC_DATA] }).catch(() => false);
+}
+
+/** Whether that consent is still there (it can be taken back in the browser). Not for content scripts. */
+export async function hasSync(): Promise<boolean> {
+  if (!firefox()) return true;
+  const api = ext().permissions;
+  if (!api) return false;
+  return api.contains({ data_collection: [...SYNC_DATA] }).catch(() => false);
+}
+
+/** Gives the consent back on disconnect. Never throws. */
+export async function releaseSync(): Promise<void> {
+  if (!firefox()) return;
+  await ext().permissions?.remove({ data_collection: [...SYNC_DATA] }).catch(() => false);
+}
+
 function trim(p: ExtPermissions): ExtPermissions {
   return { ...(p.permissions?.length ? { permissions: [...p.permissions] } : {}), ...(p.origins?.length ? { origins: [...p.origins] } : {}) };
 }

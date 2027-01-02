@@ -166,6 +166,18 @@
 .btn[data-wide] { flex-direction: column; justify-content: center; }
 .btn[data-wide]::after { content: attr(data-wide); height: 0; overflow: hidden; visibility: hidden; }
 .btn.danger { color: var(--red); }
+.btn.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { background: var(--accent-2); }
+/* Favorites sync: one size in every state, so nothing under it moves. */
+.sync { display: flex; flex-direction: column; gap: 6px; height: 208px; overflow: hidden; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-surface); }
+.sync .name { flex: none; font-weight: 600; }
+.sync-fit { container-type: inline-size; }
+@container (min-width: 480px) { .sync { height: 164px; } }
+.sync-code { flex: none; font: 700 1.6rem/34px ui-monospace, monospace; letter-spacing: .08em; user-select: all; }
+.sync-text { min-height: 0; overflow: hidden; color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+.sync-text p { margin: 0 0 4px; }
+.sync-actions { display: flex; flex: none; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.sync-actions .btn { max-width: 100%; }
 .link { height: 24px; padding: 0 6px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; font-size: .75rem; font-weight: 600; cursor: pointer; }
 .link:hover { background: var(--surface-hover); color: var(--text); }
 .link:active { opacity: .6; transition: none; }

@@ -6,6 +6,8 @@ A browser extension (Chrome and Firefox, Manifest V3) that shows emotes, badges 
 - Badges and paints: cyex.tv's own (badges and name paints from api.cyex.tv, live), cyex deck supporter badges, 7TV, BTTV, FFZ
 - Chat features, each with its own switch: see [docs/features.md](docs/features.md) for what's built and what's later
 
+**Sync favorites** (optional, off until you connect) keeps your favorite emotes with your cyex.tv account, so they follow you between browsers. It is the only part of the extension with a sign-in.
+
 Open **Extension → Look** in the settings to choose a theme, adjust corner shapes and set an accent color. The settings button is in the Twitch and Kick top bar.
 
 ## Channel dashboard

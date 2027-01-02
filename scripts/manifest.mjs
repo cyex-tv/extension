@@ -29,9 +29,11 @@ export const OPTIONAL_HOSTS = [
  * Firefox's data declaration (owner decision 2026/12/11). Required: browsing activity, because
  * loading a channel's emotes tells api.cyex.tv, 7TV, BTTV and FFZ which channel is open. Optional:
  * website content, asked for with the switch of a feature that sends what's on the page elsewhere
- * (link previews, Translate, the user card's lookups); src/permissions.ts asks for it.
+ * (link previews, Translate, the user card's lookups). Optional too: authentication info and
+ * website activity, asked for on "Sync favorites" (a sign-in, and the emotes you save, go to your
+ * cyex.tv account). src/permissions.ts asks for them.
  */
-export const DATA_COLLECTION = { required: ['browsingActivity'], optional: ['websiteContent'] };
+export const DATA_COLLECTION = { required: ['browsingActivity'], optional: ['websiteContent', 'authenticationInfo', 'websiteActivity'] };
 /** Desktop notifications (mentions, a followed channel going live, the bell), asked for on the switch. */
 export const OPTIONAL_PERMISSIONS = ['notifications'];
 

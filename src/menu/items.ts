@@ -19,6 +19,7 @@ import { orSay } from '../ui/not-saved';
 import type { Patch } from '../ui/saver';
 import { ICON, el, icon, input as inputEl, segmented, toggle } from '../ui/dom';
 import { compatItem } from './compat';
+import { syncBlock } from '../options/sync';
 
 export type RuleError = { key: string; index: number; text: string; field: string; typed: unknown };
 /** A change held back for a browser permission, shown under its row until the next change. */
@@ -811,6 +812,8 @@ function drawItem(ctx: ItemCtx, item: Item): HTMLElement {
       return localListItem(ctx, item);
     case 'backup':
       return backupItem(ctx);
+    case 'sync':
+      return el('div', { className: 'sync-fit' }, syncBlock({ own: ctx.permissions === 'request', openSettings: (page) => (ctx.openPage ? ctx.openPage(page) : void window.open(page, '_blank', 'noreferrer')) }));
     case 'compat':
       return compatItem(ctx);
     case 'link':

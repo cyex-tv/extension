@@ -17,6 +17,7 @@ import { type Request, createFetcher } from './fetcher';
 import { FONT_MESSAGE } from '../cosmetics/cyextv';
 import { fetchFont } from './fonts';
 import { createNotifier } from './notify';
+import { startFavoritesSync } from './favorites-messages';
 import { answerHasPermission, menuPermissions, presenceRefused, releaseSaved } from './pages';
 import { INLINE_PERMISSION_MESSAGE } from '../permissions';
 import { createPreviewer } from './preview';
@@ -30,6 +31,9 @@ const preview = createPreviewer({
 });
 const notifier = createNotifier({ api: ext });
 const access = menuPermissions();
+
+// At the top level: every wake listens again and goes on with what was left unfinished.
+const favoritesMessage = startFavoritesSync();
 
 if (DEV_BUILD) devBackground();
 
@@ -77,6 +81,7 @@ ext().runtime.onMessage.addListener((message, sender, reply) => {
   }
   // Only this extension's own pages and content scripts.
   if (sender.id !== ext().runtime.id) return false;
+  if (favoritesMessage(message, sender, reply)) return true;
   if (m?.type === 'fetch' && m.request) {
     const request = m.request;
     presenceRefused(request, ext().storage.sync)
