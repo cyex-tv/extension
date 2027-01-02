@@ -5,6 +5,13 @@ export type ChangelogEntry = { version: string; date: string; items: string[] };
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.1.8',
+    date: '2027/01/02',
+    items: [
+      'Sync favorites: connect your cyex.tv account and your favorite emotes follow you to your other browsers. It’s off until you connect, in the settings or the emote menu’s Favorites tab.',
+    ],
+  },
+  {
     version: '0.1.7',
     date: '2027/01/01',
     items: [

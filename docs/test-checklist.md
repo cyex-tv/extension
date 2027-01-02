@@ -8,7 +8,7 @@ Automated tests cover parsing, settings and most edge cases. This list is for wh
 
 ## 1. Install and first run (5 min)
 
-- [ ] A fresh profile: the welcome page opens once. The install prompt names only Twitch, Kick, cyex.tv and the emote providers. On Firefox it also lists browsing activity.
+- [ ] A fresh profile: the welcome page opens once. The install prompt names only Twitch, Kick, cyex.tv and the emote providers. On Firefox it also lists browsing activity. Updating from the store version asks for nothing.
 - [ ] Skip to the end: "Recent chat history" shows. Allow opens the browser's own prompt and the button then reads "Allowed". Deny in a second profile: nothing changes.
 - [ ] Update from the published 0.1.2 (install it from Firefox Add-ons, then load the new build over it): settings stay. 0.1.3 adds two sites (all of twitch.tv, and cyex.tv); note whether the browser asks about them, and whether Chrome switches the extension off until accepted.
 
@@ -45,6 +45,7 @@ Automated tests cover parsing, settings and most edge cases. This list is for wh
 
 - [ ] Switch on link previews from the menu on a Twitch page: Chrome shows its prompt; Firefox shows "Allow access" in the row and then its prompt. Denying leaves the switch off.
 - [ ] Do the same for Translate in the toolbar popup's settings and on the Firefox settings page. Switch both off: the browser's list of granted sites drops them.
+- [ ] "Sync favorites": Chrome shows no prompt; Firefox asks for sign-in details and website activity, and refusing leaves it off. Confirm the code at cyex.tv/activate, favorite an emote, see it in a second browser, then disconnect: the favorites stay.
 - [ ] Firefox: switch on "Share 7TV presence" and "Help count channel emotes"; each asks for website content, and switching them off gives it back.
 - [ ] Take away the extension's access to Twitch in the browser. The popup says so; "Allow on Twitch" brings it back after a reload.
 - [ ] Desktop notifications: switch mentions on, get one, click it.

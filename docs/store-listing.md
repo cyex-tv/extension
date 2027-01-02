@@ -41,10 +41,12 @@ Your choices:
 - Pick which provider wins when two use the same name.
 - Animations on, off, or only while you hover.
 - Switch the extension off for any channel.
+- Sync your favorite emotes between browsers with your cyex.tv account, if you want to.
 - With the 7TV, BTTV or FFZ extension installed, that provider is left to it unless you say otherwise.
 
 Privacy:
-- No sign-in. You can opt in to help estimate channel emote use. Only the platform, channel ID, emote IDs and totals are shared for this feature, without chat text or viewer names.
+- No sign-in needed. Only "Sync favorites" uses your cyex.tv account: after you connect it, api.cyex.tv receives the sign-in and the list of your favorite emotes (provider and emote ID). Disconnect at any time; your favorites stay in the browser.
+- You can opt in to help estimate channel emote use. Only the platform, channel ID, emote IDs and totals are shared for this feature, without chat text or viewer names.
 - To load the right emotes and badges, it asks the providers' public APIs (api.cyex.tv, 7tv.io, api.betterttv.net, api.frankerfacez.com, and api.cyex.app for cyex deck badges) for the open channel's lists, and api.cyex.tv for the badges, paints and personal emotes of the people chatting and your own, without cookies. Optional Satorino badges use satorino.satos.cc. You can switch 7TV images to cdn.lilb.dev. If you enable 7TV presence, 7TV receives your account and channel IDs, to load your cosmetics on join and show them to others when you chat.
 - Recent chat history is on by default, but nothing is asked of its service until you allow browser access (in setup, in chat or in the settings). Optional access can be given and taken back in the settings.
 - Privacy policy: https://cyex.tv/privacy
@@ -60,12 +62,14 @@ Chrome: Social & Communication. Firefox: Social & Communication.
 
 ## Permissions, as the stores ask them to be justified
 
-- `storage`: keeps your settings.
+- `storage`: keeps your settings and favorite emotes.
 - `activeTab`: lets the popup see which channel is open when you click the toolbar button, to switch the extension off there.
 - Host access to the providers' APIs (`api.cyex.tv`, `7tv.io`, `api.betterttv.net`, `api.frankerfacez.com`, `api.cyex.app/badges/v1`) loads emote, badge and paint lists. On user cards the extension can look up a custom profile picture by user ID on cyex.tv and public cosmetics by user ID (on Twitch also by login) from 7TV. Profile pictures and other card features can be switched off under Usercard in the settings.
 - Content scripts on www.twitch.tv and kick.com: draw emotes and badges in chat and add the chat tools. The page bridge reads sender, channel and signed-in viewer IDs, and Twitch facts through the site's own client.
 - Content script on all twitch.tv pages and frames: only applies the corner and accent style you chose; reads nothing.
 - Content script on cyex.tv: lets your channel dashboard read, start, pause or clear the emote totals kept in this browser.
+
+"Sync favorites" needs no further permission: it uses the access to `api.cyex.tv` above.
 
 Optional, asked for only when you switch the feature on in the settings (nothing at install):
 - `recent-messages.zneix.eu`: Recent chat and usercards. Sends the channel name and filters messages in your browser.
@@ -86,7 +90,8 @@ Customize how you read and participate in Twitch and Kick chat with emotes, badg
 Built into the manifest by `scripts/manifest.mjs` (owner decision 2026/12/11), shown by Firefox 140+ at install:
 - Required: `browsingActivity`. Loading a channel's emotes tells the providers which channel is open.
 - Optional: `websiteContent`. It is asked for with the switch of link previews, Translate, the user card lookups, "Help count channel emotes" or "Share 7TV presence" (each sends something from the page to another service), and given back when the last of them goes off.
+- Optional: `authenticationInfo` and `websiteActivity`. Asked for when you press "Sync favorites" (your cyex.tv sign-in and the emotes you save go to your account), and given back on disconnect.
 
 ## Data use (Chrome's privacy form)
 
-Before submission, reconcile the privacy form with the permissions above and the public privacy policy. Channel and user IDs go to providers for chat features. Optional services may receive links, message text or account identifiers. Describe these transfers even when the extension stores settings locally.
+Before submission, reconcile the privacy form with the permissions above and the public privacy policy. Channel and user IDs go to providers for chat features. "Sync favorites" sends a cyex.tv sign-in and favorite emote keys to api.cyex.tv. Optional services may receive links, message text or account identifiers. Describe these transfers even when the extension stores settings locally.

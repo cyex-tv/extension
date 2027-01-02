@@ -2,7 +2,8 @@
 // on the page elsewhere, given back with the last of them, and never sent to Chrome.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { presenceRefused } from '../src/background/pages';
-import { dataNeeds, releaseUnused, requestFor } from '../src/permissions';
+import { manifest } from '../scripts/manifest.mjs';
+import { SYNC_DATA, askForSync, dataNeeds, hasSync, releaseSync, releaseUnused, requestFor } from '../src/permissions';
 import { DEFAULTS, type Settings, merge } from '../src/settings';
 
 const settings = (over: Partial<{ [K in keyof Settings]: Partial<Settings[K]> }> = {}): Settings =>
@@ -73,5 +74,49 @@ describe('Firefox data consent', () => {
     p = stub('browser', 'moz-extension');
     await releaseUnused(settings({ translate: { enabled: true } }));
     expect(p.remove.mock.calls[0]?.[0].data_collection).toBeUndefined();
+  });
+});
+
+describe('favorites sync consent', () => {
+  const want = { data_collection: ['authenticationInfo', 'websiteActivity'] };
+
+  it('Firefox asks on the connect click, before anything else', () => {
+    const p = stub('browser', 'moz-extension');
+    void askForSync();
+    expect(p.request).toHaveBeenCalledWith(want);
+  });
+
+  it('a refusal, or a page that cannot ask, is a no', async () => {
+    const p = stub('browser', 'moz-extension');
+    p.request.mockResolvedValue(false);
+    await expect(askForSync()).resolves.toBe(false);
+    p.request.mockRejectedValue(new Error('not a user gesture'));
+    await expect(askForSync()).resolves.toBe(false);
+    vi.stubGlobal('browser', { runtime: { getURL: () => 'moz-extension://abc/' } });
+    await expect(askForSync()).resolves.toBe(false);
+    await expect(hasSync()).resolves.toBe(false);
+  });
+
+  it('sees it taken back, and gives it back on disconnect', async () => {
+    const p = stub('browser', 'moz-extension');
+    p.contains.mockResolvedValue(false);
+    await expect(hasSync()).resolves.toBe(false);
+    expect(p.contains).toHaveBeenCalledWith(want);
+    await releaseSync();
+    expect(p.remove).toHaveBeenCalledWith(want);
+  });
+
+  it('Chrome asks nothing', async () => {
+    const p = stub('chrome', 'chrome-extension');
+    await expect(askForSync()).resolves.toBe(true);
+    await expect(hasSync()).resolves.toBe(true);
+    await releaseSync();
+    for (const call of [p.request, p.contains, p.remove]) expect(call).not.toHaveBeenCalled();
+  });
+
+  it('is optional in the manifest, so an update prompts nobody', () => {
+    const data = manifest('firefox', '0.1.8').browser_specific_settings as { gecko: { data_collection_permissions: { required: string[]; optional: string[] } } };
+    expect(data.gecko.data_collection_permissions.required).toEqual(['browsingActivity']);
+    expect(data.gecko.data_collection_permissions.optional).toEqual(expect.arrayContaining(SYNC_DATA));
   });
 });

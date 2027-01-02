@@ -16,6 +16,8 @@ import { type SiteEmoteSet, visibleSets, askSiteEmotes, fetchKickEmotes, kickEmo
 import { askEmote } from './insert-event';
 import { svg } from '../moderation/style';
 import { type Store, emoteKey, storeFor } from './store';
+import { OPEN_PAGE_MESSAGE } from '../../menu/button';
+import { SYNC_HINT_KEY, SYNC_MESSAGE, SYNC_PAGE, isView } from '../../options/sync-messages';
 
 export const MENU_EVENT = 'cyextv:emote-menu';
 const FAV_TAB = 'fav';
@@ -81,6 +83,12 @@ ${iconButtonCss('.cyextv-em-btn')}
 @keyframes cyextv-em-wait{from{opacity:0}}
 .cyextv-em-fav::after{content:"\\2605";position:absolute;top:-1px;right:1px;font-size:10px;color:var(--cx-text)}
 .cyextv-em-empty{padding:16px 4px;color:var(--cx-dim)}
+.cyextv-em-sync{display:flex;align-items:center;gap:4px;margin-top:8px;color:var(--cx-muted);font-size:12px}
+.cyextv-em-sync button{all:unset;box-sizing:border-box;padding:4px 6px;border-radius:var(--cx-r-c);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cyextv-em-sync button:first-child{min-width:0;text-decoration:underline;text-underline-offset:2px}
+.cyextv-em-sync button:last-child{flex:none;margin-left:auto}
+.cyextv-em-sync button:hover{color:var(--cx-text);background:var(--cx-over)}
+.cyextv-em-sync button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 .cyextv-em-view{flex:none;display:flex;align-items:center;gap:10px;height:72px;padding:0 8px;border-top:1px solid var(--cx-border);overflow:hidden}
 .cyextv-em[data-short] .cyextv-em-view{display:none}
 .cyextv-em-big{flex:none;width:112px;height:${BIG}px}
@@ -178,6 +186,14 @@ export function emoteMenu(): Feature {
   let siteTries = 0;
   let siteNext = 0;
   let asking = false;
+  /** Where favorites sync stands; null until the background said. */
+  let syncPhase: string | null = null;
+  /** The line about sync was dismissed (true until that is read). */
+  let hintOff = true;
+  /** The favorites the panel was drawn with. */
+  let drawnFavorites = '';
+  /** The pointer is over the panel: nothing moves under it. */
+  let over = false;
 
   const field = () => ctx!.site.chatInput(ctx!.doc);
 
@@ -591,9 +607,54 @@ export function emoteMenu(): Feature {
       reserve();
       fillLater();
     }
+    drawnFavorites = store.favorites.join(' ');
+    drawHint();
     body.scrollTop = top;
     if (onTab) tabStop()?.focus();
     else if (onKey) (cells().find((c) => c.dataset.key === onKey) ?? searchBox).focus({ preventScroll: true });
+  }
+
+  /** One quiet line under the favorites while they aren't synced. */
+  function drawHint() {
+    if (!panel || !ctx) return;
+    body.querySelector('.cyextv-em-sync')?.remove();
+    const off = syncPhase === 'off' || syncPhase === 'expired';
+    if (!off || hintOff || tab !== FAV_TAB || searchBox.value.trim()) return;
+    const go = el(ctx.doc, 'button', '', syncPhase === 'expired' ? 'Connect again to sync favorites' : 'Sync favorites across browsers');
+    go.type = 'button';
+    go.addEventListener('click', () => {
+      void ctx?.send?.({ type: OPEN_PAGE_MESSAGE, page: SYNC_PAGE }).catch(() => {});
+      close(false);
+    });
+    const shut = el(ctx.doc, 'button', '', '\u00d7');
+    shut.type = 'button';
+    shut.title = 'Dismiss';
+    shut.setAttribute('aria-label', 'Dismiss');
+    shut.addEventListener('click', () => {
+      hintOff = true;
+      void ctx?.local?.set({ [SYNC_HINT_KEY]: false }).catch(() => {});
+      searchBox.focus();
+      drawHint();
+    });
+    const line = el(ctx.doc, 'div', 'cyextv-em-sync');
+    line.append(go, shut);
+    body.append(line);
+  }
+
+  /** The background reads the account's list again if the last one is old, and says where sync stands. */
+  function askSync() {
+    void ctx?.send?.({ type: SYNC_MESSAGE, action: 'refresh' }).then((v) => {
+      if (!isView(v)) return;
+      syncPhase = v.phase;
+      drawHint();
+    }, () => {});
+  }
+
+  /** Favorites changed elsewhere (another tab, a sync): shown without moving anything under the pointer. */
+  function follow() {
+    if (!panel || store.favorites.join(' ') === drawnFavorites) return;
+    if (!over) return render();
+    for (const c of cells()) c.classList.toggle('cyextv-em-fav', store.isFavorite(c.dataset.key!));
   }
 
   /** The tab the Tab key goes to: the one picked, also while a search shows none as picked. */
@@ -660,7 +721,7 @@ export function emoteMenu(): Feature {
     if (e.key === 'Tab') {
       // Three stops, round and round: the search box, the tab picked, the emotes.
       const cell = t.classList?.contains('cyextv-em-cell') ? t : list[0];
-      const stops = [searchBox, tabStop(), cell].filter((s): s is HTMLElement => !!s);
+      const stops = [searchBox, tabStop(), cell, ...body.querySelectorAll<HTMLElement>('.cyextv-em-sync button')].filter((s): s is HTMLElement => !!s);
       const next = stops[(stops.indexOf(t) + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
       e.preventDefault();
       next?.focus();
@@ -720,7 +781,8 @@ export function emoteMenu(): Feature {
     const cellEl = (e.target as Element).closest<HTMLElement>('.cyextv-em-cell');
     if (!cellEl?.dataset.key) return;
     e.preventDefault();
-    store.toggleFavorite(cellEl.dataset.key);
+    // The opposite of what the tile showed, whatever a sync did to it meanwhile.
+    store.setFavorite(cellEl.dataset.key, !cellEl.classList.contains('cyextv-em-fav'));
     render();
   }
 
@@ -822,6 +884,12 @@ export function emoteMenu(): Feature {
     panel.addEventListener('click', onPanelClick);
     panel.addEventListener('contextmenu', onPanelContext);
     // Emote cells and tabs must not pull focus (and the caret) from the message box.
+    over = false;
+    panel.addEventListener('mouseenter', () => (over = true));
+    panel.addEventListener('mouseleave', () => {
+      over = false;
+      follow();
+    });
     panel.addEventListener('mousedown', (e) => {
       if (e.target !== searchBox) e.preventDefault();
     });
@@ -843,6 +911,7 @@ export function emoteMenu(): Feature {
     doc.addEventListener('mousedown', onOutside, true);
     doc.addEventListener('keydown', onDocKey, true);
     render();
+    askSync();
     // Opened before what was saved last time is read: drawn again once it is.
     if (!storeRead) void store.ready.then(() => {
       if (!panel) return;
@@ -903,7 +972,11 @@ export function emoteMenu(): Feature {
       siteSince = Date.now();
       c.doc.documentElement.dataset.cyextvEmoteMenu = '';
       ensureButton();
-      timer = setInterval(ensureButton, CHECK_MS);
+      timer = setInterval(() => {
+        ensureButton();
+        follow();
+      }, CHECK_MS);
+      void c.local?.get([SYNC_HINT_KEY]).then((v) => (hintOff = v[SYNC_HINT_KEY] === false), () => {});
       c.doc.addEventListener(MENU_EVENT, onEvent);
     },
     stop() {

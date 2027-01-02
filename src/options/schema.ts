@@ -62,6 +62,8 @@ export type Item =
   | { kind: 'shortcuts'; keys: [string, string][] }
   /** Drawn by the menu: export, import and reset everything. */
   | { kind: 'backup' }
+  /** Favorites sync: its state and buttons (src/options/sync.ts). */
+  | { kind: 'sync'; label: string; hint: string }
   /** Drawn by the menu: other emote extensions on the page, what is left to them, and Run alongside. */
   | { kind: 'compat' };
 
@@ -689,6 +691,10 @@ export const CATEGORIES: Category[] = [
               { kind: 'toggle', key: 'chat.emoteMenu', label: 'Emote menu', hint: 'All emotes, Twitch’s and Kick’s included, with your favorites and most used.' },
               { kind: 'toggle', key: 'chat.emoteMenuOnly', label: 'Hide the site’s own emote button', hint: 'So there’s only one. It comes back if the site’s emotes can’t be loaded.' },
             ],
+          },
+          {
+            title: 'Favorites sync',
+            items: [{ kind: 'sync', label: 'Sync favorites', hint: 'The same favorites in every browser, through your cyex.tv account.' }],
           },
         ],
       },

@@ -6,6 +6,25 @@ export const FAVORITES_KEY = 'emoteFavorites';
 export const USAGE_KEY = 'emoteUsage';
 export const TAB_KEY = 'emoteMenuTab';
 export const USAGE_CAP = 500;
+/** Whose list the favourites are (or are about to be), set by the background's sync. Missing: nothing to record. */
+export const FAVORITES_FOR_KEY = 'favoritesFor';
+/** Each favourite switched on or off is its own entry under this prefix, until the account has it. */
+export const FAVORITE_OP = 'favOp:';
+/** Counts up with every recorded change, across tabs. */
+export const FAVORITE_OP_COUNT_KEY = 'favOpCount';
+
+/** One change: `n` orders them, `at` settles two tabs that took the same number. */
+export type FavoriteOp = { key: string; on: boolean; n: number; at: number; for: string };
+
+const opEntries = (changes: Iterable<[string, boolean]>, stored: Record<string, unknown>): Record<string, unknown> => {
+  const list = stored[FAVORITES_FOR_KEY];
+  if (typeof list !== 'string') return {};
+  const count = stored[FAVORITE_OP_COUNT_KEY];
+  let n = typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : 0;
+  const out: Record<string, unknown> = {};
+  for (const [key, on] of changes) out[FAVORITE_OP + crypto.randomUUID()] = { key, on, n: ++n, at: Date.now(), for: list } satisfies FavoriteOp;
+  return { ...out, [FAVORITE_OP_COUNT_KEY]: n };
+};
 
 export const emoteKey = (e: Pick<Emote, 'provider' | 'id'>) => `${e.provider}:${e.id}`;
 
@@ -31,7 +50,8 @@ export class Store {
       ? local.get([FAVORITES_KEY, USAGE_KEY, TAB_KEY]).then(
           (v) => {
             const fav = v[FAVORITES_KEY];
-            if (Array.isArray(fav)) this.favorites = [...new Set([...this.favorites, ...fav.filter((k): k is string => typeof k === 'string')])];
+            if (Array.isArray(fav)) this.favorites = [...new Set([...this.favorites, ...strings(fav)])];
+            for (const [key, on] of this.marks) this.mark(key, on);
             const use = v[USAGE_KEY];
             if (use && typeof use === 'object') {
               for (const [k, n] of Object.entries(use)) if (typeof n === 'number' && !(k in this.usage)) this.usage[k] = n;
@@ -48,8 +68,14 @@ export class Store {
   }
 
   toggleFavorite(key: string) {
-    this.mark(key, !this.isFavorite(key));
-    this.marks.set(key, this.isFavorite(key));
+    this.setFavorite(key, !this.isFavorite(key));
+  }
+
+  /** On or off as the user saw it, whatever another tab or device did to it meanwhile. */
+  setFavorite(key: string, on: boolean) {
+    this.mark(key, on);
+    this.marks.delete(key);
+    this.marks.set(key, on);
     void this.save();
   }
 
@@ -97,27 +123,35 @@ export class Store {
     this.busy = this.remap(map).finally(() => {
       this.writing = false;
     });
-    await this.busy;
-    void this.save();
+    try {
+      await this.busy;
+    } finally {
+      void this.save();
+    }
   }
 
   private async remap(map: ReadonlyMap<string, string>): Promise<void> {
+    let stored: Record<string, unknown> = {};
     if (this.local) {
-      try {
-        const v = await this.local.get([FAVORITES_KEY, USAGE_KEY]);
-        const fav = v[FAVORITES_KEY];
-        if (Array.isArray(fav)) this.favorites = [...new Set([...this.favorites, ...fav.filter((k): k is string => typeof k === 'string')])];
-        const use = v[USAGE_KEY];
-        if (use && typeof use === 'object') for (const [k, n] of Object.entries(use)) if (typeof n === 'number' && !(k in this.usage)) this.usage[k] = n;
-      } catch {
-        /* keep what is in memory */
-      }
+      // What can't be read isn't written over: the next run tries again.
+      stored = await this.local.get([FAVORITES_KEY, USAGE_KEY, FAVORITES_FOR_KEY, FAVORITE_OP_COUNT_KEY]);
+      this.favorites = strings(stored[FAVORITES_KEY]);
+      for (const [key, on] of this.marks) this.mark(key, on);
+      const use = stored[USAGE_KEY];
+      if (use && typeof use === 'object') for (const [k, n] of Object.entries(use)) if (typeof n === 'number' && !(k in this.usage)) this.usage[k] = n;
     }
     const to = (key: string) => {
       const m = key.match(/^cyextv:(.+)$/);
       const id = m ? map.get(m[1]!.toUpperCase()) : undefined;
       return id ? `cyextv:${id}` : key;
     };
+    const ops = new Map<string, boolean>();
+    for (const [k, on] of this.marks) ops.set(k, on);
+    for (const k of [...this.favorites, ...this.marks.keys()]) {
+      if (to(k) === k) continue;
+      ops.set(k, false);
+      ops.set(to(k), this.isFavorite(k) || this.isFavorite(to(k)));
+    }
     this.favorites = [...new Set(this.favorites.map(to))];
     const usage: Record<string, number> = {};
     for (const [k, n] of Object.entries(this.usage)) usage[to(k)] = (usage[to(k)] ?? 0) + n;
@@ -127,7 +161,7 @@ export class Store {
     this.marks.clear();
     this.uses.clear();
     try {
-      if (this.local) await this.local.set({ [FAVORITES_KEY]: this.favorites, [USAGE_KEY]: this.usage });
+      if (this.local) await this.local.set({ [FAVORITES_KEY]: this.favorites, [USAGE_KEY]: this.usage, ...opEntries(ops, stored) });
     } catch (e) {
       for (const [k, on] of waiting.marks) if (!this.marks.has(to(k))) this.marks.set(to(k), on);
       for (const [k, n] of waiting.uses) this.uses.set(to(k), (this.uses.get(to(k)) ?? 0) + n);
@@ -150,14 +184,14 @@ export class Store {
   private async write(local: ExtStorageArea): Promise<void> {
     try {
       while (this.marks.size || this.uses.size) {
-        const stored = await local.get([FAVORITES_KEY, USAGE_KEY]);
+        const stored = await local.get([FAVORITES_KEY, USAGE_KEY, FAVORITES_FOR_KEY, FAVORITE_OP_COUNT_KEY]);
         this.changed({ [FAVORITES_KEY]: { newValue: stored[FAVORITES_KEY] }, [USAGE_KEY]: { newValue: stored[USAGE_KEY] } });
         const [marks, uses] = [new Map(this.marks), new Map(this.uses)];
         this.marks.clear();
         this.uses.clear();
         try {
           // Only what changed: another tab may be writing the other one this very moment.
-          await local.set({ ...(marks.size ? { [FAVORITES_KEY]: this.favorites } : {}), ...(uses.size ? { [USAGE_KEY]: this.usage } : {}) });
+          await local.set({ ...(marks.size ? { [FAVORITES_KEY]: this.favorites, ...opEntries(marks, stored) } : {}), ...(uses.size ? { [USAGE_KEY]: this.usage } : {}) });
         } catch (e) {
           // Still to be written, under what changed meanwhile.
           for (const [key, on] of this.marks) marks.set(key, on);

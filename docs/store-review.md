@@ -14,6 +14,17 @@ On user cards, the picture switch uses the cyex.tv avatar lookup by user ID and 
 
 The Satorino switch requests access to satorino.satos.cc for its public badge feed. The optional 7TV image mirror serves artwork from cdn.lilb.dev. 7TV presence is off by default. Enabling it resolves the signed-in viewer's Twitch or Kick ID through 7tv.io, sends the corresponding 7TV account ID and the channel ID, and scopes private presence to the EventAPI session. After a chat message of your own, public presence can show your cosmetics to other people in chat. No message text is sent. On Firefox the switch also asks for the optional `websiteContent` data consent, and the post is not sent without it.
 
+## Sync favorites
+
+Off until the person presses "Sync favorites" (settings, or the Favorites tab of the emote menu). Nothing else in the extension signs in.
+
+- The background starts a device sign-in (RFC 8628) with api.cyex.tv, opens `https://cyex.tv/activate?code=…` in a tab and waits. The password is typed on cyex.tv only; the extension never sees it.
+- The sign-in can read and change the account's favorite emotes and nothing else. Its tokens stay in the background's IndexedDB: not in `storage.local` or `storage.sync`, not in messages to pages or content scripts, not in logs.
+- Sent to api.cyex.tv, without cookies: those tokens and the keys of favorite emotes (provider and emote ID, such as `7tv:…`). No emote names or pictures, no chat text, no channel.
+- Disconnect signs the session out and forgets the tokens. Favorites stay in the browser. Favorites kept with the account are deleted with the account.
+
+No new host or permission: api.cyex.tv is already in `host_permissions`. On Firefox the button also asks for the optional `authenticationInfo` and `websiteActivity` data consent, from the same click (`askForSync` in `src/permissions.ts`).
+
 ## Dashboard on cyex.tv
 
 `dashboard.js` answers only the channel dashboard page (`https://cyex.tv/me/settings/dashboard`): it lets the page read, start, pause or clear the emote totals this browser keeps for your channel. No message text or viewer names are stored.
@@ -67,7 +78,7 @@ Always, to show emotes and badges:
 - api.frankerfacez.com
 - api.cyex.app/badges/v1
 
-These requests carry the open channel's ID and, for cyex.tv, 7TV and card lookups, user IDs or logins; cyex deck, BTTV and FFZ badge lists are downloaded whole. This is why the Firefox manifest declares `browsingActivity` as required. No cookies or sign-in. Live updates use wss://api.cyex.tv/v1/events and wss://events.7tv.io/v3. Pictures load from cdn.cyex.tv, cdn.7tv.app (or cdn.lilb.dev), cdn.betterttv.net, cdn.frankerfacez.com, static-cdn.jtvnw.net and files.kick.com. A name font (a WOFF2 file, no code) loads once per page from cdn.cyex.tv/cosmetics/fonts/ when a chatter on screen uses it; the “Name fonts” switch turns that off. Optional badge sets load their pictures from the addresses in their lists. On an offline Twitch channel, one more request to api.cyex.tv asks for that channel’s offline screen (Offline screens, on by default), and its picture or video loads from media.cyex.tv as an ordinary image or video element, which needs no host permission. “Help count channel emotes” is off by default. It checks in with the platform and channel ID. One selected device reports cyexTV emote IDs and aggregate counts to api.cyex.tv/v1/usage/report without chat text or viewer names. Firefox also requests websiteContent for this option.
+These requests carry the open channel's ID and, for cyex.tv, 7TV and card lookups, user IDs or logins; cyex deck, BTTV and FFZ badge lists are downloaded whole. This is why the Firefox manifest declares `browsingActivity` as required. No cookies or sign-in (the only sign-in is the optional one for "Sync favorites"). Live updates use wss://api.cyex.tv/v1/events and wss://events.7tv.io/v3. Pictures load from cdn.cyex.tv, cdn.7tv.app (or cdn.lilb.dev), cdn.betterttv.net, cdn.frankerfacez.com, static-cdn.jtvnw.net and files.kick.com. A name font (a WOFF2 file, no code) loads once per page from cdn.cyex.tv/cosmetics/fonts/ when a chatter on screen uses it; the “Name fonts” switch turns that off. Optional badge sets load their pictures from the addresses in their lists. On an offline Twitch channel, one more request to api.cyex.tv asks for that channel’s offline screen (Offline screens, on by default), and its picture or video loads from media.cyex.tv as an ordinary image or video element, which needs no host permission. “Help count channel emotes” is off by default. It checks in with the platform and channel ID. One selected device reports cyexTV emote IDs and aggregate counts to api.cyex.tv/v1/usage/report without chat text or viewer names. Firefox also requests websiteContent for this option.
 
 Optional: each host below is asked for only when the user switches its feature on in the settings, and given back when they switch it off.
 
